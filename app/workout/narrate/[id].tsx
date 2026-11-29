@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator } from 'react-native';
-import { buildNarrationPlan, type NarrationExercise } from '../../../src/domain/narration';
+import { buildNarrationPlan, buildTimedSideNarration, type NarrationExercise } from '../../../src/domain/narration';
 import { groupSets } from '../../../src/domain/setPairs';
 import { firstCue } from '../../../src/features/exercises/cues';
 import { getExerciseById } from '../../../src/features/exercises/repository';
@@ -33,6 +33,7 @@ export default function NarratedWorkoutScreen() {
   const [workVoice] = useState(() => readBooleanPreference(WORK_VOICE_KEY, true));
   const [prepVoice] = useState(() => readBooleanPreference(PREP_VOICE_KEY, true));
   const [prepSec] = useState(readNarrationPrepSec);
+  const [openedAt] = useState(Date.now);
 
   useEffect(() => {
     let mounted = true;
@@ -57,6 +58,18 @@ export default function NarratedWorkoutScreen() {
   const segments = useMemo(() => {
     if (!workout) return [];
     const chain = timed?.setIds ?? [];
+    if (timed) {
+      const stepIndex = workout.exercises.findIndex((exercise) => exercise.entryId === timed.entryId);
+      const exercise = workout.exercises[stepIndex];
+      const byId = new Map(exercise?.sets.map((set) => [set.id, set]));
+      const ordered = chain.flatMap((setId) => byId.get(setId) ?? []);
+      if (exercise && ordered.some((set) => set.pairId)) {
+        return buildTimedSideNarration(ordered.map((set) => ({
+          ...set, restSec: restForSet(exercise.exerciseId, set), done: !!set.completedAt,
+          chained: chain.indexOf(set.id) > 0 && set.note !== 'Timed · max reps',
+        })), stepIndex, timed.prepSec ?? prepSec, openedAt);
+      }
+    }
     const exercises: NarrationExercise[] = workout.exercises.map((exercise) => ({
       entryId: exercise.entryId,
       // The timed block is one exercise on its own: no superset rounds.
@@ -70,17 +83,23 @@ export default function NarratedWorkoutScreen() {
       })),
     }));
     return buildNarrationPlan(exercises, timed?.prepSec ?? prepSec);
-  }, [workout, prepSec, timed]);
+  }, [workout, prepSec, timed, openedAt]);
 
   const writes = useRef(Promise.resolve());
+  const activeTimedSides = !!timed && !!workout?.exercises.find((exercise) => exercise.entryId === timed.entryId)
+    ?.sets.some((set) => set.pairId && timed.setIds.includes(set.id));
   const persistRecord = useCallback(async (record: NarrationRecord) => {
     const values = record.seconds != null ? { durationSec: record.seconds } : record.reps != null ? { reps: record.reps } : undefined;
     for (const setId of record.setIds ?? []) await completeSet(setId, record.completedAt, values);
   }, []);
 
-  const save = useCallback(async (records: NarrationRecord[]) => {
+  const persistRecords = useCallback(async (records: NarrationRecord[]) => {
     await writes.current;
     for (const record of records) await persistRecord(record);
+  }, [persistRecord]);
+
+  const save = useCallback(async (records: NarrationRecord[]) => {
+    await persistRecords(records);
     if (timed && id) {
       const exercise = workout?.exercises.find((item) => item.entryId === timed.entryId);
       const maxSet = exercise?.sets.find((set) => timed.setIds.includes(set.id) && set.note === 'Timed · max reps');
@@ -89,7 +108,7 @@ export default function NarratedWorkoutScreen() {
       writeTimedNarration(id, null);
     }
     router.replace({ pathname: '/workout/[id]', params: { id } });
-  }, [id, timed, workout, persistRecord]);
+  }, [id, timed, workout, persistRecords]);
 
   // Apply confirmations and reopens in tap order, even when the database is still writing.
   const segmentDone = useCallback((record: NarrationRecord) => {
@@ -103,5 +122,8 @@ export default function NarratedWorkoutScreen() {
 
   if (workout === undefined) return <Screen><ActivityIndicator color={palette.accentStrong} /></Screen>;
   if (workout === null) return <Screen><PageHeading title={t('workout.unavailable')} subtitle={t('workout.finished')} /></Screen>;
-  return <NarrationPlayer editablePrescription announcementWaitSec={announcementWaitSec} workVoice={workVoice} prepVoice={prepVoice} draftKey={timed ? `narration.draft.${id}.timed` : `narration.draft.${id}`} title={workout.name} segments={segments} drills={drills} exitHref={{ pathname: '/workout/[id]', params: { id } }} onSave={save} onSegmentDone={segmentDone} onSegmentReopened={segmentReopened} checkPairs={false} />;
+  return <NarrationPlayer editablePrescription alternatingSides={activeTimedSides} announcementWaitSec={announcementWaitSec} workVoice={workVoice} prepVoice={prepVoice} draftKey={timed ? `narration.draft.${id}.timed` : `narration.draft.${id}`} title={workout.name} segments={segments} drills={drills} exitHref={{ pathname: '/workout/[id]', params: { id: workout.id } }} onSave={save} onSegmentDone={segmentDone} onSegmentReopened={segmentReopened}
+    onLeave={activeTimedSides ? persistRecords : undefined}
+    onDiscard={activeTimedSides && id ? () => writeTimedNarration(id, null) : undefined}
+    checkPairs={false} />;
 }

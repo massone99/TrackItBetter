@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { hasFinal, isRepsPlan, manualRepsRestSec, parseTimedCues, repsOfRound, timedRounds, type TimedMethodCues, type TimedMethodPhase, type TimedMethodPlan } from '../../domain/timedMethod';
+import { hasFinal, isRepsPlan, manualRepsRestSec, parseTimedCues, repsOfRound, timedPhaseSide, timedRestAfter, timedRounds, type TimedMethodCues, type TimedMethodPhase, type TimedMethodPlan } from '../../domain/timedMethod';
 import { Icon, Sheet, Text, tapFeedback } from '../../shared/components/ui';
 import { useAppInsets } from '../../shared/layout/useAppInsets';
 import { useTheme } from '../../shared/theme/ThemeProvider';
@@ -65,6 +65,9 @@ export function TimedMethodStage({ exercise, plan, phase, onConfirmRound, onSkip
   const rounds = timedRounds(plan);
   const step = stepOf(phase);
   const round = phase.phase === 'hold' || phase.phase === 'rest' ? phase.round : phase.phase === 'countdown' ? 0 : rounds;
+  const side = timedPhaseSide(plan, phase);
+  const sideName = side ? t(side === 'left' ? 'mobility.left' : 'mobility.right') : null;
+  const sideLabel = sideName && (phase.phase === 'hold' || phase.phase === 'test' ? sideName : t('mobility.nextUp', { name: sideName }));
   const holding = phase.phase === 'hold' || phase.phase === 'test';
   const reps = isRepsPlan(plan);
   const label = {
@@ -90,7 +93,9 @@ export function TimedMethodStage({ exercise, plan, phase, onConfirmRound, onSkip
     hintTimer.current = setTimeout(() => setStopHint(false), 3000);
   };
   const confirmLabel = phase.phase === 'hold' && phase.round < rounds
-    ? t('timedMethod.confirmStartRest', { seconds: restDuration })
+    ? timedRestAfter(plan.sides, round, restDuration) > 0
+      ? t('timedMethod.confirmStartRest', { seconds: restDuration })
+      : t('mobility.done')
     : hasFinal(plan) ? t('timedMethod.confirmStartRecovery') : t('timedMethod.confirmFinishBlock');
   const primary = plan.stoppedAt !== undefined
     ? { label: t('common.save'), icon: 'save-outline' as const, onPress: onStop }
@@ -130,6 +135,7 @@ export function TimedMethodStage({ exercise, plan, phase, onConfirmRound, onSkip
         <View style={styles.figures}>
           <View>
             <Text accessibilityLiveRegion="polite" style={[styles.phase, { color: palette.heroText }]}>{label}</Text>
+            {sideLabel ? <Text accessibilityLiveRegion="polite" style={[styles.tagWide, { color: palette.heroText }]}>{sideLabel}</Text> : null}
             {phase.phase === 'hold' || phase.phase === 'rest' ? (
               <Text style={[styles.tagWide, { color: muted }]}>{t('timedMethod.round', { round, rounds }).toUpperCase()}</Text>
             ) : phase.phase === 'recovery' ? <Text style={[styles.tagWide, { color: muted }]}>{t(reps ? 'timedMethod.recoveryHintReps' : 'timedMethod.recoveryHint').toUpperCase()}</Text>
@@ -220,16 +226,21 @@ function RepsCounter({ label, value, onChange }: { label: string; value: number;
 }
 
 /** The running method in one line at the bottom of the workout; a tap opens the full screen again. */
-export function TimedMethodMiniDock({ exercise, phase, reps = false, onOpen }: { exercise: string; phase: TimedMethodPhase; reps?: boolean; onOpen: () => void }) {
+export function TimedMethodMiniDock({ exercise, phase, plan, onOpen }: { exercise: string; phase: TimedMethodPhase; plan: TimedMethodPlan; onOpen: () => void }) {
   const styles = useScaledStyles(baseStyles);
   const { t } = useTranslation();
   const { palette } = useTheme();
+  const reps = isRepsPlan(plan);
+  const side = timedPhaseSide(plan, phase);
+  const sideName = side ? t(side === 'left' ? 'mobility.left' : 'mobility.right') : null;
+  const sideLabel = sideName && (phase.phase === 'hold' || phase.phase === 'test' ? sideName : t('mobility.nextUp', { name: sideName }));
+  const detail = [exercise, sideLabel].filter(Boolean).join(' · ');
   const name = { countdown: 'getReady', hold: reps ? 'workPhase' : 'holdPhase', rest: 'restPhase', recovery: 'recoveryPhase', ready: 'readyPhase', testCountdown: 'getReady', test: reps ? 'maxPhase' : 'testPhase', done: 'donePhase' }[phase.phase];
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${t(`timedMethod.${name}`)}, ${exercise}, ${timedClock(phase)}`} accessibilityHint={t('emom.openStage')} onPress={() => { tapFeedback(); onOpen(); }} style={({ pressed }) => [styles.mini, { backgroundColor: palette.hero }, pressed && styles.pressed]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${t(`timedMethod.${name}`)}, ${detail}, ${timedClock(phase)}`} accessibilityHint={t('emom.openStage')} onPress={() => { tapFeedback(); onOpen(); }} style={({ pressed }) => [styles.mini, { backgroundColor: palette.hero }, pressed && styles.pressed]}>
       <View style={styles.miniText}>
         <Text style={[styles.miniLabel, { color: palette.heroText }]} numberOfLines={2}>{t(`timedMethod.${name}`)}</Text>
-        <Text style={[styles.caption, { color: palette.heroTextMuted }]} numberOfLines={1}>{exercise}</Text>
+        <Text style={[styles.caption, { color: palette.heroTextMuted }]} numberOfLines={sideLabel ? 2 : 1}>{detail}</Text>
       </View>
       <Text maxFontSizeMultiplier={1.2} accessibilityRole="timer" style={[styles.miniClock, { color: palette.heroText }]}>{phase.phase === 'ready' ? 'GO' : timedClock(phase)}</Text>
       <Icon name="chevron-up" size={22} color={palette.heroText} />

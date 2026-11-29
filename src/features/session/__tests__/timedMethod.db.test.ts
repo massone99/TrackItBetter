@@ -1,7 +1,7 @@
 import { migrateDatabase } from '../../../db/migrations';
 import { seedCatalogIfEmpty } from '../../../db/seed/import';
 import { addExerciseToWorkout, planTimedRepsSets, recordTimedMethod, startWorkout } from '../repository';
-import type { TimedMethodPlan } from '../../../domain/timedMethod';
+import { timedSidesFor, type TimedMethodPlan } from '../../../domain/timedMethod';
 
 jest.mock('../../../db/client', () => {
   const { createRealDatabase } = jest.requireActual('../../../test/realDatabase');
@@ -84,6 +84,47 @@ it('does not mark either side of a prescribed pair from a single timed hold', as
     { side: 'right', pair_id: 'pair', completed_at: null },
     { side: 'both', pair_id: null, completed_at: 7000 },
   ]);
+});
+
+it('resumes with the pending side, reuses its load and keeps new holds paired across retries', async () => {
+  const workoutId = await startWorkout('Unilateral timed holds');
+  const entryId = await addExerciseToWorkout(workoutId, 'dead-hang');
+  real.sqlite.prepare('DELETE FROM training_set WHERE entry_id = ?').run(entryId);
+  real.sqlite.prepare(`INSERT INTO training_set (id, entry_id, set_index, pair_id, side, added_load_kg, completed_at)
+    VALUES ('timed-left', ?, 1, 'timed-pair', 'left', 2, 500), ('timed-right', ?, 1, 'timed-pair', 'right', 4, NULL)`).run(entryId, entryId);
+  const plan: TimedMethodPlan = {
+    workoutId, entryId, countdownSec: 0, startedAt: 1000, blockSec: 60, holdSec: 10, restSec: 10, recoverySec: 0, testSec: 0,
+    recoveryEndedAt: null, testStartedAt: null, testEndedAt: null, blockSaved: false,
+    sides: timedSidesFor([{ kind: 'working', pairId: 'timed-pair', side: 'left', completedAt: new Date(500) }, { kind: 'working', pairId: 'timed-pair', side: 'right' }]),
+  };
+  await recordTimedMethod(plan, 21000, false);
+  await recordTimedMethod(plan, 51000, true);
+  await recordTimedMethod(plan, 51000, true);
+  const rows = real.sqlite.prepare(`SELECT id, side, pair_id, added_load_kg, completed_at, rest_sec
+    FROM training_set WHERE entry_id = ? ORDER BY set_index, completed_at`).all(entryId);
+  expect(rows).toEqual([
+    { id: 'timed-left', side: 'left', pair_id: 'timed-pair', added_load_kg: 2, completed_at: 500, rest_sec: null },
+    { id: 'timed-right', side: 'right', pair_id: 'timed-pair', added_load_kg: 4, completed_at: 11000, rest_sec: 10 },
+    { id: expect.any(String), side: 'left', pair_id: expect.any(String), added_load_kg: 2, completed_at: 31000, rest_sec: 0 },
+    { id: expect.any(String), side: 'right', pair_id: expect.any(String), added_load_kg: 4, completed_at: 41000, rest_sec: 10 },
+  ]);
+  expect(rows[2].pair_id).toBe(rows[3].pair_id);
+});
+
+it('plans unilateral narrated reps in interval order with a sided max set', async () => {
+  const workoutId = await startWorkout('Unilateral timed reps');
+  const entryId = await addExerciseToWorkout(workoutId, 'push-up');
+  real.sqlite.prepare('DELETE FROM training_set WHERE entry_id = ?').run(entryId);
+  real.sqlite.prepare(`INSERT INTO training_set (id, entry_id, set_index, pair_id, side)
+    VALUES ('planned-right', ?, 1, 'reps-pair', 'right'), ('planned-left', ?, 1, 'reps-pair', 'left')`).run(entryId, entryId);
+  const ids = await planTimedRepsSets(workoutId, entryId, { blockSec: 45, holdSec: 10, restSec: 5, recoverySec: 90, repsPerRound: 2, maxSet: true, maxReps: 6 });
+  expect(ids.slice(0, 2)).toEqual(['planned-right', 'planned-left']);
+  const read = real.sqlite.prepare('SELECT side, reps, rest_sec, pair_id FROM training_set WHERE id = ?');
+  const rows = ids.map((id) => read.get(id));
+  expect(rows.map(({ side, reps, rest_sec }) => [side, reps, rest_sec])).toEqual([
+    ['right', 2, 0], ['left', 2, 15], ['right', 2, 90], ['left', 6, 15],
+  ]);
+  expect(rows[2].pair_id).toBe(rows[3].pair_id);
 });
 
 it('saves a reps plan as reps with no duration, the max set last', async () => {

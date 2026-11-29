@@ -16,17 +16,19 @@ import type { TimedStart } from './useTimedMethod';
 /** Exercises measured in time run holds; rep exercises run work intervals (with or without load). */
 export const timedMethodFits = (metric: string) => metric === 'time' || metric === 'time_load' || metric === 'reps' || metric === 'reps_load';
 
-export function TimedMethodSetupSheet({ exercise, onClose, onStart, onNarrate }: {
+export function TimedMethodSetupSheet({ exercise, onClose, onStart, onNarrate, onResumeNarration }: {
   exercise: SessionExercise | null;
   onClose: () => void;
   onStart: (config: TimedStart) => void;
   /** Reps only: lays the intervals out as sets and narrates them (Done starts each rest). */
   onNarrate: (config: TimedStart) => void;
+  onResumeNarration?: () => void;
 }) {
   const { t } = useTranslation();
   const reps = exercise !== null && timedKindFor(exercise.metric) === 'reps';
   return (
     <Sheet visible={exercise !== null && timedMethodFits(exercise.metric)} onClose={onClose} title={t('timedMethod.setupTitle')} body={t(reps ? 'timedMethod.setupBodyReps' : 'timedMethod.setupBody')}>
+      {onResumeNarration ? <ActionButton icon="play" label={t('timedMethod.resumeNarrated')} onPress={onResumeNarration} /> : null}
       {exercise ? <Fields key={exercise.entryId} exercise={exercise} onStart={onStart} onNarrate={onNarrate} /> : null}
     </Sheet>
   );
@@ -96,7 +98,9 @@ function Fields({ exercise, onStart, onNarrate }: { exercise: SessionExercise; o
           {reps ? null : <Stepper layout="row" editable clock label={t('timedMethod.test')} value={testSec} display={seconds(testSec)} step={5} min={5} max={300} presets={[20, 30, 45, 60]} presetLabel={seconds} onChange={setTestSec} />}
         </View>
       ) : null}
-      {exercise.unilateral ? <Body>{t('timedMethod.unassignedSides')}</Body> : null}
+      {exercise.unilateral || exercise.sets.some((set) => set.pairId) ? (
+        <Body>{t(exercise.unilateralRestMode === 'side' ? 'timedMethod.alternateWithSideRest' : 'timedMethod.alternateWithPairRest')}</Body>
+      ) : null}
       <View style={styles.fields}>
         <Label>{t('timedMethod.cues')}</Label>
         <Stepper layout="row" label={t('timedMethod.preparation')} value={countdownSec} display={seconds(countdownSec)} step={1} min={0} max={30} presets={[0, 3, 5, 10]} presetLabel={seconds} onChange={setCountdownSec} />

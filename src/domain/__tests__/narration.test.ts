@@ -1,4 +1,4 @@
-import { buildNarrationPlan, type NarrationExercise, type NarrationSet } from '../narration';
+import { buildNarrationPlan, buildTimedSideNarration, type NarrationExercise, type NarrationSet } from '../narration';
 
 const set = (id: string, overrides: Partial<NarrationSet> = {}): NarrationSet => ({ id, durationSec: 30, reps: null, restSec: 20, done: false, ...overrides });
 const exercise = (entryId: string, sets: NarrationSet[], overrides: Partial<NarrationExercise> = {}): NarrationExercise => ({ entryId, groupId: null, groupType: null, sets, ...overrides });
@@ -47,6 +47,13 @@ describe('buildNarrationPlan with a half-done pair', () => {
 });
 
 describe('a timed block of reps', () => {
+  it('resumes the next side with the remaining rest and retains interval numbers', () => {
+    const first = { ...set('1', { side: 'left', done: true, restSec: 15 }), completedAt: new Date(1000) };
+    const second = set('2', { side: 'right', reps: 3, restSec: 0, chained: true });
+    const third = set('3', { side: 'left', reps: 3, chained: true });
+    expect(kinds(buildTimedSideNarration([first, second, third], 0, 5, 6000))).toEqual(['rest0:10', 'work0:2r', 'work0:3l']);
+  });
+
   it('prepares once, then chains the intervals with silent rests and short announcements', () => {
     const reps = (id: string, chained: boolean, restSec = 10) => set(id, { durationSec: null, reps: 1, restSec, chained });
     const plan = buildNarrationPlan([exercise('a', [reps('1', false), reps('2', true), reps('3', true, 240), set('4', { durationSec: null, reps: 8 })])], 5);

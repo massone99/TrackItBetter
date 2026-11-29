@@ -22,6 +22,28 @@ export interface NarrationExercise {
   sets: NarrationSet[];
 }
 
+/** Timed unilateral intervals follow the prescribed ID order, including a partially completed pair. */
+export function buildTimedSideNarration(
+  sets: readonly (NarrationSet & { completedAt?: Date | null })[], stepIndex: number, prepSec: number, now: number,
+): MobilitySegment[] {
+  const segments: MobilitySegment[] = [];
+  const open = sets.flatMap((set, index) => set.done ? [] : [{ set, index }]);
+  open.forEach(({ set, index }, position) => {
+    const preceding = sets[index - 1];
+    if (position === 0 && preceding?.completedAt) {
+      const remaining = Math.min(preceding.restSec, Math.ceil((preceding.completedAt.getTime() + preceding.restSec * 1000 - now) / 1000));
+      if (remaining > 0) segments.push({ kind: 'rest', stepIndex, durationSec: remaining, brief: true });
+    } else if (position > 0) {
+      const rest = open[position - 1].set.restSec;
+      if (rest > 0) segments.push({ kind: 'rest', stepIndex, durationSec: rest, brief: set.chained });
+    }
+    if (prepSec > 0 && !set.chained) segments.push({ kind: 'prep', stepIndex, durationSec: prepSec });
+    const side = set.side === 'left' || set.side === 'right' ? set.side : null;
+    segments.push({ kind: 'work', stepIndex, side, round: index + 1, mode: 'reps', reps: set.reps, durationSec: null, setIds: [set.id], brief: set.chained });
+  });
+  return segments;
+}
+
 /** Seconds of rest between two exercises of a superset, 0 when the superset only rests after a round. */
 function betweenSeconds(groupType: string | null): number {
   const match = /^superset:between:(\d+)$/.exec(groupType ?? '');

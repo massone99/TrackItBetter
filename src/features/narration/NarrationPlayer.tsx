@@ -42,12 +42,16 @@ export interface NarrationPlayerProps {
   workVoice?: boolean;
   prepVoice?: boolean;
   editablePrescription?: boolean;
+  alternatingSides?: boolean;
   /** Saves what was done; rejecting shows the save error and lets the user retry. */
   onSave: (records: NarrationRecord[], startedAt: Date) => Promise<void>;
   /** Called as soon as a work segment is confirmed (countdown over or "done"), so the sets follow the user's position. */
   onSegmentDone?: (record: NarrationRecord) => void;
   /** Called when the user steps back onto a segment already confirmed: its sets are open again. */
   onSegmentReopened?: (setIds: string[]) => void;
+  /** Leaves a resumable workout after queued set writes settle. */
+  onLeave?: (records: NarrationRecord[]) => Promise<void>;
+  onDiscard?: () => void;
 }
 
 /** Identifies a plan, so a saved position is only resumed on the very plan it was saved for. */
@@ -63,7 +67,7 @@ function readDraft(key: string, signature: string): { records: [number, Performe
   } catch { return null; }
 }
 
-export function NarrationPlayer({ draftKey, title, segments, drills, exitHref, initialVoice, announcementWaitSec = DEFAULT_ANNOUNCEMENT_WAIT_SEC, workVoice = true, prepVoice = true, editablePrescription = false, onSave, onSegmentDone, onSegmentReopened, checkPairs = true }: NarrationPlayerProps & { checkPairs?: boolean }) {
+export function NarrationPlayer({ draftKey, title, segments, drills, exitHref, initialVoice, announcementWaitSec = DEFAULT_ANNOUNCEMENT_WAIT_SEC, workVoice = true, prepVoice = true, editablePrescription = false, alternatingSides = false, onSave, onSegmentDone, onSegmentReopened, onLeave, onDiscard, checkPairs = true }: NarrationPlayerProps & { checkPairs?: boolean }) {
   useKeepAwake();
   const styles = useScaledStyles(baseStyles);
   const { t, i18n } = useTranslation();
@@ -204,8 +208,8 @@ export function NarrationPlayer({ draftKey, title, segments, drills, exitHref, i
       const side = target.side === 'left' ? t('mobility.left') : target.side === 'right' ? t('mobility.right') : '';
       const count = edited ?? target.reps;
       const reps = target.mode === 'reps' && count ? t('narration.repsSpoken', { count }) : '';
-      // Within a timed block only the reps are said: the exercise was named at the first interval.
-      speak((target.brief && reps ? [reps] : [drill?.name, side, reps]).filter(Boolean).join('. '), startCountdown);
+      // A chained interval repeats the side and reps, skipping the exercise name.
+      speak((target.brief && reps ? [side, reps] : [drill?.name, side, reps]).filter(Boolean).join('. '), startCountdown);
     } else if (target.kind === 'switch') {
       speak(t('mobility.switchLabel'), startCountdown);
     } else if (target.kind === 'rest') {
@@ -326,7 +330,10 @@ export function NarrationPlayer({ draftKey, title, segments, drills, exitHref, i
   const background = isWork ? palette.hero : palette.background;
   const ink = isWork ? palette.heroText : palette.text;
   const soft = isWork ? palette.heroTextMuted : palette.textMuted;
-  const sideLabel = segment.kind === 'work' && segment.side ? (segment.side === 'left' ? t('mobility.left') : t('mobility.right')) : null;
+  const upcoming = nextWork?.item;
+  const visibleSide = isWork ? segment.side : alternatingSides && upcoming?.kind === 'work' ? upcoming.side : null;
+  const sideName = visibleSide ? t(visibleSide === 'left' ? 'mobility.left' : 'mobility.right') : null;
+  const sideLabel = sideName && (isWork ? sideName : t('mobility.nextUp', { name: sideName }));
 
   return (
     <View style={[styles.root, { backgroundColor: background, paddingTop: Math.max(insets.top, 14) + 6, paddingBottom: insets.bottom + 18 }]}>
@@ -390,7 +397,9 @@ export function NarrationPlayer({ draftKey, title, segments, drills, exitHref, i
             <Icon name={paused ? 'play' : 'pause'} size={32} color={isWork ? palette.hero : palette.accentText} />
           </Pressable>
         )}
-        <ControlButton icon="play-skip-forward" label={t('mobility.skip')} onPress={skip} dark={isWork} />
+        {alternatingSides && repsMode ? <View style={styles.sideButton} /> : (
+          <ControlButton icon="play-skip-forward" label={t('mobility.skip')} onPress={skip} dark={isWork} />
+        )}
       </View>
       {repsMode ? <View style={styles.addTenSpacer} /> : (
         <Pressable accessibilityRole="button" onPress={addTen} style={styles.addTen}>
@@ -417,8 +426,13 @@ export function NarrationPlayer({ draftKey, title, segments, drills, exitHref, i
         body={performed.size > 0 ? t('mobility.endBody', { count: performed.size }) : undefined}
       >
         {performed.size > 0 ? <ActionButton icon="checkmark" label={t('mobility.endSave')} onPress={() => { setEnding(false); void finish(performed); }} /> : null}
+        {onLeave ? (
+          <ActionButton icon="list-outline" label={t('emom.showWorkout')} secondary onPress={() => {
+            void onLeave([...performed.values()]).then(() => goBack(exitHref), () => Alert.alert(t('history.saveError')));
+          }} />
+        ) : null}
         <ActionButton label={t('mobility.keepGoing')} secondary onPress={() => setEnding(false)} />
-        <ActionButton label={t('mobility.endDiscard')} variant="danger" onPress={() => { finished.current = true; void Speech.stop(); writePreference(draftKey, 'null'); goBack(exitHref); }} />
+        <ActionButton label={t('mobility.endDiscard')} variant="danger" onPress={() => { finished.current = true; void Speech.stop(); writePreference(draftKey, 'null'); onDiscard?.(); goBack(exitHref); }} />
       </Sheet>
     </View>
   );

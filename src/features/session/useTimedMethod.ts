@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { blockEnd, blockStart, hasFinal, isRepsPlan, parseTimedCues, recoveryEnd, timedPhase, timedRounds, timedSoundCue, type TimedMethodCues, type TimedMethodPhase, type TimedMethodPlan } from '../../domain/timedMethod';
+import { blockEnd, hasFinal, isRepsPlan, parseTimedCues, recoveryEnd, timedPhase, timedRounds, timedRoundsEnd, timedSoundCue, type TimedMethodCues, type TimedMethodPhase, type TimedMethodPlan } from '../../domain/timedMethod';
 import { playBeep } from '../../shared/audio/beeps';
 import { writePreference } from '../../shared/settings/preferences';
 import { recordTimedMethod } from './repository';
@@ -95,12 +95,11 @@ export function useTimedMethod(workoutId: string | undefined, callbacks: { onRec
       }
       if (current.blockSaved || writing.current) return;
       const isManualReps = isRepsPlan(current) && current.manualRest === true;
-      const cycleMs = (current.holdSec + current.restSec) * 1000;
       const rounds = isManualReps
         ? Object.keys(current.roundConfirmedAt ?? {}).length
-        : Math.min(timedRounds(current), Math.floor((now - blockStart(current)) / cycleMs));
+        : next.phase === 'countdown' ? 0 : next.phase === 'hold' || next.phase === 'rest' ? next.round - 1 : timedRounds(current);
       if (rounds <= savedRounds.current || now < retryAt.current) return;
-      const recordUntil = isManualReps ? now : blockStart(current) + rounds * cycleMs;
+      const recordUntil = isManualReps ? now : timedRoundsEnd(current, rounds);
       writing.current = recordTimedMethod(current, recordUntil, false)
         .then(() => {
           savedRounds.current = rounds;
@@ -126,7 +125,7 @@ export function useTimedMethod(workoutId: string | undefined, callbacks: { onRec
     };
   }, [active, stop]);
 
-  const start = useCallback((config: TimedStart) => {
+  const start = useCallback((config: TimedStart, sides?: TimedMethodPlan['sides']) => {
     if (!workoutId || planRef.current) return;
     const { entryId, exerciseId, lastMaxReps, ...settings } = config;
     writeTimedConfig(exerciseId, { ...settings, lastMaxReps });
@@ -140,7 +139,7 @@ export function useTimedMethod(workoutId: string | undefined, callbacks: { onRec
     const reps = settings.kind === 'reps'
       ? { kind: 'reps' as const, exerciseId, testSec: 0, repsPerRound: settings.repsPerRound ?? 1, maxSet: settings.maxSet === true, maxReps: lastMaxReps ?? settings.repsPerRound ?? 1, roundReps: {}, manualRest: true, roundConfirmedAt: {} }
       : { exerciseId };
-    save({ ...settings, ...reps, workoutId, entryId, startedAt: Date.now(), recoveryEndedAt: null, testStartedAt: null, testEndedAt: null, blockSaved: false });
+    save({ ...settings, ...reps, sides, workoutId, entryId, startedAt: Date.now(), recoveryEndedAt: null, testStartedAt: null, testEndedAt: null, blockSaved: false });
   }, [workoutId, save]);
 
   /** Reps plans: confirms the current round and starts its rest (or ends the block on the final round). */

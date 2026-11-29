@@ -62,7 +62,8 @@ import {
   removeSet,
   planTimedRepsSets,
 } from '../../src/features/session/repository';
-import { writeTimedConfig, writeTimedNarration } from '../../src/features/session/timedMethodPlan';
+import { readTimedNarration, writeTimedConfig, writeTimedNarration } from '../../src/features/session/timedMethodPlan';
+import { timedSidesFor } from '../../src/domain/timedMethod';
 import type { ActiveWorkout, PreviousPerformance, PreviousSetValues, RemovedRows, SessionExercise, SessionSet, SwitchSnapshot } from '../../src/features/session/repository';
 import { defaultHoldMode, rememberHoldMode, useHoldTimer, type ActiveHold } from '../../src/features/session/useHoldTimer';
 import { adjustedRest, REST_STEP_SEC } from '../../src/domain/restTimer';
@@ -865,6 +866,9 @@ export default function WorkoutScreen() {
   const hasTimedHolds = finishOpen && timed.plan && timed.phase && timed.phase.phase !== 'countdown' &&
     (timed.phase.phase !== 'hold' || timed.phase.round > 1 || timed.phase.secondsLeft < timed.plan.holdSec);
   const timedView = timed.plan && timed.phase ? { exercise: timedExercise?.name ?? '', phase: timed.phase } : null;
+  const pendingTimedNarration = timedSetupFor ? readTimedNarration(workout.id) : null;
+  const canResumeTimedNarration = pendingTimedNarration && pendingTimedNarration.entryId === timedSetupFor?.entryId
+    && timedSetupFor.sets.some((set) => set.pairId && !set.completedAt && pendingTimedNarration.setIds.includes(set.id));
   const emomExercise = emom.plan ? workout.exercises.find((item) => item.entryId === emom.plan?.entryId) ?? null : null;
   const emomView: EmomView | null = emom.plan && emom.phase ? {
     exercise: emomExercise?.name ?? '',
@@ -961,8 +965,8 @@ export default function WorkoutScreen() {
         footerColor={footerColor}
         columnStyle={styles.workoutColumn}
         footerAccessory={<View key={`dock-${scaleKey}`} style={styles.dockStack} onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}>
-          {timedView ? (
-            <TimedMethodMiniDock exercise={timedView.exercise} phase={timedView.phase} reps={timed.plan?.kind === 'reps'} onOpen={() => setTimedStage(true)} />
+          {timedView && timed.plan ? (
+            <TimedMethodMiniDock exercise={timedView.exercise} phase={timedView.phase} plan={timed.plan} onOpen={() => setTimedStage(true)} />
           ) : emomView ? (
             <EmomMiniDock view={emomView} label={emomBadge(emomView.phase, emom.plan!, t)} onOpen={() => setEmomStage(true)} />
           ) : hold.active || restEndsAt !== null ? (
@@ -1227,16 +1231,31 @@ export default function WorkoutScreen() {
       <TimedMethodSetupSheet
         exercise={timedSetupFor}
         onClose={() => setTimedSetupFor(null)}
+        onResumeNarration={canResumeTimedNarration ? async () => {
+          if (!await timed.stop()) return;
+          if (emom.plan) await emom.stop();
+          hold.stop();
+          skipRest();
+          setTimedSetupFor(null);
+          router.push({ pathname: '/workout/narrate/[id]', params: { id: workout.id, timed: '1' } });
+        } : undefined}
         onStart={async (config) => {
           if (!await timed.stop()) return;
           if (emom.plan) await emom.stop();
-          setTimedSetupFor(null);
-          setFoldedGroups(new Set());
-          setOpenExerciseId(config.entryId);
-          hold.stop();
-          skipRest();
-          setTimedStage(true);
-          timed.start(config);
+          try {
+            const current = await getActiveWorkout(workout.id);
+            const exercise = current?.exercises.find((item) => item.entryId === config.entryId);
+            if (!exercise) return;
+            setTimedSetupFor(null);
+            setFoldedGroups(new Set());
+            setOpenExerciseId(config.entryId);
+            hold.stop();
+            skipRest();
+            setTimedStage(true);
+            timed.start(config, timedSidesFor(exercise.sets, exercise.unilateral, exercise.unilateralRestMode));
+          } catch (error) {
+            Alert.alert(t('history.saveError'), error instanceof Error ? error.message : String(error));
+          }
         }}
         onNarrate={async (config) => {
           if (!await timed.stop()) return;

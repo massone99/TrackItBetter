@@ -1,4 +1,4 @@
-import { blockEnd, DEFAULT_TIMED_CUES, hasFinal, parseTimedCues, parseTimedPlan, repsOfRound, timedCue, timedHolds, timedKindFor, timedPhase, timedRounds, timedSoundCue, type TimedMethodPlan } from '../timedMethod';
+import { blockEnd, DEFAULT_TIMED_CUES, hasFinal, parseTimedCues, parseTimedPlan, repsOfRound, timedCue, timedHolds, timedKindFor, timedPhase, timedPhaseSide, timedRounds, timedSoundCue, type TimedMethodPlan } from '../timedMethod';
 
 const plan: TimedMethodPlan = {
   workoutId: 'w', entryId: 'e', startedAt: 0, countdownSec: 5, blockSec: 180, holdSec: 10, restSec: 10, recoverySec: 240, testSec: 30,
@@ -7,6 +7,16 @@ const plan: TimedMethodPlan = {
 const at = (seconds: number) => seconds * 1000;
 
 describe('timed method', () => {
+  it('alternates holds, rests after the pair, and cues the next side including the final hold', () => {
+    const alternating: TimedMethodPlan = { ...plan, blockSec: 60, sides: { first: 'left', firstEndsPair: false, restMode: 'pair' } };
+    expect(timedRounds(alternating)).toBe(3);
+    expect([5, 15, 25, 35, 45].map((time) => timedPhaseSide(alternating, timedPhase(alternating, at(time)))))
+      .toEqual(['left', 'right', 'left', 'left', 'right']);
+    expect(timedPhase(alternating, at(25))).toEqual({ phase: 'rest', round: 2, secondsLeft: 10 });
+    expect(timedHolds(alternating, at(45), false).map(({ restSec }) => restSec)).toEqual([0, 10, 0]);
+    expect(blockEnd(alternating)).toBe(at(45));
+  });
+
   it('fits full hold + rest cycles in the block', () => {
     expect(timedRounds(plan)).toBe(9);
     expect(timedRounds({ ...plan, blockSec: 185 })).toBe(9);

@@ -1,4 +1,4 @@
-import { isRepsPlan, timedHolds, timedRounds, type TimedMethodPlan } from '../../domain/timedMethod';
+import { isRepsPlan, pendingTimedPairs, timedHolds, timedRestAfter, timedRounds, timedSideAt, timedSidesFor, type TimedMethodPlan } from '../../domain/timedMethod';
 import { isValidFormRating } from '../../domain/formRating';
 import { readCompareMode } from '../../shared/settings/preferences';
 import { isMobilityExercise } from '../exercises/categories';
@@ -681,6 +681,43 @@ export async function recordEmomRound(entryId: string, field: 'reps' | 'duration
 
 const timedSavePrefix = (workoutId: string) => `workout.timedSaved.${workoutId}.`;
 
+function timedPairWriter(tx: SetTx, entryId: string, rows: (typeof trainingSets.$inferSelect)[]) {
+  const pending = pendingTimedPairs(rows).map((pair) => pair.filter((set) => !set.completedAt));
+  const previous = rows.filter((set) => set.kind === 'working' && set.pairId).reverse();
+  const latest = {
+    left: previous.find((set) => set.side === 'left'),
+    right: previous.find((set) => set.side === 'right'),
+  };
+  let index = rows.at(-1)?.index ?? 0;
+  return (side: 'left' | 'right', values: Pick<typeof trainingSets.$inferInsert, 'reps' | 'durationSec' | 'restSec' | 'completedAt' | 'note'>, keepNote = false): string => {
+    if (pending.length === 0) {
+      const pairId = id();
+      index += 1;
+      const other = side === 'left' ? 'right' : 'left';
+      const pair = ([side, other] as const).map((member) => {
+        const template = latest[member];
+        const row = {
+          id: id(), entryId, index, pairId, side: member,
+          reps: values.reps === undefined ? template?.reps : template?.reps ?? values.reps,
+          durationSec: values.durationSec === undefined ? template?.durationSec : template?.durationSec ?? values.durationSec,
+          addedLoadKg: template?.addedLoadKg, band: template?.band, bands: template?.bands,
+          assistKg: template?.assistKg, targetRpe: template?.targetRpe,
+        };
+        return tx.insert(trainingSets).values(row).returning().get();
+      });
+      pending.push(pair);
+    }
+    const pair = pending[0];
+    const position = pair.findIndex((set) => set.side === side);
+    if (position < 0) throw new Error('Timed interval side no longer matches the planned pair');
+    const [planned] = pair.splice(position, 1);
+    if (pair.length === 0) pending.shift();
+    tx.update(trainingSets).set({ ...values, note: keepNote ? planned.note ?? values.note : values.note }).where(eq(trainingSets.id, planned.id)).run();
+    latest[side] = planned;
+    return planned.id;
+  };
+}
+
 /** The sets and the saved position commit together, so a stopped plan can retry after reopening. */
 export async function recordTimedMethod(plan: TimedMethodPlan, until: number, finish: boolean): Promise<void> {
   const holds = timedHolds(plan, until, finish);
@@ -700,8 +737,9 @@ export async function recordTimedMethod(plan: TimedMethodPlan, until: number, fi
     const rows = tx.select().from(trainingSets).where(eq(trainingSets.entryId, plan.entryId)).orderBy(asc(trainingSets.index)).all();
     const groups = groupSets(rows);
     const lastDone = groups.reduce((last, group, index) => (group.some((set) => set.completedAt) ? index : last), -1);
-    // The timer measures one hold at a time, with no side information. Keep planned L/R pairs intact.
+    // Legacy plans without side information keep planned L/R pairs intact.
     const open = groups.slice(lastDone + 1).flatMap(([set]) => set.kind === 'working' && !set.pairId ? [set] : []);
+    const writePair = plan.sides ? timedPairWriter(tx, plan.entryId, rows) : null;
     let template = rows.at(-1);
     let index = template?.index ?? 0;
     for (const [position, hold] of pending.entries()) {
@@ -712,6 +750,11 @@ export async function recordTimedMethod(plan: TimedMethodPlan, until: number, fi
         : { durationSec: hold.seconds, restSec: hold.restSec, completedAt: hold.completedAt };
       const final = hold.restSec === null ? (isRepsPlan(plan) ? 'Timed · max reps' : `Timed · final hold target ${plan.testSec}″`) : null;
       const note = final ?? `Timed · ${recorded + position + 1}/${timedRounds(plan)}`;
+      const side = timedSideAt(plan.sides, final ? timedRounds(plan) + 1 : recorded + position + 1);
+      if (side && writePair) {
+        writePair(side, { ...values, note }, true);
+        continue;
+      }
       if (planned) {
         tx.update(trainingSets).set({ ...values, note: planned.note ?? note }).where(eq(trainingSets.id, planned.id)).run();
         template = planned;
@@ -740,11 +783,17 @@ export async function planTimedRepsSets(workoutId: string, entryId: string, plan
   const rounds = timedRounds(plan);
   const ids: string[] = [];
   db.transaction((tx) => {
-    const entry = tx.select({ endedAt: workouts.endedAt }).from(exerciseEntries)
+    const entry = tx.select({
+      endedAt: workouts.endedAt, unilateral: exercises.unilateral,
+      entryRest: exerciseEntries.unilateralRestMode, exerciseRest: exercises.unilateralRestMode,
+    }).from(exerciseEntries)
       .innerJoin(workouts, eq(exerciseEntries.workoutId, workouts.id))
+      .innerJoin(exercises, eq(exerciseEntries.exerciseId, exercises.id))
       .where(and(eq(exerciseEntries.id, entryId), eq(exerciseEntries.workoutId, workoutId))).get();
     if (!entry || entry.endedAt) throw new Error('Use the completed workout editor');
     const rows = tx.select().from(trainingSets).where(eq(trainingSets.entryId, entryId)).orderBy(asc(trainingSets.index)).all();
+    const sides = timedSidesFor(rows, entry.unilateral, entry.entryRest ?? entry.exerciseRest);
+    const writePair = sides ? timedPairWriter(tx, entryId, rows) : null;
     const groups = groupSets(rows);
     const lastDone = groups.reduce((last, group, index) => (group.some((set) => set.completedAt) ? index : last), -1);
     const open = groups.slice(lastDone + 1).flatMap(([set]) => set.kind === 'working' && !set.pairId ? [set] : []);
@@ -753,11 +802,16 @@ export async function planTimedRepsSets(workoutId: string, entryId: string, plan
     const interval = plan.holdSec + plan.restSec;
     const wanted = Array.from({ length: rounds }, (_, round) => ({
       reps: plan.repsPerRound ?? 1,
-      restSec: round === rounds - 1 && plan.maxSet ? plan.recoverySec : interval,
+      restSec: round === rounds - 1 && plan.maxSet ? plan.recoverySec : timedRestAfter(sides, round + 1, interval),
       note: `Timed · ${round + 1}/${rounds}`,
     }));
-    if (plan.maxSet) wanted.push({ reps: Math.max(1, plan.maxReps), restSec: interval, note: 'Timed · max reps' });
+    if (plan.maxSet) wanted.push({ reps: Math.max(1, plan.maxReps), restSec: timedRestAfter(sides, rounds + 1, interval), note: 'Timed · max reps' });
     for (const [position, values] of wanted.entries()) {
+      const side = timedSideAt(sides, position + 1);
+      if (side && writePair) {
+        ids.push(writePair(side, { ...values, durationSec: null }));
+        continue;
+      }
       const planned = open[position];
       if (planned) {
         tx.update(trainingSets).set({ reps: values.reps, durationSec: null, restSec: values.restSec, note: values.note }).where(eq(trainingSets.id, planned.id)).run();

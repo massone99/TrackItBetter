@@ -1,3 +1,5 @@
+import { groupSets, type PairFields } from './setPairs';
+
 /**
  * Timed method: a block of repeated holds and rests (e.g. 3 min of 10 s hold / 10 s rest), a recovery, then one
  * attempt at a single long hold (e.g. 30 s) at the same stretch level. Everything is read from timestamps, so the
@@ -30,6 +32,7 @@ export interface TimedMethodPlan {
   testEndedAt: number | null;
   /** Older plans that already saved the block as one aggregate set. */
   blockSaved: boolean;
+  sides?: TimedSides;
   /** Absent on holds (every plan before reps existed). */
   kind?: TimedMethodKind;
   /** Exercise of the entry, so the last max set can start the next one. */
@@ -49,6 +52,32 @@ export interface TimedMethodPlan {
 }
 
 export type TimedMethodKind = 'hold' | 'reps';
+
+type TimedSide = 'left' | 'right';
+export type TimedSides = { first: TimedSide; firstEndsPair: boolean; restMode: 'side' | 'pair' };
+
+export function pendingTimedPairs<T extends PairFields>(sets: readonly T[]): T[][] {
+  const pairs = groupSets(sets.filter((set) => set.kind === 'working' && set.pairId));
+  const lastDone = pairs.reduce((last, pair, index) => pair.some((set) => set.completedAt) ? index : last, 0);
+  return pairs.slice(lastDone).filter((pair) => pair.some((set) => !set.completedAt));
+}
+
+export function timedSidesFor(sets: readonly PairFields[], unilateral?: boolean, restMode: TimedSides['restMode'] = 'pair'): TimedSides | undefined {
+  if (!unilateral && !sets.some((set) => set.pairId)) return undefined;
+  const firstPair = pendingTimedPairs(sets)[0];
+  const first = firstPair?.find((set) => !set.completedAt)?.side === 'right' ? 'right' : 'left';
+  return { first, firstEndsPair: firstPair?.some((set) => !!set.completedAt) ?? false, restMode };
+}
+
+export function timedSideAt(sides: TimedSides | undefined, round: number): TimedSide | undefined {
+  if (!sides) return undefined;
+  if (round % 2 === 1) return sides.first;
+  return sides.first === 'left' ? 'right' : 'left';
+}
+
+export function timedRestAfter(sides: TimedSides | undefined, round: number, seconds: number): number {
+  return sides?.restMode === 'pair' && (round % 2 === 1) !== sides.firstEndsPair ? 0 : seconds;
+}
 
 /** Rep exercises run the reps variant; everything measured in time keeps the holds. */
 export const timedKindFor = (metric: string): TimedMethodKind => (metric === 'reps' || metric === 'reps_load' ? 'reps' : 'hold');
@@ -74,6 +103,12 @@ export type TimedMethodPhase =
   | { phase: 'testCountdown'; secondsLeft: number }
   | { phase: 'test'; seconds: number }
   | { phase: 'done'; seconds: number };
+
+export function timedPhaseSide(plan: TimedMethodPlan, phase: TimedMethodPhase): TimedSide | undefined {
+  const rounds = timedRounds(plan);
+  const round = phase.phase === 'hold' ? phase.round : phase.phase === 'rest' ? phase.round + 1 : phase.phase === 'countdown' ? 1 : rounds + 1;
+  return phase.phase !== 'done' && (round <= rounds || hasFinal(plan)) ? timedSideAt(plan.sides, round) : undefined;
+}
 
 export const TIMED_COUNTDOWN_SEC = 5;
 
@@ -185,13 +220,18 @@ export function manualRepsRestSec(plan: Pick<TimedMethodPlan, 'holdSec' | 'restS
 }
 
 /** When the last cycle ends (ms). For manual-confirm reps plans, returns null until the final round is confirmed. */
-export function blockEnd(plan: Pick<TimedMethodPlan, 'startedAt' | 'countdownSec' | 'blockSec' | 'holdSec' | 'restSec' | 'kind' | 'manualRest' | 'roundConfirmedAt'>): number {
+export function blockEnd(plan: Pick<TimedMethodPlan, 'startedAt' | 'countdownSec' | 'blockSec' | 'holdSec' | 'restSec' | 'kind' | 'manualRest' | 'roundConfirmedAt' | 'sides'>): number {
   if (plan.kind === 'reps' && plan.manualRest) {
     const rounds = timedRounds(plan);
     const lastConfirmed = plan.roundConfirmedAt?.[String(rounds)];
     return lastConfirmed ?? Number.POSITIVE_INFINITY;
   }
-  return blockStart(plan) + timedRounds(plan) * (plan.holdSec + plan.restSec) * 1000;
+  return timedRoundsEnd(plan, timedRounds(plan));
+}
+
+export function timedRoundsEnd(plan: Pick<TimedMethodPlan, 'startedAt' | 'countdownSec' | 'holdSec' | 'restSec' | 'sides'>, rounds: number): number {
+  const rests = plan.sides?.restMode === 'pair' ? Math.floor((rounds + Number(plan.sides.firstEndsPair)) / 2) : rounds;
+  return blockStart(plan) + (rounds * plan.holdSec + rests * plan.restSec) * 1000;
 }
 
 export function recoveryEnd(plan: TimedMethodPlan): number {
@@ -203,7 +243,6 @@ export function timedPhase(plan: TimedMethodPlan, now: number): TimedMethodPhase
   if (now < start) return { phase: 'countdown', secondsLeft: Math.ceil((start - now) / 1000) };
   if (isRepsPlan(plan) && plan.manualRest) {
     const rounds = timedRounds(plan);
-    const restMs = manualRepsRestSec(plan) * 1000;
     let roundStart = start;
     for (let round = 1; round <= rounds; round++) {
       const confirmedAt = plan.roundConfirmedAt?.[String(round)];
@@ -211,7 +250,7 @@ export function timedPhase(plan: TimedMethodPlan, now: number): TimedMethodPhase
         return { phase: 'hold', round, secondsLeft: 0, elapsedSec: Math.max(0, Math.floor((now - roundStart) / 1000)), awaitingConfirm: true };
       }
       if (round < rounds) {
-        const restEnds = confirmedAt + restMs;
+        const restEnds = confirmedAt + timedRestAfter(plan.sides, round, manualRepsRestSec(plan)) * 1000;
         if (now < restEnds) {
           return { phase: 'rest', round, secondsLeft: Math.max(1, Math.ceil((restEnds - now) / 1000)) };
         }
@@ -229,13 +268,14 @@ export function timedPhase(plan: TimedMethodPlan, now: number): TimedMethodPhase
   }
   const end = blockEnd(plan);
   if (now < end) {
-    const cycle = (plan.holdSec + plan.restSec) * 1000;
-    const into = now - start;
-    const round = Math.floor(into / cycle) + 1;
-    const inCycle = into - (round - 1) * cycle;
-    const holding = inCycle < plan.holdSec * 1000;
-    const phaseEnd = holding ? plan.holdSec * 1000 : cycle;
-    return { phase: holding ? 'hold' : 'rest', round, secondsLeft: Math.max(1, Math.ceil((phaseEnd - inCycle) / 1000)) };
+    const rounds = timedRounds(plan);
+    let roundStart = start;
+    for (let round = 1; round <= rounds; round++) {
+      const holdEnd = roundStart + plan.holdSec * 1000;
+      if (now < holdEnd) return { phase: 'hold', round, secondsLeft: Math.ceil((holdEnd - now) / 1000) };
+      roundStart = holdEnd + timedRestAfter(plan.sides, round, plan.restSec) * 1000;
+      if (now < roundStart) return { phase: 'rest', round, secondsLeft: Math.ceil((roundStart - now) / 1000) };
+    }
   }
   if (!hasFinal(plan)) return { phase: 'done', seconds: 0 };
   if (plan.testStartedAt === null) {
@@ -367,16 +407,15 @@ export interface TimedHold {
 export function timedHolds(plan: TimedMethodPlan, until: number, finish: boolean): TimedHold[] {
   const rounds = timedRounds(plan);
   const start = blockStart(plan);
-  const cycleMs = (plan.holdSec + plan.restSec) * 1000;
   const sets: TimedHold[] = [];
   // Older versions already saved an aggregate set. Continue from there on a restored plan.
   if (!plan.blockSaved) {
     if (isRepsPlan(plan) && plan.manualRest) {
-      const restSec = manualRepsRestSec(plan);
       let roundStart = start;
       for (let round = 1; round <= rounds; round++) {
         const confirmedAt = plan.roundConfirmedAt?.[String(round)];
         if (confirmedAt === undefined || confirmedAt > until) break;
+        const restSec = timedRestAfter(plan.sides, round, manualRepsRestSec(plan));
         const seconds = Math.max(1, Math.floor((confirmedAt - roundStart) / 1000));
         const actualRest = round < rounds
           ? Math.floor(Math.max(0, Math.min(until - confirmedAt, restSec * 1000)) / 1000)
@@ -385,15 +424,17 @@ export function timedHolds(plan: TimedMethodPlan, until: number, finish: boolean
         roundStart = confirmedAt + restSec * 1000;
       }
     } else {
-      for (let index = 0; index < rounds; index++) {
-        const begins = start + index * cycleMs;
+      let begins = start;
+      for (let round = 1; round <= rounds; round++) {
         const ends = Math.min(until, begins + plan.holdSec * 1000);
         const seconds = Math.floor((ends - begins) / 1000);
         if (seconds < 1) break;
-        const restSec = Math.floor(Math.max(0, Math.min(until - ends, plan.restSec * 1000)) / 1000);
+        const plannedRest = timedRestAfter(plan.sides, round, plan.restSec);
+        const restSec = Math.floor(Math.max(0, Math.min(until - ends, plannedRest * 1000)) / 1000);
         sets.push(isRepsPlan(plan)
-          ? { seconds, reps: repsOfRound(plan, index + 1), completedAt: new Date(ends), restSec }
+          ? { seconds, reps: repsOfRound(plan, round), completedAt: new Date(ends), restSec }
           : { seconds, completedAt: new Date(ends), restSec });
+        begins = ends + plannedRest * 1000;
       }
     }
   }
@@ -416,7 +457,10 @@ export function parseTimedPlan(raw: string | null): TimedMethodPlan | null {
     const valid = typeof plan.workoutId === 'string' && typeof plan.entryId === 'string' && numbers.every((value) => Number.isFinite(value))
       && plan.holdSec > 0 && plan.restSec >= 0 && plan.blockSec > 0 && typeof plan.blockSaved === 'boolean';
     if (!valid) return null;
-    const parsed: TimedMethodPlan = { ...plan, recoveryEndedAt: plan.recoveryEndedAt ?? null, testStartedAt: plan.testStartedAt ?? null, testEndedAt: plan.testEndedAt ?? null, cues: parseTimedCues(plan.cues) };
+    const sides = plan.sides;
+    const validSides = sides && (sides.first === 'left' || sides.first === 'right') && typeof sides.firstEndsPair === 'boolean'
+      && (sides.restMode === 'side' || sides.restMode === 'pair') ? sides : undefined;
+    const parsed: TimedMethodPlan = { ...plan, sides: validSides, recoveryEndedAt: plan.recoveryEndedAt ?? null, testStartedAt: plan.testStartedAt ?? null, testEndedAt: plan.testEndedAt ?? null, cues: parseTimedCues(plan.cues) };
     if (plan.kind !== 'reps') return parsed;
     const count = (value: unknown) => (Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 999 ? value as number : null);
     const roundReps: Record<string, number> = {};

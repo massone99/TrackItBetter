@@ -50,11 +50,11 @@ it('waits for confirmation before resting and records the edited reps', async ()
       <ThemeProvider>
         <NarrationPlayer title="Session" draftKey="test.timed.reps" exitHref="/" onSave={jest.fn()}
           drills={[{ name: 'Pull-up', cue: null, demoUrl: null, rounds: 2 }]}
-          initialVoice={false} editablePrescription onSegmentDone={onSegmentDone}
+          initialVoice={false} editablePrescription alternatingSides checkPairs={false} onSegmentDone={onSegmentDone}
           segments={[
-            { kind: 'work', stepIndex: 0, mode: 'reps', durationSec: null, round: 1, side: null, reps: 3 },
+            { kind: 'work', stepIndex: 0, mode: 'reps', durationSec: null, round: 1, side: 'left', reps: 3, setIds: ['left'] },
             { kind: 'rest', stepIndex: 0, durationSec: 10, brief: true },
-            { kind: 'work', stepIndex: 0, mode: 'reps', durationSec: null, round: 2, side: null, reps: 3 },
+            { kind: 'work', stepIndex: 0, mode: 'reps', durationSec: null, round: 2, side: 'right', reps: 3, setIds: ['right'] },
           ]} />
       </ThemeProvider>
     </SafeAreaProvider>,
@@ -62,14 +62,18 @@ it('waits for confirmation before resting and records the edited reps', async ()
 
   await act(async () => { jest.advanceTimersByTime(30_000); });
   expect(screen.getByText('3 reps')).toBeTruthy();
+  expect(screen.getByText('Left side')).toBeTruthy();
+  expect(screen.queryByLabelText('Skip')).toBeNull();
   expect(onSegmentDone).not.toHaveBeenCalled();
   fireEvent.press(screen.getByLabelText('Edit prescription'));
   fireEvent.press(screen.getByLabelText('Reps +'));
   fireEvent.press(screen.getAllByLabelText('Close')[0]);
   expect(screen.getByText('4 reps')).toBeTruthy();
   fireEvent.press(screen.getByLabelText('Done'));
-  expect(onSegmentDone).toHaveBeenCalledWith(expect.objectContaining({ reps: 4 }));
+  expect(onSegmentDone).toHaveBeenCalledWith(expect.objectContaining({ reps: 4, side: 'left', setIds: ['left'] }));
   expect(screen.getByText('Rest')).toBeTruthy();
+  expect(screen.getByText('Next up: Right side')).toBeTruthy();
   await act(async () => { jest.advanceTimersByTime(10_000); });
   expect(screen.getByText('3 reps')).toBeTruthy();
+  expect(screen.getByText('Right side')).toBeTruthy();
 });
