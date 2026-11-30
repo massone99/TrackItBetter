@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Text, tapFeedback } from '../../shared/components/ui';
+import { Icon, Text, tapFeedback } from '../../shared/components/ui';
 import { useInk } from '../../shared/theme/ink';
 import { useTheme } from '../../shared/theme/ThemeProvider';
 import { MIN_TOUCH_TARGET, radii, spacing } from '../../shared/theme/tokens';
@@ -28,6 +29,11 @@ export function RateSetStrip({ setLabel, rpe, target, form, showRpe, onRpe, onFo
   const { t } = useTranslation();
   const { palette, largeText } = useTheme();
   const ink = useInk();
+  const [collapsed, setCollapsed] = useState(false);
+  const summary = [
+    showRpe && rpe !== null ? `${t('ledger.rpe')} ${rpe}` : null,
+    form !== null ? `${t('ledger.form')} ${form}` : null,
+  ].filter(Boolean).join(' · ');
   const row = (label: string, values: number[], value: number | null, onChange: (value: number | null) => void, targetValue: number | null = null) => (
     <View style={styles.row}>
       <Text style={[styles.label, { color: palette.textMuted }]}>{label}</Text>
@@ -61,13 +67,28 @@ export function RateSetStrip({ setLabel, rpe, target, form, showRpe, onRpe, onFo
   return (
     <View style={[styles.strip, { backgroundColor: palette.background, borderBottomColor: palette.border }]}>
       <View style={styles.head}>
-        <Text style={[styles.title, { color: palette.text }]}>{t('simple.rateSet', { set: setLabel })}</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('simple.rateSet', { set: setLabel })}
+          accessibilityState={{ expanded: !collapsed }}
+          hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+          onPress={() => { tapFeedback(); setCollapsed((current) => !current); }}
+          style={({ pressed }) => [styles.headToggle, pressed && { opacity: 0.7 }]}
+        >
+          <Text style={[styles.title, { color: palette.text }]}>{t('simple.rateSet', { set: setLabel })}</Text>
+          {collapsed && summary ? <Text style={[styles.summary, { color: palette.accentStrong }]}>{summary}</Text> : null}
+          <Icon name={collapsed ? 'chevron-down' : 'chevron-up'} size={16} color={palette.textMuted} />
+        </Pressable>
         <Pressable accessibilityRole="button" onPress={() => { tapFeedback(); onMore(); }} style={styles.more}>
           <Text style={[styles.moreText, { color: palette.accentStrong }]}>{t('simple.more')}</Text>
         </Pressable>
       </View>
-      {showRpe ? row(t('ledger.rpe'), RPE, rpe, onRpe, target) : null}
-      {row(t('ledger.form'), FORM, form, onForm)}
+      {collapsed ? null : (
+        <>
+          {showRpe ? row(t('ledger.rpe'), RPE, rpe, onRpe, target) : null}
+          {row(t('ledger.form'), FORM, form, onForm)}
+        </>
+      )}
     </View>
   );
 }
@@ -77,7 +98,9 @@ const baseStyles = StyleSheet.create({
   compactRow: { flexDirection: 'row', alignItems: 'center', minHeight: MIN_TOUCH_TARGET, gap: spacing.sm },
   flex: { flex: 1 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, flexWrap: 'wrap' },
+  headToggle: { flexGrow: 1, flexShrink: 1, minHeight: MIN_TOUCH_TARGET, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.xs },
   title: { flexShrink: 1, fontFamily: fonts.monoSemibold, fontSize: 12, lineHeight: 16, letterSpacing: 0.7, textTransform: 'uppercase' },
+  summary: { fontFamily: fonts.monoSemibold, fontSize: 12, lineHeight: 16, letterSpacing: 0.5, textTransform: 'uppercase' },
   more: { minHeight: MIN_TOUCH_TARGET, justifyContent: 'center', paddingLeft: spacing.sm },
   moreText: { fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 0.7, textTransform: 'uppercase' },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },

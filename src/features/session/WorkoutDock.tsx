@@ -1,0 +1,102 @@
+import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Icon, Text, tapFeedback } from '../../shared/components/ui';
+import { useTheme } from '../../shared/theme/ThemeProvider';
+import { instrument, MIN_TOUCH_TARGET, spacing } from '../../shared/theme/tokens';
+import { fonts } from '../../shared/theme/typography';
+import { useScaledStyles } from '../../shared/theme/useScaledStyles';
+
+/**
+ * Collapsible container for the workout screen's bottom dock (rest timer, ratings, hold, actions).
+ * When minimized it collapses to a single compact bar that still surfaces any running timer.
+ */
+export function WorkoutDockFrame({
+  minimized,
+  onToggle,
+  activeTimer = false,
+  summaryLabel,
+  summaryValue,
+  children,
+}: {
+  minimized: boolean;
+  onToggle: () => void;
+  /** Highlights the minimized bar in hero colours while a rest or hold timer is running. */
+  activeTimer?: boolean;
+  summaryLabel: string;
+  summaryValue?: ReactNode;
+  children: ReactNode;
+}) {
+  const styles = useScaledStyles(baseStyles);
+  const { t } = useTranslation();
+  const { palette } = useTheme();
+
+  if (minimized) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('liveWorkout.expandDock')}
+        accessibilityState={{ expanded: false }}
+        hitSlop={{ top: 8, bottom: 8 }}
+        onPress={() => { tapFeedback(); onToggle(); }}
+        style={({ pressed }) => [
+          styles.minimized,
+          activeTimer
+            ? { backgroundColor: palette.hero, borderColor: palette.hero }
+            : { backgroundColor: palette.surface, borderColor: palette.border },
+          pressed && { opacity: 0.8 },
+        ]}
+      >
+        <View style={styles.minLeft}>
+          {activeTimer ? <Icon name="timer-outline" size={18} color={palette.heroText} /> : null}
+          <Text numberOfLines={1} style={[styles.minLabel, { color: activeTimer ? palette.heroText : palette.text }]}>
+            {summaryLabel}
+          </Text>
+        </View>
+        <View style={styles.minRight}>
+          {summaryValue}
+          <Icon name="chevron-up" size={18} color={activeTimer ? palette.heroText : palette.textMuted} />
+        </View>
+      </Pressable>
+    );
+  }
+
+  return (
+    <View style={styles.expanded}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('liveWorkout.minimizeDock')}
+        accessibilityState={{ expanded: true }}
+        hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}
+        onPress={() => { tapFeedback(); onToggle(); }}
+        style={({ pressed }) => [styles.handle, pressed && { opacity: 0.6 }]}
+      >
+        <View style={[styles.pill, { backgroundColor: palette.border }]} />
+        <Icon name="chevron-down" size={16} color={palette.textMuted} />
+      </Pressable>
+      <View style={styles.body}>{children}</View>
+    </View>
+  );
+}
+
+const baseStyles = StyleSheet.create({
+  expanded: { gap: spacing.xs },
+  handle: { minHeight: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs },
+  pill: { width: 32, height: 4, borderRadius: 2 },
+  body: { gap: spacing.md },
+  minimized: {
+    minHeight: MIN_TOUCH_TARGET,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    borderWidth: 1,
+    borderRadius: instrument.radius,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+  },
+  minLeft: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexShrink: 1, minWidth: 0 },
+  minRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexShrink: 0 },
+  minLabel: { fontFamily: fonts.semibold, fontSize: 14, flexShrink: 1 },
+});

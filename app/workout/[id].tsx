@@ -111,6 +111,7 @@ import { workoutSections } from '../../src/features/session/workoutGroups';
 import { WorkoutNote, WorkoutNoteSheet, type WorkoutNoteKind } from '../../src/features/session/WorkoutNote';
 import { WorkoutHeader } from '../../src/features/session/WorkoutHeader';
 import { FreeRestBar } from '../../src/features/session/FreeRestBar';
+import { WorkoutDockFrame } from '../../src/features/session/WorkoutDock';
 import { WorkoutMenuSheet } from '../../src/features/session/WorkoutMenuSheet';
 import { RateSetStrip } from '../../src/features/session/RateSetStrip';
 import { TotalGoalSheet } from '../../src/features/session/TotalGoalSheet';
@@ -296,6 +297,7 @@ export default function WorkoutScreen() {
   const [showRpe] = useState(() => readBooleanPreference(RPE_PROMPT_KEY, true));
   const [loadNotice, setLoadNotice] = useState<string | null>(null);
   const [footerHeight, setFooterHeight] = useState(0);
+  const [dockMinimized, setDockMinimized] = useState(false);
 
 
   const previousKey = useRef<string | null>(null);
@@ -956,6 +958,36 @@ export default function WorkoutScreen() {
     );
   };
 
+  const dockActiveTimer = Boolean(hold.active || restEndsAt !== null);
+  const dockSummaryLabel = timedView && timed.plan
+    ? timedView.exercise
+    : emomView
+      ? emomBadge(emomView.phase, emom.plan!, t)
+      : hold.active
+        ? hold.active.phase.phase === 'countdown'
+          ? t('logger.getReady')
+          : hold.active.mode === 'target'
+            ? t('logger.holdingTarget', { time: formatClock(hold.active.targetSec) })
+            : t('logger.holding')
+        : restEndsAt !== null
+          ? next?.name ? t('liveWorkout.restingNext', { name: next.name }) : t('logger.resting')
+          : freeRest
+            ? t('totalGoal.freeRest')
+            : focused
+              ? focusedOpenSet
+                ? (focusedTimedSet ? t('simple.startHold', { set: focusedOpenLabel }) : t('simple.logSet', { set: focusedOpenLabel }))
+                : nextOther ? t('simple.nextExercise', { name: nextOther.name }) : t('workout.finish')
+              : resumeExercise
+                ? t(completedCount === 0 ? 'liveWorkout.startExercise' : 'liveWorkout.resumeExercise', { name: resumeExercise.name })
+                : t('workout.finish');
+  const dockSummaryValue = hold.active
+    ? <Text style={[styles.minTimerValue, { color: palette.heroText }]}>{holdDisplay(hold.active)}</Text>
+    : restEndsAt !== null
+      ? <RestCountdown key={restEndsAt} endsAt={restEndsAt} voiceCues={voiceCues} onEnd={endRest} compact />
+      : freeRest
+        ? <FreeRestElapsed since={freeRest.since} />
+        : null;
+
   return (
     <View style={[styles.root, { backgroundColor: background }]}>
       <Screen
@@ -964,64 +996,72 @@ export default function WorkoutScreen() {
         backgroundColor={background}
         footerColor={footerColor}
         columnStyle={styles.workoutColumn}
-        footerAccessory={<View key={`dock-${scaleKey}`} style={styles.dockStack} onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}>
-          {timedView && timed.plan ? (
-            <TimedMethodMiniDock exercise={timedView.exercise} phase={timedView.phase} plan={timed.plan} onOpen={() => setTimedStage(true)} />
-          ) : emomView ? (
-            <EmomMiniDock view={emomView} label={emomBadge(emomView.phase, emom.plan!, t)} onOpen={() => setEmomStage(true)} />
-          ) : hold.active || restEndsAt !== null ? (
-            <>
-              {restEndsAt !== null && rateTarget && showRatings ? (
-                <RateSetStrip
-                  key={rateTarget.set.id}
-                  setLabel={rateTarget.label}
-                  rpe={rateTarget.set.rpe}
-                  target={rateTarget.set.targetRpe}
-                  form={rateTarget.set.formRating}
-                  showRpe={showRpe}
-                  onRpe={(value) => void saveRpe(rateTarget.set, value)}
-                  onForm={(value) => void saveFormRating(rateTarget.set, value)}
-                  onMore={() => openSetOptions(rateTarget.exercise, rateTarget.set)}
+        footerAccessory={<View key={`dock-${scaleKey}`} onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}>
+          <WorkoutDockFrame
+            minimized={dockMinimized}
+            onToggle={() => setDockMinimized((current) => !current)}
+            activeTimer={dockActiveTimer}
+            summaryLabel={dockSummaryLabel}
+            summaryValue={dockSummaryValue}
+          >
+            {timedView && timed.plan ? (
+              <TimedMethodMiniDock exercise={timedView.exercise} phase={timedView.phase} plan={timed.plan} onOpen={() => setTimedStage(true)} />
+            ) : emomView ? (
+              <EmomMiniDock view={emomView} label={emomBadge(emomView.phase, emom.plan!, t)} onOpen={() => setEmomStage(true)} />
+            ) : hold.active || restEndsAt !== null ? (
+              <>
+                {restEndsAt !== null && rateTarget && showRatings ? (
+                  <RateSetStrip
+                    key={rateTarget.set.id}
+                    setLabel={rateTarget.label}
+                    rpe={rateTarget.set.rpe}
+                    target={rateTarget.set.targetRpe}
+                    form={rateTarget.set.formRating}
+                    showRpe={showRpe}
+                    onRpe={(value) => void saveRpe(rateTarget.set, value)}
+                    onForm={(value) => void saveFormRating(rateTarget.set, value)}
+                    onMore={() => openSetOptions(rateTarget.exercise, rateTarget.set)}
+                  />
+                ) : null}
+                <TimerBar
+                  hold={hold.active}
+                  restEndsAt={restEndsAt}
+                  voiceCues={voiceCues}
+                  onRestEnd={endRest}
+                  onFinishHold={() => void finishCurrentHold()}
+                  onForceHold={holdingSetId ? () => void completeHoldManually(holdingSetId) : undefined}
+                  onExtend={() => adjustRest(REST_STEP_SEC)}
+                  onReduce={() => adjustRest(-REST_STEP_SEC)}
+                  onSkip={skipRest}
+                  nextName={next?.name}
                 />
-              ) : null}
-              <TimerBar
-                hold={hold.active}
-                restEndsAt={restEndsAt}
-                voiceCues={voiceCues}
-                onRestEnd={endRest}
-                onFinishHold={() => void finishCurrentHold()}
-                onForceHold={holdingSetId ? () => void completeHoldManually(holdingSetId) : undefined}
-                onExtend={() => adjustRest(REST_STEP_SEC)}
-                onReduce={() => adjustRest(-REST_STEP_SEC)}
-                onSkip={skipRest}
-                nextName={next?.name}
-              />
-            </>
-          ) : freeRest ? (
-            <FreeRestBar since={freeRest.since} restSec={freeRest.restSec} onStartRest={() => startRestTimer(freeRest.restSec)} onClose={() => setFreeRest(null)} />
-          ) : null}
-          {focused ? (hold.active || restEndsAt !== null ? null : (
-            <View style={styles.logAction}>
-              {focusedOpenSet ? (
-                <ActionButton
-                  icon={focusedTimedSet ? 'play' : 'checkmark'}
-                  label={focusedTimedSet ? t('simple.startHold', { set: focusedOpenLabel }) : t('simple.logSet', { set: focusedOpenLabel })}
-                  accessibilityHint={canForceFocusedHold ? t('logger.holdLongPressHint') : undefined}
-                  longPressLabel={canForceFocusedHold ? t('logger.markDoneNoTimer') : undefined}
-                  onLongPress={canForceFocusedHold ? () => void completeHoldManually(focusedOpenSet.id) : undefined}
-                  onPress={() => {
-                    tapFeedback('success');
-                    if (focusedTimedSet) startHoldFor(focusedOpenSet);
-                    else void completeHoldManually(focusedOpenSet.id);
-                  }}
-                />
-              ) : nextOther ? (
-                <ActionButton icon="arrow-forward" label={t('simple.nextExercise', { name: nextOther.name })} onPress={() => openExercise(nextOther)} />
-              ) : (
-                <ActionButton icon="flag" label={t('workout.finish')} onPress={() => setFinishOpen(true)} />
-              )}
-            </View>
-          )) : actions}
+              </>
+            ) : freeRest ? (
+              <FreeRestBar since={freeRest.since} restSec={freeRest.restSec} onStartRest={() => startRestTimer(freeRest.restSec)} onClose={() => setFreeRest(null)} />
+            ) : null}
+            {focused ? (hold.active || restEndsAt !== null ? null : (
+              <View style={styles.logAction}>
+                {focusedOpenSet ? (
+                  <ActionButton
+                    icon={focusedTimedSet ? 'play' : 'checkmark'}
+                    label={focusedTimedSet ? t('simple.startHold', { set: focusedOpenLabel }) : t('simple.logSet', { set: focusedOpenLabel })}
+                    accessibilityHint={canForceFocusedHold ? t('logger.holdLongPressHint') : undefined}
+                    longPressLabel={canForceFocusedHold ? t('logger.markDoneNoTimer') : undefined}
+                    onLongPress={canForceFocusedHold ? () => void completeHoldManually(focusedOpenSet.id) : undefined}
+                    onPress={() => {
+                      tapFeedback('success');
+                      if (focusedTimedSet) startHoldFor(focusedOpenSet);
+                      else void completeHoldManually(focusedOpenSet.id);
+                    }}
+                  />
+                ) : nextOther ? (
+                  <ActionButton icon="arrow-forward" label={t('simple.nextExercise', { name: nextOther.name })} onPress={() => openExercise(nextOther)} />
+                ) : (
+                  <ActionButton icon="flag" label={t('workout.finish')} onPress={() => setFinishOpen(true)} />
+                )}
+              </View>
+            )) : actions}
+          </WorkoutDockFrame>
         </View>}
       >
         <Fragment key={scaleKey}>
@@ -1617,6 +1657,7 @@ function TimerBar({ hold, restEndsAt, voiceCues, onRestEnd, onFinishHold, onForc
   const styles = useScaledStyles(baseStyles);
   const { t } = useTranslation();
   const { palette, largeText } = useTheme();
+  const [collapsed, setCollapsed] = useState(false);
   if (hold === null && restEndsAt === null) return null;
   const holding = hold !== null;
   const countingDown = hold?.phase.phase === 'countdown';
@@ -1627,18 +1668,38 @@ function TimerBar({ hold, restEndsAt, voiceCues, onRestEnd, onFinishHold, onForc
       : hold.mode === 'target'
         ? t('logger.holdingTarget', { time: formatClock(hold.targetSec) })
         : t('logger.holding');
+  const isCollapsed = !holding && collapsed;
   return (
     <View style={[styles.timerBar, { backgroundColor: palette.hero }]}>
       <View style={[styles.timerInner, largeText && styles.timerInnerStacked]}>
-        <View style={[styles.timerReadout, largeText && styles.timerReadoutCompact]}>
-          <Text numberOfLines={2} style={[styles.timerLabel, largeText && styles.timerLabelCompact, { color: palette.heroText }]}>{label}</Text>
-          {hold || restEndsAt === null
-            ? <Text style={[styles.timerValue, { color: palette.heroText }]}>{hold ? holdDisplay(hold) : ''}</Text>
-            : <RestCountdown key={restEndsAt} endsAt={restEndsAt} voiceCues={voiceCues} onEnd={onRestEnd} />}
-        </View>
+        {holding ? (
+          <View style={[styles.timerReadout, largeText && styles.timerReadoutCompact]}>
+            <Text numberOfLines={2} style={[styles.timerLabel, largeText && styles.timerLabelCompact, { color: palette.heroText }]}>{label}</Text>
+            <Text style={[styles.timerValue, { color: palette.heroText }]}>{holdDisplay(hold)}</Text>
+          </View>
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            accessibilityState={{ expanded: !isCollapsed }}
+            hitSlop={{ top: 8, bottom: 8 }}
+            onPress={() => { tapFeedback(); setCollapsed((current) => !current); }}
+            style={({ pressed }) => [
+              styles.timerReadout,
+              (largeText || isCollapsed) && styles.timerReadoutCompact,
+              pressed && { opacity: 0.8 },
+            ]}
+          >
+            <Text numberOfLines={isCollapsed ? 1 : 2} style={[styles.timerLabel, (largeText || isCollapsed) && styles.timerLabelCompact, { color: palette.heroText }]}>{label}</Text>
+            <View style={styles.timerValueRow}>
+              {restEndsAt !== null ? <RestCountdown key={restEndsAt} endsAt={restEndsAt} voiceCues={voiceCues} onEnd={onRestEnd} compact={isCollapsed} /> : null}
+              <Icon name={isCollapsed ? 'chevron-down' : 'chevron-up'} size={16} color={palette.heroText} />
+            </View>
+          </Pressable>
+        )}
         {holding ? (
           <TimerAction label={countingDown ? t('common.cancel') : t('logger.doneHold')} filled onPress={onFinishHold} onLongPress={onForceHold} />
-        ) : (
+        ) : isCollapsed ? null : (
           <View style={styles.timerActions}>
             <TimerAction label={t('logger.subtractTime')} onPress={onReduce} />
             <TimerAction label={t('logger.addTime')} onPress={onExtend} />
@@ -1650,7 +1711,7 @@ function TimerBar({ hold, restEndsAt, voiceCues, onRestEnd, onFinishHold, onForc
   );
 }
 
-function RestCountdown({ endsAt, voiceCues, onEnd }: { endsAt: number; voiceCues: boolean; onEnd: () => void }) {
+function RestCountdown({ endsAt, voiceCues, onEnd, compact = false }: { endsAt: number; voiceCues: boolean; onEnd: () => void; compact?: boolean }) {
   const styles = useScaledStyles(baseStyles);
   const { t, i18n } = useTranslation();
   const { palette } = useTheme();
@@ -1675,7 +1736,18 @@ function RestCountdown({ endsAt, voiceCues, onEnd }: { endsAt: number; voiceCues
     }, 1000);
     return () => clearInterval(timer);
   }, [endsAt, i18n.resolvedLanguage, t]);
-  return <Text style={[styles.timerValue, { color: palette.heroText }]}>{formatClock(seconds)}</Text>;
+  return <Text style={[compact ? styles.minTimerValue : styles.timerValue, { color: palette.heroText }]}>{formatClock(seconds)}</Text>;
+}
+
+function FreeRestElapsed({ since }: { since: number }) {
+  const styles = useScaledStyles(baseStyles);
+  const { palette } = useTheme();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return <Text style={[styles.minTimerValue, { color: palette.text }]}>{formatClock(Math.max(0, Math.floor((now - since) / 1000)))}</Text>;
 }
 
 function TimerAction({ label, filled = false, onPress, onLongPress }: { label: string; filled?: boolean; onPress: () => void; onLongPress?: () => void }) {
@@ -1765,6 +1837,8 @@ const baseStyles = StyleSheet.create({
   timerLabel: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 16, opacity: 0.9 },
   timerLabelCompact: { flex: 1, minWidth: 0 },
   timerValue: { fontFamily: fonts.monoBold, fontSize: 24, lineHeight: 28, fontVariant: ['tabular-nums'] },
+  timerValueRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  minTimerValue: { fontFamily: fonts.monoBold, fontSize: 18, lineHeight: 22, fontVariant: ['tabular-nums'] },
   timerInnerStacked: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'stretch' },
   timerReadout: { flexGrow: 1, flexShrink: 1, minWidth: 100, minHeight: MIN_TOUCH_TARGET, justifyContent: 'center', gap: spacing.xs },
   timerReadoutCompact: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 36, gap: spacing.sm },

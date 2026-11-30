@@ -188,28 +188,32 @@ function StaticRow(props: LedgerRowProps & { done: boolean }) {
   const next = !done && props.next;
   const muted = !done && !next;
   const color = muted ? palette.textMuted : palette.text;
-  if (props.live) return (
-    <Pressable accessibilityRole="button" accessibilityLabel={summary(t, props, done ? 'rowDone' : 'rowUpcoming', name)}
-      onPress={() => { tapFeedback(); props.onOpen(); }} onLongPress={props.onMenu}
-      style={[styles.row, styles.liveRow, props.progression && styles.progressionRow, { borderBottomColor: palette.border, backgroundColor: props.active || props.progression ? palette.accentSoft : palette.surface }]}>
-      <View style={styles.liveRowNumber}>
-        <Text style={[styles.figure, { color: props.active ? palette.accentStrong : color }]}>{props.warmup ? setText(props.label, props.side) : setText(props.label, props.side).padStart(2, '0')}</Text>
-        {props.note ? <Icon name="document-text-outline" size={13} color={palette.accentStrong} /> : null}
-        {props.record ? <Icon name="trophy-outline" size={13} color={palette.record} /> : null}
-      </View>
-      <Text style={[styles.figure, styles.colField, { color }]}>{[props.value, props.units].filter(Boolean).join(' ')}</Text>
-      {withLoad ? <View style={styles.colField}>
-        <Text style={[styles.figure, { color }]}>{props.load ? `${props.load} kg` : '—'}</Text>
-        {props.bands?.colors.length ? <View style={styles.bandsCell}>
-          <Swatches colors={props.bands.colors} />
-          <Text style={[styles.small, { color: palette.textMuted }]}>{props.bands.assist ? `−${props.bands.assist} kg` : '?'}</Text>
+  if (props.live) {
+    const current = Boolean(props.active || next);
+    return (
+      <Pressable accessibilityRole="button" accessibilityLabel={summary(t, props, done ? 'rowDone' : 'rowUpcoming', name)}
+        accessibilityState={{ expanded: Boolean(props.active) }}
+        onPress={() => { tapFeedback(); props.onOpen(); }} onLongPress={props.onMenu}
+        style={[styles.row, styles.liveRow, props.progression && styles.progressionRow, { borderBottomColor: palette.border, backgroundColor: current || props.progression ? palette.accentSoft : palette.surface }]}>
+        <View style={styles.liveRowNumber}>
+          <Text style={[styles.figure, { color: current ? palette.accentStrong : color }]}>{props.warmup ? setText(props.label, props.side) : setText(props.label, props.side).padStart(2, '0')}</Text>
+          {props.note ? <Icon name="document-text-outline" size={13} color={palette.accentStrong} /> : null}
+          {props.record ? <Icon name="trophy-outline" size={13} color={palette.record} /> : null}
+        </View>
+        <Text style={[styles.figure, styles.colField, { color }]}>{[props.value, props.units].filter(Boolean).join(' ')}</Text>
+        {withLoad ? <View style={styles.colField}>
+          <Text style={[styles.figure, { color }]}>{props.load ? `${props.load} kg` : '—'}</Text>
+          {props.bands?.colors.length ? <View style={styles.bandsCell}>
+            <Swatches colors={props.bands.colors} />
+            <Text style={[styles.small, { color: palette.textMuted }]}>{props.bands.assist ? `−${props.bands.assist} kg` : '?'}</Text>
+          </View> : null}
         </View> : null}
-      </View> : null}
-      <View style={styles.colDone}><Icon name={done && !props.active ? 'checkmark' : props.active ? 'chevron-down' : 'chevron-forward'}
-        size={17} color={done && !props.active ? palette.success : props.active ? palette.accentStrong : palette.textMuted} /></View>
-      {props.progression ? <Text style={[styles.progression, styles.progressionLine, { color: palette.accentStrong }]}>{props.progression}</Text> : null}
-    </Pressable>
-  );
+        <View style={styles.colDone}><Icon name={done && !props.active ? 'checkmark' : props.active ? 'chevron-down' : 'chevron-forward'}
+          size={17} color={done && !props.active ? palette.success : current ? palette.accentStrong : palette.textMuted} /></View>
+        {props.progression ? <Text style={[styles.progression, styles.progressionLine, { color: palette.accentStrong }]}>{props.progression}</Text> : null}
+      </Pressable>
+    );
+  }
   return (
     <Pressable
       accessibilityRole="button"
@@ -288,7 +292,7 @@ export function LedgerActiveRow(props: LedgerActiveRowProps) {
   return props.live ? <LiveSetEditor {...props} live={props.live} /> : <ClassicLedgerActiveRow {...props} />;
 }
 
-function LiveSetEditor({ live, note, bands, side, valueField, valueDown, valueUp, loadField, loadDown, loadUp, withLoad, onMenu }: LedgerActiveRowProps & { live: NonNullable<LedgerActiveRowProps['live']> }) {
+function LiveSetEditor({ label, live, note, bands, side, valueField, valueDown, valueUp, loadField, loadDown, loadUp, withLoad, onFold, onMenu }: LedgerActiveRowProps & { live: NonNullable<LedgerActiveRowProps['live']> }) {
   const { t } = useTranslation();
   const styles = useScaledStyles(baseStyles);
   const { palette, largeText } = useTheme();
@@ -331,12 +335,26 @@ function LiveSetEditor({ live, note, bands, side, valueField, valueDown, valueUp
       <Text style={[styles.sideTagText, { color: current ? palette.accentText : palette.accentStrong }]}>{letter}</Text>
     </View>;
   };
-  return <Pressable accessible={false} accessibilityRole="none" onLongPress={onMenu} delayLongPress={450}
+  return <Pressable accessible={false} accessibilityRole="none" onPress={onFold ? () => { tapFeedback(); onFold(); } : undefined} onLongPress={onMenu} delayLongPress={450}
     style={[styles.editor, { backgroundColor: palette.accentSoft, borderColor: palette.accentStrong }]}>
-    {live.badge || side ? (
+    {live.badge || side || onFold ? (
       <View style={styles.editorTop}>
-        {live.badge ? <Text style={[styles.editorBadge, { color: palette.accentStrong }]}>{live.badge}</Text> : null}
-        {side ? <View accessible accessibilityLabel={side === 'L' ? t('logger.sideLeft') : t('logger.sideRight')} style={styles.sideTags}>{sideTag('L')}{sideTag('R')}</View> : null}
+        {live.badge ? <Text style={[styles.editorBadge, { color: palette.accentStrong }]}>{live.badge}</Text> : <View />}
+        <View style={styles.editorTopRight}>
+          {side ? <View accessible accessibilityLabel={side === 'L' ? t('logger.sideLeft') : t('logger.sideRight')} style={styles.sideTags}>{sideTag('L')}{sideTag('R')}</View> : null}
+          {onFold ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('ledger.fold', { label: setText(label, side) })}
+              accessibilityState={{ expanded: true }}
+              hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}
+              onPress={() => { tapFeedback(); onFold(); }}
+              style={({ pressed }) => [styles.editorFoldBtn, pressed && { opacity: 0.6 }]}
+            >
+              <Icon name="chevron-up" size={18} color={palette.accentStrong} />
+            </Pressable>
+          ) : null}
+        </View>
       </View>
     ) : null}
     <View style={[styles.liveFields, largeText && styles.liveFieldsStack]}>
@@ -510,6 +528,8 @@ const baseStyles = StyleSheet.create({
   liveRowNumber: { minWidth: MIN_TOUCH_TARGET, width: 52, flexDirection: 'row', flexWrap: 'wrap', gap: 3, alignItems: 'center' },
   editor: { borderWidth: 1, borderRadius: radii.control, margin: spacing.sm, padding: spacing.md, gap: spacing.md },
   editorTop: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  editorTopRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  editorFoldBtn: { minWidth: 28, minHeight: 28, alignItems: 'center', justifyContent: 'center' },
   editorBadge: { fontFamily: fonts.monoSemibold, fontSize: 12, lineHeight: 16, letterSpacing: 0.7, textTransform: 'uppercase', flexShrink: 1 },
   sideTags: { flexDirection: 'row', gap: 4 },
   sideTag: { minWidth: 28, minHeight: 24, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },

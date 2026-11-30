@@ -257,7 +257,7 @@ export function ExerciseCard({ handle, exercise, collapsed, onToggleCollapsed, p
   });
   // Completing or reopening a set lets the focus move to the next set to do.
   // Completing a set drops every manual choice: the done set folds and the next one opens by itself.
-  const complete = (set: SessionSet) => { setPicked(null); setExpanded(new Map()); onComplete(set); };
+  const complete = (set: SessionSet) => { setPicked(null); setExpanded(new Map()); setFolded(new Set()); onComplete(set); };
   const uncomplete = (set: SessionSet) => { setPicked(null); forget(set.id); onUncomplete(set); };
   // Sets where "+ kg" was tapped: a set with no load shows only that chip until then.
   const [loadShown, setLoadShown] = useState<ReadonlySet<string>>(() => new Set());
@@ -800,7 +800,11 @@ export function ExerciseCard({ handle, exercise, collapsed, onToggleCollapsed, p
       const described = set.bands.length > 0 ? describeBands?.(set) ?? null : null;
       const assist = set.bands.length === 0 ? null : set.assistKg === null ? null : formatNumber(set.assistKg);
       const bands = described ? { colors: described.colors, assist } : null;
-      const openSet = () => { tapFeedback(); unfold(set.id); setPicked({ id: set.id, done }); };
+      const openSet = () => {
+        tapFeedback();
+        if (setInHand(set)) toggleFold(set.id);
+        else { unfold(set.id); setPicked({ id: set.id, done }); }
+      };
       // A folded set in hand shows as a plain row; tapping it opens it again (unfold).
       const inHand = !summaryOnly && setInHand(set);
       // Every ledger row swipes: right completes (or reopens a done set), left removes it.
@@ -827,7 +831,7 @@ export function ExerciseCard({ handle, exercise, collapsed, onToggleCollapsed, p
 
         return done
           ? swipe(<LedgerDoneRow {...row} rpe={showRatings && set.rpe !== null ? formatRpe(set.rpe) : null} />, 'ld')
-          : swipe(<LedgerUpcomingRow {...row} next={set.id === nextSetId} />, 'lu');
+          : swipe(<LedgerUpcomingRow {...row} next={set.id === nextSetId || hold?.setId === set.id} />, 'lu');
       }
       const restSec = set.restSec ?? defaultRest;
       if (liveLayout) {
@@ -849,6 +853,7 @@ export function ExerciseCard({ handle, exercise, collapsed, onToggleCollapsed, p
         return <LedgerActiveRow
           key={`${set.id}-${layoutScale}-${textIsLarge ? 1 : 0}`}
           label={label} side={side} warmup={set.kind === 'warmup'} withLoad={withLoad && (exercise.metric.endsWith('_load') || set.addedLoadKg !== 0)}
+          onFold={() => toggleFold(set.id)}
           onComplete={() => complete(set)} onMenu={openMenu}
           valueField={valueField} valueDown={valueDown} valueUp={valueUp}
           loadField={loadField} loadDown={loadDown} loadUp={loadUp}

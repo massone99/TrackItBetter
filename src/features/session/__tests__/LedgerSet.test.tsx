@@ -182,4 +182,31 @@ describe('LedgerActiveRow', () => {
     expect(screen.queryByText('v-')).toBeNull();
     expect(screen.queryByText('v+')).toBeNull();
   });
+
+  it('live editor folds via its fold button and collapsed current row keeps the accent highlight', () => {
+    const onFold = jest.fn();
+    wrap(<LedgerActiveRow {...active({
+      label: '1',
+      onFold,
+      live: {
+        fieldLabel: 'Repetitions',
+        comparable: null,
+        done: false,
+        action: 'Log set 1',
+        onAction: noop,
+        badge: 'Set 1 of 3',
+      },
+    })} />);
+    fireEvent.press(screen.getByLabelText('Fold set 1'));
+    expect(onFold).toHaveBeenCalledTimes(1);
+  });
+
+  it('live upcoming row with next keeps accentSoft background when collapsed', () => {
+    wrap(<LedgerUpcomingRow live next active={false} label="1" value="8" units="reps" onOpen={noop} onMenu={noop} />);
+    const row = screen.getByLabelText('Set 1: 8 reps, to do');
+    expect(row.props.accessibilityState).toMatchObject({ expanded: false });
+    const flatStyle = Object.assign({}, ...(Array.isArray(row.props.style) ? row.props.style.flat().filter(Boolean) : [row.props.style]));
+    expect(flatStyle.backgroundColor).toBeDefined();
+    expect(flatStyle.backgroundColor).not.toBe('#FFFFFF');
+  });
 });

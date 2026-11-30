@@ -119,6 +119,30 @@ describe('active set in focus mode', () => {
     expect(screen.queryByText(/Progression · 8/)).toBeNull();
   });
 
+  it.each(['inline', 'standalone'] as const)('collapses and re-expands the current set while keeping its blue highlight in %s layout', (liveLayout) => {
+    show([set(1), set(2)], { liveLayout });
+    // Initially Set 1 is open (expanded).
+    expect(screen.getByLabelText('Fold set 1')).toBeTruthy();
+    if (liveLayout === 'inline') {
+      // Pressing the current set row collapses the editor.
+      fireEvent.press(screen.getByLabelText('Set 1: 8 reps, to do'));
+    } else {
+      // Pressing the fold button on the active editor collapses it to a row.
+      fireEvent.press(screen.getByLabelText('Fold set 1'));
+    }
+    expect(screen.queryByLabelText('Fold set 1')).toBeNull();
+    // Collapsed Set 1 row keeps the current-set blue tint and reports expanded: false.
+    const collapsedRow = screen.getByLabelText('Set 1: 8 reps, to do');
+    expect(collapsedRow.props.accessibilityState).toMatchObject({ expanded: false });
+    const flatStyle = Object.assign({}, ...(Array.isArray(collapsedRow.props.style) ? collapsedRow.props.style.flat().filter(Boolean) : [collapsedRow.props.style]));
+    const upcomingRow = screen.getByLabelText('Set 2: 8 reps, to do');
+    const upcomingStyle = Object.assign({}, ...(Array.isArray(upcomingRow.props.style) ? upcomingRow.props.style.flat().filter(Boolean) : [upcomingRow.props.style]));
+    expect(flatStyle.backgroundColor).not.toBe(upcomingStyle.backgroundColor);
+    // Pressing the collapsed current set re-expands it.
+    fireEvent.press(collapsedRow);
+    expect(screen.getByLabelText('Fold set 1')).toBeTruthy();
+  });
+
   it('long pressing a running hold completes the set manually', () => {
     const timedSet = set(1, { durationSec: 30, reps: null });
     const onComplete = jest.fn();
