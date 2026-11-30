@@ -66,7 +66,7 @@ import { readTimedNarration, writeTimedConfig, writeTimedNarration } from '../..
 import { timedSidesFor } from '../../src/domain/timedMethod';
 import type { ActiveWorkout, PreviousPerformance, PreviousSetValues, RemovedRows, SessionExercise, SessionSet, SwitchSnapshot } from '../../src/features/session/repository';
 import { defaultHoldMode, rememberHoldMode, useHoldTimer, type ActiveHold } from '../../src/features/session/useHoldTimer';
-import { adjustedRest, REST_STEP_SEC } from '../../src/domain/restTimer';
+import { adjustedRest, elapsedRestSeconds, REST_STEP_SEC } from '../../src/domain/restTimer';
 import { ExerciseBlockField } from '../../src/features/session/ExerciseBlockField';
 import { SetBandsField } from '../../src/features/equipment/SetBandsField';
 import { IncompletePairsSheet } from '../../src/features/session/IncompletePairsSheet';
@@ -167,8 +167,8 @@ export default function WorkoutScreen() {
   const [replacing, setReplacing] = useState<SessionExercise | null>(null);
   // A rest keeps running when the screen is left: its end time lives outside the component.
   const [restEndsAt, setRestEndsAt] = useState<number | null>(() => {
-    const endsAt = id ? runningRests.get(id) : undefined;
-    return endsAt && endsAt > Date.now() ? endsAt : null;
+    const running = id ? runningRests.get(id) : undefined;
+    return running && running.endsAt > Date.now() ? running.endsAt : null;
   });
   // Hold mode chosen per set during this session; unset sets follow the current session/device preference.
   const [sessionHoldMode, setSessionHoldMode] = useState<HoldMode>(() => defaultHoldMode());
@@ -213,7 +213,7 @@ export default function WorkoutScreen() {
   const [discardOpen, setDiscardOpen] = useState(false);
   const [pairsOpen, setPairsOpen] = useState(false);
   // Self-regulated rest under a total goal: when the clock started, and the rest offered on demand.
-  const [freeRest, setFreeRest] = useState<{ since: number; restSec: number } | null>(null);
+  const [freeRest, setFreeRest] = useState<{ since: number; restSec: number; setId: string } | null>(null);
   const [totalFor, setTotalFor] = useState<SessionExercise | null>(null);
   const [optionsEntryId, setOptionsEntryId] = useState<string | null>(null);
   // Which sub-view of the exercise menu is open: null for the main settings sheet, or a secondary view.
@@ -412,9 +412,15 @@ export default function WorkoutScreen() {
 
   /** The rest ran out: the countdown itself lives in the timer bar, so only it re-renders each second. */
   const endRest = () => {
+    const running = id ? runningRests.get(id) : undefined;
     setRestEndsAt(null);
     if (id) runningRests.delete(id);
     playBeep('done');
+    if (running?.setId) {
+      const elapsed = elapsedRestSeconds(running.startedAt, nowMs());
+      patchSet(running.setId, { restSec: elapsed });
+      void updateSet(running.setId, 'restSec', elapsed).catch(() => undefined);
+    }
   };
 
   const toggleVoiceCues = () => {
@@ -441,15 +447,19 @@ export default function WorkoutScreen() {
     await refresh(workout.id);
   };
 
-  // The set whose rest is running and its total so far: the +/- steps are saved on that set as its rest.
-  const restOf = useRef<{ setId: string; total: number } | null>(null);
   const startRestTimer = (seconds: number, setId?: string) => {
-    if (setId) restOf.current = { setId, total: Math.floor(seconds) };
-    setFreeRest(null);
+    const now = nowMs();
     const duration = Math.max(1, Math.floor(seconds));
-    const endsAt = nowMs() + duration * 1000;
+    const existing = id ? runningRests.get(id) : undefined;
+    const meta = setId
+      ? { setId, startedAt: now, total: duration }
+      : existing
+        ? { setId: existing.setId, startedAt: existing.startedAt, total: existing.total }
+        : { setId: null, startedAt: now, total: duration };
+    setFreeRest(null);
+    const endsAt = now + duration * 1000;
     setRestEndsAt(endsAt);
-    if (id) runningRests.set(id, endsAt);
+    if (id) runningRests.set(id, { ...meta, endsAt });
     void scheduleRestFinishedNotification(duration, {
       title: t('workout.restDoneTitle'), body: t('workout.restDoneBody'), countdown: t('workout.restCountdown'), channel: t('workout.restChannel'),
     }).catch(() => undefined);
@@ -459,15 +469,33 @@ export default function WorkoutScreen() {
   const adjustRest = (deltaSec: number) => {
     if (restEndsAt === null) return;
     const remaining = adjustedRest(restEndsAt, nowMs(), deltaSec);
-    const owner = restOf.current;
-    if (owner) {
+    const owner = id ? runningRests.get(id) : undefined;
+    if (owner?.setId) {
       const total = Math.max(0, Math.min(3600, owner.total + deltaSec));
-      restOf.current = { setId: owner.setId, total };
+      if (id) runningRests.set(id, { ...owner, total });
       void updateSet(owner.setId, 'restSec', total).catch(() => undefined);
     }
     if (remaining === null) { skipRest(); return; }
     void cancelRestFinishedNotification().catch(() => undefined);
     startRestTimer(remaining);
+  };
+
+  /** When the next set is logged before a running rest ends, save the actual elapsed rest on the previous set (used for shorter-rest mini-PRs). */
+  const recordElapsedRestIfRunning = async (nextSetId: string) => {
+    const now = nowMs();
+    const running = restEndsAt !== null && id ? runningRests.get(id) : undefined;
+    if (running?.setId && running.setId !== nextSetId) {
+      const elapsed = elapsedRestSeconds(running.startedAt, now);
+      runningRests.delete(id!);
+      patchSet(running.setId, { restSec: elapsed });
+      await updateSet(running.setId, 'restSec', elapsed).catch(() => undefined);
+      return;
+    }
+    if (freeRest && freeRest.setId !== nextSetId) {
+      const elapsed = elapsedRestSeconds(freeRest.since, now);
+      patchSet(freeRest.setId, { restSec: elapsed });
+      await updateSet(freeRest.setId, 'restSec', elapsed).catch(() => undefined);
+    }
   };
 
   const skipRest = () => {
@@ -612,7 +640,7 @@ export default function WorkoutScreen() {
     if (exercise?.totalTarget != null) {
       setRestEndsAt(null);
       void cancelRestFinishedNotification().catch(() => undefined);
-      setFreeRest({ since: nowMs(), restSec: restAfter(setId) });
+      setFreeRest({ since: nowMs(), restSec: restAfter(setId), setId });
       await continueTotalGoal(exercise, setId);
       return;
     }
@@ -660,6 +688,7 @@ export default function WorkoutScreen() {
 
   const completeRegularSet = (setId: string) => settle(setId, async () => {
     tapFeedback('success');
+    await recordElapsedRestIfRunning(setId);
     // In a superset the next set to do is the one the round says, not the exercise that was expanded: the choice is released.
     if (workout?.exercises.some((exercise) => exercise.groupId && exercise.sets.some((item) => item.id === setId))) {
       selectedRef.current = null;
@@ -733,6 +762,7 @@ export default function WorkoutScreen() {
 
   const startHoldFor = (set: SessionSet) => {
     if (hold.active || emom.plan || timed.plan) return;
+    void recordElapsedRestIfRunning(set.id);
     skipRest();
     hold.start(set.id, holdModeFor(set.id), set.durationSec ?? 30);
   };
@@ -1037,7 +1067,7 @@ export default function WorkoutScreen() {
                 />
               </>
             ) : freeRest ? (
-              <FreeRestBar since={freeRest.since} restSec={freeRest.restSec} onStartRest={() => startRestTimer(freeRest.restSec)} onClose={() => setFreeRest(null)} />
+              <FreeRestBar since={freeRest.since} restSec={freeRest.restSec} onStartRest={() => startRestTimer(freeRest.restSec, freeRest.setId)} onClose={() => setFreeRest(null)} />
             ) : null}
             {focused ? (hold.active ? null : (
               <View style={styles.logAction}>
@@ -1584,8 +1614,9 @@ export default function WorkoutScreen() {
 /** The current time, read inside event handlers only. */
 const nowMs = () => Date.now();
 
-/** Rest end times by workout id, so leaving and reopening the workout keeps the same countdown. */
-const runningRests = new Map<string, number>();
+type RunningRest = { endsAt: number; setId: string | null; startedAt: number; total: number };
+/** Running rest state by workout id, so leaving and reopening the workout keeps the same countdown and elapsed tracking. */
+const runningRests = new Map<string, RunningRest>();
 
 
 /** Used by the rest preview and the timer that actually runs after recording the set. */

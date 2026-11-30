@@ -1,8 +1,9 @@
 # TrackItBetter: notes for Claude
 
 Expo SDK 57 / React Native, Android-first, offline (SQLite + drizzle). The owner writes in Italian and
-wants short answers. Product context: `PRODUCT.md`, `DESIGN.md`. Vocabulary (prescribed workout vs
-workout, versioned): `docs/LANGUAGE.md`; use it in UI strings, code and answers.
+wants short answers. Product context: `PRODUCT.md`, `DESIGN.md`. Canonical feature reference (keep
+updated as features change): `docs/FEATURES.md` (also indexed in `AGENTS.md`). Vocabulary
+(prescribed workout vs workout, versioned): `docs/LANGUAGE.md`; use it in UI strings, code and answers.
 
 ## Release flow (release only when the owner says so)
 

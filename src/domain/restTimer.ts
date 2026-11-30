@@ -8,3 +8,8 @@ export function adjustedRest(endsAt: number, now: number, deltaSec: number): num
   const remaining = Math.ceil((endsAt + deltaSec * 1000 - now) / 1000);
   return remaining > 0 ? remaining : null;
 }
+
+/** Elapsed rest in whole seconds (clamped to 1..3600) between rest start and recording the next set. */
+export function elapsedRestSeconds(startedAtMs: number, nowMs: number): number {
+  return Math.max(1, Math.min(3600, Math.round((nowMs - startedAtMs) / 1000)));
+}

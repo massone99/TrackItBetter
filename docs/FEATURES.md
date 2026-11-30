@@ -1,0 +1,126 @@
+# TrackItBetter — Canonical Feature Reference
+
+> Living specification of all current features, behavioral invariants, and primary source files.
+> Update this document whenever a feature is added, changed, or removed.
+> Vocabulary follows [`docs/LANGUAGE.md`](./LANGUAGE.md).
+
+---
+
+## 1. Navigation & App Shell
+
+- **5-tab bottom navigation** (`app/(tabs)/_layout.tsx`):
+  1. **Today** (`app/(tabs)/today.tsx`) — active workout banner, next prescribed workout in rotation, daily/weekly goals summary, quick micro-session & mobility shortcuts.
+  2. **Programs** (`app/(tabs)/programs.tsx`) — user programs, ready-made templates, program clusters, discipline filters (`app/programs/strength.tsx`, `app/programs/mobility.tsx`).
+  3. **Log** (`app/(tabs)/log.tsx`) — cursor-paged workout history (`listWorkoutsPage`), search/filter, past-workout creation (`PastWorkoutFlow.tsx`).
+  4. **Progress** (`app/(tabs)/progress.tsx`) — analytics hub: records, strength estimates, training stats, progressions, body & photos, pose analysis.
+  5. **Profile** (`app/(tabs)/profile.tsx`) — appearance, font, set layout, training defaults, equipment, reminders, backup/restore/import/reset.
+- **Portrait-only** (`orientation: portrait` in `app.json`).
+- **Offline-first SQLite + Drizzle** (`src/db/schema.ts`, `src/db/migrations.ts`, `src/db/client.ts`).
+- **Bilingual UI (EN & IT)** (`src/shared/i18n/resources.ts`, enforced by `resources.test.ts`).
+- **Accessibility & scaling**: works at 70%–130% layout scale and up to 200% font scale (`ThemeProvider`, `useScaledStyles`, `MIN_TOUCH_TARGET = 48dp`), light & dark "Chalk, steel, birch" themes (`src/shared/theme/palette.ts`).
+
+---
+
+## 2. Live Workout Session (`app/workout/[id].tsx`)
+
+### 2.1 Overview & Exercise Focus
+- Always opens in **Workout Overview** (`WorkoutOverview.tsx`) showing exercises grouped by blocks/custom groups/supersets, readiness check-in (sleep, energy, soreness 1–5), workout note, and resume/finish actions.
+- Tapping an exercise opens **Exercise Focus** with `ExerciseSwitcherBar` and horizontal swipe navigation (`ExerciseSwipeArea.tsx`).
+- Two live set-editor layouts (`FOCUS_MODE_KEY`):
+  - **Standalone** (`liveLayout="standalone"`, default): one card with exercise header, last-time comparison + progression suggestion, and the set in hand expanded in place (`LiveSetEditor`).
+  - **Inline** (`liveLayout="inline"`): compact ledger table with the active set's editor expanded directly under its row.
+- **Collapsible current (blue) set** (`LedgerSet.tsx`, `ExerciseCard.tsx`):
+  - Pressing the current blue set (its blue row in `inline` mode, or the blue editor / `chevron-up` fold button in `standalone` mode) collapses it to a single row while preserving the blue current-set highlight (`accentSoft` background, `accentStrong` number and chevron).
+  - Tapping the collapsed blue row expands it back. Completing a set resets manual fold state so the next set opens automatically.
+- **Set types & gestures**:
+  - Metrics: `reps`, `reps_load`, `time`, `time_load`, `distance`.
+  - Warm-up (`W`) vs working sets; unilateral left/right pairs (`pairId`, `side: 'left' | 'right'`, `src/domain/setPairs.ts`); incomplete pair validation on finish (`IncompletePairsSheet.tsx`).
+  - Swipe right completes/reopens a set; swipe left removes it with undo toast (`SwipeableSetRow.tsx`).
+  - Per-set details sheet (`SetSheet.tsx`): RPE (with `½` increments), Form (1–5), ROM (1–5), resistance bands & assistance kg, custom rest override, note, copy-last-time, video clips, pose analysis.
+- **Exercise options**: replace exercise with undo, apparatus selection, progression rule override (`ProgressionRuleSheet.tsx`), compare-with picker (`ComparePicker.tsx`), total goal (`TotalGoalSheet.tsx`), block/group/superset assignment, exercise note, demo video link (`ReferenceLinkSheet.tsx`).
+
+### 2.2 Minimizable Bottom Bar, Rest Timer & Ratings (`WorkoutDock.tsx`, `RateSetStrip.tsx`, `app/workout/[id].tsx`)
+- **Minimizable bottom dock** (`WorkoutDockFrame`):
+  - Top drag/collapse handle minimizes the entire bottom bar into a single compact bar showing the active timer/status and live countdown/elapsed value (hero-colored during rest/hold). Tapping the compact bar expands it back.
+  - Timers and voice cues keep running seamlessly while minimized.
+  - When minimized, `ExerciseCard` receives `footerAction={false}` so the active set editor surfaces its own inline `Log set` / `Start hold` button.
+- **Independently collapsible set ratings** (`RateSetStrip.tsx`):
+  - Shown above the rest timer for the last completed working set (RPE 6–10 and Form 1–5).
+  - Tapping its header collapses/expands the rating rows; when collapsed, any already-selected values render inline (e.g. `RPE 8 · FORM 4`).
+- **Independently collapsible rest timer** (`TimerBar`):
+  - Tapping the rest readout collapses/expands the `-15s`, `+15s`, and `Skip` buttons while keeping the live countdown and voice cues running.
+- **Completing a set during rest**:
+  - The footer's `Log set` / `Start hold` action stays available while a rest timer is running (only hidden during an active hold).
+  - **Elapsed rest recording for mini-PRs**: when a set is logged (or a hold is started) before the running rest finishes—or when free rest is running, or when rest finishes naturally—the actual elapsed rest (`elapsedRestSeconds(startedAt, now)` in `src/domain/restTimer.ts`, clamped to `1..3600s`) is saved to the previous set's `restSec`. This recorded rest feeds directly into `shorterRest` mini-PRs (`src/features/analytics/records.ts`) and "Vs last time" rest averages (`src/domain/lastTime.ts`).
+- **Rest notifications & audio**: Android foreground/scheduled rest notifications (`modules/rest-timer`, `restNotifications.ts`), customizable warning beeps (`src/shared/audio/beeps.ts`), optional TTS voice cues (`expo-speech`).
+
+### 2.3 Specialized Timing Modes
+- **Hold timer** (`useHoldTimer.ts`, `src/domain/holdTimer.ts`): Free count-up or Target countdown with get-ready countdown, live readout inside the active set editor, and 1-tap or long-press manual log without timer.
+- **Total goal / self-regulated rest** (`TotalGoalSheet.tsx`, `FreeRestBar.tsx`, `src/domain/totalGoal.ts`): target total reps/seconds/meters with projected progress meter, auto-added follow-up sets, and count-up `FreeRestBar`.
+- **EMOM** (`EmomSetupSheet.tsx`, `EmomStage.tsx`, `useEmom.ts`, `src/domain/emom.ts`): configurable interval, rounds, and value per round, with full-screen stage + mini dock.
+- **Timed methods** (`TimedMethodSetupSheet.tsx`, `TimedMethodStage.tsx`, `useTimedMethod.ts`, `src/domain/timedMethod.ts`): structured hold/rep blocks (e.g. density/cluster/max-set finishers), alternating sides for unilateral work, optional manual rest confirmation, narrated cues (`app/workout/narrate/[id].tsx`, `TimedCuesEditor.tsx`), and full-screen stage + mini dock.
+- **Supersets** (`superset.ts`, `SupersetFields.tsx`): round-robin auto-advance between paired exercises with short intra-round rest and full end-of-round rest.
+- **Live exercise telemetry** (`src/features/session/telemetry/`): toggleable in-session performance dock.
+
+---
+
+## 3. Workout Recap, Past Workout Editing & Prescription Sync
+
+- **Workout Recap** (`WorkoutRecap.tsx`, `app/workout/summary/[id].tsx`, `app/workout/recap/[id].tsx`):
+  - Post-workout summary (`mode="finish"`) and log recap (`mode="log"`): total reps/volume/duration, average RPE/form/ROM, PRs (`set`, `volume`, `sameLoad`, `distance`), improvements vs last time, per-exercise drill-down (`app/workout/entry/[entryId].tsx`), share card (`app/workout/share/[id].tsx`).
+  - In `mode="finish"`, automatically prompts `PrescriptionSyncSheet` (`mode="structure"`) if the finished workout structurally differs from its referenced prescribed workout.
+- **Past Workout Editor** (`app/workout/history/[id].tsx`):
+  - Full editing of any completed workout: reorder exercises (`ReorderableList`), add/remove exercises & sets (with undo), edit reps/duration/distance/load/RPE/form/ROM/bands/rest/notes, convert/edit L/R pairs (`PairEditor.tsx`), edit workout name/date/duration/notes (`DetailsSheet`), repeat workout (`repeatWorkoutIfIdle`), save as new program workout (`SaveToProgramSheet.tsx`), delete workout.
+  - **Automatic prescription sync prompt on leave**: tracks any edits made on the screen; when navigating back (`beforeRemove`), if the workout references a prescribed workout (`findPrescribedWorkout`) and differs in structure or values (`prescriptionChanges`), opens `PrescriptionSyncSheet` (`mode="values"`) before leaving.
+- **Micro-sessions** (`app/micro-session.tsx`, `src/features/session/microSession.ts`): quick single-exercise / grease-the-groove logging.
+
+---
+
+## 4. Form-Check Video Clips & Pose Analysis
+
+- **Form-Check Clips** (`app/form-check/[setId].tsx`, `src/features/media/formVideos.ts`):
+  - Record via camera or pick from system gallery (no gallery permission prompt needed on modern Android; camera permission requested only for camera).
+  - Saves into app-private storage (`Paths.document/form-check-videos`) with move-then-copy fallback and accepts clips even when Android pickers omit `duration` (`null`/`0`); 100 MB file-size limit.
+  - **Direct 1-tap playback without analysis**: tapping a set's video/clip chip in `ExerciseCard` or `SetSheet` opens `/form-check/[setId]` directly to play the clip with native controls, 0.5× slow-motion toggle, and side-by-side clip comparison.
+  - Collapsed live set rows display a videocam indicator when clips are attached.
+  - Safe orphan-file cleanup (`sweepOrphanClipFiles`, undo-retained clip files).
+- **On-device Pose Analysis** (`app/pose/index.tsx`, `app/pose/new.tsx`, `app/pose/[positionId].tsx`, `src/features/pose/`):
+  - MoveNet Thunder TFLite (`assets/models/movenet_thunder.tflite`, native Android only) on photos or extracted video frames (including direct launch from any form-check clip).
+  - Joint angle measurement, editable landmark overrides, position presets & level badges, linking analyses to sets/exercises.
+
+---
+
+## 5. Programs, Exercises, Equipment & Progressions
+
+- **Programs** (`src/features/programs/`, `app/program-builder.tsx`, `app/program/user/[id].tsx`, `app/program/[id].tsx`, `app/program-workout.tsx`):
+  - Custom multi-session programs with rotation tracking, clusters/tags, prescribed sets/targets/load/RPE/rest/notes, and ready-made templates.
+  - Editing a live workout never mutates the program unless the user explicitly accepts `PrescriptionSyncSheet` or `SaveToProgramSheet`.
+- **Exercise Library** (`src/features/exercises/`, `app/exercise/[id].tsx`, `app/exercise/new.tsx`, `app/exercise/history/[id].tsx`):
+  - Seeded calisthenics catalog + custom exercises creatable from any picker flow; hide/delete/transfer history (`lifecycle.ts`); form cues, muscles, reference video links, exercise images.
+- **Equipment** (`src/features/equipment/`, `app/equipment.tsx`, `app/band-set/[id].tsx`, `app/band-order.tsx`):
+  - Global apparatus list with per-exercise `apparatusAffectsDifficulty` flag (scopes comparisons & records to same apparatus).
+  - Band sets, bands with optional min/max kg, 3-level tension, and global strength order (`compareBandHelp`).
+- **Progressions & Skills** (`src/features/progressions/`, `app/progressions.tsx`, `app/chain/[id].tsx`, `app/skill/[chainId].tsx`, `src/domain/progressionMethods.ts`):
+  - Acyclic user-defined progression chains (`chain_step`) and exercise relations (`progression`, `prerequisite`, `variation`).
+  - Per-exercise progression methods (rep addition, linear bump, last-set aim, add set, reduce rest, consolidate form) surfaced as next-step cues in live workouts.
+
+---
+
+## 6. Analytics, Goals, Body & Mobility
+
+- **Records & Mini-PRs** (`src/features/analytics/records.ts`, `src/features/analytics/repository.ts`):
+  - Set records: `loadAtReps`, `repsAtLoad`, `holdAtLoad`, `e1rm`, `shorterRest` (using recorded `restSec` from previous working set), `lessAssist`.
+  - Volume records (`detectVolumeRecords`) and same-load mini-PRs; cached via `cachedUntilHistoryChange` (`src/db/cache.ts`, invalidated on finished-workout mutations via `bumpFinishedVersion()`).
+- **Strength Estimator & Training Stats** (`app/estimator.tsx`, `app/stats.tsx`, `app/training-stats.tsx`, `src/domain/e1rm.ts`, `src/domain/strengthEstimates.ts`): e1RM with bodyweight share & band assistance, weekly/monthly volume & balance charts.
+- **Daily, Weekly & Skill Goals** (`app/goals.tsx`, `app/goals-history.tsx`, `app/daily-goals.tsx`, `app/daily-goal/[id].tsx`, `app/weekly-goals.tsx`, `app/weekly-goal/[id].tsx`, `src/features/dailyGoals/`).
+- **Body & Photos** (`app/bodyweight.tsx`, `app/measurements.tsx`, `app/photos.tsx`, `src/features/body/`, `src/features/photos/`).
+- **Mobility** (`app/mobility/index.tsx`, `app/mobility/routine/[id].tsx`, `app/mobility/play/[id].tsx`, `app/mobility/tests.tsx`, `app/mobility/import.tsx`, `src/features/mobility/`): routines, guided player, ROM tests, recommendations.
+
+---
+
+## 7. Data, Backup, Import & Settings
+
+- **Backup & Restore** (`app/data.tsx`, `src/features/data/backup.ts`, `shareBackup.ts`): full & partial JSON backup/export and restore.
+- **JSON Import** (`app/import-json.tsx`, `src/features/data/importJson.ts`, `docs/IMPORT_JSON.md`, `docs/trackitbetter-import.schema.json`): import exercises, mobility routines, programs, progression chains, and links with preview and deduplication.
+- **Scoped Reset** (`app/reset.tsx`, `src/features/data/resetScopes.ts`).
+- **Settings & Reminders** (`app/settings/appearance.tsx`, `app/settings/font.tsx`, `app/settings/sets.tsx`, `app/settings/training.tsx`, `app/reminders.tsx`, `app/principles.tsx`): theme, layout/font scale, set row layout, default rests, RPE/rating visibility, rest/hold sound cues, local reminders.
