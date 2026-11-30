@@ -826,7 +826,7 @@ export function ExerciseCard({ handle, exercise, collapsed, onToggleCollapsed, p
         // Live workout rows: a bodyweight exercise hides the empty "0 kg" column in both standalone and inline views.
         const rowLoad = liveLayout ? showLiveLoadCol : withLoad;
         const row = { label, side, warmup: set.kind === 'warmup', value: timed ? value : distance ? `${value} m` : value, load: rowLoad ? loadText : null, bands, withLoad: rowLoad, onOpen: openSet, onMenu: openMenu,
-          live: Boolean(liveLayout), note: liveLayout ? set.note : null, active: Boolean(liveLayout && setInHand(set)), units: liveLayout && !timed && !distance ? t('history.units.reps') : undefined,
+          live: Boolean(liveLayout), note: liveLayout ? set.note : null, clips: liveLayout ? set.clipCount : 0, active: Boolean(liveLayout && setInHand(set)), units: liveLayout && !timed && !distance ? t('history.units.reps') : undefined,
           record: liveLayout && Boolean(setRecords.get(set.id)?.length), progression };
 
         return done
@@ -871,7 +871,7 @@ export function ExerciseCard({ handle, exercise, collapsed, onToggleCollapsed, p
             onManual: !done && timed && onStartHold ? () => complete(set) : undefined,
             badge: liveSetBadge(set, number),
             rest: restSec > 0 ? { value: formatClock(restSec), filled: set.restSec !== null, onPress: () => { onSetOptions(set, 'rest'); } } : undefined,
-            video: { clips: set.clipCount, onPress: () => { if (set.clipCount > 0) onSetOptions(set); else router.push({ pathname: '/form-check/[setId]', params: { setId: set.id } }); } },
+            video: { clips: set.clipCount, onPress: () => { router.push({ pathname: '/form-check/[setId]', params: { setId: set.id } }); } },
             inlineAction: !(footerAction && set.id === nextSetId),
             hold: timed && onStartHold && !emomBadgeLabel ? {
               mode: currentHoldMode,
@@ -915,7 +915,7 @@ export function ExerciseCard({ handle, exercise, collapsed, onToggleCollapsed, p
           bands={{ colors: described?.colors ?? [], assist, onPress: () => { tapFeedback(); onSetOptions(set, 'bands'); } }}
           rest={restSec > 0 ? { value: formatClock(restSec), filled: set.restSec !== null, onPress: () => { tapFeedback(); onSetOptions(set, 'rest'); } } : null}
           note={{ text: set.note || null, open: noteRow, onPress: () => { if (onNote) toggleOpen(set.id, 'note', noteRow); else { tapFeedback(); onSetOptions(set, 'note'); } } }}
-          video={{ clips: set.clipCount, onPress: () => { tapFeedback(); if (set.clipCount > 0) onSetOptions(set); else router.push({ pathname: '/form-check/[setId]', params: { setId: set.id } }); } }}
+          video={{ clips: set.clipCount, onPress: () => { tapFeedback(); router.push({ pathname: '/form-check/[setId]', params: { setId: set.id } }); } }}
           panel={valuePanelNode}
           tone={done ? 'edit' : 'next'}
           bandsInUse={bandsInUse}
@@ -1076,7 +1076,7 @@ export function ExerciseCard({ handle, exercise, collapsed, onToggleCollapsed, p
               </Pressable>
             ) : null}
             {set.clipCount > 0 ? (
-              <Pressable accessibilityRole="button" hitSlop={8} onPress={() => onSetOptions(set)} style={[styles.clipChip, { backgroundColor: palette.surface }]}>
+              <Pressable accessibilityRole="button" hitSlop={8} onPress={() => { tapFeedback(); router.push({ pathname: '/form-check/[setId]', params: { setId: set.id } }); }} style={[styles.clipChip, { backgroundColor: palette.surface }]}>
                 <Icon name="videocam" size={13} color={palette.accentStrong} />
                 <Text style={[styles.clipChipText, { color: palette.accentStrong }]}>{t('logger.clip', { count: set.clipCount })}</Text>
               </Pressable>

@@ -40,16 +40,17 @@ export default function FormCheckScreen() {
   const attachVideo = async (source: 'camera' | 'library') => {
     try {
       setBusy(true);
-      const permission = source === 'camera'
-        ? await ImagePicker.requestCameraPermissionsAsync()
-        : await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted) {
-        alertPermissionDenied(t, t('formCheck.permissionTitle'), t('formCheck.permissionBody'), permission);
-        return;
+      // Only the camera needs a permission: the system gallery picker hands over the chosen file without one.
+      if (source === 'camera') {
+        const permission = await ImagePicker.requestCameraPermissionsAsync();
+        if (!permission.granted) {
+          alertPermissionDenied(t, t('formCheck.permissionTitle'), t('formCheck.permissionBody'), permission);
+          return;
+        }
       }
       const result = source === 'camera'
         ? await ImagePicker.launchCameraAsync({ mediaTypes: ['videos'], videoMaxDuration: 60, videoQuality: ImagePicker.UIImagePickerControllerQualityType.IFrame1280x720 })
-        : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['videos'], videoMaxDuration: 60, videoQuality: ImagePicker.UIImagePickerControllerQualityType.IFrame1280x720 });
+        : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['videos'], videoQuality: ImagePicker.UIImagePickerControllerQualityType.IFrame1280x720 });
       if (result.canceled) return;
       const asset = result.assets[0];
       if (!asset) return;
@@ -57,12 +58,13 @@ export default function FormCheckScreen() {
         Alert.alert(t('formCheck.videoErrorTitle'), t('formCheck.tooLarge'));
         return;
       }
-      await addFormCheckVideo({ setId, sourceUri: asset.uri, durationMs: asset.duration ?? 0, fileSize: asset.fileSize });
+      await addFormCheckVideo({ setId, sourceUri: asset.uri, durationMs: asset.duration ?? null, fileSize: asset.fileSize });
       setCompareId(null);
       await refresh();
     } catch (error) {
       if (isPickerUnavailableError(error)) { Alert.alert(t('common.pickerRestartTitle'), t('common.pickerRestart')); return; }
-      const message = error instanceof RangeError ? t('formCheck.clipLimit') : t('formCheck.saveError');
+      const detail = error instanceof Error ? error.message : String(error);
+      const message = error instanceof RangeError ? t('formCheck.tooLarge') : detail ? `${t('formCheck.saveError')} (${detail})` : t('formCheck.saveError');
       Alert.alert(t('formCheck.videoErrorTitle'), message);
     } finally {
       setBusy(false);
@@ -101,10 +103,10 @@ export default function FormCheckScreen() {
           <Heading>{comparison ? t('formCheck.comparing') : t('formCheck.review')}</Heading>
           {comparison ? (
             <View style={styles.compareRow}>
-              <VideoPanel video={current ?? comparison} compact />
-              <VideoPanel video={comparison} compact />
+              <VideoPanel key={(current ?? comparison).id} video={current ?? comparison} compact />
+              <VideoPanel key={comparison.id} video={comparison} compact />
             </View>
-          ) : current ? <VideoPanel video={current} compact={false} /> : null}
+          ) : current ? <VideoPanel key={current.id} video={current} compact={false} /> : null}
           {comparison ? <ActionButton label={t('formCheck.stopCompare')} secondary onPress={() => setCompareId(null)} /> : null}
           <Heading>{t('formCheck.clips')}</Heading>
           {videos.map((video) => {

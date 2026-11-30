@@ -1,6 +1,6 @@
 import { displayWorkoutName } from "../../../src/features/session/workoutName";
-import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import { router, useFocusEffect, useLocalSearchParams, useNavigation } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import {
@@ -32,7 +32,7 @@ import {
 } from "../../../src/features/session/repository";
 import { PrescriptionSyncSheet } from "../../../src/features/programs/PrescriptionSyncSheet";
 import { listUserPrograms } from "../../../src/features/programs/userPrograms";
-import { findPrescribedWorkout, trainedExercises, type PrescribedMatch } from "../../../src/domain/prescriptionSync";
+import { findPrescribedWorkout, hasStructureChange, prescriptionChanges, trainedExercises, type PrescribedMatch } from "../../../src/domain/prescriptionSync";
 import { SaveToProgramSheet } from "../../../src/features/programs/SaveToProgramSheet";
 import { useStartGuard } from "../../../src/features/session/useStartGuard";
 import type {
@@ -107,6 +107,10 @@ export default function PastWorkoutScreen() {
   const [prescribed, setPrescribed] = useState<PrescribedMatch | null>(null);
   const [updatedProgram, setUpdatedProgram] = useState<string | null>(null);
   const [saved, setSaved] = useState<{ id: string; name: string } | null>(null);
+  const navigation = useNavigation();
+  const editedRef = useRef(false);
+  const leavingRef = useRef(false);
+  const pendingLeaveRef = useRef<Parameters<typeof navigation.dispatch>[0] | null>(null);
   // The last removal, offered for a few seconds as "Restore".
   const [undo, setUndo] = useState<{ message: string; removed: RemovedRows } | null>(null);
   const [showRpe] = useState(() => readBooleanPreference(RPE_PROMPT_KEY, true));
@@ -143,10 +147,24 @@ export default function PastWorkoutScreen() {
     }, [refresh]),
   );
 
+  // Prompt to sync the referenced prescribed workout when leaving after edits.
+  useEffect(() => {
+    const unsubscribe = navigation.addListener("beforeRemove", (event) => {
+      if (leavingRef.current || !editedRef.current || !prescribed || !workout) return;
+      const changes = prescriptionChanges(prescribed.session, trainedExercises(workout.exercises));
+      if (!hasStructureChange(changes) && changes.valuesChanged.length === 0) return;
+      event.preventDefault();
+      pendingLeaveRef.current = event.data.action;
+      setSyncOpen(true);
+    });
+    return unsubscribe;
+  }, [navigation, prescribed, workout]);
+
   /** Runs an edit, then reloads; a failure shows one message instead of losing the screen. */
   const edit = async (action: () => Promise<unknown>) => {
     try {
       await action();
+      editedRef.current = true;
       setError(null);
     } catch {
       setError(t("history.saveError"));
@@ -178,7 +196,10 @@ export default function PastWorkoutScreen() {
         sets: exercise.sets.map((item) => (item.id === set.id ? { ...item, [field]: value } : item)),
       })),
     });
-    writes.current = writes.current.then(() => updateCompletedWorkoutSet(id, set.id, field, value)).catch(() => setError(t("history.saveError")));
+    writes.current = writes.current.then(() => {
+      editedRef.current = true;
+      return updateCompletedWorkoutSet(id, set.id, field, value);
+    }).catch(() => setError(t("history.saveError")));
     if (reloadTimer.current) clearTimeout(reloadTimer.current);
     reloadTimer.current = setTimeout(() => {
       void writes.current.then(async () => {
@@ -196,6 +217,7 @@ export default function PastWorkoutScreen() {
   const confirmDelete = async () => {
     setDeleteOpen(false);
     try {
+      leavingRef.current = true;
       await deleteWorkout(id);
       // Screens below (e.g. the workout summary) still show the deleted workout, so leave them all.
       if (router.canDismiss()) router.dismissAll();
@@ -436,7 +458,7 @@ export default function PastWorkoutScreen() {
           exercise={setFor.exercise}
           set={liveSet}
           onClose={() => setSetFor(null)}
-          onChanged={refresh}
+          onChanged={async () => { editedRef.current = true; await refresh(); }}
           onRemoved={(removed) => { if (removed) setUndo({ message: t("logger.removedSet", { number: liveSet.index }), removed }); }}
           onPair={() => {
             const pairedSet = liveSet.pairId
@@ -451,7 +473,7 @@ export default function PastWorkoutScreen() {
       {newPairFor ? (
         <PairEditor key={`new-${newPairFor.entryId}`} visible workoutId={id} exercise={newPairFor}
           newPair entryId={newPairFor.entryId} onClose={() => setNewPairFor(null)}
-          onSaved={() => { setNewPairFor(null); void refresh(); }} />
+          onSaved={() => { editedRef.current = true; setNewPairFor(null); void refresh(); }} />
       ) : null}
       {pairFor ? (
         <PairEditor
@@ -463,6 +485,7 @@ export default function PastWorkoutScreen() {
           pairedSet={pairFor.pairedSet}
           onClose={() => setPairFor(null)}
           onSaved={() => {
+            editedRef.current = true;
             setPairFor(null);
             void refresh();
           }}
@@ -472,7 +495,7 @@ export default function PastWorkoutScreen() {
       <ExerciseSheet
         exercise={exerciseFor}
         onClose={() => setExerciseFor(null)}
-        onChanged={() => void refresh()}
+        onChanged={() => { editedRef.current = true; void refresh(); }}
         onRemove={(exercise) => {
           setExerciseFor(null);
           if (exercise.sets.some((set) => set.clipCount > 0)) {
@@ -494,6 +517,7 @@ export default function PastWorkoutScreen() {
           onClose={() => setDetailsOpen(false)}
           onSave={async (details) => {
             await updateCompletedWorkoutDetails(id, details);
+            editedRef.current = true;
             setDetailsOpen(false);
             await refresh();
           }}
@@ -520,7 +544,19 @@ export default function PastWorkoutScreen() {
         match={prescribed}
         exercises={workout ? trainedExercises(workout.exercises) : []}
         mode="values"
-        onClose={(applied) => { setSyncOpen(false); if (applied && prescribed) setUpdatedProgram(prescribed.program.name); }}
+        onClose={(applied) => {
+          setSyncOpen(false);
+          if (applied) {
+            editedRef.current = false;
+            if (prescribed) setUpdatedProgram(prescribed.program.name);
+          }
+          const pending = pendingLeaveRef.current;
+          if (pending) {
+            pendingLeaveRef.current = null;
+            leavingRef.current = true;
+            navigation.dispatch(pending);
+          }
+        }}
       />
       <Toast
         message={updatedProgram ? t("prescriptionSync.done", { name: updatedProgram }) : null}

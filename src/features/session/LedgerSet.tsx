@@ -32,6 +32,7 @@ export interface LedgerRowProps extends LedgerCommon {
   value: string;
   live?: boolean;
   note?: string | null;
+  clips?: number;
   active?: boolean;
   record?: boolean;
   progression?: string | null;
@@ -198,6 +199,7 @@ function StaticRow(props: LedgerRowProps & { done: boolean }) {
         <View style={styles.liveRowNumber}>
           <Text style={[styles.figure, { color: current ? palette.accentStrong : color }]}>{props.warmup ? setText(props.label, props.side) : setText(props.label, props.side).padStart(2, '0')}</Text>
           {props.note ? <Icon name="document-text-outline" size={13} color={palette.accentStrong} /> : null}
+          {props.clips && props.clips > 0 ? <Icon name="videocam-outline" size={13} color={palette.accentStrong} /> : null}
           {props.record ? <Icon name="trophy-outline" size={13} color={palette.record} /> : null}
         </View>
         <Text style={[styles.figure, styles.colField, { color }]}>{[props.value, props.units].filter(Boolean).join(' ')}</Text>

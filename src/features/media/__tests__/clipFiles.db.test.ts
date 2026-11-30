@@ -2,7 +2,7 @@ import { migrateDatabase } from '../../../db/migrations';
 import { seedCatalogIfEmpty } from '../../../db/seed/import';
 import { formCheckVideos } from '../../../db/schema';
 import { addExerciseToWorkout, addSet, discardRemoved, getActiveWorkout, removeSetWithUndo, restoreRemoved, startWorkout } from '../../session/repository';
-import { sweepOrphanClipFiles } from '../formVideos';
+import { addFormCheckVideo, listFormCheckVideos, sweepOrphanClipFiles } from '../formVideos';
 
 jest.mock('../../../db/client', () => {
   const { createRealDatabase } = jest.requireActual('../../../test/realDatabase');
@@ -15,11 +15,17 @@ jest.mock('expo-file-system', () => {
   const files = new Map<string, number>();
   class MockFile {
     name: string;
-    constructor(_parent: unknown, fileName: string) { this.name = fileName; }
+    constructor(parentOrUri: unknown, fileName?: string) {
+      this.name = fileName ?? String(parentOrUri).split('/').pop() ?? '';
+    }
     get uri() { return `file:///clips/${this.name}`; }
     get exists() { return files.has(this.name); }
     get lastModified() { return files.get(this.name) ?? null; }
     get creationTime() { return null; }
+    get size() { return 1024; }
+    info() { return { size: 1024 }; }
+    copy(dest: MockFile) { files.set(dest.name, Date.now()); }
+    move(dest: MockFile) { files.set(dest.name, Date.now()); files.delete(this.name); }
     delete() { files.delete(this.name); }
   }
   class MockDirectory {
@@ -78,5 +84,14 @@ describe('clip files', () => {
     expect(files.has('undo.mp4')).toBe(true);
     await discardRemoved(again);
     expect(files.has('undo.mp4')).toBe(false);
+  });
+
+  it('saves a video clip even when the picker omits duration', async () => {
+    const [set] = (await getActiveWorkout(workoutId))!.exercises[0].sets;
+    await addFormCheckVideo({ setId: set.id, sourceUri: 'content://media/video/1', durationMs: null });
+    const videos = await listFormCheckVideos('push-up');
+    const saved = videos.find((v) => v.setId === set.id && v.durationMs === 0);
+    expect(saved).toBeTruthy();
+    expect(files.has(saved!.fileName)).toBe(true);
   });
 });

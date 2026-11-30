@@ -2,7 +2,7 @@ import { asc, desc, eq, inArray } from 'drizzle-orm';
 import * as Crypto from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 import { db, initializeDatabase } from '../../db/client';
-import { isCacheFile } from '../../shared/media/tempFiles';
+import { discardTemporaryCopy, isCacheFile } from '../../shared/media/tempFiles';
 import { exerciseEntries, exercises, formCheckVideos, trainingSets, workouts } from '../../db/schema';
 
 const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
@@ -54,15 +54,15 @@ export async function getFormCheckSetContext(setId: string): Promise<FormCheckSe
 export async function addFormCheckVideo(input: {
   setId: string;
   sourceUri: string;
-  durationMs: number;
+  durationMs?: number | null;
   fileSize?: number | null;
   recordedAt?: Date;
 }): Promise<void> {
   const context = await getFormCheckSetContext(input.setId);
   if (!context) throw new Error('Set could not be found');
-  if (!Number.isFinite(input.durationMs) || input.durationMs <= 0 || input.durationMs > 60_000) {
-    throw new RangeError('Form-check clips must be between 1 and 60 seconds');
-  }
+  const durationMs = typeof input.durationMs === 'number' && Number.isFinite(input.durationMs) && input.durationMs > 0
+    ? Math.round(input.durationMs)
+    : 0;
   if (input.fileSize != null && input.fileSize > MAX_VIDEO_BYTES) {
     throw new RangeError('Video file exceeds 100 MB');
   }
@@ -70,12 +70,28 @@ export async function addFormCheckVideo(input: {
   const id = Crypto.randomUUID();
   const fileName = `${id}.mp4`;
   const destination = fileFor(fileName);
-  // The picker hands over a copy in the cache: moving it avoids keeping the clip twice.
-  if (isCacheFile(input.sourceUri)) await new File(input.sourceUri).move(destination);
-  else await new File(input.sourceUri).copy(destination);
+  // The picker hands over a copy in the cache: moving it avoids keeping the clip twice,
+  // falling back to copy when Android rejects cross-volume or content-URI moves.
+  const source = new File(input.sourceUri);
+  if (isCacheFile(input.sourceUri)) {
+    try {
+      await source.move(destination);
+    } catch {
+      await source.copy(destination);
+      discardTemporaryCopy(input.sourceUri);
+    }
+  } else {
+    await source.copy(destination);
+  }
   try {
-    const info = await destination.info();
-    const fileSize = info.size ?? input.fileSize ?? null;
+    let infoSize: number | null = null;
+    try {
+      const info = await destination.info();
+      infoSize = info?.size ?? null;
+    } catch {
+      infoSize = destination.size ?? null;
+    }
+    const fileSize = infoSize ?? input.fileSize ?? null;
     if (fileSize !== null && fileSize > MAX_VIDEO_BYTES) {
       throw new RangeError('Video file exceeds 100 MB');
     }
@@ -85,7 +101,7 @@ export async function addFormCheckVideo(input: {
       workoutId: context.workoutId,
       exerciseId: context.exerciseId,
       setId: input.setId,
-      durationMs: Math.round(input.durationMs),
+      durationMs,
       fileSize,
       recordedAt: input.recordedAt ?? new Date(),
     });

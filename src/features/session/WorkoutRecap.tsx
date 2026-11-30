@@ -14,7 +14,10 @@ import { restForSet } from './restDefaults';
 import { displayWorkoutName } from './workoutName';
 import { aggregatePairs } from '../../domain/setPairs';
 import { describeSets } from '../exercises/describeSets';
-import { ActionButton, Body, FooterAction, Icon, IconButton, Label, ListGroup, ListRow, Numeral, Screen, SectionTitle, tapFeedback, Text, Title } from '../../shared/components/ui';
+import { ActionButton, Body, FooterAction, Icon, IconButton, Label, ListGroup, ListRow, Numeral, Screen, SectionTitle, tapFeedback, Text, Title, Toast } from '../../shared/components/ui';
+import { PrescriptionSyncSheet } from '../programs/PrescriptionSyncSheet';
+import { listUserPrograms } from '../programs/userPrograms';
+import { findPrescribedWorkout, hasStructureChange, prescriptionChanges, trainedExercises, type PrescribedMatch } from '../../domain/prescriptionSync';
 import { LoadError } from '../../shared/components/LoadError';
 import { useStartGuard } from './useStartGuard';
 import { Arrive } from '../../shared/components/Arrive';
@@ -46,6 +49,9 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
   const [previous, setPrevious] = useState<Map<string, PreviousPerformance>>(new Map());
   const [compareBands, setCompareBands] = useState<((a: readonly SetBand[], b: readonly SetBand[]) => -1 | 0 | 1 | null) | undefined>(undefined);
   const [notice, setNotice] = useState<string | null>(null);
+  const [prescribed, setPrescribed] = useState<PrescribedMatch | null>(null);
+  const [syncOpen, setSyncOpen] = useState(false);
+  const [updatedProgram, setUpdatedProgram] = useState<string | null>(null);
   const { block, sheet: inProgressSheet } = useStartGuard();
 
   useEffect(() => {
@@ -66,6 +72,16 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
       setPrs(session);
       setLoading(false);
       if (mode !== 'finish') return;
+      if (completed) {
+        void listUserPrograms().then((programs) => {
+          if (!mounted) return;
+          const match = findPrescribedWorkout(programs, completed.name);
+          setPrescribed(match);
+          if (match && hasStructureChange(prescriptionChanges(match.session, trainedExercises(completed.exercises)))) {
+            setSyncOpen(true);
+          }
+        }).catch(() => undefined);
+      }
       const beatLastTime = (completed?.exercises ?? []).some((exercise) => {
         const before = last.get(exercise.exerciseId);
         const { improved } = compareWithLast(exercise.sets, before?.sets ?? null, exercise.metric, { defaultRest: restForSet(exercise.exerciseId, { kind: 'working', restSec: null }), compareBands: comparer });
@@ -299,6 +315,20 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
         </ListGroup>
       ) : null}
       {inProgressSheet}
+      <PrescriptionSyncSheet
+        visible={syncOpen}
+        match={prescribed}
+        exercises={trainedExercises(workout.exercises)}
+        mode="structure"
+        onClose={(applied) => {
+          setSyncOpen(false);
+          if (applied && prescribed) setUpdatedProgram(prescribed.program.name);
+        }}
+      />
+      <Toast
+        message={updatedProgram ? t('prescriptionSync.done', { name: updatedProgram }) : null}
+        onHide={() => setUpdatedProgram(null)}
+      />
     </Screen>
   );
 }

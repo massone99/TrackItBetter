@@ -905,7 +905,7 @@ export default function WorkoutScreen() {
         key={`${exercise.entryId}-${scaleKey}`}
         focus
         liveLayout={focusMode ? 'standalone' : 'inline'}
-        footerAction
+        footerAction={!dockMinimized}
         wrapSetEditor={(editor) => (
           <ExerciseSwipeArea previousId={previousExercise?.entryId} nextId={followingExercise?.entryId} onNavigate={swipeToExercise}>
             {editor}
@@ -1039,7 +1039,7 @@ export default function WorkoutScreen() {
             ) : freeRest ? (
               <FreeRestBar since={freeRest.since} restSec={freeRest.restSec} onStartRest={() => startRestTimer(freeRest.restSec)} onClose={() => setFreeRest(null)} />
             ) : null}
-            {focused ? (hold.active || restEndsAt !== null ? null : (
+            {focused ? (hold.active ? null : (
               <View style={styles.logAction}>
                 {focusedOpenSet ? (
                   <ActionButton
