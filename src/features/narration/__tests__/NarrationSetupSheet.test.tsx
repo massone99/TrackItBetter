@@ -94,4 +94,49 @@ describe('NarrationSetupSheet', () => {
     fireEvent.press(screen.getByText('Start narrated mode'));
     expect(onStart).toHaveBeenCalledWith(expect.objectContaining({ firstPrepSec: 0, announceExercise: false }));
   });
+
+  it('persists edits immediately without starting and remembers settings per exercise', () => {
+    const first = render(
+      <SafeAreaProvider initialMetrics={metrics}>
+        <ThemeProvider>
+          <NarrationSetupSheet visible subtitle="Handstand" exerciseId="handstand" onClose={jest.fn()} onStart={jest.fn()} />
+        </ThemeProvider>
+      </SafeAreaProvider>,
+    );
+
+    fireEvent.press(screen.getByText('20 s'));
+    fireEvent.press(screen.getByText('Beeps, holds & countdown'));
+    fireEvent.press(screen.getByRole('switch', { name: 'Halfway cue during holds' }));
+    first.unmount();
+
+    // Closing without starting still persisted globally and for Handstand.
+    expect(mockPrefs.get('narration.firstPrepSec')).toBe('20');
+    expect(mockPrefs.get('narration.halfwayCue')).toBe('true');
+
+    // A new exercise inherits the latest global settings, then customizes its own.
+    const secondStart = jest.fn();
+    const second = render(
+      <SafeAreaProvider initialMetrics={metrics}>
+        <ThemeProvider>
+          <NarrationSetupSheet visible subtitle="Pull-up" exerciseId="pull-up" onClose={jest.fn()} onStart={secondStart} />
+        </ThemeProvider>
+      </SafeAreaProvider>,
+    );
+    fireEvent.press(screen.getAllByText('5 s')[0]);
+    fireEvent.press(screen.getByText('Start narrated mode'));
+    expect(secondStart).toHaveBeenCalledWith(expect.objectContaining({ firstPrepSec: 5, halfwayCue: true }));
+    second.unmount();
+
+    // Returning to Handstand still restores Handstand's own 20 s first-set prep.
+    const handstandStart = jest.fn();
+    render(
+      <SafeAreaProvider initialMetrics={metrics}>
+        <ThemeProvider>
+          <NarrationSetupSheet visible subtitle="Handstand" exerciseId="handstand" onClose={jest.fn()} onStart={handstandStart} />
+        </ThemeProvider>
+      </SafeAreaProvider>,
+    );
+    fireEvent.press(screen.getByText('Start narrated mode'));
+    expect(handstandStart).toHaveBeenCalledWith(expect.objectContaining({ firstPrepSec: 20, halfwayCue: true }));
+  });
 });

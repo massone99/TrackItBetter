@@ -6,7 +6,7 @@ import { ThemeProvider } from '../../src/shared/theme/ThemeProvider';
 import type { ActiveWorkout } from '../../src/features/session/repository';
 import NarratedWorkoutScreen from '../workout/narrate/[id]';
 
-let mockParams: { id: string; timed?: string; entryId?: string; firstPrep?: string; announceExercise?: string } = { id: 'w1' };
+let mockParams: { id: string; timed?: string; entryId?: string; exerciseId?: string; firstPrep?: string; announceExercise?: string } = { id: 'w1' };
 const mockBack = jest.fn();
 const mockReplace = jest.fn();
 
@@ -173,6 +173,23 @@ describe('NarratedWorkoutScreen single-exercise mode', () => {
     expect(await screen.findByText('Dip')).toBeTruthy();
     await act(async () => { await Promise.resolve(); });
     expect(Speech.speak).toHaveBeenCalledWith('10 repetitions', expect.anything());
+    unmount();
+  });
+
+  it('restores remembered per-exercise settings when launched with exerciseId', async () => {
+    mockPrefs.set('exercise.narration.dip', JSON.stringify({ firstPrepSec: 15, announceExercise: false }));
+    mockParams = { id: 'w1', entryId: 'e2', exerciseId: 'dip' };
+    const { unmount } = render(
+      <SafeAreaProvider initialMetrics={metrics}>
+        <ThemeProvider>
+          <NarratedWorkoutScreen />
+        </ThemeProvider>
+      </SafeAreaProvider>,
+    );
+
+    expect(await screen.findByText('Get ready')).toBeTruthy();
+    expect(screen.getByText('Dip')).toBeTruthy();
+    expect(screen.getByText('0:15')).toBeTruthy();
     unmount();
   });
 });

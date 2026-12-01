@@ -161,3 +161,65 @@ export function writeNarrationSettings(patch: Partial<NarrationSettings>): void 
   if (patch.countdownTone !== undefined) writePreference(COUNTDOWN_TONE_KEY, patch.countdownTone);
   if (patch.finishTone !== undefined) writePreference(FINISH_TONE_KEY, patch.finishTone);
 }
+
+const exerciseNarrationKey = (exerciseId: string) => `exercise.narration.${exerciseId}`;
+
+function parsePartialNarrationSettings(raw: string | null): Partial<NarrationSettings> {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Partial<NarrationSettings> = {};
+    const intIn = (value: unknown, min: number, max: number): number | undefined => (
+      typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max ? value : undefined
+    );
+    const firstPrep = intIn(parsed.firstPrepSec, 0, MAX_NARRATION_FIRST_PREP_SEC);
+    if (firstPrep !== undefined) out.firstPrepSec = firstPrep;
+    const prep = intIn(parsed.prepSec, 0, MAX_NARRATION_PREP_SEC);
+    if (prep !== undefined) out.prepSec = prep;
+    if (typeof parsed.voiceEnabled === 'boolean') out.voiceEnabled = parsed.voiceEnabled;
+    if (typeof parsed.announceExercise === 'boolean') out.announceExercise = parsed.announceExercise;
+    if (typeof parsed.workVoice === 'boolean') out.workVoice = parsed.workVoice;
+    if (typeof parsed.prepVoice === 'boolean') out.prepVoice = parsed.prepVoice;
+    if (typeof parsed.restVoice === 'boolean') out.restVoice = parsed.restVoice;
+    if (typeof parsed.spokenCountdown === 'boolean') out.spokenCountdown = parsed.spokenCountdown;
+    if (typeof parsed.speechRate === 'number' && (SPEECH_RATES as readonly number[]).includes(parsed.speechRate)) {
+      out.speechRate = parsed.speechRate as SpeechRate;
+    }
+    const wait = intIn(parsed.announcementWaitSec, 1, MAX_ANNOUNCEMENT_WAIT_SEC);
+    if (wait !== undefined) out.announcementWaitSec = wait;
+    const countdown = intIn(parsed.countdownSec, 0, MAX_COUNTDOWN_SEC);
+    if (countdown !== undefined) out.countdownSec = countdown;
+    if (typeof parsed.halfwayCue === 'boolean') out.halfwayCue = parsed.halfwayCue;
+    if (typeof parsed.holdPaceSec === 'number' && (HOLD_PACE_OPTIONS as readonly number[]).includes(parsed.holdPaceSec)) {
+      out.holdPaceSec = parsed.holdPaceSec as HoldPaceSec;
+    }
+    if (typeof parsed.beepVolume === 'number' && Number.isFinite(parsed.beepVolume) && parsed.beepVolume >= 0 && parsed.beepVolume <= 1) {
+      out.beepVolume = parsed.beepVolume;
+    }
+    if (typeof parsed.vibrate === 'boolean') out.vibrate = parsed.vibrate;
+    if (isBeepTone(parsed.workStartTone)) out.workStartTone = parsed.workStartTone;
+    if (isBeepTone(parsed.countdownTone)) out.countdownTone = parsed.countdownTone;
+    if (isBeepTone(parsed.finishTone)) out.finishTone = parsed.finishTone;
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Returns the narration settings remembered for a specific exercise, falling back to the user's
+ * global narration settings for any fields not customized on this exercise.
+ */
+export function readExerciseNarrationSettings(exerciseId: string): NarrationSettings {
+  return { ...readNarrationSettings(), ...parsePartialNarrationSettings(readPreference(exerciseNarrationKey(exerciseId))) };
+}
+
+/**
+ * Persists changes to a specific exercise's remembered narration settings (merged over any
+ * existing overrides for that exercise).
+ */
+export function writeExerciseNarrationSettings(exerciseId: string, patch: Partial<NarrationSettings>): void {
+  const existing = parsePartialNarrationSettings(readPreference(exerciseNarrationKey(exerciseId)));
+  writePreference(exerciseNarrationKey(exerciseId), JSON.stringify({ ...existing, ...patch }));
+}

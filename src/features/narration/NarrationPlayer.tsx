@@ -1,6 +1,7 @@
 import {
   DEFAULT_ANNOUNCEMENT_WAIT_SEC,
   DEFAULT_COUNTDOWN_SEC,
+  writeExerciseNarrationSettings,
   writeNarrationSettings,
   type HoldPaceSec,
   type NarrationSettings,
@@ -70,6 +71,8 @@ export interface NarrationPlayerProps {
   finishTone?: BeepTone;
   /** Exposes a top-bar button to tweak voice, countdown, and beep settings mid-session. */
   showSettings?: boolean;
+  /** When narrating a single exercise, mid-session setting changes are also remembered for it. */
+  exerciseId?: string;
   editablePrescription?: boolean;
   alternatingSides?: boolean;
   /** Saves what was done; rejecting shows the save error and lets the user retry. */
@@ -119,6 +122,7 @@ export function NarrationPlayer({
   countdownTone: initialCountdownTone = 'tick',
   finishTone: initialFinishTone = 'done',
   showSettings = false,
+  exerciseId,
   editablePrescription = false,
   alternatingSides = false,
   onSave,
@@ -191,9 +195,12 @@ export function NarrationPlayer({
   } = liveConfig;
   const updateLiveConfig = useCallback((patch: Partial<NarrationSettings>) => {
     setLiveConfig((current) => ({ ...current, ...patch }));
-    if (showSettings) writeNarrationSettings(patch);
+    if (showSettings) {
+      writeNarrationSettings(patch);
+      if (exerciseId) writeExerciseNarrationSettings(exerciseId, patch);
+    }
     if (patch.voiceEnabled === false) void Speech.stop();
-  }, [showSettings]);
+  }, [showSettings, exerciseId]);
   const cueBeep = useCallback((tone: BeepTone) => {
     if (beepVolume === 1 && vibrate) playBeep(tone);
     else playBeep(tone, { volume: beepVolume, vibrate });

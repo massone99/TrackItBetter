@@ -7,7 +7,7 @@ import { groupSets } from '../../../src/domain/setPairs';
 import { firstCue } from '../../../src/features/exercises/cues';
 import { getExerciseById } from '../../../src/features/exercises/repository';
 import { NarrationPlayer, type NarrationDrill, type NarrationRecord } from '../../../src/features/narration/NarrationPlayer';
-import { MAX_NARRATION_FIRST_PREP_SEC, readNarrationSettings } from '../../../src/features/narration/settings';
+import { MAX_NARRATION_FIRST_PREP_SEC, readExerciseNarrationSettings, readNarrationSettings } from '../../../src/features/narration/settings';
 import { restForSet } from '../../../src/features/session/restDefaults';
 import { completeSet, getActiveWorkout, uncompleteSet, type ActiveWorkout } from '../../../src/features/session/repository';
 import { readTimedNarration, rememberMaxReps, writeTimedNarration } from '../../../src/features/session/timedMethodPlan';
@@ -22,17 +22,18 @@ import { useTheme } from '../../../src/shared/theme/ThemeProvider';
  * of the interval starts.
  */
 export default function NarratedWorkoutScreen() {
-  const { id, timed: timedParam, entryId: entryParam, firstPrep: firstPrepParam, announceExercise: announceParam } = useLocalSearchParams<{ id: string; timed?: string; entryId?: string; firstPrep?: string; announceExercise?: string }>();
+  const { id, timed: timedParam, entryId: entryParam, exerciseId: exerciseParam, firstPrep: firstPrepParam, announceExercise: announceParam } = useLocalSearchParams<{ id: string; timed?: string; entryId?: string; exerciseId?: string; firstPrep?: string; announceExercise?: string }>();
   // Read once: the block is fixed for the whole narration.
   const [timed] = useState(() => (timedParam === '1' && id ? readTimedNarration(id) : null));
   const singleEntryId = !timed && entryParam ? entryParam : null;
+  const scopedExerciseId = !timed && exerciseParam ? exerciseParam : undefined;
   const { t } = useTranslation();
   const { palette } = useTheme();
   const [workout, setWorkout] = useState<ActiveWorkout | null | undefined>(undefined);
   const [drills, setDrills] = useState<NarrationDrill[]>([]);
   // Read once: changing the setting while narrating must not rebuild the plan under the player.
   const [settings] = useState(() => {
-    const base = readNarrationSettings();
+    const base = scopedExerciseId ? readExerciseNarrationSettings(scopedExerciseId) : readNarrationSettings();
     let firstPrepSec = base.firstPrepSec;
     if (firstPrepParam !== undefined && firstPrepParam !== '') {
       const parsed = Number(firstPrepParam);
@@ -137,10 +138,12 @@ export default function NarratedWorkoutScreen() {
     : singleEntryId
       ? `narration.draft.${id}.entry.${singleEntryId}`
       : `narration.draft.${id}`;
+  const resolvedExerciseId = scopedExerciseId ?? (singleEntryId ? workout.exercises.find((e) => e.entryId === singleEntryId)?.exerciseId : undefined);
   return (
     <NarrationPlayer
       editablePrescription
       showSettings
+      exerciseId={resolvedExerciseId}
       alternatingSides={activeTimedSides}
       initialVoice={settings.voiceEnabled}
       announcementWaitSec={settings.announcementWaitSec}

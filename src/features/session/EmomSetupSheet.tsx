@@ -5,6 +5,7 @@ import { ActionButton, Body, Sheet, Stepper } from '../../shared/components/ui';
 import { formatClock } from '../../shared/utils/format';
 import { groupSets } from '../../domain/setPairs';
 import type { EmomStart } from './useEmom';
+import { readEmomConfig, writeEmomConfig } from './emomPlan';
 import type { SessionExercise } from './repository';
 
 /** EMOM only fits exercises counted in reps or held for a time. */
@@ -40,15 +41,26 @@ export function EmomSetupSheet({ exercise, onClose, onStart }: {
 
 function EmomFields({ exercise, field, onStart }: { exercise: SessionExercise; field: EmomStart['field']; onStart: (config: EmomStart) => void }) {
   const { t } = useTranslation();
-  const [defaults] = useState(() => emomDefaults(exercise));
+  const [defaults] = useState(() => {
+    const base = emomDefaults(exercise);
+    const saved = readEmomConfig(exercise.exerciseId, field);
+    return {
+      rounds: saved.rounds ?? base.rounds,
+      intervalSec: saved.intervalSec ?? base.intervalSec,
+      target: saved.target ?? base.target,
+    };
+  });
   const [rounds, setRounds] = useState(defaults.rounds);
   const [intervalSec, setIntervalSec] = useState(defaults.intervalSec);
   const [target, setTarget] = useState(defaults.target);
+  const updateRounds = (next: number) => { setRounds(next); writeEmomConfig(exercise.exerciseId, field, { rounds: next, intervalSec, target }); };
+  const updateInterval = (next: number) => { setIntervalSec(next); writeEmomConfig(exercise.exerciseId, field, { rounds, intervalSec: next, target }); };
+  const updateTarget = (next: number) => { setTarget(next); writeEmomConfig(exercise.exerciseId, field, { rounds, intervalSec, target: next }); };
   return (
     <>
       <View style={styles.fields}>
-        <Stepper layout="row" label={t('emom.rounds')} value={rounds} min={1} max={60} editable onChange={setRounds} />
-        <Stepper layout="row" label={t('emom.interval')} value={intervalSec} display={formatClock(intervalSec)} step={15} min={15} max={300} presets={[30, 60, 120]} presetLabel={formatClock} onChange={setIntervalSec} />
+        <Stepper layout="row" label={t('emom.rounds')} value={rounds} min={1} max={60} editable onChange={updateRounds} />
+        <Stepper layout="row" label={t('emom.interval')} value={intervalSec} display={formatClock(intervalSec)} step={15} min={15} max={300} presets={[30, 60, 120]} presetLabel={formatClock} onChange={updateInterval} />
         <Stepper
           layout="row"
           label={field === 'durationSec' ? t('emom.targetHold') : t('emom.targetReps')}
@@ -59,11 +71,14 @@ function EmomFields({ exercise, field, onStart }: { exercise: SessionExercise; f
           max={field === 'durationSec' ? Math.max(5, intervalSec - 5) : 100}
           editable
           clock={field === 'durationSec'}
-          onChange={setTarget}
+          onChange={updateTarget}
         />
       </View>
       <Body>{t('emom.summary', { rounds, time: formatClock(rounds * intervalSec) })}</Body>
-      <ActionButton icon="timer-outline" label={t('emom.start')} onPress={() => onStart({ entryId: exercise.entryId, field, rounds, intervalSec, target })} />
+      <ActionButton icon="timer-outline" label={t('emom.start')} onPress={() => {
+        writeEmomConfig(exercise.exerciseId, field, { rounds, intervalSec, target });
+        onStart({ entryId: exercise.entryId, field, rounds, intervalSec, target });
+      }} />
     </>
   );
 }

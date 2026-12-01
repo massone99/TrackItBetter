@@ -1,5 +1,6 @@
+import { useFocusEffect } from "expo-router";
 import { useBooleanPreference } from "../../src/shared/settings/useBooleanPreference";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { spacing } from "../../src/shared/theme/tokens";
 import { useScaledStyles } from "../../src/shared/theme/useScaledStyles";
@@ -34,6 +35,10 @@ export default function TrainingSettingsScreen() {
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [audioOpen, setAudioOpen] = useState(false);
   const [rest, setRest] = useState(() => ({ working: readDefaultRest("working"), warmup: readDefaultRest("warmup") }));
+  useFocusEffect(useCallback(() => {
+    setNarration(readNarrationSettings());
+    setRest({ working: readDefaultRest("working"), warmup: readDefaultRest("warmup") });
+  }, []));
   const changeRest = (kind: "working" | "warmup", seconds: number) => { setRest((current) => ({ ...current, [kind]: seconds })); writeDefaultRest(kind, seconds); };
   const updateNarration = (patch: Partial<NarrationSettings>) => {
     setNarration((current) => ({ ...current, ...patch }));

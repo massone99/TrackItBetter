@@ -14,7 +14,9 @@ import {
 import {
   MAX_NARRATION_FIRST_PREP_SEC,
   MAX_NARRATION_PREP_SEC,
+  readExerciseNarrationSettings,
   readNarrationSettings,
+  writeExerciseNarrationSettings,
   writeNarrationSettings,
   type NarrationSettings,
 } from './settings';
@@ -25,31 +27,37 @@ const PREP_PRESETS = [0, 3, 5, 10];
 /**
  * Pre-launch sheet for narrated mode (whole workout or single exercise): puts first-set and
  * between-set preparation upfront, folds voice & audio customization cleanly underneath, and
- * persists every choice for the next session.
+ * persists every edit immediately (globally and per exercise when `exerciseId` is given).
  */
-export function NarrationSetupSheet({ visible, subtitle, onClose, onStart }: {
+export function NarrationSetupSheet({ visible, subtitle, exerciseId, onClose, onStart }: {
   visible: boolean;
   subtitle?: string;
+  /** When set, remembers and restores tailored narration settings for this exercise. */
+  exerciseId?: string;
   onClose: () => void;
   onStart: (settings: NarrationSettings) => void;
 }) {
   const { t } = useTranslation();
   return (
     <Sheet visible={visible} onClose={onClose} title={t('narration.title')} subtitle={subtitle} body={t('narration.startHint')}>
-      {visible ? <NarrationSetupBody onStart={onStart} /> : null}
+      {visible ? <NarrationSetupBody key={exerciseId ?? 'workout'} exerciseId={exerciseId} onStart={onStart} /> : null}
     </Sheet>
   );
 }
 
-function NarrationSetupBody({ onStart }: { onStart: (settings: NarrationSettings) => void }) {
+function NarrationSetupBody({ exerciseId, onStart }: { exerciseId?: string; onStart: (settings: NarrationSettings) => void }) {
   const { t } = useTranslation();
   const styles = useScaledStyles(baseStyles);
-  const [settings, setSettings] = useState<NarrationSettings>(readNarrationSettings);
+  const [settings, setSettings] = useState<NarrationSettings>(() => (
+    exerciseId ? readExerciseNarrationSettings(exerciseId) : readNarrationSettings()
+  ));
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [audioOpen, setAudioOpen] = useState(false);
 
   const patch = (next: Partial<NarrationSettings>) => {
     setSettings((current) => ({ ...current, ...next }));
+    writeNarrationSettings(next);
+    if (exerciseId) writeExerciseNarrationSettings(exerciseId, next);
   };
   const formatSeconds = (seconds: number) => (seconds === 0 ? t('narration.prepOff') : t('userProgram.secondsValue', { value: seconds }));
 
@@ -108,6 +116,7 @@ function NarrationSetupBody({ onStart }: { onStart: (settings: NarrationSettings
         label={t('narration.startAction')}
         onPress={() => {
           writeNarrationSettings(settings);
+          if (exerciseId) writeExerciseNarrationSettings(exerciseId, settings);
           onStart(settings);
         }}
       />
