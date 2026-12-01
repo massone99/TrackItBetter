@@ -10,6 +10,10 @@ jest.mock('../../../shared/settings/preferences', () => {
   return {
     __store: store,
     readPreference: jest.fn((key: string) => store.get(key) ?? null),
+    readBooleanPreference: jest.fn((key: string, fallback: boolean) => {
+      const raw = store.get(key);
+      return raw === undefined ? fallback : raw === 'true';
+    }),
     writePreference: jest.fn((key: string, value: string) => { store.set(key, value); }),
   };
 });
@@ -26,7 +30,7 @@ beforeEach(() => {
 });
 
 describe('NarrationSetupSheet', () => {
-  it('defaults to the general prep setting, lets the user pick a preset, saves it, and starts', () => {
+  it('defaults to the general prep setting, saves preset and announce toggle, and starts', () => {
     mockPrefs.set('narration.prepSec', '5');
     const onStart = jest.fn();
     render(
@@ -39,17 +43,21 @@ describe('NarrationSetupSheet', () => {
 
     expect(screen.getByText('Pull-up')).toBeTruthy();
     expect(screen.getByText('Prepare before first set')).toBeTruthy();
+    expect(screen.getByText('Announce exercise name')).toBeTruthy();
 
     fireEvent.press(screen.getByText('15 s'));
+    fireEvent.press(screen.getByRole('switch', { name: 'Announce exercise name' }));
     fireEvent.press(screen.getByText('Start narrated mode'));
 
     expect(mockPrefs.get('narration.firstPrepSec')).toBe('15');
-    expect(onStart).toHaveBeenCalledWith(15);
+    expect(mockPrefs.get('cue.exerciseName')).toBe('false');
+    expect(onStart).toHaveBeenCalledWith({ firstPrepSec: 15, announceExercise: false });
   });
 
-  it('remembers a previously saved zero-second first-set prep', () => {
+  it('remembers previously saved zero-second prep and announceExercise preference', () => {
     mockPrefs.set('narration.prepSec', '5');
     mockPrefs.set('narration.firstPrepSec', '0');
+    mockPrefs.set('cue.exerciseName', 'false');
     const onStart = jest.fn();
     render(
       <SafeAreaProvider initialMetrics={metrics}>
@@ -60,6 +68,6 @@ describe('NarrationSetupSheet', () => {
     );
 
     fireEvent.press(screen.getByText('Start narrated mode'));
-    expect(onStart).toHaveBeenCalledWith(0);
+    expect(onStart).toHaveBeenCalledWith({ firstPrepSec: 0, announceExercise: false });
   });
 });

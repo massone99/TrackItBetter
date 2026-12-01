@@ -1,11 +1,12 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import * as Speech from 'expo-speech';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import i18n from '../../src/shared/i18n';
 import { ThemeProvider } from '../../src/shared/theme/ThemeProvider';
 import type { ActiveWorkout } from '../../src/features/session/repository';
 import NarratedWorkoutScreen from '../workout/narrate/[id]';
 
-let mockParams: { id: string; timed?: string; entryId?: string; firstPrep?: string } = { id: 'w1' };
+let mockParams: { id: string; timed?: string; entryId?: string; firstPrep?: string; announceExercise?: string } = { id: 'w1' };
 const mockBack = jest.fn();
 const mockReplace = jest.fn();
 
@@ -150,6 +151,24 @@ describe('NarratedWorkoutScreen single-exercise mode', () => {
     expect(await screen.findByText('Get ready')).toBeTruthy();
     expect(screen.getByText('Dip')).toBeTruthy();
     expect(screen.getByText('0:12')).toBeTruthy();
+    unmount();
+  });
+
+  it('omits the exercise name from speech when announceExercise=0', async () => {
+    mockPrefs.set('cue.work', 'true');
+    mockPrefs.set('cue.prep', 'true');
+    mockParams = { id: 'w1', entryId: 'e2', firstPrep: '0', announceExercise: '0' };
+    const { unmount } = render(
+      <SafeAreaProvider initialMetrics={metrics}>
+        <ThemeProvider>
+          <NarratedWorkoutScreen />
+        </ThemeProvider>
+      </SafeAreaProvider>,
+    );
+
+    expect(await screen.findByText('Dip')).toBeTruthy();
+    await act(async () => { await Promise.resolve(); });
+    expect(Speech.speak).toHaveBeenCalledWith('10 repetitions', expect.anything());
     unmount();
   });
 });

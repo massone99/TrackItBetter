@@ -41,6 +41,8 @@ export interface NarrationPlayerProps {
   announcementWaitSec?: number;
   workVoice?: boolean;
   prepVoice?: boolean;
+  /** Whether spoken cues include the exercise name in prep and work announcements. */
+  announceExercise?: boolean;
   editablePrescription?: boolean;
   alternatingSides?: boolean;
   /** Saves what was done; rejecting shows the save error and lets the user retry. */
@@ -67,7 +69,7 @@ function readDraft(key: string, signature: string): { records: [number, Performe
   } catch { return null; }
 }
 
-export function NarrationPlayer({ draftKey, title, segments, drills, exitHref, initialVoice, announcementWaitSec = DEFAULT_ANNOUNCEMENT_WAIT_SEC, workVoice = true, prepVoice = true, editablePrescription = false, alternatingSides = false, onSave, onSegmentDone, onSegmentReopened, onLeave, onDiscard, checkPairs = true }: NarrationPlayerProps & { checkPairs?: boolean }) {
+export function NarrationPlayer({ draftKey, title, segments, drills, exitHref, initialVoice, announcementWaitSec = DEFAULT_ANNOUNCEMENT_WAIT_SEC, workVoice = true, prepVoice = true, announceExercise = true, editablePrescription = false, alternatingSides = false, onSave, onSegmentDone, onSegmentReopened, onLeave, onDiscard, checkPairs = true }: NarrationPlayerProps & { checkPairs?: boolean }) {
   useKeepAwake();
   const styles = useScaledStyles(baseStyles);
   const { t, i18n } = useTranslation();
@@ -208,8 +210,9 @@ export function NarrationPlayer({ draftKey, title, segments, drills, exitHref, i
       const side = target.side === 'left' ? t('mobility.left') : target.side === 'right' ? t('mobility.right') : '';
       const count = edited ?? target.reps;
       const reps = target.mode === 'reps' && count ? t('narration.repsSpoken', { count }) : '';
-      // A chained interval repeats the side and reps, skipping the exercise name.
-      speak((target.brief && reps ? [side, reps] : [drill?.name, side, reps]).filter(Boolean).join('. '), startCountdown);
+      // A chained interval (or muted exercise name) repeats only side and reps, skipping the exercise name.
+      const name = announceExercise && !(target.brief && reps) ? drill?.name : '';
+      speak([name, side, reps].filter(Boolean).join('. '), startCountdown);
     } else if (target.kind === 'switch') {
       speak(t('mobility.switchLabel'), startCountdown);
     } else if (target.kind === 'rest') {
@@ -219,9 +222,12 @@ export function NarrationPlayer({ draftKey, title, segments, drills, exitHref, i
       const upcoming = segments.slice(next).find((item): item is Extract<MobilitySegment, { kind: 'work' }> => item.kind === 'work');
       const rounds = drills[target.stepIndex]?.rounds ?? 1;
       const name = drills[target.stepIndex]?.name ?? '';
-      speak(upcoming && rounds > 1 ? t('narration.getReadySet', { name, number: upcoming.round, total: rounds }) : t('mobility.getReadyFor', { name }), startCountdown);
+      const prompt = announceExercise
+        ? (upcoming && rounds > 1 ? t('narration.getReadySet', { name, number: upcoming.round, total: rounds }) : t('mobility.getReadyFor', { name }))
+        : (upcoming && rounds > 1 ? t('narration.getReadySetNoName', { number: upcoming.round, total: rounds }) : t('mobility.getReady'));
+      speak(prompt, startCountdown);
     }
-  }, [segments, drills, finish, speak, t, workVoice, prepVoice, voice, prescriptions]);
+  }, [segments, drills, finish, speak, t, workVoice, prepVoice, announceExercise, voice, prescriptions]);
 
   // Starts the first segment once the drill names are known, so the first cue can name the drill.
   useEffect(() => {

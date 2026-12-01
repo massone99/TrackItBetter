@@ -77,3 +77,25 @@ it('waits for confirmation before resting and records the edited reps', async ()
   expect(screen.getByText('3 reps')).toBeTruthy();
   expect(screen.getByText('Right side')).toBeTruthy();
 });
+
+it('omits the exercise name from prep and work speech when announceExercise is false', async () => {
+  (Speech.speak as jest.Mock).mockImplementation((_text: string, opts?: { onDone?: () => void }) => { opts?.onDone?.(); });
+  render(
+    <SafeAreaProvider initialMetrics={metrics}>
+      <ThemeProvider>
+        <NarrationPlayer title="Session" draftKey="test.no.name" exitHref="/" onSave={jest.fn()}
+          drills={[{ name: 'Pull-up', cue: null, demoUrl: null, rounds: 3 }]}
+          announceExercise={false}
+          segments={[
+            { kind: 'prep', stepIndex: 0, durationSec: 2 },
+            { kind: 'work', stepIndex: 0, mode: 'reps', durationSec: null, round: 2, side: 'left', reps: 8, setIds: ['s1'] },
+          ]} />
+      </ThemeProvider>
+    </SafeAreaProvider>,
+  );
+
+  await act(async () => { await Promise.resolve(); });
+  expect(Speech.speak).toHaveBeenCalledWith('Get ready: set 2 of 3', expect.anything());
+  await act(async () => { jest.advanceTimersByTime(2000); });
+  expect(Speech.speak).toHaveBeenCalledWith('Left side. 8 repetitions', expect.anything());
+});

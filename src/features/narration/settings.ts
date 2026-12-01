@@ -2,6 +2,7 @@ import { readPreference, writePreference } from '../../shared/settings/preferenc
 
 export const WORK_VOICE_KEY = 'cue.work';
 export const PREP_VOICE_KEY = 'cue.prep';
+export const EXERCISE_NAME_VOICE_KEY = 'cue.exerciseName';
 export const ANNOUNCEMENT_WAIT_KEY = 'narration.announcementWaitSec';
 export const DEFAULT_ANNOUNCEMENT_WAIT_SEC = 8;
 export const MAX_ANNOUNCEMENT_WAIT_SEC = 30;

@@ -7,7 +7,7 @@ import { groupSets } from '../../../src/domain/setPairs';
 import { firstCue } from '../../../src/features/exercises/cues';
 import { getExerciseById } from '../../../src/features/exercises/repository';
 import { NarrationPlayer, type NarrationDrill, type NarrationRecord } from '../../../src/features/narration/NarrationPlayer';
-import { MAX_NARRATION_FIRST_PREP_SEC, PREP_VOICE_KEY, WORK_VOICE_KEY, readAnnouncementWaitSec, readFirstSetPrepSec, readNarrationPrepSec } from '../../../src/features/narration/settings';
+import { EXERCISE_NAME_VOICE_KEY, MAX_NARRATION_FIRST_PREP_SEC, PREP_VOICE_KEY, WORK_VOICE_KEY, readAnnouncementWaitSec, readFirstSetPrepSec, readNarrationPrepSec } from '../../../src/features/narration/settings';
 import { restForSet } from '../../../src/features/session/restDefaults';
 import { completeSet, getActiveWorkout, uncompleteSet, type ActiveWorkout } from '../../../src/features/session/repository';
 import { readTimedNarration, rememberMaxReps, writeTimedNarration } from '../../../src/features/session/timedMethodPlan';
@@ -23,7 +23,7 @@ import { useTheme } from '../../../src/shared/theme/ThemeProvider';
  * of the interval starts.
  */
 export default function NarratedWorkoutScreen() {
-  const { id, timed: timedParam, entryId: entryParam, firstPrep: firstPrepParam } = useLocalSearchParams<{ id: string; timed?: string; entryId?: string; firstPrep?: string }>();
+  const { id, timed: timedParam, entryId: entryParam, firstPrep: firstPrepParam, announceExercise: announceParam } = useLocalSearchParams<{ id: string; timed?: string; entryId?: string; firstPrep?: string; announceExercise?: string }>();
   // Read once: the block is fixed for the whole narration.
   const [timed] = useState(() => (timedParam === '1' && id ? readTimedNarration(id) : null));
   const singleEntryId = !timed && entryParam ? entryParam : null;
@@ -35,6 +35,9 @@ export default function NarratedWorkoutScreen() {
   const [announcementWaitSec] = useState(readAnnouncementWaitSec);
   const [workVoice] = useState(() => readBooleanPreference(WORK_VOICE_KEY, true));
   const [prepVoice] = useState(() => readBooleanPreference(PREP_VOICE_KEY, true));
+  const [announceExercise] = useState(() => (
+    announceParam === '0' ? false : announceParam === '1' ? true : readBooleanPreference(EXERCISE_NAME_VOICE_KEY, true)
+  ));
   const [prepSec] = useState(readNarrationPrepSec);
   const [firstPrepSec] = useState(() => {
     if (firstPrepParam !== undefined && firstPrepParam !== '') {
@@ -138,7 +141,7 @@ export default function NarratedWorkoutScreen() {
     : singleEntryId
       ? `narration.draft.${id}.entry.${singleEntryId}`
       : `narration.draft.${id}`;
-  return <NarrationPlayer editablePrescription alternatingSides={activeTimedSides} announcementWaitSec={announcementWaitSec} workVoice={workVoice} prepVoice={prepVoice} draftKey={draftKey} title={workout.name} segments={segments} drills={drills} exitHref={{ pathname: '/workout/[id]', params: { id: workout.id } }} onSave={save} onSegmentDone={segmentDone} onSegmentReopened={segmentReopened}
+  return <NarrationPlayer editablePrescription alternatingSides={activeTimedSides} announcementWaitSec={announcementWaitSec} workVoice={workVoice} prepVoice={prepVoice} announceExercise={announceExercise} draftKey={draftKey} title={workout.name} segments={segments} drills={drills} exitHref={{ pathname: '/workout/[id]', params: { id: workout.id } }} onSave={save} onSegmentDone={segmentDone} onSegmentReopened={segmentReopened}
     onLeave={activeTimedSides ? persistRecords : undefined}
     onDiscard={activeTimedSides && id ? () => writeTimedNarration(id, null) : undefined}
     checkPairs={false} />;

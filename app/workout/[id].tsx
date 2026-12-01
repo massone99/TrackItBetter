@@ -82,7 +82,7 @@ import { EmomMiniDock, EmomStage, type EmomView } from '../../src/features/sessi
 import { useTimedMethod } from '../../src/features/session/useTimedMethod';
 import { TimedMethodSetupSheet, timedMethodFits } from '../../src/features/session/TimedMethodSetupSheet';
 import { TimedMethodMiniDock, TimedMethodStage } from '../../src/features/session/TimedMethodStage';
-import { NarrationSetupSheet } from '../../src/features/narration/NarrationSetupSheet';
+import { NarrationSetupSheet, type NarrationStartOptions } from '../../src/features/narration/NarrationSetupSheet';
 import type { HoldMode } from '../../src/domain/holdTimer';
 import { playBeep } from '../../src/shared/audio/beeps';
 import {
@@ -818,15 +818,18 @@ export default function WorkoutScreen() {
   };
 
   /** Launches narrated mode for the whole workout or for a single exercise entry. */
-  const startNarration = async (entryId?: string, firstPrepSec?: number) => {
+  const startNarration = async (entryId?: string, options?: NarrationStartOptions) => {
     if (!workout) return;
     if (!await timed.stop()) return;
     if (emom.plan) await emom.stop();
     hold.stop();
     skipRest();
-    const params: { id: string; entryId?: string; firstPrep?: string } = { id: workout.id };
+    const params: { id: string; entryId?: string; firstPrep?: string; announceExercise?: string } = { id: workout.id };
     if (entryId) params.entryId = entryId;
-    if (firstPrepSec !== undefined) params.firstPrep = String(firstPrepSec);
+    if (options) {
+      params.firstPrep = String(options.firstPrepSec);
+      params.announceExercise = options.announceExercise ? '1' : '0';
+    }
     router.push({ pathname: '/workout/narrate/[id]', params });
   };
 
@@ -1379,10 +1382,10 @@ export default function WorkoutScreen() {
         visible={narrationSetup !== null}
         subtitle={narrationSetup?.subtitle}
         onClose={() => setNarrationSetup(null)}
-        onStart={(firstPrepSec) => {
+        onStart={(options) => {
           const targetEntryId = narrationSetup?.entryId;
           setNarrationSetup(null);
-          void startNarration(targetEntryId, firstPrepSec);
+          void startNarration(targetEntryId, options);
         }}
       />
       <SaveToProgramSheet

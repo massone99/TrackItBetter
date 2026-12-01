@@ -6,7 +6,7 @@ import { useScaledStyles } from "../../src/shared/theme/useScaledStyles";
 import { useTranslation } from "react-i18next";
 import { Body, Card, ListGroup, PageHeading, Screen, SectionTitle, SegmentedControl, SwitchRow } from "../../src/shared/components/ui";
 import { DurationField } from "../../src/shared/components/DateTimePickers";
-import { ANNOUNCEMENT_WAIT_KEY, MAX_ANNOUNCEMENT_WAIT_SEC, MAX_NARRATION_FIRST_PREP_SEC, PREP_VOICE_KEY, WORK_VOICE_KEY, readAnnouncementWaitSec, MAX_NARRATION_PREP_SEC, readFirstSetPrepSec, readNarrationPrepSec, writeFirstSetPrepSec, writeNarrationPrepSec } from "../../src/features/narration/settings";
+import { ANNOUNCEMENT_WAIT_KEY, EXERCISE_NAME_VOICE_KEY, MAX_ANNOUNCEMENT_WAIT_SEC, MAX_NARRATION_FIRST_PREP_SEC, PREP_VOICE_KEY, WORK_VOICE_KEY, readAnnouncementWaitSec, MAX_NARRATION_PREP_SEC, readFirstSetPrepSec, readNarrationPrepSec, writeFirstSetPrepSec, writeNarrationPrepSec } from "../../src/features/narration/settings";
 import { readDefaultRest, writeDefaultRest } from "../../src/features/session/restDefaults";
 import { SET_RATINGS_KEY, COMPARE_MODE_KEY, readBooleanPreference, readCompareMode, RPE_PROMPT_KEY, writePreference, type CompareMode } from "../../src/shared/settings/preferences";
 
@@ -20,6 +20,7 @@ export default function TrainingSettingsScreen() {
   const [announcementWait, setAnnouncementWait] = useState(readAnnouncementWaitSec);
   const [workVoice, setWorkVoice] = useBooleanPreference(WORK_VOICE_KEY, true);
   const [prepVoice, setPrepVoice] = useBooleanPreference(PREP_VOICE_KEY, true);
+  const [announceExercise, setAnnounceExercise] = useBooleanPreference(EXERCISE_NAME_VOICE_KEY, true);
   const [prepSec, setPrepSec] = useState(readNarrationPrepSec);
   const [firstPrepSec, setFirstPrepSec] = useState(readFirstSetPrepSec);
   const [rest, setRest] = useState(() => ({ working: readDefaultRest("working"), warmup: readDefaultRest("warmup") }));
@@ -66,6 +67,7 @@ export default function TrainingSettingsScreen() {
           <DurationField label={t("narration.announcementWait")} value={announcementWait} min={1} max={MAX_ANNOUNCEMENT_WAIT_SEC} step={1} presets={[1, 3, 5, 8]} format={(seconds) => t("userProgram.secondsValue", { value: seconds })} onChange={(next) => { setAnnouncementWait(next); writePreference(ANNOUNCEMENT_WAIT_KEY, String(next)); }} />
         </Card>
         <ListGroup>
+          <SwitchRow icon="volume-high-outline" title={t("narration.announceExercise")} value={announceExercise} onChange={setAnnounceExercise} />
           <SwitchRow icon="volume-high-outline" title={t("narration.workVoice")} value={workVoice} onChange={setWorkVoice} />
           <SwitchRow icon="volume-high-outline" title={t("narration.prepVoice")} value={prepVoice} onChange={setPrepVoice} />
         </ListGroup>
