@@ -2,6 +2,12 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.83.0 - 2026-12-01
+
+- Single-exercise narrated mode: launch narrated mode directly from any exercise's options menu to guide only that exercise's open sets (detached from any superset, with its own saved draft).
+- Configurable prepare countdown before the first set (0–60 s, independent from between-set preparation), editable right before starting narrated mode and in Training Settings.
+- Toggle to enable or disable announcing the exercise name during narrated prep and work cues, configurable in the narrated setup sheet and in Training Settings.
+
 ## 0.82.2 - 2026-11-25
 
 - The workout shows the next-step recommendation directly below the previous workout summary, above the sets.
