@@ -2,6 +2,12 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.84.1 - 2026-12-01
+
+- Narrated mode settings now persist immediately on every change (even if the setup sheet is closed without starting) and are remembered both globally and per exercise, including mid-session changes inside the player.
+- EMOM setup remembers your rounds, interval, and target per exercise.
+- Training Settings refreshes on focus so changes made during a workout stay in sync.
+
 ## 0.84.0 - 2026-12-01
 
 - Expanded narrated mode configuration across the pre-launch setup sheet, Training Settings, and a live mid-session settings button inside the narration player.
