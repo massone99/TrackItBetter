@@ -2,6 +2,13 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.84.0 - 2026-12-01
+
+- Expanded narrated mode configuration across the pre-launch setup sheet, Training Settings, and a live mid-session settings button inside the narration player.
+- Voice & announcements: master voice toggle, separate switches for exercise name, preparation, set start, rest, and spoken countdown, speech speed (`0.85×`–`1.3×`), and max speech wait.
+- Beeps, holds & countdown: configurable countdown warning (`0–10 s`), halfway cue during holds, periodic hold pace beeps (`5 / 10 / 15 / 30 s`), beep volume, vibration toggle, and selectable start/countdown/finish tones with preview.
+- Between-set preparation (`0–30 s`) is now directly editable alongside first-set preparation (`0–60 s`) before starting narrated mode.
+
 ## 0.83.0 - 2026-12-01
 
 - Single-exercise narrated mode: launch narrated mode directly from any exercise's options menu to guide only that exercise's open sets (detached from any superset, with its own saved draft).
