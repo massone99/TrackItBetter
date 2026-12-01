@@ -82,6 +82,7 @@ import { EmomMiniDock, EmomStage, type EmomView } from '../../src/features/sessi
 import { useTimedMethod } from '../../src/features/session/useTimedMethod';
 import { TimedMethodSetupSheet, timedMethodFits } from '../../src/features/session/TimedMethodSetupSheet';
 import { TimedMethodMiniDock, TimedMethodStage } from '../../src/features/session/TimedMethodStage';
+import { NarrationSetupSheet } from '../../src/features/narration/NarrationSetupSheet';
 import type { HoldMode } from '../../src/domain/holdTimer';
 import { playBeep } from '../../src/shared/audio/beeps';
 import {
@@ -227,6 +228,7 @@ export default function WorkoutScreen() {
   const [clearAllOpen, setClearAllOpen] = useState(false);
   const [emomSetupFor, setEmomSetupFor] = useState<SessionExercise | null>(null);
   const [timedSetupFor, setTimedSetupFor] = useState<SessionExercise | null>(null);
+  const [narrationSetup, setNarrationSetup] = useState<{ entryId?: string; subtitle: string } | null>(null);
   const [timedStage, setTimedStage] = useState(true);
   const [emomNotice, setEmomNotice] = useState<string | null>(null);
   // The running EMOM shows full screen; "Workout" closes it to a mini dock at the bottom and the EMOM keeps running.
@@ -816,16 +818,16 @@ export default function WorkoutScreen() {
   };
 
   /** Launches narrated mode for the whole workout or for a single exercise entry. */
-  const startNarration = async (entryId?: string) => {
+  const startNarration = async (entryId?: string, firstPrepSec?: number) => {
     if (!workout) return;
     if (!await timed.stop()) return;
     if (emom.plan) await emom.stop();
     hold.stop();
     skipRest();
-    router.push({
-      pathname: '/workout/narrate/[id]',
-      params: entryId ? { id: workout.id, entryId } : { id: workout.id },
-    });
+    const params: { id: string; entryId?: string; firstPrep?: string } = { id: workout.id };
+    if (entryId) params.entryId = entryId;
+    if (firstPrepSec !== undefined) params.firstPrep = String(firstPrepSec);
+    router.push({ pathname: '/workout/narrate/[id]', params });
   };
 
   const removeExercise = async (exercise: SessionExercise) => {
@@ -1237,7 +1239,7 @@ export default function WorkoutScreen() {
         onFocus={() => { setFocusMode(!focusMode); writePreference(FOCUS_MODE_KEY, String(!focusMode)); }}
         onTelemetry={() => { setTelemetryOn(!telemetryOn); writePreference(TELEMETRY_ENABLED_KEY, String(!telemetryOn)); }}
         onVoice={toggleVoiceCues}
-        onNarrate={() => void startNarration()}
+        onNarrate={() => setNarrationSetup({ subtitle: workoutName })}
         onOverview={focused ? showOverview : undefined}
         onDiscard={() => setDiscardOpen(true)}
         onDetails={() => setDetailsOpen(true)}
@@ -1373,6 +1375,16 @@ export default function WorkoutScreen() {
           else emom.start(config);
         }}
       />
+      <NarrationSetupSheet
+        visible={narrationSetup !== null}
+        subtitle={narrationSetup?.subtitle}
+        onClose={() => setNarrationSetup(null)}
+        onStart={(firstPrepSec) => {
+          const targetEntryId = narrationSetup?.entryId;
+          setNarrationSetup(null);
+          void startNarration(targetEntryId, firstPrepSec);
+        }}
+      />
       <SaveToProgramSheet
         visible={saveOpen}
         defaultName={workout.name}
@@ -1478,9 +1490,9 @@ export default function WorkoutScreen() {
                     icon="volume-high-outline"
                     label={t('narration.start')}
                     onPress={() => {
-                      const entryId = optionsFor.entryId;
+                      const target = optionsFor;
                       setOptionsFor(null);
-                      void startNarration(entryId);
+                      setNarrationSetup({ entryId: target.entryId, subtitle: target.name });
                     }}
                   />
                 ) : null}

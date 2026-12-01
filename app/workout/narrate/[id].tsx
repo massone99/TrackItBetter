@@ -7,7 +7,7 @@ import { groupSets } from '../../../src/domain/setPairs';
 import { firstCue } from '../../../src/features/exercises/cues';
 import { getExerciseById } from '../../../src/features/exercises/repository';
 import { NarrationPlayer, type NarrationDrill, type NarrationRecord } from '../../../src/features/narration/NarrationPlayer';
-import { PREP_VOICE_KEY, WORK_VOICE_KEY, readAnnouncementWaitSec, readNarrationPrepSec } from '../../../src/features/narration/settings';
+import { MAX_NARRATION_FIRST_PREP_SEC, PREP_VOICE_KEY, WORK_VOICE_KEY, readAnnouncementWaitSec, readFirstSetPrepSec, readNarrationPrepSec } from '../../../src/features/narration/settings';
 import { restForSet } from '../../../src/features/session/restDefaults';
 import { completeSet, getActiveWorkout, uncompleteSet, type ActiveWorkout } from '../../../src/features/session/repository';
 import { readTimedNarration, rememberMaxReps, writeTimedNarration } from '../../../src/features/session/timedMethodPlan';
@@ -23,7 +23,7 @@ import { useTheme } from '../../../src/shared/theme/ThemeProvider';
  * of the interval starts.
  */
 export default function NarratedWorkoutScreen() {
-  const { id, timed: timedParam, entryId: entryParam } = useLocalSearchParams<{ id: string; timed?: string; entryId?: string }>();
+  const { id, timed: timedParam, entryId: entryParam, firstPrep: firstPrepParam } = useLocalSearchParams<{ id: string; timed?: string; entryId?: string; firstPrep?: string }>();
   // Read once: the block is fixed for the whole narration.
   const [timed] = useState(() => (timedParam === '1' && id ? readTimedNarration(id) : null));
   const singleEntryId = !timed && entryParam ? entryParam : null;
@@ -36,6 +36,13 @@ export default function NarratedWorkoutScreen() {
   const [workVoice] = useState(() => readBooleanPreference(WORK_VOICE_KEY, true));
   const [prepVoice] = useState(() => readBooleanPreference(PREP_VOICE_KEY, true));
   const [prepSec] = useState(readNarrationPrepSec);
+  const [firstPrepSec] = useState(() => {
+    if (firstPrepParam !== undefined && firstPrepParam !== '') {
+      const parsed = Number(firstPrepParam);
+      if (Number.isInteger(parsed) && parsed >= 0 && parsed <= MAX_NARRATION_FIRST_PREP_SEC) return parsed;
+    }
+    return readFirstSetPrepSec();
+  });
   const [openedAt] = useState(Date.now);
 
   useEffect(() => {
@@ -86,8 +93,8 @@ export default function NarratedWorkoutScreen() {
       })),
     }));
     const scoped = singleEntryId ? scopeNarrationToEntry(exercises, singleEntryId) : exercises;
-    return buildNarrationPlan(scoped, timed?.prepSec ?? prepSec);
-  }, [workout, prepSec, timed, singleEntryId, openedAt]);
+    return buildNarrationPlan(scoped, timed?.prepSec ?? prepSec, timed ? timed.prepSec ?? prepSec : firstPrepSec);
+  }, [workout, prepSec, firstPrepSec, timed, singleEntryId, openedAt]);
 
   const writes = useRef(Promise.resolve());
   const activeTimedSides = !!timed && !!workout?.exercises.find((exercise) => exercise.entryId === timed.entryId)

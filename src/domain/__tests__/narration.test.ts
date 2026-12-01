@@ -36,6 +36,19 @@ describe('buildNarrationPlan', () => {
     const plan = buildNarrationPlan([exercise('a', [set('1', { done: true }), set('2', { durationSec: null, reps: 8 })])], 0);
     expect(plan).toEqual([{ kind: 'work', stepIndex: 0, round: 2, side: null, mode: 'reps', durationSec: null, reps: 8, setIds: ['2'] }]);
   });
+
+  it('uses a separate prepare countdown before the first set when configured', () => {
+    const workout = [exercise('a', [set('1'), set('2')])];
+    expect(kinds(buildNarrationPlan(workout, 5, 15))).toEqual(['prep0:15', 'work0:1', 'rest0:20', 'prep0:5', 'work0:2']);
+    expect(kinds(buildNarrationPlan(workout, 5, 0))).toEqual(['work0:1', 'rest0:20', 'prep0:5', 'work0:2']);
+    expect(kinds(buildNarrationPlan(workout, 0, 10))).toEqual(['prep0:10', 'work0:1', 'rest0:20', 'work0:2']);
+  });
+
+  it('keeps the regular prep duration for side switches when first-set prep is longer', () => {
+    const left = set('1', { pairId: 'p', side: 'left' });
+    const right = set('2', { pairId: 'p', side: 'right' });
+    expect(kinds(buildNarrationPlan([exercise('a', [left, right])], 4, 12))).toEqual(['prep0:12', 'work0:1l', 'switch0:5', 'work0:1r']);
+  });
 });
 
 describe('buildNarrationPlan with a half-done pair', () => {

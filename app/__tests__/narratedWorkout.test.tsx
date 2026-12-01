@@ -5,7 +5,7 @@ import { ThemeProvider } from '../../src/shared/theme/ThemeProvider';
 import type { ActiveWorkout } from '../../src/features/session/repository';
 import NarratedWorkoutScreen from '../workout/narrate/[id]';
 
-let mockParams: { id: string; timed?: string; entryId?: string } = { id: 'w1' };
+let mockParams: { id: string; timed?: string; entryId?: string; firstPrep?: string } = { id: 'w1' };
 const mockBack = jest.fn();
 const mockReplace = jest.fn();
 
@@ -134,6 +134,22 @@ describe('NarratedWorkoutScreen single-exercise mode', () => {
     expect(mockBack).toHaveBeenCalledTimes(1);
     expect(mockReplace).not.toHaveBeenCalled();
     expect(mockPrefs.get('narration.draft.w1.entry.e2')).toBe('null');
+    unmount();
+  });
+
+  it('uses the configured firstPrep countdown before the first set', async () => {
+    mockParams = { id: 'w1', entryId: 'e2', firstPrep: '12' };
+    const { unmount } = render(
+      <SafeAreaProvider initialMetrics={metrics}>
+        <ThemeProvider>
+          <NarratedWorkoutScreen />
+        </ThemeProvider>
+      </SafeAreaProvider>,
+    );
+
+    expect(await screen.findByText('Get ready')).toBeTruthy();
+    expect(screen.getByText('Dip')).toBeTruthy();
+    expect(screen.getByText('0:12')).toBeTruthy();
     unmount();
   });
 });

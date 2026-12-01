@@ -25,3 +25,18 @@ export function readNarrationPrepSec(): number {
 export function writeNarrationPrepSec(seconds: number): void {
   writePreference(NARRATION_PREP_KEY, String(Math.min(MAX_NARRATION_PREP_SEC, Math.max(0, Math.round(seconds)))));
 }
+
+export const NARRATION_FIRST_PREP_KEY = 'narration.firstPrepSec';
+export const MAX_NARRATION_FIRST_PREP_SEC = 60;
+
+/** Seconds of preparation before the first set of a narrated session; defaults to the general prep setting. */
+export function readFirstSetPrepSec(): number {
+  const raw = readPreference(NARRATION_FIRST_PREP_KEY);
+  if (raw === null) return readNarrationPrepSec();
+  const value = Number(raw);
+  return Number.isInteger(value) && value >= 0 && value <= MAX_NARRATION_FIRST_PREP_SEC ? value : readNarrationPrepSec();
+}
+
+export function writeFirstSetPrepSec(seconds: number): void {
+  writePreference(NARRATION_FIRST_PREP_KEY, String(Math.min(MAX_NARRATION_FIRST_PREP_SEC, Math.max(0, Math.round(seconds)))));
+}

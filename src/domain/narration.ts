@@ -94,17 +94,24 @@ function orderUnits(exercises: readonly NarrationExercise[]): Unit[] {
 
 /**
  * The segments of a hands-free session over a workout's open sets. A preparation of `prepSec` comes
- * before every set and every change of exercise; it is separate from the rest, which follows the
- * set and keeps its own length (`stepIndex` is the index of the exercise in `exercises`).
+ * before every set and every change of exercise (`firstPrepSec` overrides it for the very first set);
+ * it is separate from the rest, which follows the set and keeps its own length (`stepIndex` is the
+ * index of the exercise in `exercises`).
  */
-export function buildNarrationPlan(exercises: readonly NarrationExercise[], prepSec: number): MobilitySegment[] {
+export function buildNarrationPlan(
+  exercises: readonly NarrationExercise[],
+  prepSec: number,
+  firstPrepSec?: number,
+): MobilitySegment[] {
   const prep = Math.max(0, Math.round(prepSec));
+  const firstPrep = firstPrepSec === undefined ? prep : Math.max(0, Math.round(firstPrepSec));
   const units = orderUnits(exercises);
   const segments: MobilitySegment[] = [];
   units.forEach((unit, position) => {
     const exercise = exercises[unit.exerciseIndex];
     const chained = unit.sets.every((set) => set.chained);
-    if (prep > 0 && !chained) segments.push({ kind: 'prep', stepIndex: unit.exerciseIndex, durationSec: prep });
+    const unitPrep = position === 0 ? firstPrep : prep;
+    if (unitPrep > 0 && !chained) segments.push({ kind: 'prep', stepIndex: unit.exerciseIndex, durationSec: unitPrep });
     const sets = [...unit.sets].sort((a, b) => (a.side === 'left' ? -1 : 0) - (b.side === 'left' ? -1 : 0));
     sets.forEach((set, sideIndex) => {
       const hold = set.durationSec != null;

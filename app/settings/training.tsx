@@ -6,7 +6,7 @@ import { useScaledStyles } from "../../src/shared/theme/useScaledStyles";
 import { useTranslation } from "react-i18next";
 import { Body, Card, ListGroup, PageHeading, Screen, SectionTitle, SegmentedControl, SwitchRow } from "../../src/shared/components/ui";
 import { DurationField } from "../../src/shared/components/DateTimePickers";
-import { ANNOUNCEMENT_WAIT_KEY, MAX_ANNOUNCEMENT_WAIT_SEC, PREP_VOICE_KEY, WORK_VOICE_KEY, readAnnouncementWaitSec, MAX_NARRATION_PREP_SEC, readNarrationPrepSec, writeNarrationPrepSec } from "../../src/features/narration/settings";
+import { ANNOUNCEMENT_WAIT_KEY, MAX_ANNOUNCEMENT_WAIT_SEC, MAX_NARRATION_FIRST_PREP_SEC, PREP_VOICE_KEY, WORK_VOICE_KEY, readAnnouncementWaitSec, MAX_NARRATION_PREP_SEC, readFirstSetPrepSec, readNarrationPrepSec, writeFirstSetPrepSec, writeNarrationPrepSec } from "../../src/features/narration/settings";
 import { readDefaultRest, writeDefaultRest } from "../../src/features/session/restDefaults";
 import { SET_RATINGS_KEY, COMPARE_MODE_KEY, readBooleanPreference, readCompareMode, RPE_PROMPT_KEY, writePreference, type CompareMode } from "../../src/shared/settings/preferences";
 
@@ -21,6 +21,7 @@ export default function TrainingSettingsScreen() {
   const [workVoice, setWorkVoice] = useBooleanPreference(WORK_VOICE_KEY, true);
   const [prepVoice, setPrepVoice] = useBooleanPreference(PREP_VOICE_KEY, true);
   const [prepSec, setPrepSec] = useState(readNarrationPrepSec);
+  const [firstPrepSec, setFirstPrepSec] = useState(readFirstSetPrepSec);
   const [rest, setRest] = useState(() => ({ working: readDefaultRest("working"), warmup: readDefaultRest("warmup") }));
   const changeRest = (kind: "working" | "warmup", seconds: number) => { setRest((current) => ({ ...current, [kind]: seconds })); writeDefaultRest(kind, seconds); };
   return (
@@ -54,6 +55,10 @@ export default function TrainingSettingsScreen() {
       <View style={styles.narration}>
         <SectionTitle title={t("narration.title")} />
         <Card style={styles.timing}>
+          <View style={styles.preparation}>
+            <DurationField label={t("narration.firstSetPrep")} value={firstPrepSec} min={0} max={MAX_NARRATION_FIRST_PREP_SEC} step={1} presets={[0, 5, 10, 15, 20]} format={(seconds) => seconds === 0 ? t("narration.prepOff") : t("userProgram.secondsValue", { value: seconds })} onChange={(value) => { setFirstPrepSec(value); writeFirstSetPrepSec(value); }} />
+            <Body>{t("narration.firstSetPrepHint")}</Body>
+          </View>
           <View style={styles.preparation}>
             <DurationField label={t("narration.prep")} value={prepSec} min={0} max={MAX_NARRATION_PREP_SEC} step={1} presets={[0, 3, 5, 10]} format={(seconds) => seconds === 0 ? t("narration.prepOff") : t("userProgram.secondsValue", { value: seconds })} onChange={(value) => { setPrepSec(value); writeNarrationPrepSec(value); }} />
             <Body>{t("narration.prepHint")}</Body>
