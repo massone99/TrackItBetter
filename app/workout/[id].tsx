@@ -815,6 +815,19 @@ export default function WorkoutScreen() {
     router.replace('/(tabs)/today');
   };
 
+  /** Launches narrated mode for the whole workout or for a single exercise entry. */
+  const startNarration = async (entryId?: string) => {
+    if (!workout) return;
+    if (!await timed.stop()) return;
+    if (emom.plan) await emom.stop();
+    hold.stop();
+    skipRest();
+    router.push({
+      pathname: '/workout/narrate/[id]',
+      params: entryId ? { id: workout.id, entryId } : { id: workout.id },
+    });
+  };
+
   const removeExercise = async (exercise: SessionExercise) => {
     setRemoveExerciseFor(null);
     if (!workout) return;
@@ -1224,9 +1237,7 @@ export default function WorkoutScreen() {
         onFocus={() => { setFocusMode(!focusMode); writePreference(FOCUS_MODE_KEY, String(!focusMode)); }}
         onTelemetry={() => { setTelemetryOn(!telemetryOn); writePreference(TELEMETRY_ENABLED_KEY, String(!telemetryOn)); }}
         onVoice={toggleVoiceCues}
-        onNarrate={async () => {
-          if (await timed.stop()) router.push({ pathname: '/workout/narrate/[id]', params: { id: workout.id } });
-        }}
+        onNarrate={() => void startNarration()}
         onOverview={focused ? showOverview : undefined}
         onDiscard={() => setDiscardOpen(true)}
         onDetails={() => setDetailsOpen(true)}
@@ -1462,6 +1473,17 @@ export default function WorkoutScreen() {
                   />
                 ) : null}
                 {timedMethodFits(optionsFor.metric) ? <MenuTile icon="hourglass-outline" label={t('timedMethod.menu')} onPress={() => { const exercise = optionsFor; setOptionsFor(null); setTimedSetupFor(exercise); }} /> : null}
+                {optionsFor.sets.some((set) => !set.completedAt) ? (
+                  <MenuTile
+                    icon="volume-high-outline"
+                    label={t('narration.start')}
+                    onPress={() => {
+                      const entryId = optionsFor.entryId;
+                      setOptionsFor(null);
+                      void startNarration(entryId);
+                    }}
+                  />
+                ) : null}
                 <MenuTile icon="flag-outline" label={optionsFor.totalTarget != null ? t('totalGoal.edit') : t('totalGoal.set')} onPress={() => { setTotalFor(optionsFor); setOptionsFor(null); }} />
                 <MenuTile icon="flame-outline" label={t('simple.addWarmups')} onPress={() => {
                   const exercise = optionsFor;

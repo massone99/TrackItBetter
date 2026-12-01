@@ -22,6 +22,16 @@ export interface NarrationExercise {
   sets: NarrationSet[];
 }
 
+/**
+ * Restricts a workout's narration inputs to a single exercise entry, keeping its index aligned with
+ * the workout's drill list and detaching any superset group so it runs on its own.
+ */
+export function scopeNarrationToEntry(exercises: readonly NarrationExercise[], entryId: string): NarrationExercise[] {
+  return exercises.map((exercise) => (exercise.entryId === entryId
+    ? { ...exercise, groupId: null, groupType: null }
+    : { ...exercise, groupId: null, groupType: null, sets: [] }));
+}
+
 /** Timed unilateral intervals follow the prescribed ID order, including a partially completed pair. */
 export function buildTimedSideNarration(
   sets: readonly (NarrationSet & { completedAt?: Date | null })[], stepIndex: number, prepSec: number, now: number,

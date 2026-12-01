@@ -1,4 +1,4 @@
-import { buildNarrationPlan, buildTimedSideNarration, type NarrationExercise, type NarrationSet } from '../narration';
+import { buildNarrationPlan, buildTimedSideNarration, scopeNarrationToEntry, type NarrationExercise, type NarrationSet } from '../narration';
 
 const set = (id: string, overrides: Partial<NarrationSet> = {}): NarrationSet => ({ id, durationSec: 30, reps: null, restSec: 20, done: false, ...overrides });
 const exercise = (entryId: string, sets: NarrationSet[], overrides: Partial<NarrationExercise> = {}): NarrationExercise => ({ entryId, groupId: null, groupType: null, sets, ...overrides });
@@ -59,5 +59,32 @@ describe('a timed block of reps', () => {
     const plan = buildNarrationPlan([exercise('a', [reps('1', false), reps('2', true), reps('3', true, 240), set('4', { durationSec: null, reps: 8 })])], 5);
     expect(kinds(plan)).toEqual(['prep0:5', 'work0:1', 'rest0:10', 'work0:2', 'rest0:10', 'work0:3', 'rest0:240', 'prep0:5', 'work0:4']);
     expect(plan.map((segment) => segment.brief ?? false)).toEqual([false, false, true, true, true, true, false, false, false]);
+  });
+});
+
+describe('scopeNarrationToEntry', () => {
+  it('narrates only the chosen exercise while keeping its drill stepIndex', () => {
+    const workout = [
+      exercise('a', [set('1'), set('2')]),
+      exercise('b', [set('3', { done: true }), set('4', { durationSec: null, reps: 8, restSec: 45 }), set('5', { durationSec: null, reps: 8, restSec: 45 })]),
+      exercise('c', [set('6')]),
+    ];
+    const plan = buildNarrationPlan(scopeNarrationToEntry(workout, 'b'), 5);
+    expect(kinds(plan)).toEqual(['prep1:5', 'work1:2', 'rest1:45', 'prep1:5', 'work1:3']);
+  });
+
+  it('detaches a superset exercise so it runs alone with its own rest', () => {
+    const group = { groupId: 'g', groupType: 'superset:between:10' };
+    const workout = [
+      exercise('a', [set('1', { restSec: 60 }), set('2', { restSec: 60 })], group),
+      exercise('b', [set('3', { restSec: 60 }), set('4', { restSec: 60 })], group),
+    ];
+    const plan = buildNarrationPlan(scopeNarrationToEntry(workout, 'a'), 0);
+    expect(kinds(plan)).toEqual(['work0:1', 'rest0:60', 'work0:2']);
+  });
+
+  it('returns an empty plan when the entry id is not in the workout', () => {
+    const plan = buildNarrationPlan(scopeNarrationToEntry([exercise('a', [set('1')])], 'missing'), 5);
+    expect(plan).toEqual([]);
   });
 });
