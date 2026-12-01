@@ -9,7 +9,11 @@ import { NarrationPlayer } from '../NarrationPlayer';
 jest.mock('../../exercises/ReferenceLinkSheet', () => ({ openReferenceVideo: jest.fn() }));
 jest.mock('expo-keep-awake', () => ({ useKeepAwake: jest.fn() }));
 jest.mock('expo-speech', () => ({ stop: jest.fn(async () => {}), speak: jest.fn(), isSpeakingAsync: jest.fn(async () => false) }));
-jest.mock('../../../shared/audio/beeps', () => ({ playBeep: jest.fn() }));
+jest.mock('../../../shared/audio/beeps', () => ({
+  BEEP_TONES: ['none', 'soft', 'tick', 'sharp', 'double', 'go', 'bell', 'done'],
+  isBeepTone: (v: unknown) => typeof v === 'string' && ['none', 'soft', 'tick', 'sharp', 'double', 'go', 'bell', 'done'].includes(v),
+  playBeep: jest.fn(),
+}));
 jest.mock('react-native-keyboard-controller', () => jest.requireActual('react-native-keyboard-controller/jest'));
 
 const metrics = { frame: { x: 0, y: 0, width: 360, height: 780 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
@@ -98,4 +102,48 @@ it('omits the exercise name from prep and work speech when announceExercise is f
   expect(Speech.speak).toHaveBeenCalledWith('Get ready: set 2 of 3', expect.anything());
   await act(async () => { jest.advanceTimersByTime(2000); });
   expect(Speech.speak).toHaveBeenCalledWith('Left side. 8 repetitions', expect.anything());
+});
+
+it('supports halfway cues, hold pace ticks, speechRate, restVoice=false, and live settings', async () => {
+  (Speech.speak as jest.Mock).mockImplementation((_text: string, opts?: { onDone?: () => void }) => { opts?.onDone?.(); });
+  render(
+    <SafeAreaProvider initialMetrics={metrics}>
+      <ThemeProvider>
+        <NarrationPlayer
+          title="Session"
+          draftKey="test.rich.config"
+          exitHref="/"
+          onSave={jest.fn()}
+          drills={[{ name: 'Hollow Hold', cue: null, demoUrl: null, rounds: 1 }]}
+          speechRate={1.15}
+          restVoice={false}
+          halfwayCue
+          holdPaceSec={5}
+          countdownSec={3}
+          showSettings
+          segments={[
+            { kind: 'work', stepIndex: 0, mode: 'hold', durationSec: 20, round: 1, side: null, reps: null },
+            { kind: 'rest', stepIndex: 0, durationSec: 15 },
+          ]}
+        />
+      </ThemeProvider>
+    </SafeAreaProvider>,
+  );
+
+  await act(async () => { await Promise.resolve(); });
+  expect(Speech.speak).toHaveBeenCalledWith('Hollow Hold', expect.objectContaining({ rate: 1.15 }));
+
+  // Advance 5s -> first pace tick at 15s left
+  await act(async () => { jest.advanceTimersByTime(5000); });
+  expect(playBeep).toHaveBeenCalledWith('tick');
+
+  // Advance another 5s -> halfway at 10s left (bell + Halfway)
+  await act(async () => { jest.advanceTimersByTime(5000); });
+  expect(playBeep).toHaveBeenCalledWith('bell');
+  expect(Speech.speak).toHaveBeenCalledWith('Halfway', expect.objectContaining({ rate: 1.15 }));
+
+  // Live settings button pauses and opens the narration settings sheet
+  fireEvent.press(screen.getByLabelText('Narration settings'));
+  expect(screen.getByText('Voice & announcements')).toBeTruthy();
+  expect(screen.getByText('Beeps, holds & countdown')).toBeTruthy();
 });

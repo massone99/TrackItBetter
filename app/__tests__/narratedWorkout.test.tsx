@@ -17,7 +17,11 @@ jest.mock('expo-speech', () => ({
   speak: jest.fn((_text: string, opts?: { onDone?: () => void }) => { opts?.onDone?.(); }),
   isSpeakingAsync: jest.fn(async () => false),
 }));
-jest.mock('../../src/shared/audio/beeps', () => ({ playBeep: jest.fn() }));
+jest.mock('../../src/shared/audio/beeps', () => ({
+  BEEP_TONES: ['none', 'soft', 'tick', 'sharp', 'double', 'go', 'bell', 'done'],
+  isBeepTone: (v: unknown) => typeof v === 'string' && ['none', 'soft', 'tick', 'sharp', 'double', 'go', 'bell', 'done'].includes(v),
+  playBeep: jest.fn(),
+}));
 jest.mock('../../src/features/exercises/ReferenceLinkSheet', () => ({ openReferenceVideo: jest.fn() }));
 jest.mock('../../src/shared/settings/preferences', () => {
   const store = new Map<string, string>();

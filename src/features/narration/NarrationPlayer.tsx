@@ -1,4 +1,18 @@
-import { DEFAULT_ANNOUNCEMENT_WAIT_SEC } from './settings';
+import {
+  DEFAULT_ANNOUNCEMENT_WAIT_SEC,
+  DEFAULT_COUNTDOWN_SEC,
+  writeNarrationSettings,
+  type HoldPaceSec,
+  type NarrationSettings,
+  type SpeechRate,
+} from './settings';
+import {
+  NarrationAudioEditor,
+  NarrationSectionToggle,
+  NarrationVoiceEditor,
+  summarizeAudioSettings,
+  summarizeVoiceSettings,
+} from './NarrationConfigEditor';
 import { useKeepAwake } from 'expo-keep-awake';
 import type { Href } from 'expo-router';
 import * as Speech from 'expo-speech';
@@ -15,9 +29,9 @@ import { useTheme } from '../../shared/theme/ThemeProvider';
 import { fonts } from '../../shared/theme/typography';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
 import { formatClock } from '../../shared/utils/format';
-import { playBeep } from '../../shared/audio/beeps';
+import { playBeep, type BeepTone } from '../../shared/audio/beeps';
 import { goBack } from '../../shared/navigation/goBack';
-import { radii } from '../../shared/theme/tokens';
+import { radii, spacing } from '../../shared/theme/tokens';
 
 
 
@@ -41,8 +55,21 @@ export interface NarrationPlayerProps {
   announcementWaitSec?: number;
   workVoice?: boolean;
   prepVoice?: boolean;
+  restVoice?: boolean;
   /** Whether spoken cues include the exercise name in prep and work announcements. */
   announceExercise?: boolean;
+  spokenCountdown?: boolean;
+  speechRate?: SpeechRate;
+  countdownSec?: number;
+  halfwayCue?: boolean;
+  holdPaceSec?: HoldPaceSec;
+  beepVolume?: number;
+  vibrate?: boolean;
+  workStartTone?: BeepTone;
+  countdownTone?: BeepTone;
+  finishTone?: BeepTone;
+  /** Exposes a top-bar button to tweak voice, countdown, and beep settings mid-session. */
+  showSettings?: boolean;
   editablePrescription?: boolean;
   alternatingSides?: boolean;
   /** Saves what was done; rejecting shows the save error and lets the user retry. */
@@ -69,11 +96,42 @@ function readDraft(key: string, signature: string): { records: [number, Performe
   } catch { return null; }
 }
 
-export function NarrationPlayer({ draftKey, title, segments, drills, exitHref, initialVoice, announcementWaitSec = DEFAULT_ANNOUNCEMENT_WAIT_SEC, workVoice = true, prepVoice = true, announceExercise = true, editablePrescription = false, alternatingSides = false, onSave, onSegmentDone, onSegmentReopened, onLeave, onDiscard, checkPairs = true }: NarrationPlayerProps & { checkPairs?: boolean }) {
+export function NarrationPlayer({
+  draftKey,
+  title,
+  segments,
+  drills,
+  exitHref,
+  initialVoice,
+  announcementWaitSec: initialWaitSec = DEFAULT_ANNOUNCEMENT_WAIT_SEC,
+  workVoice: initialWorkVoice = true,
+  prepVoice: initialPrepVoice = true,
+  restVoice: initialRestVoice = true,
+  announceExercise: initialAnnounceExercise = true,
+  spokenCountdown: initialSpokenCountdown = true,
+  speechRate: initialSpeechRate = 1,
+  countdownSec: initialCountdownSec = DEFAULT_COUNTDOWN_SEC,
+  halfwayCue: initialHalfwayCue = false,
+  holdPaceSec: initialHoldPaceSec = 0,
+  beepVolume: initialBeepVolume = 1,
+  vibrate: initialVibrate = true,
+  workStartTone: initialWorkStartTone = 'go',
+  countdownTone: initialCountdownTone = 'tick',
+  finishTone: initialFinishTone = 'done',
+  showSettings = false,
+  editablePrescription = false,
+  alternatingSides = false,
+  onSave,
+  onSegmentDone,
+  onSegmentReopened,
+  onLeave,
+  onDiscard,
+  checkPairs = true,
+}: NarrationPlayerProps & { checkPairs?: boolean }) {
   useKeepAwake();
   const styles = useScaledStyles(baseStyles);
   const { t, i18n } = useTranslation();
-  const { palette } = useTheme();
+  const { palette, largeText } = useTheme();
   const insets = useAppInsets();
   const [signature] = useState(() => planSignature(segments));
   const [index, setIndex] = useState(() => readDraft(draftKey, signature)?.index ?? 0);
@@ -84,12 +142,62 @@ export function NarrationPlayer({ draftKey, title, segments, drills, exitHref, i
   const [announcingMs, setAnnouncingMs] = useState<number | null>(null);
   const announceToken = useRef(0);
   const speechGeneration = useRef(0);
+  const halfwayFiredFor = useRef<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [performed, setPerformed] = useState<Map<number, Performed>>(() => new Map(readDraft(draftKey, signature)?.records ?? []));
   const [prescriptions, setPrescriptions] = useState(() => new Map(readDraft(draftKey, signature)?.prescriptions ?? []));
   const [editingPrescription, setEditingPrescription] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsVoiceOpen, setSettingsVoiceOpen] = useState(true);
+  const [settingsAudioOpen, setSettingsAudioOpen] = useState(false);
   const [ending, setEnding] = useState(false);
-  const [voice, setVoice] = useState(() => initialVoice ?? true);
+  const [liveConfig, setLiveConfig] = useState<NarrationSettings>(() => ({
+    firstPrepSec: 0,
+    prepSec: 0,
+    voiceEnabled: initialVoice ?? true,
+    announceExercise: initialAnnounceExercise,
+    workVoice: initialWorkVoice,
+    prepVoice: initialPrepVoice,
+    restVoice: initialRestVoice,
+    spokenCountdown: initialSpokenCountdown,
+    speechRate: initialSpeechRate,
+    announcementWaitSec: initialWaitSec,
+    countdownSec: initialCountdownSec,
+    halfwayCue: initialHalfwayCue,
+    holdPaceSec: initialHoldPaceSec,
+    beepVolume: initialBeepVolume,
+    vibrate: initialVibrate,
+    workStartTone: initialWorkStartTone,
+    countdownTone: initialCountdownTone,
+    finishTone: initialFinishTone,
+  }));
+  const voice = liveConfig.voiceEnabled;
+  const {
+    announcementWaitSec,
+    workVoice,
+    prepVoice,
+    restVoice,
+    announceExercise,
+    spokenCountdown,
+    speechRate,
+    countdownSec,
+    halfwayCue,
+    holdPaceSec,
+    beepVolume,
+    vibrate,
+    workStartTone,
+    countdownTone,
+    finishTone,
+  } = liveConfig;
+  const updateLiveConfig = useCallback((patch: Partial<NarrationSettings>) => {
+    setLiveConfig((current) => ({ ...current, ...patch }));
+    if (showSettings) writeNarrationSettings(patch);
+    if (patch.voiceEnabled === false) void Speech.stop();
+  }, [showSettings]);
+  const cueBeep = useCallback((tone: BeepTone) => {
+    if (beepVolume === 1 && vibrate) playBeep(tone);
+    else playBeep(tone, { volume: beepVolume, vibrate });
+  }, [beepVolume, vibrate]);
   const [initialStart] = useState(() => new Date(readDraft(draftKey, signature)?.startedAt ?? Date.now()));
   const startedAt = useRef(initialStart);
   const finished = useRef(false);
@@ -128,7 +236,7 @@ export function NarrationPlayer({ draftKey, title, segments, drills, exitHref, i
     let started = false;
     // Every new utterance (or leaving the player) makes the pending retry of an older one obsolete.
     const generation = ++speechGeneration.current;
-    const options = { language, rate: 0.98, onStart: () => { started = true; setVoiceFailed(false); }, onDone: settle, onStopped: settle, onError: () => { setVoiceFailed(true); settle(); } };
+    const options = { language, rate: speechRate, onStart: () => { started = true; setVoiceFailed(false); }, onDone: settle, onStopped: settle, onError: () => { setVoiceFailed(true); settle(); } };
     const say = () => {
       if (settled || speechGeneration.current !== generation) return;
       Speech.speak(text, options);
@@ -141,7 +249,7 @@ export function NarrationPlayer({ draftKey, title, segments, drills, exitHref, i
       }, RETRY_AFTER_MS);
     };
     Speech.stop().then(say, say);
-  }, [voice, i18n.resolvedLanguage, announcementWaitSec]);
+  }, [voice, i18n.resolvedLanguage, announcementWaitSec, speechRate]);
 
   const finish = useCallback(async (records: Map<number, Performed>) => {
     if (finished.current) return;
@@ -174,7 +282,11 @@ export function NarrationPlayer({ draftKey, title, segments, drills, exitHref, i
   }, [segments, drills, draftKey, exitHref, onSave, t, checkPairs]);
 
   const goTo = useCallback((next: number, records: Map<number, Performed>) => {
-    if (next >= segments.length) { void finish(records); return; }
+    if (next >= segments.length) {
+      cueBeep(finishTone);
+      void finish(records);
+      return;
+    }
     const target = segments[next];
     setIndex(next);
     setPausedRemaining(null);
@@ -193,13 +305,13 @@ export function NarrationPlayer({ draftKey, title, segments, drills, exitHref, i
       setNow(Date.now());
     };
     const preparation = target.kind === 'prep' || target.kind === 'switch';
-    if (target.kind === 'work') playBeep('go');
+    if (target.kind === 'work') cueBeep(workStartTone);
     else if (preparation && (!voice || !prepVoice)) {
       // Short preparations already start with the countdown's first tick.
-      if (seconds > 3) playBeep('tick');
+      if (seconds > countdownSec) cueBeep(countdownTone);
     } else tapFeedback();
-    // The rest between two intervals of a timed block is silent: the countdown starts at once.
-    if ((target.kind === 'work' && !workVoice) || (preparation && !prepVoice) || (target.kind === 'rest' && target.brief)) {
+    // The rest between two intervals of a timed block (or muted rest) is silent: the countdown starts at once.
+    if ((target.kind === 'work' && !workVoice) || (preparation && !prepVoice) || (target.kind === 'rest' && (target.brief || !restVoice))) {
       speechGeneration.current += 1;
       void Speech.stop();
       startCountdown();
@@ -227,7 +339,7 @@ export function NarrationPlayer({ draftKey, title, segments, drills, exitHref, i
         : (upcoming && rounds > 1 ? t('narration.getReadySetNoName', { number: upcoming.round, total: rounds }) : t('mobility.getReady'));
       speak(prompt, startCountdown);
     }
-  }, [segments, drills, finish, speak, t, workVoice, prepVoice, announceExercise, voice, prescriptions]);
+  }, [segments, drills, finish, speak, t, workVoice, prepVoice, restVoice, announceExercise, voice, prescriptions, cueBeep, workStartTone, countdownTone, countdownSec, finishTone]);
 
   // Starts the first segment once the drill names are known, so the first cue can name the drill.
   useEffect(() => {
@@ -249,23 +361,47 @@ export function NarrationPlayer({ draftKey, title, segments, drills, exitHref, i
     if (!segment || paused || remainingMs === null || remainingMs > 0 || finished.current) return;
     const records = completeCurrent(performed);
     setPerformed(records);
-    if (records !== performed) onSegmentDone?.(records.get(index)!);
+    if (records !== performed) {
+      if (segment.kind === 'work' && segment.mode === 'hold' && index + 1 < segments.length) cueBeep(finishTone);
+      onSegmentDone?.(records.get(index)!);
+    }
     goTo(index + 1, records);
-  }, [segment, paused, remainingMs, completeCurrent, performed, goTo, index, onSegmentDone]);
+  }, [segment, paused, remainingMs, completeCurrent, performed, goTo, index, onSegmentDone, segments.length, cueBeep, finishTone]);
 
-  // A light tick for the last three seconds of each countdown, spoken aloud before a drill starts.
+  // Countdown warning ticks (and optional spoken numbers) during the last `countdownSec` seconds.
   const secondsLeft = remainingMs === null ? null : Math.ceil(remainingMs / 1000);
-  const countingIn = segment !== undefined && segment.kind !== 'work' && (segment.kind === 'rest' || prepVoice);
+  const countingIn = segment !== undefined && (
+    segment.kind === 'rest'
+    || (segment.kind === 'work' && segment.mode === 'hold' && workVoice)
+    || (segment.kind !== 'work' && prepVoice)
+  );
   useEffect(() => {
-    if (secondsLeft === null || secondsLeft <= 0 || secondsLeft > 3 || paused || announcingMs !== null) return;
-    playBeep('tick');
+    if (countdownSec <= 0 || secondsLeft === null || secondsLeft <= 0 || secondsLeft > countdownSec || paused || announcingMs !== null) return;
+    cueBeep(countdownTone);
     // A spoken number never cuts an announcement still in progress.
-    if (!countingIn || !voice) return;
+    if (!spokenCountdown || !countingIn || !voice) return;
     let current = true;
     const sayNumber = (speaking: boolean) => { if (current && !speaking) speak(String(secondsLeft)); };
     void Speech.isSpeakingAsync().then(sayNumber, () => sayNumber(false));
     return () => { current = false; };
-  }, [index, secondsLeft, paused, announcingMs, countingIn, speak, voice]);
+  }, [index, secondsLeft, paused, announcingMs, countdownSec, countdownTone, cueBeep, spokenCountdown, countingIn, speak, voice]);
+
+  // Halfway and periodic pace cues during timed holds.
+  const holdTotalSec = segment?.kind === 'work' && segment.mode === 'hold' ? (prescription ?? segment.durationSec ?? 0) : 0;
+  useEffect(() => {
+    if (holdTotalSec <= 0 || secondsLeft === null || secondsLeft <= 0 || paused || announcingMs !== null) return;
+    const halfwaySec = Math.floor(holdTotalSec / 2);
+    if (halfwayCue && holdTotalSec >= 10 && halfwaySec > countdownSec && secondsLeft === halfwaySec && halfwayFiredFor.current !== index) {
+      halfwayFiredFor.current = index;
+      cueBeep('bell');
+      if (voice && workVoice) speak(t('narration.halfway'));
+      return;
+    }
+    if (holdPaceSec > 0 && secondsLeft > countdownSec) {
+      const elapsedSec = holdTotalSec - secondsLeft;
+      if (elapsedSec > 0 && elapsedSec % holdPaceSec === 0) cueBeep(countdownTone);
+    }
+  }, [index, holdTotalSec, secondsLeft, paused, announcingMs, halfwayCue, holdPaceSec, countdownSec, cueBeep, countdownTone, voice, workVoice, speak, t]);
 
   const togglePause = () => {
     if (remainingMs === null) return;
@@ -311,9 +447,11 @@ export function NarrationPlayer({ draftKey, title, segments, drills, exitHref, i
     }
   };
   const toggleVoice = () => {
-    const next = !voice;
-    setVoice(next);
-    if (!next) void Speech.stop();
+    updateLiveConfig({ voiceEnabled: !voice });
+  };
+  const openSettings = () => {
+    if (!paused && remainingMs !== null) togglePause();
+    setSettingsOpen(true);
   };
 
   if (!segment) return <Screen><PageHeading title={t('mobility.title')} subtitle={t('narration.nothingToDo')} /></Screen>;
@@ -345,9 +483,17 @@ export function NarrationPlayer({ draftKey, title, segments, drills, exitHref, i
     <View style={[styles.root, { backgroundColor: background, paddingTop: Math.max(insets.top, 14) + 6, paddingBottom: insets.bottom + 18 }]}>
       <View style={styles.topBar}>
         <IconButton icon="close" label={t('mobility.endTitle')} tone="plain" color={ink} onPress={() => setEnding(true)} />
-        <Text style={[styles.routineName, { color: soft }]} numberOfLines={1}>{title}</Text>
+        {largeText && showSettings ? (
+          <View style={styles.topSpacer} />
+        ) : (
+          <Text style={[styles.routineName, { color: soft }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{title}</Text>
+        )}
+        {showSettings ? <IconButton icon="options-outline" label={t('narration.settingsTitle')} tone="plain" color={ink} onPress={openSettings} /> : null}
         <IconButton icon={voice ? 'volume-high' : 'volume-mute-outline'} label={t('mobility.voice')} tone="plain" color={ink} onPress={toggleVoice} />
       </View>
+      {largeText && showSettings ? (
+        <Text style={[styles.routineNameFull, { color: soft }]} numberOfLines={1}>{title}</Text>
+      ) : null}
 
       <WorkoutStopwatch startedAt={initialStart} size={20} color={soft} iconColor={soft} />
 
@@ -425,6 +571,29 @@ export function NarrationPlayer({ draftKey, title, segments, drills, exitHref, i
         </Sheet>
       ) : null}
 
+      {showSettings ? (
+        <Sheet visible={settingsOpen} onClose={() => setSettingsOpen(false)} title={t('narration.settingsTitle')}>
+          <View style={styles.settingsBody}>
+            <NarrationSectionToggle
+              icon={voice ? 'volume-high-outline' : 'volume-mute-outline'}
+              title={t('narration.voiceSection')}
+              summary={summarizeVoiceSettings(liveConfig, t)}
+              expanded={settingsVoiceOpen}
+              onToggle={() => setSettingsVoiceOpen((open) => !open)}
+            />
+            {settingsVoiceOpen ? <NarrationVoiceEditor settings={liveConfig} onChange={updateLiveConfig} /> : null}
+            <NarrationSectionToggle
+              icon="options-outline"
+              title={t('narration.audioSection')}
+              summary={summarizeAudioSettings(liveConfig, t)}
+              expanded={settingsAudioOpen}
+              onToggle={() => setSettingsAudioOpen((open) => !open)}
+            />
+            {settingsAudioOpen ? <NarrationAudioEditor settings={liveConfig} onChange={updateLiveConfig} /> : null}
+          </View>
+        </Sheet>
+      ) : null}
+
       <Sheet
         visible={ending}
         onClose={() => setEnding(false)}
@@ -472,7 +641,9 @@ function ControlButton({ icon, label, onPress, dark }: { icon: 'play-skip-back' 
 const baseStyles = StyleSheet.create({
   root: { flex: 1, paddingHorizontal: 20 },
   topBar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  topSpacer: { flex: 1 },
   routineName: { flex: 1, textAlign: 'center', fontFamily: fonts.semibold, fontSize: 15 },
+  routineNameFull: { textAlign: 'center', fontFamily: fonts.semibold, fontSize: 15, marginTop: spacing.xs },
   segmentsBar: { flexDirection: 'row', gap: 4, marginTop: 14 },
   segmentTrack: { flex: 1, height: 5, borderRadius: 3, overflow: 'hidden' },
   segmentFill: { height: '100%', borderRadius: 3 },
@@ -495,4 +666,5 @@ const baseStyles = StyleSheet.create({
   addTen: { alignSelf: 'center', minHeight: 48, justifyContent: 'center', paddingVertical: 12, paddingHorizontal: 20 },
   addTenText: { fontFamily: fonts.semibold, fontSize: 16 },
   addTenSpacer: { height: 44 },
+  settingsBody: { gap: spacing.md },
 });

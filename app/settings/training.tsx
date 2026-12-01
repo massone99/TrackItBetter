@@ -6,25 +6,39 @@ import { useScaledStyles } from "../../src/shared/theme/useScaledStyles";
 import { useTranslation } from "react-i18next";
 import { Body, Card, ListGroup, PageHeading, Screen, SectionTitle, SegmentedControl, SwitchRow } from "../../src/shared/components/ui";
 import { DurationField } from "../../src/shared/components/DateTimePickers";
-import { ANNOUNCEMENT_WAIT_KEY, EXERCISE_NAME_VOICE_KEY, MAX_ANNOUNCEMENT_WAIT_SEC, MAX_NARRATION_FIRST_PREP_SEC, PREP_VOICE_KEY, WORK_VOICE_KEY, readAnnouncementWaitSec, MAX_NARRATION_PREP_SEC, readFirstSetPrepSec, readNarrationPrepSec, writeFirstSetPrepSec, writeNarrationPrepSec } from "../../src/features/narration/settings";
+import {
+  NarrationAudioEditor,
+  NarrationSectionToggle,
+  NarrationVoiceEditor,
+  summarizeAudioSettings,
+  summarizeVoiceSettings,
+} from "../../src/features/narration/NarrationConfigEditor";
+import {
+  MAX_NARRATION_FIRST_PREP_SEC,
+  MAX_NARRATION_PREP_SEC,
+  readNarrationSettings,
+  writeNarrationSettings,
+  type NarrationSettings,
+} from "../../src/features/narration/settings";
 import { readDefaultRest, writeDefaultRest } from "../../src/features/session/restDefaults";
 import { SET_RATINGS_KEY, COMPARE_MODE_KEY, readBooleanPreference, readCompareMode, RPE_PROMPT_KEY, writePreference, type CompareMode } from "../../src/shared/settings/preferences";
 
-/** Workout defaults: rest, the RPE row, what "last time" compares with, and the narration countdown. */
+/** Workout defaults: rest, the RPE row, what "last time" compares with, and narrated mode cues. */
 export default function TrainingSettingsScreen() {
   const { t } = useTranslation();
   const styles = useScaledStyles(baseStyles);
   const [rpePrompt, setRpePrompt] = useState(() => readBooleanPreference(RPE_PROMPT_KEY, true));
   const [compareMode, setCompareMode] = useState<CompareMode>(readCompareMode);
   const [ratings, setRatings] = useBooleanPreference(SET_RATINGS_KEY, true);
-  const [announcementWait, setAnnouncementWait] = useState(readAnnouncementWaitSec);
-  const [workVoice, setWorkVoice] = useBooleanPreference(WORK_VOICE_KEY, true);
-  const [prepVoice, setPrepVoice] = useBooleanPreference(PREP_VOICE_KEY, true);
-  const [announceExercise, setAnnounceExercise] = useBooleanPreference(EXERCISE_NAME_VOICE_KEY, true);
-  const [prepSec, setPrepSec] = useState(readNarrationPrepSec);
-  const [firstPrepSec, setFirstPrepSec] = useState(readFirstSetPrepSec);
+  const [narration, setNarration] = useState<NarrationSettings>(readNarrationSettings);
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  const [audioOpen, setAudioOpen] = useState(false);
   const [rest, setRest] = useState(() => ({ working: readDefaultRest("working"), warmup: readDefaultRest("warmup") }));
   const changeRest = (kind: "working" | "warmup", seconds: number) => { setRest((current) => ({ ...current, [kind]: seconds })); writeDefaultRest(kind, seconds); };
+  const updateNarration = (patch: Partial<NarrationSettings>) => {
+    setNarration((current) => ({ ...current, ...patch }));
+    writeNarrationSettings(patch);
+  };
   return (
     <Screen>
       <PageHeading title={t("simple.workoutDefaults")} />
@@ -57,20 +71,30 @@ export default function TrainingSettingsScreen() {
         <SectionTitle title={t("narration.title")} />
         <Card style={styles.timing}>
           <View style={styles.preparation}>
-            <DurationField label={t("narration.firstSetPrep")} value={firstPrepSec} min={0} max={MAX_NARRATION_FIRST_PREP_SEC} step={1} presets={[0, 5, 10, 15, 20]} format={(seconds) => seconds === 0 ? t("narration.prepOff") : t("userProgram.secondsValue", { value: seconds })} onChange={(value) => { setFirstPrepSec(value); writeFirstSetPrepSec(value); }} />
+            <DurationField label={t("narration.firstSetPrep")} value={narration.firstPrepSec} min={0} max={MAX_NARRATION_FIRST_PREP_SEC} step={1} presets={[0, 5, 10, 15, 20]} format={(seconds) => seconds === 0 ? t("narration.prepOff") : t("userProgram.secondsValue", { value: seconds })} onChange={(value) => updateNarration({ firstPrepSec: value })} />
             <Body>{t("narration.firstSetPrepHint")}</Body>
           </View>
           <View style={styles.preparation}>
-            <DurationField label={t("narration.prep")} value={prepSec} min={0} max={MAX_NARRATION_PREP_SEC} step={1} presets={[0, 3, 5, 10]} format={(seconds) => seconds === 0 ? t("narration.prepOff") : t("userProgram.secondsValue", { value: seconds })} onChange={(value) => { setPrepSec(value); writeNarrationPrepSec(value); }} />
+            <DurationField label={t("narration.prep")} value={narration.prepSec} min={0} max={MAX_NARRATION_PREP_SEC} step={1} presets={[0, 3, 5, 10]} format={(seconds) => seconds === 0 ? t("narration.prepOff") : t("userProgram.secondsValue", { value: seconds })} onChange={(value) => updateNarration({ prepSec: value })} />
             <Body>{t("narration.prepHint")}</Body>
           </View>
-          <DurationField label={t("narration.announcementWait")} value={announcementWait} min={1} max={MAX_ANNOUNCEMENT_WAIT_SEC} step={1} presets={[1, 3, 5, 8]} format={(seconds) => t("userProgram.secondsValue", { value: seconds })} onChange={(next) => { setAnnouncementWait(next); writePreference(ANNOUNCEMENT_WAIT_KEY, String(next)); }} />
         </Card>
-        <ListGroup>
-          <SwitchRow icon="volume-high-outline" title={t("narration.announceExercise")} value={announceExercise} onChange={setAnnounceExercise} />
-          <SwitchRow icon="volume-high-outline" title={t("narration.workVoice")} value={workVoice} onChange={setWorkVoice} />
-          <SwitchRow icon="volume-high-outline" title={t("narration.prepVoice")} value={prepVoice} onChange={setPrepVoice} />
-        </ListGroup>
+        <NarrationSectionToggle
+          icon={narration.voiceEnabled ? "volume-high-outline" : "volume-mute-outline"}
+          title={t("narration.voiceSection")}
+          summary={summarizeVoiceSettings(narration, t)}
+          expanded={voiceOpen}
+          onToggle={() => setVoiceOpen((open) => !open)}
+        />
+        {voiceOpen ? <NarrationVoiceEditor settings={narration} onChange={updateNarration} /> : null}
+        <NarrationSectionToggle
+          icon="options-outline"
+          title={t("narration.audioSection")}
+          summary={summarizeAudioSettings(narration, t)}
+          expanded={audioOpen}
+          onToggle={() => setAudioOpen((open) => !open)}
+        />
+        {audioOpen ? <NarrationAudioEditor settings={narration} onChange={updateNarration} /> : null}
       </View>
     </Screen>
   );

@@ -82,7 +82,8 @@ import { EmomMiniDock, EmomStage, type EmomView } from '../../src/features/sessi
 import { useTimedMethod } from '../../src/features/session/useTimedMethod';
 import { TimedMethodSetupSheet, timedMethodFits } from '../../src/features/session/TimedMethodSetupSheet';
 import { TimedMethodMiniDock, TimedMethodStage } from '../../src/features/session/TimedMethodStage';
-import { NarrationSetupSheet, type NarrationStartOptions } from '../../src/features/narration/NarrationSetupSheet';
+import { NarrationSetupSheet } from '../../src/features/narration/NarrationSetupSheet';
+import type { NarrationSettings } from '../../src/features/narration/settings';
 import type { HoldMode } from '../../src/domain/holdTimer';
 import { playBeep } from '../../src/shared/audio/beeps';
 import {
@@ -818,7 +819,7 @@ export default function WorkoutScreen() {
   };
 
   /** Launches narrated mode for the whole workout or for a single exercise entry. */
-  const startNarration = async (entryId?: string, options?: NarrationStartOptions) => {
+  const startNarration = async (entryId?: string, options?: NarrationSettings) => {
     if (!workout) return;
     if (!await timed.stop()) return;
     if (emom.plan) await emom.stop();

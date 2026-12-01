@@ -7,13 +7,12 @@ import { groupSets } from '../../../src/domain/setPairs';
 import { firstCue } from '../../../src/features/exercises/cues';
 import { getExerciseById } from '../../../src/features/exercises/repository';
 import { NarrationPlayer, type NarrationDrill, type NarrationRecord } from '../../../src/features/narration/NarrationPlayer';
-import { EXERCISE_NAME_VOICE_KEY, MAX_NARRATION_FIRST_PREP_SEC, PREP_VOICE_KEY, WORK_VOICE_KEY, readAnnouncementWaitSec, readFirstSetPrepSec, readNarrationPrepSec } from '../../../src/features/narration/settings';
+import { MAX_NARRATION_FIRST_PREP_SEC, readNarrationSettings } from '../../../src/features/narration/settings';
 import { restForSet } from '../../../src/features/session/restDefaults';
 import { completeSet, getActiveWorkout, uncompleteSet, type ActiveWorkout } from '../../../src/features/session/repository';
 import { readTimedNarration, rememberMaxReps, writeTimedNarration } from '../../../src/features/session/timedMethodPlan';
 import { PageHeading, Screen } from '../../../src/shared/components/ui';
 import { goBack } from '../../../src/shared/navigation/goBack';
-import { readBooleanPreference } from '../../../src/shared/settings/preferences';
 import { useTheme } from '../../../src/shared/theme/ThemeProvider';
 
 /**
@@ -32,20 +31,17 @@ export default function NarratedWorkoutScreen() {
   const [workout, setWorkout] = useState<ActiveWorkout | null | undefined>(undefined);
   const [drills, setDrills] = useState<NarrationDrill[]>([]);
   // Read once: changing the setting while narrating must not rebuild the plan under the player.
-  const [announcementWaitSec] = useState(readAnnouncementWaitSec);
-  const [workVoice] = useState(() => readBooleanPreference(WORK_VOICE_KEY, true));
-  const [prepVoice] = useState(() => readBooleanPreference(PREP_VOICE_KEY, true));
-  const [announceExercise] = useState(() => (
-    announceParam === '0' ? false : announceParam === '1' ? true : readBooleanPreference(EXERCISE_NAME_VOICE_KEY, true)
-  ));
-  const [prepSec] = useState(readNarrationPrepSec);
-  const [firstPrepSec] = useState(() => {
+  const [settings] = useState(() => {
+    const base = readNarrationSettings();
+    let firstPrepSec = base.firstPrepSec;
     if (firstPrepParam !== undefined && firstPrepParam !== '') {
       const parsed = Number(firstPrepParam);
-      if (Number.isInteger(parsed) && parsed >= 0 && parsed <= MAX_NARRATION_FIRST_PREP_SEC) return parsed;
+      if (Number.isInteger(parsed) && parsed >= 0 && parsed <= MAX_NARRATION_FIRST_PREP_SEC) firstPrepSec = parsed;
     }
-    return readFirstSetPrepSec();
+    const announceExercise = announceParam === '0' ? false : announceParam === '1' ? true : base.announceExercise;
+    return { ...base, firstPrepSec, announceExercise };
   });
+  const { prepSec, firstPrepSec } = settings;
   const [openedAt] = useState(Date.now);
 
   useEffect(() => {
@@ -141,8 +137,38 @@ export default function NarratedWorkoutScreen() {
     : singleEntryId
       ? `narration.draft.${id}.entry.${singleEntryId}`
       : `narration.draft.${id}`;
-  return <NarrationPlayer editablePrescription alternatingSides={activeTimedSides} announcementWaitSec={announcementWaitSec} workVoice={workVoice} prepVoice={prepVoice} announceExercise={announceExercise} draftKey={draftKey} title={workout.name} segments={segments} drills={drills} exitHref={{ pathname: '/workout/[id]', params: { id: workout.id } }} onSave={save} onSegmentDone={segmentDone} onSegmentReopened={segmentReopened}
-    onLeave={activeTimedSides ? persistRecords : undefined}
-    onDiscard={activeTimedSides && id ? () => writeTimedNarration(id, null) : undefined}
-    checkPairs={false} />;
+  return (
+    <NarrationPlayer
+      editablePrescription
+      showSettings
+      alternatingSides={activeTimedSides}
+      initialVoice={settings.voiceEnabled}
+      announcementWaitSec={settings.announcementWaitSec}
+      workVoice={settings.workVoice}
+      prepVoice={settings.prepVoice}
+      restVoice={settings.restVoice}
+      announceExercise={settings.announceExercise}
+      spokenCountdown={settings.spokenCountdown}
+      speechRate={settings.speechRate}
+      countdownSec={settings.countdownSec}
+      halfwayCue={settings.halfwayCue}
+      holdPaceSec={settings.holdPaceSec}
+      beepVolume={settings.beepVolume}
+      vibrate={settings.vibrate}
+      workStartTone={settings.workStartTone}
+      countdownTone={settings.countdownTone}
+      finishTone={settings.finishTone}
+      draftKey={draftKey}
+      title={workout.name}
+      segments={segments}
+      drills={drills}
+      exitHref={{ pathname: '/workout/[id]', params: { id: workout.id } }}
+      onSave={save}
+      onSegmentDone={segmentDone}
+      onSegmentReopened={segmentReopened}
+      onLeave={activeTimedSides ? persistRecords : undefined}
+      onDiscard={activeTimedSides && id ? () => writeTimedNarration(id, null) : undefined}
+      checkPairs={false}
+    />
+  );
 }
