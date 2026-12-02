@@ -2,6 +2,12 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.84.2 - 2026-12-02
+
+- Fixed number-wheel scrolling inside set duration and time pickers on Android (`nestedScrollEnabled`, removed dynamic `contentOffset` snap-back, and native drag/momentum settling).
+- Improved exercise drag-to-reorder animation with spring lift/outline feedback, smooth spring neighbour shifts, slot-crossing haptics, and zero-flicker optimistic landing.
+- Enabled direct long-press drag reordering across all exercise lists (live workout overview without entering Edit mode, past workout editor, program workout editor, mobility routines, and progression chains).
+
 ## 0.84.1 - 2026-12-01
 
 - Narrated mode settings now persist immediately on every change (even if the setup sheet is closed without starting) and are remembered both globally and per exercise, including mid-session changes inside the player.
