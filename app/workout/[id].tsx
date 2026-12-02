@@ -1175,11 +1175,11 @@ export default function WorkoutScreen() {
             })}
             onFoldAll={(keys) => { setFoldedGroups(new Set(keys)); if (keys.length) showOverview(); }}
             onGroupSheet={setGroupSheet}
-            renderExercise={(exercise, marker, wrapDrag = (content) => content) => (
+            renderExercise={(exercise, marker, wrapDrag) => (
               <View style={styles.overviewExerciseRow}>
-                {wrapDrag(<View collapsable={false} style={styles.flex}>
+                {(wrapDrag ?? ((content) => content))(<View collapsable={false} style={styles.flex}>
                   <WorkoutExerciseRow exercise={exercise} marker={marker} next={exercise.entryId === next?.entryId} onPress={() => openExercise(exercise)}
-                    onLongPress={editingOverview ? undefined : () => setOptionsFor(exercise)}
+                    onLongPress={editingOverview || wrapDrag ? undefined : () => setOptionsFor(exercise)}
                     onOptions={editingOverview ? undefined : () => setOptionsFor(exercise)} />
                 </View>)}
                 {editingOverview ? <IconButton icon="close" tone="plain" size={44} color={palette.textMuted}

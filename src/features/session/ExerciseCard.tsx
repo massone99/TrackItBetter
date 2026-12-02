@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { compareWithLast } from '../../domain/lastTime';
 import { formatRpe } from '../../domain/rpe';
 import { aggregatePairs, completedSetCount, groupSets } from '../../domain/setPairs';
@@ -55,10 +55,12 @@ const BANDS_FOLDED_KEY = 'workout.bandsFolded';
 const ADD_SLOP = { top: spacing.sm, bottom: spacing.sm, left: spacing.sm, right: 0 };
 const ADD_MORE_SLOP = { top: spacing.sm, bottom: spacing.sm, left: 0, right: spacing.md };
 
-export function ExerciseCard({ handle, exercise, collapsed, onToggleCollapsed, previous, hold = null, holdModeFor, onHoldMode, onChange, onSetValue, onComplete, onStartHold, onFinishHold, onAddSet, onAddCopies, showRatings = readBooleanPreference(SET_RATINGS_KEY, true), onAddWarmup, onCopyAllLast, onSetOptions, onUncomplete, onRemoveSet, onSwiped, showRpe, onRpe, onOptions, onToggleWarmup, setRecords = NO_RECORDS, volumeRecords = [], sameLoadRecords = [], onEntryNote, timeGoals = null, supersetLabel = null, emomLabel: emomBadgeLabel, defaultRest = 0, onFormRating, onRomRating, onNote, focus = false, nowLabel = null, figure = null, editDone = false, typeDone = false, compare = true, apparatusLabel = null, firstTimeLabel, describeBands, compareBands, renderBandsEditor, fixedAction = false, onSetExpanded, liveLayout, onOpenExerciseNote, wrapSetEditor, exerciseNavigation, footerAction = false, progressionRule = null }: {
+export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCollapsed, previous, hold = null, holdModeFor, onHoldMode, onChange, onSetValue, onComplete, onStartHold, onFinishHold, onAddSet, onAddCopies, showRatings = readBooleanPreference(SET_RATINGS_KEY, true), onAddWarmup, onCopyAllLast, onSetOptions, onUncomplete, onRemoveSet, onSwiped, showRpe, onRpe, onOptions, onToggleWarmup, setRecords = NO_RECORDS, volumeRecords = [], sameLoadRecords = [], onEntryNote, timeGoals = null, supersetLabel = null, emomLabel: emomBadgeLabel, defaultRest = 0, onFormRating, onRomRating, onNote, focus = false, nowLabel = null, figure = null, editDone = false, typeDone = false, compare = true, apparatusLabel = null, firstTimeLabel, describeBands, compareBands, renderBandsEditor, fixedAction = false, onSetExpanded, liveLayout, onOpenExerciseNote, wrapSetEditor, exerciseNavigation, footerAction = false, progressionRule = null }: {
   /** One-at-a-time mode: the screen's footer logs the set to do, so the editor drops its own button. */
   footerAction?: boolean;
   handle?: ReactNode;
+  /** Wraps the exercise header so a simple long press triggers drag-to-reorder. */
+  wrapDrag?: (content: ReactElement) => ReactElement;
   liveLayout?: 'standalone' | 'inline';
   onOpenExerciseNote?: () => void;
   wrapSetEditor?: (editor: ReactNode) => ReactNode;
@@ -1353,10 +1355,13 @@ export function ExerciseCard({ handle, exercise, collapsed, onToggleCollapsed, p
       <RegistrationMarks />
       {nowLabel ? <View pointerEvents="none" style={[styles.halo, { borderColor: palette.accentSoft }]} /> : null}
       {/* Empty space in the header block (figure tag, name row, the card's top and right edge, and the bottom edge when folded) folds or unfolds the exercise; the chevron stays the labelled control. */}
+      {(wrapDrag ?? ((content: ReactElement) => content))(<View collapsable={false}>
       <Pressable
         accessible={false}
         accessibilityRole="none"
         onPress={onToggleCollapsed}
+        onLongPress={wrapDrag ? (() => {}) : undefined}
+        delayLongPress={wrapDrag ? 240 : undefined}
         style={[styles.headerTap, collapsed && styles.headerTapFolded]}
       >
       {(table || focus) && (figure !== null || nowLabel) ? (
@@ -1369,9 +1374,10 @@ export function ExerciseCard({ handle, exercise, collapsed, onToggleCollapsed, p
           accessibilityLabel={t(collapsed ? 'logger.expand' : 'logger.collapse', { name: exercise.name })}
           accessibilityState={{ expanded: !collapsed }}
           onPress={onToggleCollapsed}
-          onLongPress={() => openExercisePage(exercise.exerciseId)}
-          accessibilityActions={[{ name: 'longpress', label: t('logger.openExercise') }]}
-          onAccessibilityAction={(event) => { if (event.nativeEvent.actionName === 'longpress') openExercisePage(exercise.exerciseId); }}
+          onLongPress={wrapDrag ? (() => {}) : () => openExercisePage(exercise.exerciseId)}
+          delayLongPress={wrapDrag ? 240 : undefined}
+          accessibilityActions={wrapDrag ? undefined : [{ name: 'longpress', label: t('logger.openExercise') }]}
+          onAccessibilityAction={wrapDrag ? undefined : (event) => { if (event.nativeEvent.actionName === 'longpress') openExercisePage(exercise.exerciseId); }}
           style={styles.flex}
         >
                     <View style={styles.nameRow}>
@@ -1416,6 +1422,7 @@ export function ExerciseCard({ handle, exercise, collapsed, onToggleCollapsed, p
         <IconButton icon="ellipsis-vertical" label={t('logger.options')} tone="plain" onPress={onOptions} />
       </View>
       </Pressable>
+      </View>)}
       {/* Outside the header tap area: the note has its own tap (edit in place), on open and folded cards. */}
       <ExerciseNoteBlock note={exercise.notes} collapsed={collapsed} onSave={onEntryNote} />
       {exerciseDetails}

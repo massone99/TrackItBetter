@@ -25,6 +25,7 @@
 
 ### 2.1 Overview & Exercise Focus
 - Always opens in **Workout Overview** (`WorkoutOverview.tsx`) showing exercises grouped by blocks/custom groups/supersets, readiness check-in (sleep, energy, soreness 1–5), workout note, and resume/finish actions.
+- **Direct long-press drag reordering** (`ReorderableList.tsx`): a simple long press on any movable exercise lifts it with spring scale/outline feedback, smooth spring neighbour shifts, slot-crossing haptics, and zero-flicker optimistic landing—directly from Workout Overview (no Edit toggle required), Past Workout Editor (`app/workout/history/[id].tsx`), Program Workout Editor (`app/program-workout.tsx`), Mobility Routine Editor (`app/mobility/routine/[id].tsx`), Progression Chain Detail (`app/chain/[id].tsx`), Program Builder (`app/program-builder.tsx`), and Band lists.
 - Tapping an exercise opens **Exercise Focus** with `ExerciseSwitcherBar` and horizontal swipe navigation (`ExerciseSwipeArea.tsx`).
 - Two live set-editor layouts (`FOCUS_MODE_KEY`):
   - **Standalone** (`liveLayout="standalone"`, default): one card with exercise header, last-time comparison + progression suggestion, and the set in hand expanded in place (`LiveSetEditor`).
@@ -36,7 +37,7 @@
   - Metrics: `reps`, `reps_load`, `time`, `time_load`, `distance`.
   - Warm-up (`W`) vs working sets; unilateral left/right pairs (`pairId`, `side: 'left' | 'right'`, `src/domain/setPairs.ts`); incomplete pair validation on finish (`IncompletePairsSheet.tsx`).
   - Swipe right completes/reopens a set; swipe left removes it with undo toast (`SwipeableSetRow.tsx`).
-  - Per-set details sheet (`SetSheet.tsx`): RPE (with `½` increments), Form (1–5), ROM (1–5), resistance bands & assistance kg, custom rest override, note, copy-last-time, video clips, pose analysis.
+  - Per-set details sheet (`SetSheet.tsx`): RPE (with `½` increments), Form (1–5), ROM (1–5), resistance bands & assistance kg, custom rest override, note, copy-last-time, video clips, pose analysis; duration/time wheel pickers (`Wheel.tsx`, `DateTimePickers.tsx`) use native nested scrolling inside `Sheet` and `Screen` and settle cleanly on drag/momentum end.
 - **Exercise options**: replace exercise with undo, apparatus selection, progression rule override (`ProgressionRuleSheet.tsx`), compare-with picker (`ComparePicker.tsx`), total goal (`TotalGoalSheet.tsx`), block/group/superset assignment, exercise note, demo video link (`ReferenceLinkSheet.tsx`).
 
 ### 2.2 Minimizable Bottom Bar, Rest Timer & Ratings (`WorkoutDock.tsx`, `RateSetStrip.tsx`, `app/workout/[id].tsx`)

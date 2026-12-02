@@ -3,9 +3,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { DEFAULT_PREP_SEC, estimateRoutineSeconds, type MobilityStep } from '../../../src/domain/mobilityPlan';
+import { moveItem } from '../../../src/domain/userProgram';
 import { ExercisePicker } from '../../../src/features/exercises/ExercisePicker';
 import { listExercises } from '../../../src/features/exercises/repository';
 import { deleteMobilityRoutine, getMobilityRoutine, listMobilityRoutines, newStep, saveMobilityRoutine } from '../../../src/features/mobility/routines';
+import { ReorderableList } from '../../../src/shared/components/ReorderableList';
 import {
   ActionButton,
   Body,
@@ -230,51 +232,62 @@ export default function RoutineBuilderScreen() {
       {steps.length === 0 ? (
         <EmptyState icon="list-outline" title={t('mobility.addDrill')} body={t('mobility.emptyBody')} />
       ) : null}
-      {steps.map((step, index) => (
-        <Card key={step.id} style={styles.stepCard}>
-          <View style={styles.stepHeader}>
-            <View style={[styles.stepNumber, { backgroundColor: palette.accentSoft }]}>
-              <Text style={[styles.stepNumberText, { color: palette.accentStrong }]}>{index + 1}</Text>
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ expanded: expanded === step.id }}
-              accessibilityLabel={t(expanded === step.id ? 'mobilityHub.collapse' : 'mobilityHub.expand', { name: exerciseInfo.get(step.exerciseId)?.name ?? '' })}
-              onPress={() => setExpanded(expanded === step.id ? null : step.id)}
-              style={styles.stepTitle}
-            >
-              <Text style={styles.stepName} numberOfLines={2}>{exerciseInfo.get(step.exerciseId)?.name ?? '…'}</Text>
-              {expanded === step.id ? null : <Text style={[styles.stepSummary, { color: palette.textMuted }]}>{drillSummary(step)}</Text>}
-            </Pressable>
-          </View>
-          {/* The four actions get their own row, so the drill name keeps the card's full width. */}
-          <View style={styles.stepActions}>
-            <IconButton icon="chevron-up" label={t('mobility.moveUp')} tone="plain" size={34} onPress={() => { if (index > 0) moveStep(index, -1); }} />
-            <IconButton icon="chevron-down" label={t('mobility.moveDown')} tone="plain" size={34} onPress={() => { if (index < steps.length - 1) moveStep(index, 1); }} />
-            <IconButton icon="copy-outline" label={t('mobilityHub.duplicateDrill')} tone="plain" size={34} onPress={() => duplicateStep(index)} />
-            <IconButton icon="trash-outline" label={t('mobility.removeDrill')} tone="plain" size={34} onPress={() => setSteps((current) => current.filter((item) => item.id !== step.id))} />
-          </View>
-          {expanded === step.id ? <>
-          <SegmentedControl
-            value={step.mode}
-            onChange={(mode) => updateStep(step.id, { mode })}
-            options={[{ value: 'hold', label: t('mobility.hold') }, { value: 'reps', label: t('mobility.reps') }]}
-          />
-          <View style={styles.steppers}>
-            {step.mode === 'hold' ? (
-              <HoldDurationField label={t('mobility.hold')} value={step.seconds} min={5} max={600} onChange={(seconds) => updateStep(step.id, { seconds })} />
-            ) : (
-              <Stepper layout="row" label={t('mobility.reps')} value={step.reps} step={1} min={1} max={100} onChange={(reps) => updateStep(step.id, { reps })} />
+      <ReorderableList
+        items={steps}
+        keyOf={(step) => step.id}
+        nameOf={(step) => exerciseInfo.get(step.exerciseId)?.name ?? ''}
+        gap={12}
+        onMove={(from, to) => setSteps((current) => moveItem(current, from, to - from))}
+        renderRow={(step, index, row) => (
+          <Card style={styles.stepCard}>
+            {row.wrapDrag(
+              <View collapsable={false} style={styles.stepHeader}>
+                <View style={[styles.stepNumber, { backgroundColor: palette.accentSoft }]}>
+                  <Text style={[styles.stepNumberText, { color: palette.accentStrong }]}>{index + 1}</Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: expanded === step.id }}
+                  accessibilityLabel={t(expanded === step.id ? 'mobilityHub.collapse' : 'mobilityHub.expand', { name: exerciseInfo.get(step.exerciseId)?.name ?? '' })}
+                  onPress={() => setExpanded(expanded === step.id ? null : step.id)}
+                  onLongPress={steps.length > 1 ? (() => {}) : undefined}
+                  delayLongPress={steps.length > 1 ? 240 : undefined}
+                  style={styles.stepTitle}
+                >
+                  <Text style={styles.stepName} numberOfLines={2}>{exerciseInfo.get(step.exerciseId)?.name ?? '…'}</Text>
+                  {expanded === step.id ? null : <Text style={[styles.stepSummary, { color: palette.textMuted }]}>{drillSummary(step)}</Text>}
+                </Pressable>
+              </View>,
             )}
-            <Stepper layout="row" label={t('mobility.rounds')} value={step.rounds} step={1} min={1} max={10} onChange={(rounds) => updateStep(step.id, { rounds })} />
-            <DurationField label={t('mobility.rest')} value={step.restSec} format={formatClock} step={5} min={0} max={300} presets={[0, 15, 30, 60]} onChange={(restSec) => updateStep(step.id, { restSec })} />
-          </View>
-          <View style={[styles.sideRow, { borderTopColor: palette.border }]}>
-            <SwitchRow title={t('mobility.perSide')} value={step.perSide} onChange={(perSide) => updateStep(step.id, { perSide })} />
-          </View>
-          </> : null}
-        </Card>
-      ))}
+            {/* The four actions get their own row, so the drill name keeps the card's full width. */}
+            <View style={styles.stepActions}>
+              <IconButton icon="chevron-up" label={t('mobility.moveUp')} tone="plain" size={34} onPress={() => { if (index > 0) moveStep(index, -1); }} />
+              <IconButton icon="chevron-down" label={t('mobility.moveDown')} tone="plain" size={34} onPress={() => { if (index < steps.length - 1) moveStep(index, 1); }} />
+              <IconButton icon="copy-outline" label={t('mobilityHub.duplicateDrill')} tone="plain" size={34} onPress={() => duplicateStep(index)} />
+              <IconButton icon="trash-outline" label={t('mobility.removeDrill')} tone="plain" size={34} onPress={() => setSteps((current) => current.filter((item) => item.id !== step.id))} />
+            </View>
+            {expanded === step.id ? <>
+            <SegmentedControl
+              value={step.mode}
+              onChange={(mode) => updateStep(step.id, { mode })}
+              options={[{ value: 'hold', label: t('mobility.hold') }, { value: 'reps', label: t('mobility.reps') }]}
+            />
+            <View style={styles.steppers}>
+              {step.mode === 'hold' ? (
+                <HoldDurationField label={t('mobility.hold')} value={step.seconds} min={5} max={600} onChange={(seconds) => updateStep(step.id, { seconds })} />
+              ) : (
+                <Stepper layout="row" label={t('mobility.reps')} value={step.reps} step={1} min={1} max={100} onChange={(reps) => updateStep(step.id, { reps })} />
+              )}
+              <Stepper layout="row" label={t('mobility.rounds')} value={step.rounds} step={1} min={1} max={10} onChange={(rounds) => updateStep(step.id, { rounds })} />
+              <DurationField label={t('mobility.rest')} value={step.restSec} format={formatClock} step={5} min={0} max={300} presets={[0, 15, 30, 60]} onChange={(restSec) => updateStep(step.id, { restSec })} />
+            </View>
+            <View style={[styles.sideRow, { borderTopColor: palette.border }]}>
+              <SwitchRow title={t('mobility.perSide')} value={step.perSide} onChange={(perSide) => updateStep(step.id, { perSide })} />
+            </View>
+            </> : null}
+          </Card>
+        )}
+      />
       <ActionButton icon="add" label={t('mobility.addDrill')} secondary disabled={atLimit} onPress={() => setPickerOpen(true)} />
 
       {lastAdded && steps.some((step) => step.id === lastAdded.stepId) ? (

@@ -204,6 +204,7 @@ export function DurationField({ label, value, min = 0, max = 600, step = 5, pres
   const upperBound = Math.max(max, Math.round(value));
   const clamp = (next: number) => Math.min(upperBound, Math.max(min, Math.round(next)));
   const setDraft = (next: number) => setDraftState(clamp(next));
+  const updateDraft = (updater: (current: number) => number) => setDraftState((current) => clamp(updater(current)));
   // Minutes follow the range, but a hold of an hour or more never needs a longer drum than the value itself.
   const minuteItems = useMemo(() => {
     const top = Math.min(Math.floor(upperBound / 60), Math.max(30, Math.floor(value / 60)));
@@ -240,9 +241,9 @@ export function DurationField({ label, value, min = 0, max = 600, step = 5, pres
         </View>
         {presets?.length ? <View style={styles.presets}>{presets.filter((preset) => preset >= min && preset <= upperBound).map((preset) => <View key={preset} style={[styles.presetCell, largeText && styles.presetCellLarge]}><Chip label={formatClock(preset)} selected={value === preset} onPress={() => choose(preset)} /></View>)}</View> : null}
         <View style={styles.wheels}>
-          <Wheel label={t('picker.minutes')} items={minuteItems} value={Math.floor(draft / 60)} width={96} onChange={(minute) => setDraft(minute * 60 + (draft % 60))} />
+          <Wheel label={t('picker.minutes')} items={minuteItems} value={Math.floor(draft / 60)} width={96} onChange={(minute) => updateDraft((current) => minute * 60 + (current % 60))} />
           <Text style={[styles.colon, { color: palette.textMuted }]}>:</Text>
-          <Wheel label={t('picker.seconds')} items={secondItems} value={draft % 60} width={96} onChange={(second) => setDraft(Math.floor(draft / 60) * 60 + second)} />
+          <Wheel label={t('picker.seconds')} items={secondItems} value={draft % 60} width={96} onChange={(second) => updateDraft((current) => Math.floor(current / 60) * 60 + second)} />
         </View>
         <ActionButton label={t('common.save')} disabled={disabled} onPress={() => { onChange(draft); setOpen(false); }} />
         <ActionButton label={t('common.cancel')} variant="ghost" onPress={() => setOpen(false)} />

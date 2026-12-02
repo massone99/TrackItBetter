@@ -73,18 +73,20 @@ export default function BandSetScreen() {
         nameOf={(band) => band.name}
         gap={8}
         onMove={(from, to) => void move(from, to)}
-        renderRow={(band, index, row) => (
-          <Card style={styles.bandRow}>
-            {active.length > 1 ? row.handle : null}
-            <Pressable accessibilityRole="button" accessibilityLabel={`${t('equipment.renameBandLabel', { name: band.name })} ${bandRange(band)}`.trim()} onPress={() => setEditing(band)} style={styles.bandMain}>
-              <View style={[styles.swatch, { backgroundColor: band.color, borderColor: palette.border }]} />
-              <View style={styles.flex}>
-                <Text style={styles.bandName}>{t('equipment.bandRank', { position: index + 1, name: band.name })}</Text>
-                <Text style={[styles.bandKg, { color: palette.textMuted }]}>{bandRange(band) || t('equipment.kgUnknown')}</Text>
-              </View>
-              <Icon name="create-outline" size={20} color={palette.textMuted} />
-            </Pressable>
-          </Card>
+        renderRow={(band, index, row) => row.wrapDrag(
+          <View collapsable={false}>
+            <Card style={styles.bandRow}>
+              {active.length > 1 ? row.handle : null}
+              <Pressable accessibilityRole="button" accessibilityLabel={`${t('equipment.renameBandLabel', { name: band.name })} ${bandRange(band)}`.trim()} onPress={() => setEditing(band)} onLongPress={active.length > 1 ? (() => {}) : undefined} delayLongPress={active.length > 1 ? 240 : undefined} style={styles.bandMain}>
+                <View style={[styles.swatch, { backgroundColor: band.color, borderColor: palette.border }]} />
+                <View style={styles.flex}>
+                  <Text style={styles.bandName}>{t('equipment.bandRank', { position: index + 1, name: band.name })}</Text>
+                  <Text style={[styles.bandKg, { color: palette.textMuted }]}>{bandRange(band) || t('equipment.kgUnknown')}</Text>
+                </View>
+                <Icon name="create-outline" size={20} color={palette.textMuted} />
+              </Pressable>
+            </Card>
+          </View>,
         )}
       />
       <ActionButton icon="add" label={t('equipment.addBand')} secondary onPress={() => {

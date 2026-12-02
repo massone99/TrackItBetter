@@ -266,6 +266,16 @@ export async function moveStep(stepId: string, delta: -1 | 1): Promise<void> {
   await writeSteps(step.chainId, rows);
 }
 
+/** Moves a chain step from `fromIndex` to `toIndex` in one atomic reorder. */
+export async function reorderChainStep(chainId: string, fromIndex: number, toIndex: number): Promise<void> {
+  await initializeDatabase();
+  const rows = await chainRows(chainId);
+  if (fromIndex < 0 || fromIndex >= rows.length || toIndex < 0 || toIndex >= rows.length || fromIndex === toIndex) return;
+  const [moved] = rows.splice(fromIndex, 1);
+  rows.splice(toIndex, 0, moved);
+  await writeSteps(chainId, rows);
+}
+
 /** Removes a step and returns it with its place, so "Restore" can put it back. */
 export async function removeStep(stepId: string): Promise<{ row: typeof chainSteps.$inferSelect; index: number } | null> {
   await initializeDatabase();

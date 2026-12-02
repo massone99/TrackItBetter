@@ -21,9 +21,10 @@ export { Text } from "./Text";
 export { Icon } from "./Icon";
 export type { IconName } from "./Icon";
 
-export function tapFeedback(kind: "light" | "success" = "light") {
+export function tapFeedback(kind: "light" | "medium" | "success" = "light") {
   if (Platform.OS === "web") return;
   if (kind === "success") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+  else if (kind === "medium") void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined);
   else void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
 }
 
@@ -777,7 +778,7 @@ export function Sheet({ visible, onClose, title, subtitle, headerAction, body, c
           <Pressable accessibilityRole="button" accessibilityLabel={t("common.close")} style={StyleSheet.absoluteFill} onPress={onClose} />
           <View style={[styles.sheet, { backgroundColor: palette.surface, borderTopColor: ink, paddingBottom: insets.bottom + 20, maxHeight: "100%" }]}>
             {compact ? null : <View style={[styles.sheetHandle, { backgroundColor: palette.border }]} />}
-            <ScrollView bounces={false} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.sheetContent}>
+            <ScrollView nestedScrollEnabled bounces={false} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.sheetContent}>
               <View style={styles.sheetHeading}>
                 <View style={styles.sheetTitleBlock}>
                   <Heading style={[styles.sheetTitle, compact && styles.compactSheetTitle]}>{title}</Heading>

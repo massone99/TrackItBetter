@@ -22,7 +22,7 @@ export function KeyboardRoot({ children }: PropsWithChildren) {
 export type ScrollHandle = { scrollTo: (options: { y: number; animated?: boolean }) => void };
 
 export function KeyboardScroll({ scrollRef, ...props }: ScrollViewProps & { scrollRef?: Ref<ScrollHandle> }) {
-  return <KeyboardAwareScrollView bottomOffset={28} ref={scrollRef as never} keyboardShouldPersistTaps="handled" {...props} />;
+  return <KeyboardAwareScrollView nestedScrollEnabled bottomOffset={28} ref={scrollRef as never} keyboardShouldPersistTaps="handled" {...props} />;
 }
 
 /** Lifts its content (e.g. a bottom sheet) by the keyboard height. */

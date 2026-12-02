@@ -385,6 +385,7 @@ export default function PastWorkoutScreen() {
         renderRow={(exercise, _index, row) => (
           <ExerciseCard
             handle={row.handle}
+            wrapDrag={workout.exercises.length > 1 ? row.wrapDrag : undefined}
             exercise={exercise}
             collapsed={collapsed.has(exercise.entryId)}
             onToggleCollapsed={() => {

@@ -3,7 +3,7 @@ import { seedCatalogIfEmpty } from '../../../db/seed/import';
 import { transferExerciseHistory, deleteExerciseWithHistory } from '../../exercises/lifecycle';
 import {
   addLink, addStep, createChain, historyMismatches, deleteChain, deleteLink, duplicateChain, getChain, getExerciseProgressions, GraphError, listChains,
-  listLinks, markStepReached, mergeChains, moveStep, removeStep, restoreLink, restoreStep, splitChain, unlinkedExercises, updateLink, updateStepCriteria,
+  listLinks, markStepReached, mergeChains, moveStep, removeStep, reorderChainStep, restoreLink, restoreStep, splitChain, unlinkedExercises, updateLink, updateStepCriteria,
 } from '../chains';
 import { getProgressionChain } from '../repository';
 import { logCompletedWorkout } from '../../session/repository';
@@ -59,6 +59,10 @@ describe('progression chains', () => {
     expect(middle.criteria).toEqual({ sets: 3, reps: 8, requiredSessions: 2 });
     await updateStepCriteria(middle.id, { sets: 2, seconds: 20, requiredSessions: 1 });
     await moveStep(middle.id, 1);
+    expect(await names(id)).toEqual(['push-up', 'parallel-bar-dip', 'bench-dip']);
+    await reorderChainStep(id, 2, 0);
+    expect(await names(id)).toEqual(['bench-dip', 'push-up', 'parallel-bar-dip']);
+    await reorderChainStep(id, 0, 2);
     expect(await names(id)).toEqual(['push-up', 'parallel-bar-dip', 'bench-dip']);
     expect((await getChain(id))!.steps[2].criteria).toEqual({ sets: 2, seconds: 20, requiredSessions: 1 });
     // A relation back down the chain would close a loop.

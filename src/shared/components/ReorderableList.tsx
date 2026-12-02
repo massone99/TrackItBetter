@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useTheme } from '../theme/ThemeProvider';
 import { useAnimationSettings } from '../settings/AnimationProvider';
@@ -13,12 +13,35 @@ const EDGE_TOP = 150;
 const EDGE_BOTTOM = 170;
 const MAX_SPEED = 18;
 
-/** What a row gets to place in its header: the grip that starts the drag. */
+/** Long-press delays: brief on the grip, comfortable on the whole row so taps and page scrolls stay clean. */
+const GRIP_LONG_PRESS_MS = 110;
+const ROW_LONG_PRESS_MS = 260;
+
+/** Critically damped spring configs: crisp slot swaps and pickup lift with no sloppy bounce. */
+const SHIFT_SPRING = { damping: 24, stiffness: 320, mass: 0.75 };
+const LIFT_SPRING = { damping: 22, stiffness: 340, mass: 0.6 };
+
+/** Safety cap for keeping an optimistic order if an async `onMove` fails without updating `items`. */
+const SETTLED_TIMEOUT_MS = 2000;
+
+function reorderArray<T>(list: readonly T[], from: number, to: number): T[] {
+  const next = [...list];
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved);
+  return next;
+}
+
+function writeShared<V>(shared: SharedValue<V>, value: V): void {
+  shared.value = value;
+}
+
+/** What a row gets to place in its header or wrap around itself to drag. */
 export interface ReorderRow { handle: ReactNode; dragging: boolean; wrapDrag: (content: ReactElement) => ReactElement }
 
 /**
- * A vertical list whose rows are reordered by dragging their grip. Only the grip drags (after a
- * brief hold), so a row keeps its own tap and long-press behaviour and the page still scrolls.
+ * A vertical list whose rows are reordered by dragging their grip or by long-pressing a wrapped
+ * row. The lifted row scales up on the UI thread with an accent outline while neighbours spring
+ * out of the way; landing commits optimistically so async saves never flicker or snap back.
  * Screen readers get move up / move down actions on the grip instead.
  */
 export function ReorderableList<T>({ items: currentItems, keyOf, nameOf, gap = 12, onMove, onRowLayout, renderRow }: {
@@ -38,24 +61,63 @@ export function ReorderableList<T>({ items: currentItems, keyOf, nameOf, gap = 1
   // shared values, so a drag frame moves views on the UI thread instead of re-rendering every row.
   const [lifted, setLifted] = useState<number | null>(null);
   const [landingItems, setLandingItems] = useState<readonly T[] | null>(null);
-  const items = landingItems ?? currentItems;
-  const motion = {
+  // Holds the optimistic post-drop order until `currentItems` catches up (async DB saves),
+  // avoiding any snap-back between animation end and state refresh.
+  const [settled, setSettled] = useState<{ source: readonly T[]; items: readonly T[] } | null>(null);
+  const activeSettled = settled && settled.source === currentItems ? settled.items : null;
+  const items = landingItems ?? activeSettled ?? currentItems;
+
+  const currentItemsRef = useRef(currentItems);
+  const keyOfRef = useRef(keyOf);
+  useEffect(() => {
+    currentItemsRef.current = currentItems;
+    keyOfRef.current = keyOf;
+  });
+
+  const motion: Motion = {
     from: useSharedValue(-1),
     over: useSharedValue(-1),
     offset: useSharedValue(0),
     travel: useSharedValue(0),
+    lift: useSharedValue(0),
   };
+  const motionRef = useRef(motion);
+  useEffect(() => { motionRef.current = motion; });
+
   const scroll = useScrollControl();
   // Follows rotation and window resizing (split screen, foldables) instead of reading the screen once.
   const { height: windowHeight } = useWindowDimensions();
-  const { duration } = useAnimationSettings();
-  const shiftMs = duration(140);
+  const { duration, speed, reducedMotion } = useAnimationSettings();
+  const animated = !reducedMotion && speed !== 'off';
+  const useSpringMotion = animated && speed === 'normal';
+  const shiftMs = animated ? duration(140) : 0;
+  const landMs = animated ? duration(180) : 0;
+
   // What the finger is doing and where the page was when the grab began; the row follows both.
   const pointer = useRef({ translation: 0, absoluteY: 0, startScroll: 0, from: -1, over: -1 });
   const landing = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const settledTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const needsResetRef = useRef(false);
+
   const stop = () => { if (timer.current) { clearInterval(timer.current); timer.current = null; } };
-  useEffect(() => () => { stop(); if (landing.current) clearTimeout(landing.current); }, []);
+  useEffect(() => () => {
+    stop();
+    if (landing.current) clearTimeout(landing.current);
+    if (settledTimer.current) clearTimeout(settledTimer.current);
+  }, []);
+
+  // Reset shared transform values synchronously after React commits the reordered rows,
+  // so there is never a 1-frame flash between the landing animation and the new layout.
+  useLayoutEffect(() => {
+    if (!needsResetRef.current) return;
+    needsResetRef.current = false;
+    const shared = motionRef.current;
+    writeShared(shared.from, -1);
+    writeShared(shared.over, -1);
+    writeShared(shared.offset, 0);
+    writeShared(shared.lift, 0);
+  }, [lifted, landingItems, settled]);
 
   // Keep native web scrolling until the hold activates. After pickup, the browser
   // must leave the pointer stream with the pan handler until the finger lifts.
@@ -67,64 +129,6 @@ export function ReorderableList<T>({ items: currentItems, keyOf, nameOf, gap = 1
     document.addEventListener('touchmove', trackMove, { passive: false });
     return () => document.removeEventListener('touchmove', trackMove);
   }, []);
-
-  /** The row's offset from its slot: the finger's travel plus how far the page has scrolled since the grab. */
-  const follow = () => {
-    const { translation, startScroll, from } = pointer.current;
-    const offset = translation + (scroll ? scroll.getOffset() - startScroll : 0);
-    const over = overFor(from, offset);
-    pointer.current.over = over;
-    motion.offset.value = offset;
-    if (motion.over.value !== over) motion.over.value = over;
-  };
-  const start = (index: number, absoluteY: number) => {
-    if (landing.current !== null) return;
-    tapFeedback();
-    pointer.current = { translation: 0, absoluteY, startScroll: scroll?.getOffset() ?? 0, from: index, over: index };
-    motion.travel.value = heightOf(keyOf(items[index])) + gap;
-    motion.offset.value = 0;
-    motion.over.value = index;
-    motion.from.value = index;
-    setLifted(index);
-    stop();
-    // Near the top or bottom edge of the screen the page scrolls on its own, faster the closer the finger is.
-    timer.current = setInterval(() => {
-      if (!scroll) return;
-      const { absoluteY } = pointer.current;
-      const speed = absoluteY < EDGE_TOP ? -MAX_SPEED * Math.min(1, (EDGE_TOP - absoluteY) / EDGE_TOP)
-        : absoluteY > windowHeight - EDGE_BOTTOM ? MAX_SPEED * Math.min(1, (absoluteY - (windowHeight - EDGE_BOTTOM)) / EDGE_BOTTOM) : 0;
-      if (speed === 0) return;
-      scroll.scrollTo(Math.max(0, scroll.getOffset() + speed));
-      follow();
-    }, 16);
-  };
-  const finish = (commit: boolean) => {
-    stop();
-    const { from, over } = pointer.current;
-    if (from < 0) return;
-    pointer.current.from = -1;
-    const destination = commit ? over : from;
-    motion.over.value = destination;
-    const crossedRows = destination > from ? items.slice(from + 1, destination + 1) : items.slice(destination, from);
-    const distance = crossedRows.reduce((sum, item) => sum + heightOf(keyOf(item)) + gap, 0);
-    const land = () => {
-      landing.current = null;
-      motion.from.value = -1;
-      motion.over.value = -1;
-      motion.offset.value = 0;
-      setLandingItems(null);
-      setLifted(null);
-    };
-    if (destination !== from) {
-      // Commit on release; retain the previous layout until the lifted row reaches its new slot.
-      if (shiftMs > 0) setLandingItems(items);
-      tapFeedback('success');
-      onMove(from, destination);
-    }
-    if (shiftMs === 0) { land(); return; }
-    motion.offset.value = withTiming(Math.sign(destination - from) * distance, { duration: shiftMs });
-    landing.current = setTimeout(land, shiftMs);
-  };
 
   /** The position the dragged row's centre has reached. */
   const overFor = (from: number, offset: number) => {
@@ -140,6 +144,97 @@ export function ReorderableList<T>({ items: currentItems, keyOf, nameOf, gap = 1
     return over;
   };
 
+  /** The row's offset from its slot: the finger's travel plus how far the page has scrolled since the grab. */
+  const follow = () => {
+    const { translation, startScroll, from } = pointer.current;
+    const offset = translation + (scroll ? scroll.getOffset() - startScroll : 0);
+    const over = overFor(from, offset);
+    if (pointer.current.over !== over) {
+      pointer.current.over = over;
+      writeShared(motionRef.current.over, over);
+      tapFeedback('light');
+    }
+    writeShared(motionRef.current.offset, offset);
+  };
+
+  const start = (index: number, absoluteY: number) => {
+    if (items.length < 2 || landing.current !== null) return;
+    tapFeedback('medium');
+    pointer.current = { translation: 0, absoluteY, startScroll: scroll?.getOffset() ?? 0, from: index, over: index };
+    const shared = motionRef.current;
+    writeShared(shared.travel, heightOf(keyOf(items[index])) + gap);
+    writeShared(shared.offset, 0);
+    writeShared(shared.over, index);
+    writeShared(shared.from, index);
+    writeShared(shared.lift, !animated ? 1
+      : useSpringMotion ? withSpring(1, LIFT_SPRING)
+        : withTiming(1, { duration: duration(110) }));
+    setLifted(index);
+    stop();
+    // Near the top or bottom edge of the screen the page scrolls smoothly with a quadratic ramp.
+    timer.current = setInterval(() => {
+      if (!scroll) return;
+      const { absoluteY: fingerY } = pointer.current;
+      let speedPx = 0;
+      if (fingerY < EDGE_TOP) {
+        const ratio = Math.min(1, (EDGE_TOP - fingerY) / EDGE_TOP);
+        speedPx = -MAX_SPEED * ratio * ratio;
+      } else if (fingerY > windowHeight - EDGE_BOTTOM) {
+        const ratio = Math.min(1, (fingerY - (windowHeight - EDGE_BOTTOM)) / EDGE_BOTTOM);
+        speedPx = MAX_SPEED * ratio * ratio;
+      }
+      if (Math.abs(speedPx) < 0.25) return;
+      scroll.scrollTo(Math.max(0, scroll.getOffset() + speedPx));
+      follow();
+    }, 16);
+  };
+
+  const finish = (commit: boolean) => {
+    stop();
+    const { from, over } = pointer.current;
+    if (from < 0) return;
+    pointer.current.from = -1;
+    const destination = commit ? over : from;
+    writeShared(motionRef.current.over, destination);
+    const crossedRows = destination > from ? items.slice(from + 1, destination + 1) : items.slice(destination, from);
+    const distance = crossedRows.reduce((sum, item) => sum + heightOf(keyOf(item)) + gap, 0);
+    const snapshot = items;
+    const reordered = destination !== from ? reorderArray(snapshot, from, destination) : null;
+
+    const land = () => {
+      landing.current = null;
+      needsResetRef.current = true;
+      if (reordered) {
+        const latest = currentItemsRef.current;
+        const getKey = keyOfRef.current;
+        const latestKeys = latest.map(getKey).join('\0');
+        const targetKeys = reordered.map(getKey).join('\0');
+        if (latestKeys !== targetKeys) {
+          setSettled({ source: latest, items: reordered });
+          if (settledTimer.current) clearTimeout(settledTimer.current);
+          settledTimer.current = setTimeout(() => {
+            settledTimer.current = null;
+            setSettled(null);
+          }, SETTLED_TIMEOUT_MS);
+        }
+      }
+      setLandingItems(null);
+      setLifted(null);
+    };
+
+    if (destination !== from) {
+      // Commit on release; retain the previous layout until the lifted row reaches its new slot.
+      if (landMs > 0) setLandingItems(snapshot);
+      tapFeedback('success');
+      onMove(from, destination);
+    }
+    if (landMs === 0) { land(); return; }
+    const targetOffset = Math.sign(destination - from) * distance;
+    writeShared(motionRef.current.offset, withTiming(targetOffset, { duration: landMs, easing: Easing.out(Easing.cubic) }));
+    writeShared(motionRef.current.lift, withTiming(0, { duration: landMs, easing: Easing.out(Easing.cubic) }));
+    landing.current = setTimeout(land, landMs);
+  };
+
   return (
     <View style={{ gap }}>
       {/* Gesture callbacks read the pointer ref only after a touch event. */}
@@ -147,6 +242,7 @@ export function ReorderableList<T>({ items: currentItems, keyOf, nameOf, gap = 1
       {items.map((item, index) => {
         const key = keyOf(item);
         const dragged = lifted === index;
+        const canDrag = items.length > 1;
         const pan = (delay: number) => createDragGesture(delay, (y) => start(index, y),
           (translation, y) => {
             if (pointer.current.from !== index) return;
@@ -160,25 +256,29 @@ export function ReorderableList<T>({ items: currentItems, keyOf, nameOf, gap = 1
             key={key}
             index={index}
             motion={motion}
+            animated={animated}
+            useSpringMotion={useSpringMotion}
             shiftMs={shiftMs}
             dragged={dragged}
             onLayout={(event) => {
               const { height, y } = event.nativeEvent.layout;
               heights.current.set(key, height);
-              if (pointer.current.from === index) motion.travel.value = height + gap;
+              if (pointer.current.from === index) writeShared(motionRef.current.travel, height + gap);
               onRowLayout?.(key, y);
             }}
           >
             {renderRow(item, index, {
               dragging: dragged,
-              wrapDrag: (content) => <GestureDetector gesture={pan(360)} touchAction="pan-y">{content}</GestureDetector>,
+              wrapDrag: (content) => (canDrag
+                ? <GestureDetector gesture={pan(ROW_LONG_PRESS_MS)} touchAction="pan-y">{content}</GestureDetector>
+                : content),
               handle: (
                 <Grip
                   name={nameOf(item)}
                   active={dragged}
                   canUp={index > 0}
                   canDown={index < items.length - 1}
-                  pan={pan(140)}
+                  pan={pan(GRIP_LONG_PRESS_MS)}
                   onNudge={(delta) => onMove(index, index + delta)}
                 />
               ),
@@ -197,29 +297,61 @@ function createDragGesture(delay: number, start: (y: number) => void, update: (t
     .onFinalize((_event, success) => finish(success));
 }
 
-interface Motion { from: SharedValue<number>; over: SharedValue<number>; offset: SharedValue<number>; travel: SharedValue<number> }
+interface Motion {
+  from: SharedValue<number>;
+  over: SharedValue<number>;
+  offset: SharedValue<number>;
+  travel: SharedValue<number>;
+  lift: SharedValue<number>;
+}
 
-/** One row: follows the finger when lifted, slides out of the way when the lifted row passes it. */
-function Row({ index, motion, shiftMs, dragged, onLayout, children }: {
+/** One row: scales up smoothly when lifted, follows the finger, and neighbours spring out of the way. */
+function Row({ index, motion, animated, useSpringMotion, shiftMs, dragged, onLayout, children }: {
   index: number;
   motion: Motion;
+  animated: boolean;
+  useSpringMotion: boolean;
   shiftMs: number;
   dragged: boolean;
   onLayout: (event: LayoutChangeEvent) => void;
   children: ReactNode;
 }) {
-  const animated = useAnimatedStyle(() => {
+  const rowStyle = useAnimatedStyle(() => {
     const from = motion.from.value;
-    if (from < 0) return { transform: [{ translateY: 0 }] };
-    if (index === from) return { transform: [{ translateY: motion.offset.value }] };
+    if (from < 0) return { transform: [{ translateY: 0 }, { scale: 1 }], opacity: 1 };
+    if (index === from) {
+      const scale = animated ? 1 + motion.lift.value * 0.025 : 1;
+      return { transform: [{ translateY: motion.offset.value }, { scale }], opacity: 1 };
+    }
     const over = motion.over.value;
     const shift = over > from && index > from && index <= over ? -motion.travel.value
       : over < from && index < from && index >= over ? motion.travel.value : 0;
-    return { transform: [{ translateY: withTiming(shift, { duration: shiftMs }) }] };
+    const translateY = !animated ? shift
+      : useSpringMotion ? withSpring(shift, SHIFT_SPRING)
+        : withTiming(shift, { duration: shiftMs });
+    const opacity = animated ? 1 - motion.lift.value * 0.14 : 1;
+    return { transform: [{ translateY }, { scale: 1 }], opacity };
   });
+  const outlineStyle = useAnimatedStyle(() => ({
+    opacity: motion.from.value === index ? motion.lift.value : 0,
+  }));
   const { palette } = useTheme();
-  // The lifted row is opaque and edged, so it never shows the rows under it through its text.
-  return <Animated.View onLayout={onLayout} style={[dragged && [styles.lifted, { backgroundColor: palette.surface, borderColor: palette.border }], animated]}>{children}</Animated.View>;
+  // Opaque surface while lifted keeps rows underneath from showing through; the outline is
+  // overlaid absolutely so lifting never alters inner dimensions or causes text reflow.
+  return (
+    <Animated.View
+      onLayout={onLayout}
+      style={[dragged && [styles.lifted, { backgroundColor: palette.surface }], rowStyle]}
+    >
+      {children}
+      {dragged ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, styles.liftedOutline, { borderColor: palette.accentStrong }, outlineStyle]}
+        />
+      ) : null}
+    </Animated.View>
+  );
 }
 
 /** The six-dot drag grip (two columns of three), drawn so it reads as "drag me" rather than as a menu. */
@@ -272,5 +404,17 @@ const styles = StyleSheet.create({
   dots: { gap: 4 },
   dotRow: { flexDirection: 'row', gap: 4 },
   dot: { width: 4, height: 4, borderRadius: 2 },
-  lifted: { zIndex: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: radii.control, marginHorizontal: -8, paddingHorizontal: 7, elevation: 8, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 14, shadowOffset: { width: 0, height: 8 } },
+  lifted: {
+    zIndex: 10,
+    borderRadius: radii.control,
+    elevation: 10,
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+  },
+  liftedOutline: {
+    borderWidth: 1.5,
+    borderRadius: radii.control,
+  },
 });

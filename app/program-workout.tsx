@@ -333,6 +333,7 @@ export default function ProgramWorkoutScreen() {
                         selecting={selecting}
                         picked={selection?.has(prescription.id) ?? false}
                         handle={row.handle}
+                        wrapDrag={!selecting && items.length > 1 ? row.wrapDrag : undefined}
                         onPress={() => (selecting ? toggleSelected(prescription.id) : setEditingId(prescription.id))}
                         onMenu={() => setMenu({ exerciseId: prescription.id })}
                         onOpenExercise={() => openExercisePage(prescription.exerciseId)}
@@ -392,6 +393,7 @@ export default function ProgramWorkoutScreen() {
         {menuTarget ? (
           <MenuGroup>
             <MenuRow icon="create-outline" label={t('workoutBuilder.edit')} onPress={() => { setMenu(null); setEditingId(menuTarget.id); }} />
+            <MenuRow icon="barbell-outline" label={t('logger.openExercise')} onPress={() => { setMenu(null); openExercisePage(menuTarget.exerciseId); }} />
             <MenuRow icon="copy-outline" label={t('workoutBuilder.duplicate')} onPress={() => {
               const name = nameOf(menuTarget.exerciseId);
               setMenu(null);

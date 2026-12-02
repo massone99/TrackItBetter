@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Icon, IconButton, Text } from '../../../shared/components/ui';
@@ -7,7 +7,7 @@ import { fonts } from '../../../shared/theme/typography';
 import { useScaledStyles } from '../../../shared/theme/useScaledStyles';
 
 /** One exercise of the workout: name over its prescription in mono. Grip, tap to edit, three dots for the rest. */
-export function ExerciseRow({ name, line, hasNote, invalid, selecting, picked, handle, onPress, onMenu, onOpenExercise }: {
+export function ExerciseRow({ name, line, hasNote, invalid, selecting, picked, handle, wrapDrag, onPress, onMenu, onOpenExercise }: {
   name: string;
   line: string;
   hasNote: boolean;
@@ -15,6 +15,7 @@ export function ExerciseRow({ name, line, hasNote, invalid, selecting, picked, h
   selecting: boolean;
   picked: boolean;
   handle: ReactNode;
+  wrapDrag?: (content: ReactElement) => ReactElement;
   onPress: () => void;
   onMenu: () => void;
   onOpenExercise: () => void;
@@ -22,8 +23,8 @@ export function ExerciseRow({ name, line, hasNote, invalid, selecting, picked, h
   const styles = useScaledStyles(baseStyles);
   const { t } = useTranslation();
   const { palette } = useTheme();
-  return (
-    <View style={[styles.row, { borderTopColor: palette.border }, picked && { backgroundColor: palette.accentSoft }]}>
+  const row = (
+    <View collapsable={false} style={[styles.row, { borderTopColor: palette.border }, picked && { backgroundColor: palette.accentSoft }]}>
       {selecting ? (
         <View style={styles.check}><Icon name={picked ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={picked ? palette.accentStrong : palette.textMuted} /></View>
       ) : handle}
@@ -32,9 +33,10 @@ export function ExerciseRow({ name, line, hasNote, invalid, selecting, picked, h
         accessibilityLabel={t('programBuilder.editExercise', { name })}
         accessibilityState={selecting ? { selected: picked } : undefined}
         onPress={onPress}
-        onLongPress={onOpenExercise}
-        accessibilityActions={[{ name: 'longpress', label: t('logger.openExercise') }]}
-        onAccessibilityAction={(event) => { if (event.nativeEvent.actionName === 'longpress') onOpenExercise(); }}
+        onLongPress={wrapDrag ? (() => {}) : onOpenExercise}
+        delayLongPress={wrapDrag ? 240 : undefined}
+        accessibilityActions={wrapDrag ? undefined : [{ name: 'longpress', label: t('logger.openExercise') }]}
+        onAccessibilityAction={wrapDrag ? undefined : (event) => { if (event.nativeEvent.actionName === 'longpress') onOpenExercise(); }}
         style={styles.main}
       >
         <Text style={styles.name} numberOfLines={2}>{name}</Text>
@@ -47,6 +49,7 @@ export function ExerciseRow({ name, line, hasNote, invalid, selecting, picked, h
       {selecting ? null : <IconButton icon="ellipsis-vertical" tone="plain" size={44} label={t('workoutBuilder.rowMenu', { name })} onPress={onMenu} />}
     </View>
   );
+  return wrapDrag ? wrapDrag(row) : row;
 }
 
 const baseStyles = StyleSheet.create({

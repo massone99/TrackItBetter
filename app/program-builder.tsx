@@ -323,13 +323,15 @@ export default function ProgramEditorScreen() {
               t('userProgram.daySummary', { count: sessionSetCount(session), minutes: formatMinutes(estimateSessionSeconds(session, metricById, defaultRest)) }),
               groupName,
             ].filter(Boolean).join(' · ');
-            return (
-              <View key={session.id} style={[styles.workoutRow, { borderTopColor: ink }]}>
+            return row.wrapDrag(
+              <View key={session.id} collapsable={false} style={[styles.workoutRow, { borderTopColor: ink }]}>
                 {row.handle}
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={t('workoutBuilder.openWorkout', { name: sessionTitle(session, index) })}
                   onPress={() => void openWorkout(session.id)}
+                  onLongPress={sessions.length > 1 ? (() => {}) : undefined}
+                  delayLongPress={sessions.length > 1 ? 240 : undefined}
                   style={styles.workoutMain}
                 >
                   <Text style={[styles.number, { color: palette.accentStrong }]}>{String(index + 1).padStart(2, '0')}</Text>
@@ -340,7 +342,7 @@ export default function ProgramEditorScreen() {
                   <Icon name="chevron-forward" size={18} color={palette.textMuted} />
                 </Pressable>
                 <IconButton icon="ellipsis-vertical" tone="plain" size={44} label={t('workoutBuilder.rowMenu', { name: sessionTitle(session, index) })} onPress={() => setMenuFor(session.id)} />
-              </View>
+              </View>,
             );
           }}
         />

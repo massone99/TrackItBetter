@@ -4,11 +4,12 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { ExercisePicker } from '../../src/features/exercises/ExercisePicker';
 import {
-  addStep, createChain, deleteChain, duplicateChain, getChain, GraphError, listChains, markStepReached, mergeChains, moveStep, removeStep, restoreStep,
+  addStep, createChain, deleteChain, duplicateChain, getChain, GraphError, listChains, markStepReached, mergeChains, moveStep, removeStep, reorderChainStep, restoreStep,
   splitChain, updateChain, updateStepCriteria, type ChainView, type Criteria, type StepView,
 } from '../../src/features/progressions/chains';
 import { CriteriaEditor, criteriaText, graphProblemText } from '../../src/features/progressions/CriteriaEditor';
 import { shareChainsFile } from '../../src/features/progressions/exportChains';
+import { ReorderableList } from '../../src/shared/components/ReorderableList';
 import { ActionButton, Body, Card, EmptyState, FooterAction, Icon, IconButton, ListGroup, ListRow, MenuList, MenuRow, PageHeading, Screen, SectionTitle, Sheet, SwitchRow, Text, TextField } from '../../src/shared/components/ui';
 import { useTheme } from '../../src/shared/theme/ThemeProvider';
 import { fonts } from '../../src/shared/theme/typography';
@@ -123,28 +124,36 @@ export default function ChainScreen() {
       {chain.steps.length === 0 ? (
         <EmptyState icon="git-commit-outline" title={t('chains.noStepsTitle')} body={t('chains.noStepsBody')} action={<ActionButton icon="add" label={t('chains.addStep')} onPress={() => setPicking({ after: null })} />} />
       ) : (
-        <View style={styles.steps}>
-          {chain.steps.map((item, position) => (
-            <Pressable
-              key={item.id}
-              accessibilityRole="button"
-              accessibilityLabel={`${t('chains.stepNumber', { number: position + 1 })}, ${item.name}${item.reached ? `, ${t('chains.reached')}` : ''}`}
-              onPress={() => openStep(item)}
-              style={({ pressed }) => [styles.step, { borderColor: item.reached ? palette.success : palette.border, backgroundColor: palette.surface, opacity: pressed ? 0.7 : 1 }]}
-            >
-              <View style={[styles.badge, { backgroundColor: item.reached ? palette.success : palette.accentSoft }]}>
-                {item.reached ? <Icon name="checkmark" size={16} color={palette.successText} /> : <Text style={[styles.badgeText, { color: palette.accentStrong }]}>{position + 1}</Text>}
-              </View>
-              <View style={styles.stepText}>
-                <Text style={[styles.stepName, { color: palette.text }]}>{item.name}</Text>
-                <Text style={[styles.stepMeta, { color: palette.textMuted }]}>
-                  {[criteriaText(item.criteria, t) ?? t('chains.noCriteria'), best(item)].filter(Boolean).join(' · ')}
-                </Text>
-              </View>
-              <Icon name="chevron-forward" size={18} color={palette.textMuted} />
-            </Pressable>
-          ))}
-        </View>
+        <ReorderableList
+          items={chain.steps}
+          keyOf={(item) => item.id}
+          nameOf={(item) => item.name}
+          gap={8}
+          onMove={(from, to) => void run(() => reorderChainStep(chain.id, from, to))}
+          renderRow={(item, position, row) => row.wrapDrag(
+            <View collapsable={false}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${t('chains.stepNumber', { number: position + 1 })}, ${item.name}${item.reached ? `, ${t('chains.reached')}` : ''}`}
+                onPress={() => openStep(item)}
+                onLongPress={chain.steps.length > 1 ? (() => {}) : undefined}
+                delayLongPress={chain.steps.length > 1 ? 240 : undefined}
+                style={({ pressed }) => [styles.step, { borderColor: item.reached ? palette.success : palette.border, backgroundColor: palette.surface, opacity: pressed ? 0.7 : 1 }]}
+              >
+                <View style={[styles.badge, { backgroundColor: item.reached ? palette.success : palette.accentSoft }]}>
+                  {item.reached ? <Icon name="checkmark" size={16} color={palette.successText} /> : <Text style={[styles.badgeText, { color: palette.accentStrong }]}>{position + 1}</Text>}
+                </View>
+                <View style={styles.stepText}>
+                  <Text style={[styles.stepName, { color: palette.text }]}>{item.name}</Text>
+                  <Text style={[styles.stepMeta, { color: palette.textMuted }]}>
+                    {[criteriaText(item.criteria, t) ?? t('chains.noCriteria'), best(item)].filter(Boolean).join(' · ')}
+                  </Text>
+                </View>
+                <Icon name="chevron-forward" size={18} color={palette.textMuted} />
+              </Pressable>
+            </View>,
+          )}
+        />
       )}
 
       <SectionTitle title={t('chains.moreTitle')} />
@@ -207,7 +216,6 @@ export default function ChainScreen() {
 }
 
 const baseStyles = StyleSheet.create({
-  steps: { gap: 8 },
   step: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, paddingHorizontal: 12, paddingVertical: 10, borderRadius: radii.control, borderWidth: 1 },
   badge: { width: 32, height: 32, borderRadius: radii.control, alignItems: 'center', justifyContent: 'center' },
   badgeText: { fontFamily: fonts.bold, fontSize: 15 },

@@ -89,7 +89,7 @@ export function WorkoutExerciseRow({ exercise, next, marker, expanded, onPress, 
         onLongPress={onLongPress ?? (() => {})}
         accessibilityActions={onLongPress ? [{ name: 'longpress', label: t('logger.options') }] : undefined}
         onAccessibilityAction={onLongPress ? (event) => { if (event.nativeEvent.actionName === 'longpress') onLongPress(); } : undefined}
-        delayLongPress={350}
+        delayLongPress={onLongPress ? 350 : 240}
         onPress={() => { tapFeedback(); onPress(); }}
         style={({ pressed }) => [styles.exercise, pressed && { opacity: 0.72 }]}>
         {marker ? <Text style={[styles.smallMono, { color: palette.textMuted }]}>{marker}</Text> : null}
@@ -195,11 +195,11 @@ export function WorkoutOverview({ groups, folded, nextId, onFold, onFoldAll, onG
         {closed ? null : group.exercises.map((exercise, index, entries) => {
           const child = group.nested?.find((item) => item.id === exercise.groupId);
           if (child) return child.exercises[0].entryId === exercise.entryId ? section(child) : null;
-          if (!editing) return <View key={exercise.entryId}>{renderExercise(exercise)}</View>;
           if (index > 0 && canMove(exercise, -1)) return null;
           let end = index;
           while (end + 1 < entries.length && canMove(entries[end], 1)) end++;
-          if (end === index) return <View key={exercise.entryId}>{renderExercise(exercise)}</View>;
+          const marker = nested ? `${group.marker ?? ''}${index + 1}` : undefined;
+          if (end === index) return <View key={exercise.entryId}>{renderExercise(exercise, marker)}</View>;
           const run = entries.slice(index, end + 1);
           return <ReorderableList key={groupKey(group) + index} items={run} gap={nested ? 0 : 4}
             keyOf={(item) => item.entryId} nameOf={(item) => item.name}

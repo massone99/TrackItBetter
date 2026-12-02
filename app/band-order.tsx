@@ -45,24 +45,26 @@ export default function BandOrderScreen() {
         nameOf={(band) => `${band.name} · ${band.setName}`}
         gap={8}
         onMove={(from, to) => void move(from, to)}
-        renderRow={(band, index, row) => (
-          <Card style={styles.row}>
-            {row.handle}
-            {/* Large text: the rank and colour go on a line above the name, which keeps the row's width. */}
-            {largeText ? null : <Text style={[styles.rank, { color: palette.textMuted }]}>{index + 1}</Text>}
-            {largeText ? null : <View style={[styles.swatch, { backgroundColor: band.color, borderColor: palette.border }]} />}
-            <View style={styles.flex}>
-              {largeText ? (
-                <View style={styles.rankLine}>
-                  <Text style={[styles.rank, { color: palette.textMuted }]}>{index + 1}</Text>
-                  <View style={[styles.swatch, { backgroundColor: band.color, borderColor: palette.border }]} />
-                </View>
-              ) : null}
-              <Text style={styles.name}>{band.name}</Text>
-              <Text style={[styles.meta, { color: palette.textMuted }]}>{[band.setName, bandRange(band) || t('equipment.kgUnknown')].join(' · ')}</Text>
-            </View>
-            <IconButton icon="create-outline" tone="plain" label={t('equipment.renameBandLabel', { name: band.name })} onPress={() => setRenaming({ id: band.id, name: band.name })} />
-          </Card>
+        renderRow={(band, index, row) => row.wrapDrag(
+          <View collapsable={false}>
+            <Card style={styles.row}>
+              {row.handle}
+              {/* Large text: the rank and colour go on a line above the name, which keeps the row's width. */}
+              {largeText ? null : <Text style={[styles.rank, { color: palette.textMuted }]}>{index + 1}</Text>}
+              {largeText ? null : <View style={[styles.swatch, { backgroundColor: band.color, borderColor: palette.border }]} />}
+              <View style={styles.flex}>
+                {largeText ? (
+                  <View style={styles.rankLine}>
+                    <Text style={[styles.rank, { color: palette.textMuted }]}>{index + 1}</Text>
+                    <View style={[styles.swatch, { backgroundColor: band.color, borderColor: palette.border }]} />
+                  </View>
+                ) : null}
+                <Text style={styles.name}>{band.name}</Text>
+                <Text style={[styles.meta, { color: palette.textMuted }]}>{[band.setName, bandRange(band) || t('equipment.kgUnknown')].join(' · ')}</Text>
+              </View>
+              <IconButton icon="create-outline" tone="plain" label={t('equipment.renameBandLabel', { name: band.name })} onPress={() => setRenaming({ id: band.id, name: band.name })} />
+            </Card>
+          </View>,
         )}
       />
       <RenameBandSheet band={renaming} onClose={() => setRenaming(null)} onDone={() => void reload()} />
