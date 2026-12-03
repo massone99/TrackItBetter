@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { PanResponder, Pressable, StyleSheet, View } from 'react-native';
 import { Icon, Text, tapFeedback } from '../../shared/components/ui';
 import { useTheme } from '../../shared/theme/ThemeProvider';
 import { instrument, MIN_TOUCH_TARGET, spacing } from '../../shared/theme/tokens';
@@ -30,10 +30,37 @@ export function WorkoutDockFrame({
   const styles = useScaledStyles(baseStyles);
   const { t } = useTranslation();
   const { palette } = useTheme();
+  const onToggleRef = useRef(onToggle);
+  useEffect(() => { onToggleRef.current = onToggle; }, [onToggle]);
+  const [swipeTrigger, setSwipeTrigger] = useState(0);
+  useEffect(() => {
+    if (swipeTrigger > 0) onToggleRef.current();
+  }, [swipeTrigger]);
+  const expandSwipe = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => g.dy < -8 && Math.abs(g.dy) > Math.abs(g.dx),
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderRelease: (_, g) => {
+      if (g.dy < -24 && Math.abs(g.dy) > Math.abs(g.dx)) {
+        tapFeedback();
+        setSwipeTrigger((count) => count + 1);
+      }
+    },
+  }), []);
+  const collapseSwipe = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => g.dy > 8 && g.dy > Math.abs(g.dx),
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderRelease: (_, g) => {
+      if (g.dy > 24 && g.dy > Math.abs(g.dx)) {
+        tapFeedback();
+        setSwipeTrigger((count) => count + 1);
+      }
+    },
+  }), []);
 
   if (minimized) {
     return (
       <Pressable
+        {...expandSwipe.panHandlers}
         accessibilityRole="button"
         accessibilityLabel={t('liveWorkout.expandDock')}
         accessibilityState={{ expanded: false }}
@@ -64,6 +91,7 @@ export function WorkoutDockFrame({
   return (
     <View style={styles.expanded}>
       <Pressable
+        {...collapseSwipe.panHandlers}
         accessibilityRole="button"
         accessibilityLabel={t('liveWorkout.minimizeDock')}
         accessibilityState={{ expanded: true }}

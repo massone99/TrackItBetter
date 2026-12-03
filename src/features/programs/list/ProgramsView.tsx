@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { filterPrograms, UNSET_FILTER, type ProgramStatus } from '../../../domain/programStructure';
 import { disciplineOf, type ProgramDiscipline, type UserProgram } from '../../../domain/userProgram';
 import { usePaged, ShowMore } from '../../../shared/components/paging';
-import { Chip, EmptyState, Icon, Label, ListGroup, SectionTitle, Sheet, Text, TextField, tapFeedback } from '../../../shared/components/ui';
+import { ActionButton, Chip, EmptyState, Icon, Label, ListGroup, SectionTitle, Sheet, Text, TextField, tapFeedback } from '../../../shared/components/ui';
 import { fonts } from '../../../shared/theme/typography';
 import { PROGRAMS_BAREBONE_KEY, PROGRAMS_SORT_KEY, readPreference, writePreference } from '../../../shared/settings/preferences';
 import { useBooleanPreference } from '../../../shared/settings/useBooleanPreference';
@@ -99,6 +99,7 @@ export function ProgramsView({ programs, savedClusters = [], recentNames, starti
 
   const hasFilterOptions = visibleCategories.length > 0 || visibleAuthors.length > 0 || allClusters.length > 0;
   const activeFilterCount = (shownCategory ? 1 : 0) + (shownAuthor ? 1 : 0) + (shownCluster ? 1 : 0);
+  const viewBadgeCount = activeFilterCount + (shownStatus !== 'active' ? 1 : 0) + (sort !== 'recent' ? 1 : 0) + (groupByCluster ? 1 : 0);
 
   const searching = programs.length >= SEARCH_FROM;
   const hasMatchesFilter = Boolean((searching && query.trim()) || shownCategory || shownAuthor || shownCluster);
@@ -205,9 +206,19 @@ export function ProgramsView({ programs, savedClusters = [], recentNames, starti
 
       <View style={styles.listHeader}>
         <Label style={[styles.listTitle, { color: palette.text }]}>{t('userProgram.myPrograms')}</Label>
-        <Pressable accessibilityRole="button" onPress={() => { tapFeedback(); setViewOpen(true); }} style={styles.viewButton}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('simple.view')}
+          onPress={() => { tapFeedback(); setViewOpen(true); }}
+          style={styles.viewButton}
+        >
           <Icon name="options-outline" size={18} color={palette.accentStrong} />
           <Text style={[styles.viewText, { color: palette.accentStrong }]}>{t('simple.view')}</Text>
+          {viewBadgeCount > 0 ? (
+            <View style={[styles.viewBadge, { backgroundColor: palette.accentSoft }]}>
+              <Text style={[styles.viewBadgeText, { color: palette.accentStrong }]}>{viewBadgeCount}</Text>
+            </View>
+          ) : null}
         </Pressable>
       </View>
       <View style={styles.chips}>
@@ -215,6 +226,40 @@ export function ProgramsView({ programs, savedClusters = [], recentNames, starti
         <Chip label={`${t('programDiscipline.strength')} ${disciplines.strength}`} selected={discipline === 'strength'} onPress={() => setDiscipline('strength')} />
         <Chip label={`${t('programDiscipline.mobility')} ${disciplines.mobility}`} selected={discipline === 'mobility'} onPress={() => setDiscipline('mobility')} />
       </View>
+      {activeFilterCount > 0 || shownStatus !== 'active' || groupByCluster ? (
+        <View style={styles.chips}>
+          {shownStatus !== 'active' ? (
+            <Chip icon="close" label={t(`programsList.status.${shownStatus}`)} selected onPress={() => setStatus('active')} />
+          ) : null}
+          {shownCategory ? (
+            <Chip
+              icon="close"
+              label={shownCategory === UNSET_FILTER ? t('programCategory.uncategorized') : shownCategory}
+              selected
+              onPress={() => setCategory(null)}
+            />
+          ) : null}
+          {shownAuthor ? (
+            <Chip
+              icon="close"
+              label={shownAuthor === UNSET_FILTER ? t('programAuthor.none') : shownAuthor}
+              selected
+              onPress={() => setAuthor(null)}
+            />
+          ) : null}
+          {shownCluster ? (
+            <Chip
+              icon="close"
+              label={shownCluster === UNSET_FILTER ? t('programCluster.unclustered') : shownCluster}
+              selected
+              onPress={() => setCluster(null)}
+            />
+          ) : null}
+          {groupByCluster ? (
+            <Chip icon="close" label={t('programCluster.groupView')} selected onPress={() => setGroupByCluster(false)} />
+          ) : null}
+        </View>
+      ) : null}
 
       {/* Status, filters, sort, names only and clusters: one tap away, out of the list's way. */}
       <Sheet visible={viewOpen} onClose={() => setViewOpen(false)} title={t('simple.view')}>
@@ -331,6 +376,20 @@ export function ProgramsView({ programs, savedClusters = [], recentNames, starti
           icon="search-outline"
           title={hasMatchesFilter ? t('programsList.noMatches') : t('programsList.noneInStatus', { status: t(`programsList.status.${shownStatus}`).toLocaleLowerCase() })}
           body={hasMatchesFilter ? t('programsList.noMatchesBody') : t('programsList.noneInStatusBody')}
+          action={hasMatchesFilter || discipline !== null || shownStatus !== 'active' ? (
+            <ActionButton
+              secondary
+              label={t('compare.clearFilters')}
+              onPress={() => {
+                setQuery('');
+                setCategory(null);
+                setAuthor(null);
+                setCluster(null);
+                setDiscipline(null);
+                setStatus('active');
+              }}
+            />
+          ) : undefined}
         />
       )}
 
@@ -478,6 +537,8 @@ const baseStyles = StyleSheet.create({
   listTitle: { flex: 1 },
   viewButton: { minHeight: 48, minWidth: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingLeft: 8 },
   viewText: { fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 0.7, textTransform: 'uppercase' },
+  viewBadge: { minWidth: 20, height: 20, paddingHorizontal: 6, borderRadius: radii.pill, alignItems: 'center', justifyContent: 'center' },
+  viewBadgeText: { fontFamily: fonts.monoBold, fontSize: 12, lineHeight: 16 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   filterBox: { borderWidth: 1, borderRadius: radii.surface, padding: 12, gap: 12 },
   filterGroup: { gap: 6 },

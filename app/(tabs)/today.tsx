@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { getProgressSnapshot } from "../../src/features/analytics/repository";
 import { estimateSessionSeconds, programsByRecentUse, sessionSetCount, type UserProgram, type UserProgramSession } from "../../src/domain/userProgram";
 import { useStartGuard } from "../../src/features/session/useStartGuard";
@@ -17,10 +17,12 @@ import type { DailyGoalProgress } from "../../src/domain/dailyGoals";
 import { ActiveWorkout, getActiveWorkout, listRecentWorkoutNames, listRecentWorkouts, repeatWorkoutIfIdle, WorkoutHistoryItem } from "../../src/features/session/repository";
 import { readDefaultRest } from "../../src/features/session/restDefaults";
 import { ActionButton, Card, EmptyState, Icon, Label, ListGroup, ListRow, Screen, SectionTitle, Text, Title, Toast } from "../../src/shared/components/ui";
+import type { IconName } from "../../src/shared/components/Icon";
+import { AnimatedDayBadge, AnimatedProgressFill, HeroLivePulse, SpringPress, StaggerReveal } from "../../src/shared/components/Motion";
 import { poseDetectionAvailable } from "../../src/features/pose/detectPose";
 import { useTheme } from "../../src/shared/theme/ThemeProvider";
 import { fonts } from "../../src/shared/theme/typography";
-import { radii } from "../../src/shared/theme/tokens";
+import { MIN_TOUCH_TARGET, radii, spacing } from "../../src/shared/theme/tokens";
 import { formatBestValue, formatMinutes } from "../../src/shared/utils/format";
 import { useScaledStyles } from "../../src/shared/theme/useScaledStyles";
 import { openExercisePage } from "../../src/features/exercises/openExercise";
@@ -70,7 +72,7 @@ async function loadHome(): Promise<HomeData> {
 export default function TodayScreen() {
   const styles = useScaledStyles(baseStyles);
   const { t, i18n } = useTranslation();
-  const { palette } = useTheme();
+  const { palette, largeText } = useTheme();
   const [data, setData] = useState<HomeData | null>(null);
   const [failed, setFailed] = useState(false);
   const [starting, setStarting] = useState<string | null>(null);
@@ -170,6 +172,19 @@ export default function TodayScreen() {
   const week = goals?.activeDays.slice(-7) ?? [];
   const todayIndex = (now.getDay() + 6) % 7;
 
+  const quickTools: { key: string; icon: IconName; title: string; subtitle: string; onPress: () => void }[] = [
+    { key: "micro", icon: "flash-outline", title: t("home.micro"), subtitle: t("home.microBody"), onPress: () => router.push("/micro-session") },
+    ...(data && data.daily.length === 0 && data.weekly.length === 0
+      ? [{ key: "goals", icon: "flag-outline" as IconName, title: t("dailyGoals.areaTitle"), subtitle: t("dailyGoals.homeBody"), onPress: () => router.push("/daily-goals") }]
+      : []),
+    { key: "bodyweight", icon: "scale-outline", title: t("home.bodyweight"), subtitle: t("home.bodyweightBody"), onPress: () => router.push("/bodyweight") },
+    { key: "mobility", icon: "body-outline", title: t("home.mobility"), subtitle: t("home.mobilityBody"), onPress: () => router.push("/mobility") },
+    { key: "estimator", icon: "calculator-outline", title: t("home.estimator"), subtitle: t("home.estimatorBody"), onPress: () => router.push("/estimator") },
+    ...(poseDetectionAvailable
+      ? [{ key: "pose", icon: "scan-outline" as IconName, title: t("home.pose"), subtitle: t("home.poseBody"), onPress: () => router.push({ pathname: "/pose/new", params: { positionId: "free" } }) }]
+      : []),
+  ];
+
   return (
     <Screen
       overlay={(
@@ -184,57 +199,76 @@ export default function TodayScreen() {
       {header}
 
       {/* One primary action: resume, the next planned workout, or a new one. */}
-      <View style={[styles.hero, { backgroundColor: palette.hero }]}>
-        <View style={styles.heroCopy}>
+      <StaggerReveal delay={0}>
+        <View style={[styles.hero, { backgroundColor: palette.hero }]}>
+          <View style={styles.heroCopy}>
+            {active ? (
+              <>
+                <View style={[styles.heroPill, { backgroundColor: palette.heroOverlay }]}>
+                  <HeroLivePulse color={palette.heroText} />
+                  <Text style={[styles.heroPillText, { color: palette.heroText }]}>{t("home.inProgress")}</Text>
+                </View>
+                <Text style={[styles.heroTitle, { color: palette.heroText }]}>{active.name}</Text>
+                <Text style={[styles.heroBody, { color: palette.heroText }]}>{t("home.startedAgo", { minutes: activeMinutes, count: active.exercises.length })}</Text>
+              </>
+            ) : featured ? (
+              <>
+                <View style={[styles.heroPill, { backgroundColor: palette.heroOverlay }]}>
+                  <Text style={[styles.heroPillText, { color: palette.heroText }]}>{t("home.upNext", { program: featured.program.name })}</Text>
+                </View>
+                <Text style={[styles.heroTitle, { color: palette.heroText }]}>{featured.session.name}</Text>
+                <Text style={[styles.heroBody, { color: palette.heroText }]}>
+                  {t("home.sessionMeta", { count: featured.session.exercises.length, sets: sessionSetCount(featured.session), minutes: formatMinutes(featured.seconds) })}
+                </Text>
+              </>
+            ) : (
+              <>
+                <Text style={[styles.heroTitle, { color: palette.heroText }]}>{t("home.startTitle")}</Text>
+                <Text style={[styles.heroBody, { color: palette.heroText }]}>{t("home.startBody")}</Text>
+              </>
+            )}
+          </View>
           {active ? (
-            <>
-              <Text style={[styles.heroEyebrow, { color: palette.heroText }]}>{t("home.inProgress")}</Text>
-              <Text style={[styles.heroTitle, { color: palette.heroText }]}>{active.name}</Text>
-              <Text style={[styles.heroBody, { color: palette.heroText }]}>{t("home.startedAgo", { minutes: activeMinutes, count: active.exercises.length })}</Text>
-            </>
+            <ActionButton variant="inverse" icon="play" label={t("home.resume")} onPress={startEmpty} />
           ) : featured ? (
-            <>
-              <Text style={[styles.heroEyebrow, { color: palette.heroText }]}>{t("home.upNext", { program: featured.program.name })}</Text>
-              <Text style={[styles.heroTitle, { color: palette.heroText }]}>{featured.session.name}</Text>
-              <Text style={[styles.heroBody, { color: palette.heroText }]}>
-                {t("home.sessionMeta", { count: featured.session.exercises.length, sets: sessionSetCount(featured.session), minutes: formatMinutes(featured.seconds) })}
-              </Text>
-            </>
+            <ActionButton
+              variant="inverse"
+              icon="play"
+              label={starting === featured.session.id ? t("programBuilder.starting") : t("userProgram.start")}
+              disabled={starting !== null}
+              onPress={() => void startPlanned(featured)}
+            />
           ) : (
-            <>
-              <Text style={[styles.heroTitle, { color: palette.heroText }]}>{t("home.startTitle")}</Text>
-              <Text style={[styles.heroBody, { color: palette.heroText }]}>{t("home.startBody")}</Text>
-            </>
+            <ActionButton variant="inverse" icon="add" label={t("home.startEmpty")} onPress={startEmpty} />
+          )}
+          {active ? null : (
+            <View style={styles.heroSecondaryRow}>
+              <SpringPress
+                onPress={() => setChooserOpen(true)}
+                accessibilityLabel={t("startFrom.choose")}
+                style={[styles.heroSecondaryPill, { backgroundColor: palette.heroOverlay }]}
+              >
+                <View style={styles.heroSecondaryInner}>
+                  <Icon name="list" size={17} color={palette.heroText} />
+                  <Text style={[styles.heroLink, { color: palette.heroText }]} numberOfLines={1}>{t("startFrom.choose")}</Text>
+                </View>
+              </SpringPress>
+              {featured ? (
+                <SpringPress
+                  onPress={startEmpty}
+                  accessibilityLabel={t("home.emptyWorkout")}
+                  style={[styles.heroSecondaryPill, { backgroundColor: palette.heroOverlay }]}
+                >
+                  <View style={styles.heroSecondaryInner}>
+                    <Icon name="add" size={17} color={palette.heroText} />
+                    <Text style={[styles.heroLink, { color: palette.heroText }]} numberOfLines={1}>{t("home.emptyWorkout")}</Text>
+                  </View>
+                </SpringPress>
+              ) : null}
+            </View>
           )}
         </View>
-        {active ? (
-          <ActionButton variant="inverse" icon="play" label={t("home.resume")} onPress={startEmpty} />
-        ) : featured ? (
-          <ActionButton
-            variant="inverse"
-            icon="play"
-            label={starting === featured.session.id ? t("programBuilder.starting") : t("userProgram.start")}
-            disabled={starting !== null}
-            onPress={() => void startPlanned(featured)}
-          />
-        ) : (
-          <ActionButton variant="inverse" icon="add" label={t("home.startEmpty")} onPress={startEmpty} />
-        )}
-        {active ? null : (
-          <>
-            <Pressable accessibilityRole="button" onPress={() => setChooserOpen(true)} style={styles.heroLinkRow}>
-              <Text style={[styles.heroLink, { color: palette.heroText }]}>{t("startFrom.choose")}</Text>
-              <Icon name="list" size={18} color={palette.heroText} />
-            </Pressable>
-            {featured ? (
-              <Pressable accessibilityRole="button" onPress={startEmpty} style={styles.heroLinkRow}>
-                <Text style={[styles.heroLink, { color: palette.heroText }]}>{t("home.emptyWorkout")}</Text>
-                <Icon name="add" size={18} color={palette.heroText} />
-              </Pressable>
-            ) : null}
-          </>
-        )}
-      </View>
+      </StaggerReveal>
 
       {data ? <GoalsArea daily={data.daily} weekly={data.weekly} /> : null}
 
@@ -261,35 +295,50 @@ export default function TodayScreen() {
         </ListGroup>
       ) : null}
 
-      <Card style={styles.weekCard}>
-        <View style={styles.weekHeader}>
-          <Label style={styles.weekTitle}>{t("home.weekTitle")}</Label>
-          <View style={styles.weekCount}>
-            {goalReached ? <Icon name="checkmark-circle" size={18} color={palette.success} /> : null}
-            <Text style={[styles.weekCountText, { color: goalReached ? palette.success : palette.text }]}>{t("home.weekCount", { count: weeklySessions, target: weeklyTarget })}</Text>
+      <StaggerReveal delay={80}>
+        <Card style={styles.weekCard}>
+          <View style={styles.weekHeader}>
+            <Label style={styles.weekTitle}>{t("home.weekTitle")}</Label>
+            <View style={styles.weekCount}>
+              {goalReached ? <Icon name="checkmark-circle" size={18} color={palette.success} /> : null}
+              <Text style={[styles.weekCountText, { color: goalReached ? palette.success : palette.text }]}>{t("home.weekCount", { count: weeklySessions, target: weeklyTarget })}</Text>
+            </View>
           </View>
-        </View>
-        <View style={styles.days}>
-          {week.map((day, index) => {
-            const trained = day.count > 0;
-            const isToday = index === todayIndex;
-            const date = new Date(`${day.date}T12:00:00`);
-            return (
-              <View
-                key={day.date}
-                accessible
-                accessibilityLabel={`${date.toLocaleDateString(i18n.language, { weekday: "long" })}: ${trained ? t("home.dayTrained") : t("home.dayRest")}`}
-                style={styles.day}
-              >
-                <View style={[styles.dayDot, { backgroundColor: trained ? palette.accent : palette.surfaceMuted, borderColor: isToday ? palette.accentStrong : "transparent" }]}>
-                  {trained ? <Icon name="checkmark" size={16} color={palette.accentText} /> : null}
+          <AnimatedProgressFill
+            progress={weeklyTarget > 0 ? weeklySessions / weeklyTarget : 0}
+            color={goalReached ? palette.success : palette.accent}
+            trackColor={palette.surfaceMuted}
+            height={6}
+            delay={140}
+          />
+          <View style={styles.days}>
+            {week.map((day, index) => {
+              const trained = day.count > 0;
+              const isToday = index === todayIndex;
+              const date = new Date(`${day.date}T12:00:00`);
+              return (
+                <View
+                  key={day.date}
+                  accessible
+                  accessibilityLabel={`${date.toLocaleDateString(i18n.language, { weekday: "long" })}: ${trained ? t("home.dayTrained") : t("home.dayRest")}`}
+                  style={styles.day}
+                >
+                  <AnimatedDayBadge
+                    index={index}
+                    trained={trained}
+                    isToday={isToday}
+                    backgroundColor={trained ? palette.accent : palette.surfaceMuted}
+                    borderColor={isToday ? palette.accentStrong : "transparent"}
+                  >
+                    {trained ? <Icon name="checkmark" size={16} color={palette.accentText} /> : null}
+                  </AnimatedDayBadge>
+                  <Text style={[styles.dayLabel, { color: isToday ? palette.text : palette.textMuted }]}>{date.toLocaleDateString(i18n.language, { weekday: "narrow" })}</Text>
                 </View>
-                <Text style={[styles.dayLabel, { color: isToday ? palette.text : palette.textMuted }]}>{date.toLocaleDateString(i18n.language, { weekday: "narrow" })}</Text>
-              </View>
-            );
-          })}
-        </View>
-      </Card>
+              );
+            })}
+          </View>
+        </Card>
+      </StaggerReveal>
 
       {weekBest ? (
         <ListGroup>
@@ -305,25 +354,41 @@ export default function TodayScreen() {
         </ListGroup>
       ) : null}
 
-      <SectionTitle title={t("home.quick")} />
-      <ListGroup>
+      <StaggerReveal delay={160} style={styles.quickSection}>
+        <SectionTitle title={t("home.quick")} />
         {last && !active ? (
-          <ListRow
-            icon="repeat"
-            title={t("home.repeatLast")}
-            subtitle={repeating ? t("programBuilder.starting") : t("home.repeatLastBody", { name: last.name, date: last.startedAt.toLocaleDateString(i18n.language, { weekday: "short", day: "numeric", month: "short" }) })}
-            onPress={() => void repeatLast(last.id)}
-          />
+          <ListGroup>
+            <ListRow
+              icon="repeat"
+              title={t("home.repeatLast")}
+              subtitle={repeating ? t("programBuilder.starting") : t("home.repeatLastBody", { name: last.name, date: last.startedAt.toLocaleDateString(i18n.language, { weekday: "short", day: "numeric", month: "short" }) })}
+              onPress={() => void repeatLast(last.id)}
+            />
+          </ListGroup>
         ) : null}
-        <ListRow icon="flash-outline" title={t("home.micro")} subtitle={t("home.microBody")} onPress={() => router.push("/micro-session")} />
-        {data && data.daily.length === 0 && data.weekly.length === 0 ? <ListRow icon="flag-outline" title={t("dailyGoals.areaTitle")} subtitle={t("dailyGoals.homeBody")} onPress={() => router.push("/daily-goals")} /> : null}
-        <ListRow icon="scale-outline" title={t("home.bodyweight")} subtitle={t("home.bodyweightBody")} onPress={() => router.push("/bodyweight")} />
-        <ListRow icon="body-outline" title={t("home.mobility")} subtitle={t("home.mobilityBody")} onPress={() => router.push("/mobility")} />
-        <ListRow icon="calculator-outline" title={t("home.estimator")} subtitle={t("home.estimatorBody")} onPress={() => router.push("/estimator")} />
-        {poseDetectionAvailable ? (
-          <ListRow icon="scan-outline" title={t("home.pose")} subtitle={t("home.poseBody")} onPress={() => router.push({ pathname: "/pose/new", params: { positionId: "free" } })} />
-        ) : null}
-      </ListGroup>
+        <View style={styles.quickGrid}>
+          {quickTools.map((tool) => (
+            <SpringPress
+              key={tool.key}
+              onPress={tool.onPress}
+              accessibilityLabel={`${tool.title}, ${tool.subtitle}`}
+              style={[
+                styles.quickTile,
+                largeText && styles.quickTileLarge,
+                { backgroundColor: palette.surface, borderColor: palette.border },
+              ]}
+            >
+              <View style={styles.quickTileInner}>
+                <View style={[styles.quickIconBox, { backgroundColor: palette.accentSoft }]}>
+                  <Icon name={tool.icon} size={18} color={palette.accentStrong} />
+                </View>
+                <Text numberOfLines={1} style={[styles.quickTitle, { color: palette.text }]}>{tool.title}</Text>
+                <Text numberOfLines={2} style={[styles.quickSubtitle, { color: palette.textMuted }]}>{tool.subtitle}</Text>
+              </View>
+            </SpringPress>
+          ))}
+        </View>
+      </StaggerReveal>
     </Screen>
   );
 }
@@ -336,12 +401,15 @@ const baseStyles = StyleSheet.create({
   greeting: { marginTop: -6, fontSize: 28, lineHeight: 32 },
   hero: { borderRadius: radii.surface, padding: 16, gap: 12 },
   heroPlaceholder: { minHeight: 200 },
-  heroCopy: { gap: 3 },
-  heroEyebrow: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, opacity: 0.88 },
+  heroCopy: { gap: 4 },
+  heroPill: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", paddingHorizontal: 10, paddingVertical: 4, borderRadius: radii.pill },
+  heroPillText: { fontFamily: fonts.monoSemibold, fontSize: 12, lineHeight: 16, textTransform: "uppercase" },
   heroTitle: { fontFamily: fonts.display, fontSize: 28, lineHeight: 32 },
   heroBody: { fontFamily: fonts.body, fontSize: 15, lineHeight: 22, opacity: 0.88 },
-  heroLinkRow: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 8, minHeight: 48 },
-  heroLink: { flexShrink: 1, fontFamily: fonts.semibold, fontSize: 15, lineHeight: 22, textAlign: "center" },
+  heroSecondaryRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  heroSecondaryPill: { flexGrow: 1, flexBasis: 130, minHeight: MIN_TOUCH_TARGET, borderRadius: radii.control },
+  heroSecondaryInner: { flex: 1, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 6, paddingHorizontal: spacing.sm, paddingVertical: spacing.xs },
+  heroLink: { flexShrink: 1, fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, textAlign: "center" },
   weekCard: { gap: 12 },
   weekHeader: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 },
   weekTitle: { fontSize: 14 },
@@ -350,7 +418,14 @@ const baseStyles = StyleSheet.create({
   // Seven equal columns: at a large interface size the squares shrink to fit instead of running off the card.
   days: { flexDirection: "row", gap: 4 },
   day: { flex: 1, minWidth: 0, alignItems: "center", gap: 6 },
-  dayDot: { width: "100%", maxWidth: 36, aspectRatio: 1, borderRadius: radii.control, borderWidth: 2, alignItems: "center", justifyContent: "center" },
   dayLabel: { fontFamily: fonts.semibold, fontSize: 12, textTransform: "capitalize" },
   bestValue: { fontFamily: fonts.display, fontSize: 22 },
+  quickSection: { gap: spacing.sm },
+  quickGrid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  quickTile: { flexGrow: 1, flexBasis: "48%", borderWidth: 1, borderRadius: radii.surface, minHeight: MIN_TOUCH_TARGET },
+  quickTileLarge: { flexBasis: "100%" },
+  quickTileInner: { flex: 1, padding: spacing.md, gap: 6 },
+  quickIconBox: { width: 36, height: 36, borderRadius: radii.control, alignItems: "center", justifyContent: "center" },
+  quickTitle: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 20 },
+  quickSubtitle: { fontFamily: fonts.body, fontSize: 13, lineHeight: 18 },
 });

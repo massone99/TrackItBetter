@@ -30,6 +30,7 @@ export function RateSetStrip({ setLabel, rpe, target, form, showRpe, onRpe, onFo
   const { palette, largeText } = useTheme();
   const ink = useInk();
   const [collapsed, setCollapsed] = useState(false);
+  const complete = form !== null && (!showRpe || rpe !== null);
   const summary = [
     showRpe && rpe !== null ? `${t('ledger.rpe')} ${rpe}` : null,
     form !== null ? `${t('ledger.form')} ${form}` : null,
@@ -76,7 +77,8 @@ export function RateSetStrip({ setLabel, rpe, target, form, showRpe, onRpe, onFo
           style={({ pressed }) => [styles.headToggle, pressed && { opacity: 0.7 }]}
         >
           <Text style={[styles.title, { color: palette.text }]}>{t('simple.rateSet', { set: setLabel })}</Text>
-          {collapsed && summary ? <Text style={[styles.summary, { color: palette.accentStrong }]}>{summary}</Text> : null}
+          {summary ? <Text style={[styles.summary, { color: complete ? palette.success : palette.accentStrong }]}>{summary}</Text> : null}
+          {complete ? <Icon name="checkmark-circle" size={15} color={palette.success} /> : null}
           <Icon name={collapsed ? 'chevron-down' : 'chevron-up'} size={16} color={palette.textMuted} />
         </Pressable>
         <Pressable accessibilityRole="button" onPress={() => { tapFeedback(); onMore(); }} style={styles.more}>

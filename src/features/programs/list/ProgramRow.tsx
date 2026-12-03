@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { nextSessionInRotation, type UserProgram } from '../../../domain/userProgram';
-import { Icon, Tag, Text, tapFeedback } from '../../../shared/components/ui';
+import { Icon, IconButton, Tag, Text, tapFeedback } from '../../../shared/components/ui';
 import { radii } from '../../../shared/theme/tokens';
 import { useTheme } from '../../../shared/theme/ThemeProvider';
 import { fonts } from '../../../shared/theme/typography';
@@ -88,6 +88,13 @@ export function ProgramRow({ program, recentNames, now, barebone = false, onOpen
         ) : <Text style={[styles.count, { color: palette.textMuted }]}>{progress.done}/{progress.total}</Text>}
         <Icon name="chevron-forward" size={18} color={palette.textMuted} />
       </Pressable>
+      <IconButton
+        icon="ellipsis-horizontal"
+        tone="plain"
+        size={48}
+        label={t('programsList.actionsFor', { name: program.name })}
+        onPress={onActions}
+      />
     </View>
   );
 }

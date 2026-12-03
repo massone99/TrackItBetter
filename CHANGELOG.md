@@ -2,6 +2,14 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.84.5 - 2026-12-04
+
+- Added reusable choreographed motion primitives (`StaggerReveal`, `AnimatedProgressFill`, `HeroLivePulse`, `AnimatedDayBadge`, `SpringPress`) in `Motion.tsx`, respecting animation speed and reduced motion.
+- Redesigned Home (`Today`) with staggered card entrances, live active-workout pulse badge, horizontal tonal hero quick-start pills, animated weekly rhythm progress bar and day badges, prominent repeat-last-workout row, and a 2-column tactile quick-action grid.
+- Upgraded Programs (`ProgramsView`, `ProgramHero`, `ProgramRow`, `ProgramsTab`) with cycle progress bar, 1-tap row actions button, active-filter count badge and inline dismissible filter chips, empty-state filter reset, and accented template shelf cards.
+- Added hardware-back protection with auto-pause on end confirmation, upcoming set target/round preview during rest/prep, and countdown pulse cues in `NarrationPlayer`; moved Start CTA to the top of `NarrationSetupSheet`.
+- Added swipe-to-minimize/expand on `WorkoutDockFrame` and inline completion checkmark feedback on `RateSetStrip`.
+
 ## 0.84.4 - 2026-12-03
 
 - Added swipe-down to dismiss on the handle and header of bottom sheets (`Sheet`), keeping inner scrolling and wheel pickers untouched.

@@ -12,6 +12,7 @@ import { programTemplates } from '../../src/features/programs/catalog';
 import { listHiddenTemplates, setHiddenTemplates } from '../../src/features/programs/hiddenTemplates';
 import { listProgramClusters, listUserPrograms, type UserProgram } from '../../src/features/programs/userPrograms';
 import { ActionButton, EmptyState, IconButton, Label, ListGroup, ListRow, PageHeading, Screen, SegmentedControl, Sheet, Text, Toast, tapFeedback } from '../../src/shared/components/ui';
+import { SpringPress } from '../../src/shared/components/Motion';
 import { useInk } from '../../src/shared/theme/ink';
 import { radii, spacing } from '../../src/shared/theme/tokens';
 import i18n from '../../src/shared/i18n';
@@ -161,15 +162,21 @@ export default function ProgramsTab() {
           {!showTemplates && templates.length > 0 ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelf}>
               {templates.map((template) => (
-                <Pressable
+                <SpringPress
                   key={template.id}
-                  accessibilityRole="button"
-                  onPress={() => { tapFeedback(); router.push({ pathname: '/program/[id]', params: { id: template.id } }); }}
-                  style={({ pressed }) => [styles.templateCard, { borderColor: ink, backgroundColor: pressed ? palette.surfaceMuted : palette.surface }]}
+                  onPress={() => router.push({ pathname: '/program/[id]', params: { id: template.id } })}
+                  accessibilityLabel={`${template.name[language]}, ${template.frequency[language]}`}
+                  style={[styles.templateCard, { borderColor: ink, backgroundColor: palette.surface }]}
                 >
-                  <Text style={[styles.templateName, { color: palette.text }]}>{template.name[language]}</Text>
-                  <Label>{t('programsList.workouts', { count: uniqueSessions(template) })}</Label>
-                </Pressable>
+                  <View style={[styles.templateAccent, { backgroundColor: palette.accentSoft }]} />
+                  <View style={styles.templateBody}>
+                    <View style={styles.templateCopy}>
+                      <Text numberOfLines={2} style={[styles.templateName, { color: palette.text }]}>{template.name[language]}</Text>
+                      <Text numberOfLines={1} style={[styles.templateFreq, { color: palette.textMuted }]}>{template.frequency[language]}</Text>
+                    </View>
+                    <Label>{t('programsList.workouts', { count: uniqueSessions(template) })}</Label>
+                  </View>
+                </SpringPress>
               ))}
             </ScrollView>
           ) : null}
@@ -233,7 +240,11 @@ const baseStyles = StyleSheet.create({
   shelfLink: { minHeight: 48, justifyContent: 'center', paddingLeft: spacing.sm },
   shelfLinkText: { fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 0.7, textTransform: 'uppercase' },
   shelf: { gap: spacing.sm, paddingRight: spacing.lg },
-  templateCard: { width: 150, minHeight: 96, padding: spacing.md, borderWidth: 1, borderRadius: radii.surface, justifyContent: 'space-between', gap: spacing.sm },
+  templateCard: { width: 164, minHeight: 112, borderWidth: 1, borderRadius: radii.surface, overflow: 'hidden' },
+  templateAccent: { height: 3, width: '100%' },
+  templateBody: { flex: 1, padding: spacing.md, justifyContent: 'space-between', gap: spacing.sm },
+  templateCopy: { gap: 2 },
   templateName: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 20 },
+  templateFreq: { fontFamily: fonts.body, fontSize: 12, lineHeight: 16 },
   muted: { fontFamily: fonts.body, fontSize: 14 },
 });

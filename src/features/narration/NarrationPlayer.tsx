@@ -19,12 +19,13 @@ import type { Href } from 'expo-router';
 import * as Speech from 'expo-speech';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Animated, BackHandler, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useAppInsets } from '../../shared/layout/useAppInsets';
 import { type MobilitySegment, type MobilitySide } from '../../domain/mobilityPlan';
 import { openReferenceVideo } from '../exercises/ReferenceLinkSheet';
 import { WorkoutStopwatch } from '../session/WorkoutStopwatch';
 import { ActionButton, Icon, IconButton, PageHeading, Screen, Sheet, Stepper, tapFeedback, Text } from '../../shared/components/ui';
+import { useAnimationSettings } from '../../shared/settings/AnimationProvider';
 import { readPreference, writePreference } from '../../shared/settings/preferences';
 import { useTheme } from '../../shared/theme/ThemeProvider';
 import { fonts } from '../../shared/theme/typography';
@@ -147,6 +148,8 @@ export function NarrationPlayer({
   const styles = useScaledStyles(baseStyles);
   const { t, i18n } = useTranslation();
   const { palette, largeText } = useTheme();
+  const { speed, reducedMotion } = useAnimationSettings();
+  const calm = reducedMotion || speed === 'off';
   const insets = useAppInsets();
   const [signature] = useState(() => planSignature(segments));
   const [index, setIndex] = useState(() => resumeIndex(segments, readDraft(draftKey, signature)));
@@ -220,6 +223,8 @@ export function NarrationPlayer({
   const startedAt = useRef(initialStart);
   const finished = useRef(false);
   const started = useRef(false);
+  const pausedByEnd = useRef(false);
+  const [timerPulse] = useState(() => new Animated.Value(1));
   useEffect(() => {
     if (!finished.current) writePreference(draftKey, JSON.stringify({ records: [...performed], index, prescriptions: [...prescriptions], startedAt: startedAt.current.getTime(), signature }));
   }, [draftKey, performed, index, prescriptions, signature]);
@@ -472,6 +477,44 @@ export function NarrationPlayer({
     if (!paused && remainingMs !== null) togglePause();
     setSettingsOpen(true);
   };
+  const openEnding = () => {
+    if (!paused && remainingMs !== null) {
+      togglePause();
+      pausedByEnd.current = true;
+    }
+    setEnding(true);
+  };
+  const closeEnding = () => {
+    setEnding(false);
+    if (pausedByEnd.current) {
+      pausedByEnd.current = false;
+      if (paused) togglePause();
+    }
+  };
+  const backHandlerRef = useRef<() => boolean>(() => false);
+  useEffect(() => {
+    backHandlerRef.current = () => {
+      if (ending || settingsOpen || editingPrescription) return false;
+      openEnding();
+      return true;
+    };
+  });
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => backHandlerRef.current());
+    return () => subscription.remove();
+  }, []);
+
+  const repsMode = segment?.kind === 'work' && segment.mode === 'reps';
+  useEffect(() => {
+    if (calm || !segment || repsMode || countdownSec <= 0 || secondsLeft === null || secondsLeft <= 0 || secondsLeft > countdownSec || paused || announcingMs !== null) return;
+    timerPulse.setValue(1.07);
+    Animated.spring(timerPulse, {
+      toValue: 1,
+      friction: 6,
+      tension: 180,
+      useNativeDriver: Platform.OS !== 'web',
+    }).start();
+  }, [index, secondsLeft, paused, announcingMs, countdownSec, calm, segment, repsMode, timerPulse]);
 
   if (!segment) return <Screen><PageHeading title={t('mobility.title')} subtitle={t('narration.nothingToDo')} /></Screen>;
 
@@ -486,7 +529,6 @@ export function NarrationPlayer({
   const nextWork = workSegments.find(({ position }) => position > index);
   const nextName = nextWork && nextWork.item.stepIndex !== segment.stepIndex ? drills[nextWork.item.stepIndex]?.name : null;
   const isWork = segment.kind === 'work';
-  const repsMode = isWork && segment.mode === 'reps';
   const targetValue = isWork ? prescription ?? segment.reps ?? segment.durationSec ?? 0 : 0;
   const totalMs = (isWork ? (repsMode ? 0 : targetValue) : segment.durationSec) * 1000;
   const progress = totalMs > 0 && remainingMs !== null ? 1 - remainingMs / totalMs : 0;
@@ -494,6 +536,15 @@ export function NarrationPlayer({
   const ink = isWork ? palette.heroText : palette.text;
   const soft = isWork ? palette.heroTextMuted : palette.textMuted;
   const upcoming = nextWork?.item;
+  const upcomingRounds = upcoming ? (drills[upcoming.stepIndex]?.rounds ?? 1) : 1;
+  const upcomingEdited = nextWork ? prescriptions.get(nextWork.position) : undefined;
+  const upcomingTarget = !isWork && upcoming?.kind === 'work'
+    ? (upcoming.mode === 'hold'
+      ? formatClock(upcomingEdited ?? upcoming.durationSec ?? 0)
+      : (upcomingEdited ?? upcoming.reps) != null
+        ? t('mobility.repsValue', { count: upcomingEdited ?? upcoming.reps ?? 0 })
+        : null)
+    : null;
   const visibleSide = isWork ? segment.side : alternatingSides && upcoming?.kind === 'work' ? upcoming.side : null;
   const sideName = visibleSide ? t(visibleSide === 'left' ? 'mobility.left' : 'mobility.right') : null;
   const sideLabel = sideName && (isWork ? sideName : t('mobility.nextUp', { name: sideName }));
@@ -501,7 +552,7 @@ export function NarrationPlayer({
   return (
     <View style={[styles.root, { backgroundColor: background, paddingTop: Math.max(insets.top, 14) + 6, paddingBottom: insets.bottom + 18 }]}>
       <View style={styles.topBar}>
-        <IconButton icon="close" label={t('mobility.endTitle')} tone="plain" color={ink} onPress={() => setEnding(true)} />
+        <IconButton icon="close" label={t('mobility.endTitle')} tone="plain" color={ink} onPress={openEnding} />
         {largeText && showSettings ? (
           <View style={styles.topSpacer} />
         ) : (
@@ -532,12 +583,16 @@ export function NarrationPlayer({
         <Text style={[styles.drillName, { color: ink }]}>{drill?.name}</Text>
         <View style={styles.badges}>
           {sideLabel ? <Badge text={sideLabel} dark={isWork} /> : null}
-          {rounds > 1 && segment.kind === 'work' ? <Badge text={t('mobility.round', { round: segment.round, rounds })} dark={isWork} /> : null}
+          {rounds > 1 && isWork ? <Badge text={t('mobility.round', { round: segment.round, rounds })} dark={isWork} /> : null}
+          {!isWork && upcomingTarget ? <Badge text={upcomingTarget} dark={false} /> : null}
+          {!isWork && upcoming?.kind === 'work' && upcomingRounds > 1 ? <Badge text={t('mobility.round', { round: upcoming.round, rounds: upcomingRounds })} dark={false} /> : null}
         </View>
         {repsMode ? (
           <Text style={[styles.timer, { color: ink }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>{t('mobility.repsValue', { count: targetValue })}</Text>
         ) : (
-          <Text accessibilityLiveRegion="polite" style={[styles.timer, { color: ink }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>{formatClock((remainingMs ?? 0) / 1000 + 0.999)}</Text>
+          <Animated.View style={{ width: '100%', transform: [{ scale: timerPulse }] }}>
+            <Text accessibilityLiveRegion="polite" style={[styles.timer, { color: ink }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>{formatClock((remainingMs ?? 0) / 1000 + 0.999)}</Text>
+          </Animated.View>
         )}
         {editablePrescription && isWork ? (
           <ControlButton icon="create-outline" label={t('narration.editPrescription')} dark onPress={() => {
@@ -615,7 +670,7 @@ export function NarrationPlayer({
 
       <Sheet
         visible={ending}
-        onClose={() => setEnding(false)}
+        onClose={closeEnding}
         title={t('mobility.endTitle')}
         body={performed.size > 0 ? t('mobility.endBody', { count: performed.size }) : undefined}
       >
@@ -625,7 +680,7 @@ export function NarrationPlayer({
             void onLeave([...performed.values()]).then(() => goBack(exitHref), () => Alert.alert(t('history.saveError')));
           }} />
         ) : null}
-        <ActionButton label={t('mobility.keepGoing')} secondary onPress={() => setEnding(false)} />
+        <ActionButton label={t('mobility.keepGoing')} secondary onPress={closeEnding} />
         <ActionButton label={t('mobility.endDiscard')} variant="danger" onPress={() => { finished.current = true; void Speech.stop(); writePreference(draftKey, 'null'); onDiscard?.(); goBack(exitHref); }} />
       </Sheet>
     </View>

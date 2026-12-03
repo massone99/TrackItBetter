@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { BackHandler } from 'react-native';
 import * as Speech from 'expo-speech';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { playBeep } from '../../../shared/audio/beeps';
@@ -186,4 +187,53 @@ it('repeats the first-set prep after leaving on the first work timer, and restar
   const second = render(player());
   expect(screen.getByText('Get ready')).toBeTruthy();
   second.unmount();
+});
+
+it('pauses on hardware back, resumes on keep going, and previews upcoming set during rest', async () => {
+  let backHandler: (() => boolean) | null = null;
+  const spy = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_event, handler) => {
+    backHandler = handler as () => boolean;
+    return { remove: jest.fn() };
+  });
+
+  try {
+    render(
+      <SafeAreaProvider initialMetrics={metrics}>
+        <ThemeProvider>
+          <NarrationPlayer
+            title="Session"
+            draftKey="test.back.and.preview"
+            exitHref="/"
+            onSave={jest.fn()}
+            drills={[{ name: 'Pull-up', cue: null, demoUrl: null, rounds: 2 }]}
+            initialVoice={false}
+            segments={[
+              { kind: 'work', stepIndex: 0, mode: 'hold', durationSec: 20, round: 1, side: null, reps: null, setIds: ['s1'] },
+              { kind: 'rest', stepIndex: 0, durationSec: 15 },
+              { kind: 'work', stepIndex: 0, mode: 'reps', durationSec: null, round: 2, side: null, reps: 10, setIds: ['s2'] },
+            ]}
+          />
+        </ThemeProvider>
+      </SafeAreaProvider>,
+    );
+
+    expect(screen.getByLabelText('Pause')).toBeTruthy();
+
+    // Hardware back opens the End sheet and pauses the running hold timer.
+    act(() => { backHandler?.(); });
+    expect(screen.getByText('End this session?')).toBeTruthy();
+    expect(screen.getByLabelText('Resume')).toBeTruthy();
+
+    // Keeping going closes the End sheet and resumes the timer.
+    fireEvent.press(screen.getByText('Keep going'));
+    expect(screen.getByLabelText('Pause')).toBeTruthy();
+
+    // Skipping into rest previews the upcoming set's target and round.
+    fireEvent.press(screen.getByLabelText('Skip'));
+    expect(screen.getByText('Rest')).toBeTruthy();
+    expect(screen.getByText('10 reps')).toBeTruthy();
+    expect(screen.getByText('Round 2 of 2')).toBeTruthy();
+  } finally {
+    spy.mockRestore();
+  }
 });

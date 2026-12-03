@@ -134,4 +134,21 @@ describe('ProgramsView filters, sorting, and barebone mode', () => {
     expect(screen.getByText('bands programs (1)')).toBeTruthy();
     expect(screen.getByText(`${t('programCluster.unclustered')} (1)`)).toBeTruthy();
   });
+
+  it('opens row actions with one tap and clears active filter chips inline', () => {
+    renderView();
+    fireEvent.press(screen.getByRole('button', { name: t('programsList.actionsFor', { name: 'Strength Alpha' }) }));
+    expect(screen.getByRole('button', { name: 'Duplicate program' })).toBeTruthy();
+    fireEvent.press(screen.getAllByRole('button', { name: t('common.close') })[0]);
+
+    openView();
+    fireEvent.press(screen.getByRole('button', { name: t('programsList.filters') }));
+    fireEvent.press(screen.getByRole('button', { name: 'Tom Merrick' }));
+    expect(screen.queryByText('Strength Alpha')).toBeNull();
+
+    // Tapping the inline active-filter chip clears the author filter in one tap.
+    const authorChips = screen.getAllByRole('button', { name: 'Tom Merrick' });
+    fireEvent.press(authorChips[0]);
+    expect(screen.getByText('Strength Alpha')).toBeTruthy();
+  });
 });

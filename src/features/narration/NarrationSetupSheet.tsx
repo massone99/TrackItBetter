@@ -63,6 +63,16 @@ function NarrationSetupBody({ exerciseId, onStart }: { exerciseId?: string; onSt
 
   return (
     <View style={styles.body}>
+      <ActionButton
+        icon="volume-high-outline"
+        label={t('narration.startAction')}
+        onPress={() => {
+          writeNarrationSettings(settings);
+          if (exerciseId) writeExerciseNarrationSettings(exerciseId, settings);
+          onStart(settings);
+        }}
+      />
+
       <Stepper
         layout="row"
         editable
@@ -110,16 +120,6 @@ function NarrationSetupBody({ exerciseId, onStart }: { exerciseId?: string; onSt
         onToggle={() => setAudioOpen((open) => !open)}
       />
       {audioOpen ? <NarrationAudioEditor settings={settings} onChange={patch} /> : null}
-
-      <ActionButton
-        icon="volume-high-outline"
-        label={t('narration.startAction')}
-        onPress={() => {
-          writeNarrationSettings(settings);
-          if (exerciseId) writeExerciseNarrationSettings(exerciseId, settings);
-          onStart(settings);
-        }}
-      />
     </View>
   );
 }
