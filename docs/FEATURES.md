@@ -8,7 +8,7 @@
 
 ## 1. Navigation & App Shell
 
-- **5-tab bottom navigation** (`app/(tabs)/_layout.tsx`):
+- **5-tab bottom navigation** (`app/(tabs)/_layout.tsx`) with a persistent floating **ActiveWorkoutBanner** (`src/features/session/ActiveWorkoutBanner.tsx`) above the tab bar (or beside the rail on wide screens) whenever a workout is in progress and the user is on another tab:
   1. **Today** (`app/(tabs)/today.tsx`) — active workout banner, next prescribed workout in rotation, daily/weekly goals summary, quick micro-session & mobility shortcuts.
   2. **Programs** (`app/(tabs)/programs.tsx`) — user programs, ready-made templates, program clusters, discipline filters (`app/programs/strength.tsx`, `app/programs/mobility.tsx`).
   3. **Log** (`app/(tabs)/log.tsx`) — cursor-paged workout history (`listWorkoutsPage`), search/filter, past-workout creation (`PastWorkoutFlow.tsx`).
@@ -26,7 +26,7 @@
 ### 2.1 Overview & Exercise Focus
 - Always opens in **Workout Overview** (`WorkoutOverview.tsx`) showing exercises grouped by blocks/custom groups/supersets, readiness check-in (sleep, energy, soreness 1–5), workout note, and resume/finish actions.
 - **Direct long-press drag reordering** (`ReorderableList.tsx`): a simple long press on any movable exercise lifts it with spring scale/outline feedback, smooth spring neighbour shifts, slot-crossing haptics, and zero-flicker optimistic landing—directly from Workout Overview (no Edit toggle required), Past Workout Editor (`app/workout/history/[id].tsx`), Program Workout Editor (`app/program-workout.tsx`), Mobility Routine Editor (`app/mobility/routine/[id].tsx`), Progression Chain Detail (`app/chain/[id].tsx`), Program Builder (`app/program-builder.tsx`), and Band lists.
-- Tapping an exercise opens **Exercise Focus** with `ExerciseSwitcherBar` and horizontal swipe navigation (`ExerciseSwipeArea.tsx`).
+- Tapping an exercise opens **Exercise Focus** with `ExerciseSwitcherBar` (showing per-exercise `done/total` progress bars on each chip) and horizontal swipe navigation (`ExerciseSwipeArea.tsx`).
 - Two live set-editor layouts (`FOCUS_MODE_KEY`):
   - **Standalone** (`liveLayout="standalone"`, default): one card with exercise header, last-time comparison + progression suggestion, and the set in hand expanded in place (`LiveSetEditor`).
   - **Inline** (`liveLayout="inline"`): compact ledger table with the active set's editor expanded directly under its row.
@@ -69,7 +69,7 @@
 ## 3. Workout Recap, Past Workout Editing & Prescription Sync
 
 - **Workout Recap** (`WorkoutRecap.tsx`, `app/workout/summary/[id].tsx`, `app/workout/recap/[id].tsx`):
-  - Post-workout summary (`mode="finish"`) and log recap (`mode="log"`): total reps/volume/duration, average RPE/form/ROM, PRs (`set`, `volume`, `sameLoad`, `distance`), improvements vs last time, per-exercise drill-down (`app/workout/entry/[entryId].tsx`), share card (`app/workout/share/[id].tsx`).
+  - Post-workout summary (`mode="finish"`) and log recap (`mode="log"`): total reps/volume/duration, average RPE/form/ROM, PRs (`set`, `volume`, `sameLoad`, `distance`) with staggered entrance (`Arrive`) and left accent highlights, improvements vs last time, per-exercise drill-down (`app/workout/entry/[entryId].tsx`), share card (`app/workout/share/[id].tsx`).
   - In `mode="finish"`, automatically prompts `PrescriptionSyncSheet` (`mode="structure"`) if the finished workout structurally differs from its referenced prescribed workout.
 - **Past Workout Editor** (`app/workout/history/[id].tsx`):
   - Full editing of any completed workout: reorder exercises (`ReorderableList`), add/remove exercises & sets (with undo), edit reps/duration/distance/load/RPE/form/ROM/bands/rest/notes, convert/edit L/R pairs (`PairEditor.tsx`), edit workout name/date/duration/notes (`DetailsSheet`), repeat workout (`repeatWorkoutIfIdle`), save as new program workout (`SaveToProgramSheet.tsx`), delete workout.

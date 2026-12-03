@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { TextInput } from '../../shared/components/AppTextInput';
 import type { Exercise } from '../../db/schema';
-import { Chip, EmptyState, Icon, Label, ListGroup, ListRow } from '../../shared/components/ui';
+import { ActionButton, Chip, EmptyState, Icon, Label, ListGroup, ListRow } from '../../shared/components/ui';
 import { iconForCategory } from '../../shared/components/categoryIcons';
 import { useTheme } from '../../shared/theme/ThemeProvider';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
@@ -37,6 +37,7 @@ export function LibraryView() {
   // Typing stays responsive: the list follows the query once React has time, not on every keystroke.
   const search = useDeferredValue(query);
   const filterKey = JSON.stringify([search, category, favouritesOnly]);
+  const filtered = query.trim().length > 0 || category !== 'all' || favouritesOnly;
   // A big library renders 40 exercises at a time; a new search or filter starts from the top.
   const page = usePagedSections(sections, 40, `${filterKey}:${JSON.stringify(grouping)}`);
 
@@ -95,7 +96,12 @@ export function LibraryView() {
       <ExerciseGroupingControls />
       <Label>{t('library.results', { count: items.length })} · {t('library.offline')}</Label>
       {loadedFilter === null ? <ActivityIndicator color={palette.accentStrong} /> : items.length === 0 ? (
-        <EmptyState icon="search-outline" title={t('library.empty')} body={t('library.emptyBody')} />
+        <EmptyState
+          icon="search-outline"
+          title={t('library.empty')}
+          body={t('library.emptyBody')}
+          action={filtered ? <ActionButton secondary label={t('compare.clearFilters')} onPress={() => { setQuery(''); setCategory('all'); setFavouritesOnly(false); }} /> : undefined}
+        />
       ) : (
         <>
           {page.shown.map((section) => (

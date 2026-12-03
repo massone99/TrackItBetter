@@ -72,15 +72,22 @@ export default function EquipmentScreen() {
 
       <SectionTitle title={t('equipment.bandSetsTitle')} />
       {bandSets.length === 0 ? (
-        <EmptyState icon="git-commit-outline" title={t('equipment.noBandSets')} body={t('equipment.noBandSetsBody')} />
+        <EmptyState
+          icon="git-commit-outline"
+          title={t('equipment.noBandSets')}
+          body={t('equipment.noBandSetsBody')}
+          action={<ActionButton icon="add" label={t('equipment.addBandSet')} onPress={createBandSet} />}
+        />
       ) : (
-        <ListGroup>
-          {bandSets.map((set) => (
-            <ListRow key={set.id} icon="git-commit-outline" title={set.name} subtitle={t('equipment.bandCount', { count: set.bands.filter((band) => !band.archived).length })} onPress={() => router.push({ pathname: '/band-set/[id]', params: { id: set.id } })} />
-          ))}
-        </ListGroup>
+        <>
+          <ListGroup>
+            {bandSets.map((set) => (
+              <ListRow key={set.id} icon="git-commit-outline" title={set.name} subtitle={t('equipment.bandCount', { count: set.bands.filter((band) => !band.archived).length })} onPress={() => router.push({ pathname: '/band-set/[id]', params: { id: set.id } })} />
+            ))}
+          </ListGroup>
+          <ActionButton icon="add" label={t('equipment.addBandSet')} secondary onPress={createBandSet} />
+        </>
       )}
-      <ActionButton icon="add" label={t('equipment.addBandSet')} secondary onPress={createBandSet} />
       {bandSets.reduce((sum, set) => sum + set.bands.filter((band) => !band.archived).length, 0) > 1 ? (
         <ListGroup>
           <ListRow icon="swap-vertical-outline" title={t('equipment.orderTitle')} subtitle={t('equipment.orderRowHint')} onPress={() => router.push('/band-order')} />

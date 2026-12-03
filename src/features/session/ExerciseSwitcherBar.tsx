@@ -89,22 +89,37 @@ export function ExerciseSwitcherBar({ exercises, currentId, onSelect }: {
                 active && styles.chipActive,
               ]}
             >
-              {finished ? (
-                <Icon name="checkmark-circle" size={15} color={palette.success} />
-              ) : (
-                <Text style={[styles.index, { color: active ? palette.accentStrong : palette.textMuted }]}>
-                  {index + 1}
+              <View style={styles.chipRow}>
+                {finished ? (
+                  <Icon name="checkmark-circle" size={15} color={palette.success} />
+                ) : (
+                  <Text style={[styles.index, { color: active ? palette.accentStrong : palette.textMuted }]}>
+                    {index + 1}
+                  </Text>
+                )}
+                <Text
+                  numberOfLines={1}
+                  style={[styles.name, { color: active ? palette.accentStrong : palette.text }]}
+                >
+                  {exercise.name}
                 </Text>
-              )}
-              <Text
-                numberOfLines={1}
-                style={[styles.name, { color: active ? palette.accentStrong : palette.text }]}
-              >
-                {exercise.name}
-              </Text>
-              <Text style={[styles.progress, { color: finished ? palette.success : active ? palette.accentStrong : palette.textMuted }]}>
-                {done}/{total}
-              </Text>
+                <Text style={[styles.progress, { color: finished ? palette.success : active ? palette.accentStrong : palette.textMuted }]}>
+                  {done}/{total}
+                </Text>
+              </View>
+              {done > 0 && total > 0 ? (
+                <View style={styles.progressTrack} pointerEvents="none">
+                  <View
+                    style={[
+                      styles.progressFill,
+                      {
+                        width: `${Math.min(100, Math.round((done / total) * 100))}%`,
+                        backgroundColor: finished ? palette.success : palette.accent,
+                      },
+                    ]}
+                  />
+                </View>
+              ) : null}
             </Pressable>
           );
         })}
@@ -130,13 +145,25 @@ const baseStyles = StyleSheet.create({
   chip: {
     minHeight: MIN_TOUCH_TARGET,
     maxWidth: 220,
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderRadius: radii.control,
+    overflow: 'hidden',
+  },
+  chipRow: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
-    borderWidth: 1,
-    borderRadius: radii.control,
+  },
+  progressTrack: {
+    width: '100%',
+    height: 3,
+  },
+  progressFill: {
+    height: '100%',
   },
   chipActive: { borderWidth: 1.5 },
   index: { fontFamily: fonts.monoBold, fontSize: 12, lineHeight: 16 },

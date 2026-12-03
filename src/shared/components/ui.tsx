@@ -769,16 +769,50 @@ export function Sheet({ visible, onClose, title, subtitle, headerAction, body, c
   const ink = useInk();
   const insets = useAppInsets();
   const { speed, reducedMotion } = useAnimationSettings();
+  const calm = reducedMotion || speed === "off";
+  const [dragY] = useState(() => new Animated.Value(0));
+  const [wasVisible, setWasVisible] = useState(visible);
+  const [dismissed, setDismissed] = useState(false);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    if (visible) setDismissed(false);
+  }
+  useEffect(() => {
+    if (visible) dragY.setValue(0);
+  }, [visible, dragY]);
+  useEffect(() => {
+    if (dismissed && visible) onClose();
+  }, [dismissed, visible, onClose]);
+  const swipe = useMemo(() => {
+    const downward = (g: { dx: number; dy: number }) => g.dy > 6 && g.dy > Math.abs(g.dx);
+    const native = Platform.OS !== "web";
+    return PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) => downward(g),
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderMove: (_, g) => dragY.setValue(Math.max(0, g.dy)),
+      onPanResponderRelease: (_, g) => {
+        if (g.dy > 80 || g.vy > 0.6) {
+          if (calm) { setDismissed(true); return; }
+          Animated.timing(dragY, { toValue: 420, duration: 150, useNativeDriver: native }).start(() => setDismissed(true));
+        } else if (calm) {
+          dragY.setValue(0);
+        } else {
+          Animated.spring(dragY, { toValue: 0, useNativeDriver: native }).start();
+        }
+      },
+      onPanResponderTerminate: () => (calm ? dragY.setValue(0) : Animated.spring(dragY, { toValue: 0, useNativeDriver: native }).start()),
+    });
+  }, [dragY, calm]);
   return (
     // Translucent bars give the keyboard controller correct coordinates inside an edge-to-edge Modal.
-    <Modal visible={visible} transparent animationType={reducedMotion || speed === "off" ? "none" : speed === "fast" ? "fade" : "slide"} onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+    <Modal visible={visible} transparent animationType={calm ? "none" : speed === "fast" ? "fade" : "slide"} onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <KeyboardLift style={styles.flexFill}>
         <View style={[styles.sheetBackdrop, compact && styles.compactSheetBackdrop, { paddingTop: insets.top + 12 }]}>
           {/* A sibling of the sheet, not its parent: content inside a button breaks screen readers and web. */}
           <Pressable accessibilityRole="button" accessibilityLabel={t("common.close")} style={StyleSheet.absoluteFill} onPress={onClose} />
-          <View style={[styles.sheet, { backgroundColor: palette.surface, borderTopColor: ink, paddingBottom: insets.bottom + 20, maxHeight: "100%" }]}>
-            {compact ? null : <View style={[styles.sheetHandle, { backgroundColor: palette.border }]} />}
-            <ScrollView nestedScrollEnabled bounces={false} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.sheetContent}>
+          <Animated.View style={[styles.sheet, { backgroundColor: palette.surface, borderTopColor: ink, paddingBottom: insets.bottom + 20, maxHeight: "100%", transform: [{ translateY: dragY }] }]}>
+            <View {...swipe.panHandlers} collapsable={false}>
+              {compact ? null : <View style={[styles.sheetHandle, { backgroundColor: palette.border }]} />}
               <View style={styles.sheetHeading}>
                 <View style={styles.sheetTitleBlock}>
                   <Heading style={[styles.sheetTitle, compact && styles.compactSheetTitle]}>{title}</Heading>
@@ -787,10 +821,12 @@ export function Sheet({ visible, onClose, title, subtitle, headerAction, body, c
                 {headerAction}
                 {compact ? null : <IconButton icon="close" label={t("common.close")} tone="plain" onPress={onClose} />}
               </View>
+            </View>
+            <ScrollView nestedScrollEnabled bounces={false} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.sheetContent}>
               {body ? <Body>{body}</Body> : null}
               <View style={styles.sheetActions}>{children}</View>
             </ScrollView>
-          </View>
+          </Animated.View>
         </View>
       </KeyboardLift>
     </Modal>

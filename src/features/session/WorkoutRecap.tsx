@@ -186,6 +186,24 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
           </Arrive>
           <Title>{hasRecords ? t('summary.titleRecords') : t('summary.title')}</Title>
           <Body style={styles.subtitle}>{name}</Body>
+          {recordCount + betterLines.length > 0 ? (
+            <Arrive delay={80}>
+              <View style={[styles.badges, styles.finishBadges]}>
+                {recordCount > 0 ? (
+                  <View style={[styles.pill, { backgroundColor: palette.recordSoft }]}>
+                    <Icon name="trophy" size={14} color={palette.record} />
+                    <Text style={[styles.pillText, { color: palette.record }]}>{t('recap.recordCount', { count: recordCount })}</Text>
+                  </View>
+                ) : null}
+                {betterLines.length > 0 ? (
+                  <View style={[styles.pill, { backgroundColor: palette.successSoft }]}>
+                    <Icon name="trending-up" size={14} color={palette.success} />
+                    <Text style={[styles.pillText, { color: palette.success }]}>{t('recap.betterCount', { count: betterLines.length })}</Text>
+                  </View>
+                ) : null}
+              </View>
+            </Arrive>
+          ) : null}
         </View>
       ) : (
         <View style={styles.logHeader}>
@@ -228,29 +246,33 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
         <>
           <SectionTitle title={t('summary.recordsTitle')} />
           <View style={styles.records}>
-            {prLines.map((line) => {
+            {prLines.map((line, index) => {
               const exercise = exerciseById.get(line.exerciseId);
               const metric = exercise?.metric ?? 'reps';
               return (
-                <View key={line.key} style={[styles.record, { backgroundColor: palette.recordSoft }]}>
-                  <Icon name={line.kind === 'volume' ? 'trophy-outline' : 'trophy'} size={20} color={palette.record} />
-                  <View style={[styles.recordCopy, largeText && styles.recordCopyLarge]}>
-                    <Text style={styles.recordName}>{exercise?.name ?? ''}</Text>
-                    <Label>{t(`records.kinds.${line.kind}`)} · {t(line.withBands ? 'records.withBands' : 'records.withoutBands')} · {t('summary.previous', { value: formatRecordValue(line.kind, line.previous, metric, t, true) })}</Label>
+                <Arrive key={line.key} delay={mode === 'finish' ? Math.min(index * 60, 240) : 0}>
+                  <View style={[styles.record, { backgroundColor: palette.recordSoft, borderLeftColor: palette.record }]}>
+                    <Icon name={line.kind === 'volume' ? 'trophy-outline' : 'trophy'} size={20} color={palette.record} />
+                    <View style={[styles.recordCopy, largeText && styles.recordCopyLarge]}>
+                      <Text style={styles.recordName}>{exercise?.name ?? ''}</Text>
+                      <Label>{t(`records.kinds.${line.kind}`)} · {t(line.withBands ? 'records.withBands' : 'records.withoutBands')} · {t('summary.previous', { value: formatRecordValue(line.kind, line.previous, metric, t, true) })}</Label>
+                    </View>
+                    <Text style={[styles.recordValue, { color: palette.record }]}>{formatRecordValue(line.kind, line.value, metric, t)}</Text>
                   </View>
-                  <Text style={[styles.recordValue, { color: palette.record }]}>{formatRecordValue(line.kind, line.value, metric, t)}</Text>
-                </View>
+                </Arrive>
               );
             })}
-            {records.map((record) => (
-              <View key={`${record.exerciseId}-${record.kind}`} style={[styles.record, { backgroundColor: palette.recordSoft }]}>
-                <Icon name="trophy" size={20} color={palette.record} />
-                <View style={[styles.recordCopy, largeText && styles.recordCopyLarge]}>
-                  <Text style={styles.recordName}>{record.exerciseName}</Text>
-                  <Label>{t('summary.previous', { value: formatBestValue({ kind: record.kind, value: record.previous }) })}</Label>
+            {records.map((record, index) => (
+              <Arrive key={`${record.exerciseId}-${record.kind}`} delay={mode === 'finish' ? Math.min((prLines.length + index) * 60, 240) : 0}>
+                <View style={[styles.record, { backgroundColor: palette.recordSoft, borderLeftColor: palette.record }]}>
+                  <Icon name="trophy" size={20} color={palette.record} />
+                  <View style={[styles.recordCopy, largeText && styles.recordCopyLarge]}>
+                    <Text style={styles.recordName}>{record.exerciseName}</Text>
+                    <Label>{t('summary.previous', { value: formatBestValue({ kind: record.kind, value: record.previous }) })}</Label>
+                  </View>
+                  <Text style={[styles.recordValue, { color: palette.record }]}>{formatBestValue(record)}</Text>
                 </View>
-                <Text style={[styles.recordValue, { color: palette.record }]}>{formatBestValue(record)}</Text>
-              </View>
+              </Arrive>
             ))}
           </View>
         </>
@@ -338,6 +360,7 @@ const baseStyles = StyleSheet.create({
   logHeader: { gap: 6 },
   topBar: { flexDirection: 'row', justifyContent: 'space-between', marginLeft: -8, marginRight: -8 },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 4 },
+  finishBadges: { justifyContent: 'center' },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32, paddingHorizontal: 12, paddingVertical: 4, maxWidth: '100%', borderRadius: radii.control },
   pillText: { flexShrink: 1, fontFamily: fonts.semibold, fontSize: 14 },
   badge: { width: 72, height: 72, borderRadius: radii.control, alignItems: 'center', justifyContent: 'center', marginBottom: 6 },
@@ -348,7 +371,7 @@ const baseStyles = StyleSheet.create({
   // Very large text: two numbers per row, and a record's value moves under its text.
   tileLarge: { width: '50%' },
   recordCopyLarge: { minWidth: '75%' },
-  record: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, borderRadius: radii.control, padding: 16 },
+  record: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, borderRadius: radii.control, borderLeftWidth: 3, padding: 16 },
   recordCopy: { flex: 1, minWidth: 160, gap: 2 },
   recordName: { fontFamily: fonts.semibold, fontSize: 16 },
   recordValue: { fontFamily: fonts.display, fontSize: 26, lineHeight: 30, fontVariant: ['tabular-nums'] },

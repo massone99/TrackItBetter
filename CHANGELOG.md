@@ -2,6 +2,14 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.84.4 - 2026-12-03
+
+- Added swipe-down to dismiss on the handle and header of bottom sheets (`Sheet`), keeping inner scrolling and wheel pickers untouched.
+- Added staggered PR celebration micro-moments (`Arrive`) and left accent highlights on PR cards in the post-workout recap.
+- Added direct next actions to empty states in the exercise library (Clear filters) and equipment band sets (Add band set).
+- Added per-exercise completion progress bars to `ExerciseSwitcherBar` chips during live workouts.
+- Added a persistent cross-tab `ActiveWorkoutBanner` above the tab bar (or beside the navigation rail on wide screens) to jump back into an active workout in one tap.
+
 ## 0.84.3 - 2026-12-03
 
 - Fixed narrated mode first-set preparation countdown not repeating when leaving or restarting before completing the first open set (including when earlier sets are already completed).
