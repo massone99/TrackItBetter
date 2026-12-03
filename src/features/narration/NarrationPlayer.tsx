@@ -94,9 +94,20 @@ function planSignature(segments: readonly MobilitySegment[]): string {
 function readDraft(key: string, signature: string): { records: [number, Performed][]; index: number; startedAt: number; prescriptions?: [number, number][] } | null {
   try {
     const value = JSON.parse(readPreference(key) ?? 'null');
-    if (!value || !Array.isArray(value.records) || value.signature !== signature) return null;
+    if (!value || !Array.isArray(value.records) || value.records.length === 0 || value.signature !== signature) return null;
     return { ...value, records: value.records.map(([key, row]: [number, Performed]) => [key, { ...row, completedAt: new Date(row.completedAt) }]) };
   } catch { return null; }
+}
+
+/**
+ * Picks the segment to resume on: if nothing was completed yet, restart at 0 so the first-set prep
+ * runs again; if resuming on a work segment preceded by a prep, step back to the prep countdown.
+ */
+function resumeIndex(segments: readonly MobilitySegment[], draft: ReturnType<typeof readDraft>): number {
+  if (!draft || draft.records.length === 0) return 0;
+  const raw = draft.index;
+  if (!Number.isInteger(raw) || raw <= 0 || raw >= segments.length) return 0;
+  return segments[raw]?.kind === 'work' && segments[raw - 1]?.kind === 'prep' ? raw - 1 : raw;
 }
 
 export function NarrationPlayer({
@@ -138,7 +149,7 @@ export function NarrationPlayer({
   const { palette, largeText } = useTheme();
   const insets = useAppInsets();
   const [signature] = useState(() => planSignature(segments));
-  const [index, setIndex] = useState(() => readDraft(draftKey, signature)?.index ?? 0);
+  const [index, setIndex] = useState(() => resumeIndex(segments, readDraft(draftKey, signature)));
   const [endsAt, setEndsAt] = useState<number | null>(null);
   const [pausedRemaining, setPausedRemaining] = useState<number | null>(null);
   // Set when the speech engine reports an error, so a silent player says why.
@@ -452,6 +463,7 @@ export function NarrationPlayer({
         return;
       }
     }
+    if (index > 0 && segments[0]?.kind === 'prep') goTo(0, performed);
   };
   const toggleVoice = () => {
     updateLiveConfig({ voiceEnabled: !voice });

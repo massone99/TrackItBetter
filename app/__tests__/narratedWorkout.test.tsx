@@ -192,4 +192,55 @@ describe('NarratedWorkoutScreen single-exercise mode', () => {
     expect(screen.getByText('0:15')).toBeTruthy();
     unmount();
   });
+
+  it('repeats firstPrep before the next uncompleted set after cancelling on the work timer', async () => {
+    jest.useFakeTimers();
+    try {
+      const holdWorkout: ActiveWorkout = {
+        ...sampleWorkout,
+        exercises: [
+          {
+            ...sampleWorkout.exercises[1],
+            sets: [
+              { ...sampleWorkout.exercises[1].sets[0], durationSec: 20, reps: null, completedAt: new Date('2026-12-01T10:01:00.000Z') },
+              { ...sampleWorkout.exercises[1].sets[1], durationSec: 20, reps: null, completedAt: null },
+            ],
+          },
+        ],
+      };
+      getActiveWorkout.mockResolvedValue(holdWorkout);
+      mockParams = { id: 'w1', entryId: 'e2', firstPrep: '3' };
+
+      const first = render(
+        <SafeAreaProvider initialMetrics={metrics}>
+          <ThemeProvider>
+            <NarratedWorkoutScreen />
+          </ThemeProvider>
+        </SafeAreaProvider>,
+      );
+
+      expect(await screen.findByText('Get ready')).toBeTruthy();
+      expect(screen.getByText('0:03')).toBeTruthy();
+      await act(async () => { jest.advanceTimersByTime(3000); });
+      expect(screen.getByText('Hold')).toBeTruthy();
+      expect(screen.getByText('Round 2 of 2')).toBeTruthy();
+
+      // Leave while on the first uncompleted set's timer (draft was saved at index 1).
+      first.unmount();
+
+      const second = render(
+        <SafeAreaProvider initialMetrics={metrics}>
+          <ThemeProvider>
+            <NarratedWorkoutScreen />
+          </ThemeProvider>
+        </SafeAreaProvider>,
+      );
+
+      expect(await screen.findByText('Get ready')).toBeTruthy();
+      expect(screen.getByText('0:03')).toBeTruthy();
+      second.unmount();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });

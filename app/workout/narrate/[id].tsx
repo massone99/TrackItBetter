@@ -7,7 +7,7 @@ import { groupSets } from '../../../src/domain/setPairs';
 import { firstCue } from '../../../src/features/exercises/cues';
 import { getExerciseById } from '../../../src/features/exercises/repository';
 import { NarrationPlayer, type NarrationDrill, type NarrationRecord } from '../../../src/features/narration/NarrationPlayer';
-import { MAX_NARRATION_FIRST_PREP_SEC, readExerciseNarrationSettings, readNarrationSettings } from '../../../src/features/narration/settings';
+import { MAX_NARRATION_FIRST_PREP_SEC, narrationDraftKey, readExerciseNarrationSettings, readNarrationSettings } from '../../../src/features/narration/settings';
 import { restForSet } from '../../../src/features/session/restDefaults';
 import { completeSet, getActiveWorkout, uncompleteSet, type ActiveWorkout } from '../../../src/features/session/repository';
 import { readTimedNarration, rememberMaxReps, writeTimedNarration } from '../../../src/features/session/timedMethodPlan';
@@ -133,11 +133,7 @@ export default function NarratedWorkoutScreen() {
 
   if (workout === undefined) return <Screen><ActivityIndicator color={palette.accentStrong} /></Screen>;
   if (workout === null) return <Screen><PageHeading title={t('workout.unavailable')} subtitle={t('workout.finished')} /></Screen>;
-  const draftKey = timed
-    ? `narration.draft.${id}.timed`
-    : singleEntryId
-      ? `narration.draft.${id}.entry.${singleEntryId}`
-      : `narration.draft.${id}`;
+  const draftKey = narrationDraftKey(id, { entryId: singleEntryId, timed: !!timed });
   const resolvedExerciseId = scopedExerciseId ?? (singleEntryId ? workout.exercises.find((e) => e.entryId === singleEntryId)?.exerciseId : undefined);
   return (
     <NarrationPlayer

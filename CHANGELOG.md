@@ -2,6 +2,11 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.84.3 - 2026-12-03
+
+- Fixed narrated mode first-set preparation countdown not repeating when leaving or restarting before completing the first open set (including when earlier sets are already completed).
+- Pressing Previous on the first narrated work segment now restarts the initial preparation countdown.
+
 ## 0.84.2 - 2026-12-02
 
 - Fixed number-wheel scrolling inside set duration and time pickers on Android (`nestedScrollEnabled`, removed dynamic `contentOffset` snap-back, and native drag/momentum settling).

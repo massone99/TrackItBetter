@@ -147,3 +147,43 @@ it('supports halfway cues, hold pace ticks, speechRate, restVoice=false, and liv
   expect(screen.getByText('Voice & announcements')).toBeTruthy();
   expect(screen.getByText('Beeps, holds & countdown')).toBeTruthy();
 });
+
+it('repeats the first-set prep after leaving on the first work timer, and restarts prep on back', async () => {
+  const segments = [
+    { kind: 'prep' as const, stepIndex: 0, durationSec: 3 },
+    { kind: 'work' as const, stepIndex: 0, durationSec: 20, mode: 'hold' as const, round: 1, side: null, reps: null, setIds: ['s1'] },
+  ];
+  const player = () => (
+    <SafeAreaProvider initialMetrics={metrics}>
+      <ThemeProvider>
+        <NarrationPlayer
+          title="Session"
+          draftKey="test.repeat.prep"
+          exitHref="/"
+          onSave={jest.fn()}
+          drills={[{ name: 'Plank', cue: null, demoUrl: null, rounds: 1 }]}
+          initialVoice={false}
+          segments={segments}
+        />
+      </ThemeProvider>
+    </SafeAreaProvider>
+  );
+
+  const first = render(player());
+  expect(screen.getByText('Get ready')).toBeTruthy();
+  await act(async () => { jest.advanceTimersByTime(3000); });
+  expect(screen.getByText('Hold')).toBeTruthy();
+
+  // Pressing Previous on the first work segment restarts the initial prep countdown.
+  fireEvent.press(screen.getByLabelText('Previous'));
+  expect(screen.getByText('Get ready')).toBeTruthy();
+  await act(async () => { jest.advanceTimersByTime(3000); });
+  expect(screen.getByText('Hold')).toBeTruthy();
+
+  // Unmounting directly from the first work timer (e.g. hardware back) must not skip prep on re-entry.
+  first.unmount();
+
+  const second = render(player());
+  expect(screen.getByText('Get ready')).toBeTruthy();
+  second.unmount();
+});

@@ -1,6 +1,13 @@
 import { isBeepTone, type BeepTone } from '../../shared/audio/beeps';
 import { readBooleanPreference, readPreference, writePreference } from '../../shared/settings/preferences';
 
+/** Preference key holding the unfinished narration draft for a workout, single exercise, or timed block. */
+export function narrationDraftKey(workoutId: string, options?: { entryId?: string | null; timed?: boolean }): string {
+  if (options?.timed) return `narration.draft.${workoutId}.timed`;
+  if (options?.entryId) return `narration.draft.${workoutId}.entry.${options.entryId}`;
+  return `narration.draft.${workoutId}`;
+}
+
 export const WORK_VOICE_KEY = 'cue.work';
 export const PREP_VOICE_KEY = 'cue.prep';
 export const REST_VOICE_KEY = 'cue.rest';

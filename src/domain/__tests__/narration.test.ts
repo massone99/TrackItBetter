@@ -44,6 +44,12 @@ describe('buildNarrationPlan', () => {
     expect(kinds(buildNarrationPlan(workout, 0, 10))).toEqual(['prep0:10', 'work0:1', 'rest0:20', 'work0:2']);
   });
 
+  it('applies firstPrepSec before the next uncompleted set when an earlier set is already done', () => {
+    const workout = [exercise('a', [set('1', { done: true }), set('2'), set('3')])];
+    expect(kinds(buildNarrationPlan(workout, 0, 3))).toEqual(['prep0:3', 'work0:2', 'rest0:20', 'work0:3']);
+    expect(kinds(buildNarrationPlan(workout, 5, 3))).toEqual(['prep0:3', 'work0:2', 'rest0:20', 'prep0:5', 'work0:3']);
+  });
+
   it('keeps the regular prep duration for side switches when first-set prep is longer', () => {
     const left = set('1', { pairId: 'p', side: 'left' });
     const right = set('2', { pairId: 'p', side: 'right' });

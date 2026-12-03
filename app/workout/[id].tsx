@@ -83,6 +83,7 @@ import { useTimedMethod } from '../../src/features/session/useTimedMethod';
 import { TimedMethodSetupSheet, timedMethodFits } from '../../src/features/session/TimedMethodSetupSheet';
 import { TimedMethodMiniDock, TimedMethodStage } from '../../src/features/session/TimedMethodStage';
 import { NarrationSetupSheet } from '../../src/features/narration/NarrationSetupSheet';
+import { narrationDraftKey } from '../../src/features/narration/settings';
 import type { HoldMode } from '../../src/domain/holdTimer';
 import { playBeep } from '../../src/shared/audio/beeps';
 import {
@@ -824,6 +825,7 @@ export default function WorkoutScreen() {
     if (emom.plan) await emom.stop();
     hold.stop();
     skipRest();
+    writePreference(narrationDraftKey(workout.id, { entryId }), 'null');
     const params: { id: string; entryId?: string; exerciseId?: string } = { id: workout.id };
     if (entryId) params.entryId = entryId;
     if (exerciseId) params.exerciseId = exerciseId;
