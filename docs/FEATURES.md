@@ -18,6 +18,7 @@
 - **Offline-first SQLite + Drizzle** (`src/db/schema.ts`, `src/db/migrations.ts`, `src/db/client.ts`).
 - **Bilingual UI (EN & IT)** (`src/shared/i18n/resources.ts`, enforced by `resources.test.ts`).
 - **Accessibility & scaling**: works at 70%–130% layout scale and up to 200% font scale (`ThemeProvider`, `useScaledStyles`, `MIN_TOUCH_TARGET = 48dp`), light & dark "Chalk, steel, birch" themes (`src/shared/theme/palette.ts`).
+- **Compressable lists**: main lists (Programs, Program Workouts, Program Builder, Log, Exercise Library, Progressions, Mobility Routines) support Names-only compression, default to compressed, and share one app-wide remembered preference (`LIST_COMPRESSED_KEY`).
 
 ---
 

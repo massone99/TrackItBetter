@@ -2,6 +2,11 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.86.1 - 2026-12-04
+
+- Removed all user-facing OG2 / Overcoming Gravity mentions from Performance Lab EN/IT strings.
+- Made all main lists compressable (Programs, Program Workouts, Program Builder, Log, Exercise Library, Progressions, Mobility Routines, Templates), compressed by default, and synced app-wide via one shared remembered preference (`LIST_COMPRESSED_KEY`).
+
 ## 0.86.0 - 2026-12-04
 
 - Excluded mobility work (`mobility` category or block) from physical status recovery score, fatigue window, movement-group recovery, and strength ACWR; added a dedicated **Mobility training** card (`app/status.tsx`) comparing recent mobility sets and sessions strictly against prior mobility training.

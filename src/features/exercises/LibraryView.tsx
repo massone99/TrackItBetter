@@ -11,6 +11,8 @@ import { useTheme } from '../../shared/theme/ThemeProvider';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
 import { fonts } from '../../shared/theme/typography';
 import { EXERCISE_CATEGORIES } from './categories';
+import { LIST_COMPRESSED_KEY } from '../../shared/settings/preferences';
+import { useBooleanPreference } from '../../shared/settings/useBooleanPreference';
 import { listExercises, setExerciseFavourite } from './repository';
 import { exerciseMovementTags } from './movementCatalog';
 import { movementTagLabel } from './ClassificationChoices';
@@ -30,6 +32,7 @@ export function LibraryView() {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<CategoryFilter>('all');
   const [favouritesOnly, setFavouritesOnly] = useState(false);
+  const [barebone, toggleBarebone] = useBooleanPreference(LIST_COMPRESSED_KEY, true);
   const [items, setItems] = useState<Exercise[]>([]);
   const { grouping } = useExerciseGrouping();
   const sections = useMemo(() => groupExercises(items, grouping), [items, grouping]);
@@ -62,15 +65,15 @@ export function LibraryView() {
   const exerciseRow = (exercise: Exercise) => (
     <ListRow
       key={exercise.id}
-      icon={iconForCategory(exercise.category)}
+      icon={barebone ? undefined : iconForCategory(exercise.category)}
       title={exercise.name}
-      subtitle={[t(`library.category.${exercise.category}`), t(`metric.${exercise.metric}`), exercise.level ? t('progression.level', { number: exercise.level }) : null, exerciseMovementTags(exercise).map((tag) => movementTagLabel(tag, t)).join(', ')].filter(Boolean).join(' · ')}
+      subtitle={barebone ? undefined : [t(`library.category.${exercise.category}`), t(`metric.${exercise.metric}`), exercise.level ? t('progression.level', { number: exercise.level }) : null, exerciseMovementTags(exercise).map((tag) => movementTagLabel(tag, t)).join(', ')].filter(Boolean).join(' · ')}
       onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: exercise.id } })}
-      trailing={
+      trailing={barebone ? undefined : (
         <Pressable accessibilityRole="button" accessibilityLabel={exercise.favourite ? t('library.removeFavourite') : t('library.addFavourite')} onPress={() => void toggleFavourite(exercise)} hitSlop={12} style={styles.star}>
           <Icon name={exercise.favourite ? 'star' : 'star-outline'} size={20} color={exercise.favourite ? palette.record : palette.textMuted} />
         </Pressable>
-      }
+      )}
     />
   );
 
@@ -89,6 +92,7 @@ export function LibraryView() {
         {query.length > 0 ? <IconButton icon="close-circle" tone="plain" size={36} label={t('common.clear')} onPress={() => setQuery('')} /> : null}
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categories} style={styles.chipRow}>
+        <Chip icon="list-outline" label={t('programsList.barebone')} selected={barebone} onPress={() => toggleBarebone()} />
         <Chip icon={favouritesOnly ? 'star' : 'star-outline'} label={t('library.favourites')} selected={favouritesOnly} onPress={() => setFavouritesOnly(!favouritesOnly)} />
         {categories.map((value) => (
           <Chip key={value} label={t(`library.category.${value}`)} selected={value === category} onPress={() => setCategory(value)} />

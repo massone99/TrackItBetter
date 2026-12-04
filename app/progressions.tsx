@@ -6,6 +6,8 @@ import { historyMismatches, listChains, unlinkedExercises, type ChainView, type 
 import { shareChainsFile } from '../src/features/progressions/exportChains';
 import { usePaged, ShowMore } from '../src/shared/components/paging';
 import { ActionButton, Body, Chip, EmptyState, FooterAction, IconButton, ListGroup, ListRow, PageHeading, Screen, SectionTitle, Sheet } from '../src/shared/components/ui';
+import { LIST_COMPRESSED_KEY } from '../src/shared/settings/preferences';
+import { useBooleanPreference } from '../src/shared/settings/useBooleanPreference';
 import { useTheme } from '../src/shared/theme/ThemeProvider';
 
 /**
@@ -23,6 +25,7 @@ export default function ProgressionsScreen() {
   const [picked, setPicked] = useState<string[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [showLoose, setShowLoose] = useState(false);
+  const [barebone, toggleBarebone] = useBooleanPreference(LIST_COMPRESSED_KEY, true);
 
   const load = useCallback(() => {
     void Promise.all([listChains(), unlinkedExercises(), historyMismatches()]).then(([nextChains, nextLoose, nextMismatches]) => {
@@ -79,13 +82,16 @@ export default function ProgressionsScreen() {
         />
       ) : (
         <>
+          <View style={styles.chips}>
+            <Chip icon="list-outline" label={t('programsList.barebone')} selected={barebone} onPress={() => toggleBarebone()} />
+          </View>
           <ListGroup>
             {page.shown.map((chain) => (
               <ListRow
                 key={chain.id}
-                icon={chain.reachedLevel === chain.steps.length && chain.steps.length > 0 ? 'trophy-outline' : 'git-commit-outline'}
+                icon={barebone ? undefined : (chain.reachedLevel === chain.steps.length && chain.steps.length > 0 ? 'trophy-outline' : 'git-commit-outline')}
                 title={chain.name}
-                subtitle={[chain.family || null, t('chains.stepsCount', { count: chain.steps.length }), t('chains.reachedOf', { done: chain.reachedLevel, total: chain.steps.length })].filter(Boolean).join(' · ')}
+                subtitle={barebone ? undefined : [chain.family || null, t('chains.stepsCount', { count: chain.steps.length }), t('chains.reachedOf', { done: chain.reachedLevel, total: chain.steps.length })].filter(Boolean).join(' · ')}
                 onPress={() => router.push({ pathname: '/chain/[id]', params: { id: chain.id } })}
               />
             ))}

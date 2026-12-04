@@ -79,7 +79,7 @@ export default function ProgramEditorScreen() {
   const [existingAuthors, setExistingAuthors] = useState<string[]>([]);
   const [existingClusters, setExistingClusters] = useState<string[]>([]);
   const [clustersOpen, setClustersOpen] = useState(false);
-  const [barebone, toggleBarebone] = useBooleanPreference(PROGRAM_BUILDER_BAREBONE_KEY, false);
+  const [barebone, toggleBarebone] = useBooleanPreference(PROGRAM_BUILDER_BAREBONE_KEY, true);
   const [sessions, setSessions] = useState<UserProgramSession[]>(initial.sessions);
   const [groups, setGroups] = useState<ProgramGroup[]>(initial.groups);
   // Fields the builder does not edit but must hand back on save, or saving would drop them.

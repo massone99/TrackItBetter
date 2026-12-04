@@ -57,7 +57,7 @@ export default function UserProgramScreen() {
   const [existingClusters, setExistingClusters] = useState<string[]>([]);
   const [metaSheet, setMetaSheet] = useState<ProgramMetaKind | null>(null);
   const [clustersOpen, setClustersOpen] = useState(false);
-  const [barebone, toggleBarebone] = useBooleanPreference(PROGRAM_WORKOUTS_BAREBONE_KEY, false);
+  const [barebone, toggleBarebone] = useBooleanPreference(PROGRAM_WORKOUTS_BAREBONE_KEY, true);
   const [menuOpen, setMenuOpen] = useState(false);
 
   useFocusEffect(useCallback(() => {

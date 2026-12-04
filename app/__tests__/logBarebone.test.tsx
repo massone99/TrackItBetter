@@ -72,19 +72,19 @@ function renderLog() {
 }
 
 describe('LogScreen barebone mode', () => {
-  it('hides workout metadata when Names only is toggled and keeps tap navigation', async () => {
+  it('starts compressed by default, toggles metadata on/off, and keeps tap navigation', async () => {
     renderLog();
 
     expect(await screen.findByText('Upper Push')).toBeTruthy();
-    expect(screen.getByText(/75 min · 18 sets/)).toBeTruthy();
+    expect(screen.getByText('Lower Pull')).toBeTruthy();
+    expect(screen.queryByText(/75 min · 18 sets/)).toBeNull();
+    expect(screen.queryByText(/55 min · 14 sets/)).toBeNull();
 
     fireEvent.press(screen.getByRole('button', { name: t('programsList.barebone') }));
 
-    expect(screen.queryByText(/75 min · 18 sets/)).toBeNull();
-    expect(screen.queryByText(/55 min · 14 sets/)).toBeNull();
-    expect(screen.getByText('Upper Push')).toBeTruthy();
-    expect(screen.getByText('Lower Pull')).toBeTruthy();
-    expect(mockPrefs.readPreference(LOG_BAREBONE_KEY)).toBe('true');
+    expect(screen.getByText(/75 min · 18 sets/)).toBeTruthy();
+    expect(screen.getByText(/55 min · 14 sets/)).toBeTruthy();
+    expect(mockPrefs.readPreference(LOG_BAREBONE_KEY)).toBe('false');
 
     fireEvent.press(screen.getByText('Upper Push'));
     expect(router.push).toHaveBeenCalledWith({ pathname: '/workout/recap/[id]', params: { id: 'w1' } });

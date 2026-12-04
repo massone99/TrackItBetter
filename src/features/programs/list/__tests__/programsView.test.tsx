@@ -106,18 +106,20 @@ describe('ProgramsView filters, sorting, and barebone mode', () => {
     expect(screen.getByRole('button', { name: `${t('programsList.sort')}: ${t('programsList.sortOptions.nameAsc')}` })).toBeTruthy();
   });
 
-  it('toggles barebone names-only mode hiding hero, tags, and metadata', () => {
+  it('starts compressed (barebone names-only) by default and toggles to full view', () => {
     renderView();
-    expect(screen.getByText(/Up next/)).toBeTruthy();
-    expect(screen.getAllByText('Strength').length).toBeGreaterThan(0);
-
-    openView();
-    fireEvent.press(screen.getByRole('button', { name: t('programsList.barebone') }));
-
     expect(screen.queryByText(/Up next/)).toBeNull();
     expect(screen.queryByText('Strength')).toBeNull();
     expect(screen.getByText('Strength Alpha')).toBeTruthy();
     expect(screen.getByText('Mobility Flow')).toBeTruthy();
+
+    openView();
+    fireEvent.press(screen.getByRole('button', { name: t('programsList.barebone') }));
+
+    expect(screen.getByText(/Up next/)).toBeTruthy();
+    expect(screen.getAllByText('Strength').length).toBeGreaterThan(0);
+
+    fireEvent.press(screen.getByRole('button', { name: t('programsList.barebone') }));
   });
 
   it('filters by custom cluster and toggles group-by-cluster view', () => {
@@ -137,6 +139,10 @@ describe('ProgramsView filters, sorting, and barebone mode', () => {
 
   it('opens row actions with one tap and clears active filter chips inline', () => {
     renderView();
+    openView();
+    fireEvent.press(screen.getByRole('button', { name: t('programsList.barebone') }));
+    fireEvent.press(screen.getAllByRole('button', { name: t('common.close') })[0]);
+
     fireEvent.press(screen.getByRole('button', { name: t('programsList.actionsFor', { name: 'Strength Alpha' }) }));
     expect(screen.getByRole('button', { name: 'Duplicate program' })).toBeTruthy();
     fireEvent.press(screen.getAllByRole('button', { name: t('common.close') })[0]);

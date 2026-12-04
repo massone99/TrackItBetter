@@ -66,11 +66,13 @@ describe('program builder', () => {
 
   it('removes a workout from its menu with an undo', async () => {
     renderScreen();
+    fireEvent.press(await screen.findByRole('button', { name: t('programsList.barebone') }));
     fireEvent.press(await screen.findByRole('button', { name: t('workoutBuilder.rowMenu', { name: 'A' }) }));
     fireEvent.press(await screen.findByText(t('programBuilder.removeDay')));
     expect(await screen.findByText(t('userProgram.dayRemoved', { name: 'A' }))).toBeTruthy();
     fireEvent.press(screen.getByText(t('userProgram.undo')));
     expect(await screen.findByRole('button', { name: t('workoutBuilder.openWorkout', { name: 'A' }) })).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: t('programsList.barebone') }));
   });
 
   it('sets a category and author from existing chips and saves them', async () => {
@@ -84,11 +86,11 @@ describe('program builder', () => {
     await waitFor(() => expect(saveUserProgram).toHaveBeenCalledWith(expect.objectContaining({ category: 'Strength', author: 'Tom Merrick' })));
   });
 
-  it('toggles barebone names-only view on workouts', async () => {
+  it('starts compressed by default and toggles full workout details', async () => {
     renderScreen();
-    expect(await screen.findByText(/3 sets/)).toBeTruthy();
-    fireEvent.press(screen.getByRole('button', { name: t('programsList.barebone') }));
+    expect(await screen.findByRole('button', { name: t('workoutBuilder.openWorkout', { name: 'A' }) })).toBeTruthy();
     expect(screen.queryByText(/3 sets/)).toBeNull();
-    expect(screen.getByRole('button', { name: t('workoutBuilder.openWorkout', { name: 'A' }) })).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: t('programsList.barebone') }));
+    expect(await screen.findByText(/3 sets/)).toBeTruthy();
   });
 });

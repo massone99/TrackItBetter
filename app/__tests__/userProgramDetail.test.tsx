@@ -74,12 +74,12 @@ describe('UserProgramScreen author, category, and barebone mode', () => {
     );
 
     expect(await screen.findByText(/Tom Merrick/)).toBeTruthy();
-    expect(screen.getByText(/3 sets/)).toBeTruthy();
+    expect(screen.queryByText(/3 sets/)).toBeNull();
+    expect(screen.getByText('Upper Push')).toBeTruthy();
 
     fireEvent.press(screen.getByRole('button', { name: t('simple.programMenu') }));
     expect(screen.getByRole('button', { name: `${t('programAuthor.label')}, Tom Merrick` })).toBeTruthy();
     fireEvent.press(screen.getByRole('switch', { name: t('programsList.barebone') }));
-    expect(screen.queryByText(/3 sets/)).toBeNull();
-    expect(screen.getByText('Upper Push')).toBeTruthy();
+    expect(screen.getByText(/3 sets/)).toBeTruthy();
   });
 });

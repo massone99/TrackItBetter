@@ -49,10 +49,11 @@ export function readAnimationPreference(): AnimationSpeed {
 }
 
 export const PROGRAMS_SORT_KEY = "programs.sort";
-export const PROGRAMS_BAREBONE_KEY = "programs.barebone";
-export const PROGRAM_WORKOUTS_BAREBONE_KEY = "programWorkouts.barebone";
-export const PROGRAM_BUILDER_BAREBONE_KEY = "programBuilder.barebone";
-export const LOG_BAREBONE_KEY = "log.barebone";
+export const LIST_COMPRESSED_KEY = "lists.compressed";
+export const PROGRAMS_BAREBONE_KEY = LIST_COMPRESSED_KEY;
+export const PROGRAM_WORKOUTS_BAREBONE_KEY = LIST_COMPRESSED_KEY;
+export const PROGRAM_BUILDER_BAREBONE_KEY = LIST_COMPRESSED_KEY;
+export const LOG_BAREBONE_KEY = LIST_COMPRESSED_KEY;
 export const USAGE_TRACKING_KEY = "usage.tracking";
 export const USAGE_EVENTS_KEY = "usage.events";
 export const USAGE_ROLLUP_KEY = "usage.rollup";

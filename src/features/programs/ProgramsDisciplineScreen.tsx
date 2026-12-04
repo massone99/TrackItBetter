@@ -11,6 +11,8 @@ import { listProgramClusters, listUserPrograms } from './userPrograms';
 import { useStartGuard } from '../session/useStartGuard';
 import { getActiveWorkout, listRecentWorkoutNames } from '../session/repository';
 import { LoadError } from '../../shared/components/LoadError';
+import { LIST_COMPRESSED_KEY } from '../../shared/settings/preferences';
+import { useBooleanPreference } from '../../shared/settings/useBooleanPreference';
 import {
   ActionButton,
   Chip,
@@ -46,6 +48,7 @@ export function ProgramsDisciplineScreen({ discipline }: { discipline: ProgramDi
   const [notice, setNotice] = useState<string | null>(null);
   const [showTemplates, setShowTemplates] = useState(false);
   const [hidden, setHidden] = useState<string[]>([]);
+  const [barebone] = useBooleanPreference(LIST_COMPRESSED_KEY, true);
 
   const load = useCallback(async () => {
     try {
@@ -185,12 +188,12 @@ export function ProgramsDisciplineScreen({ discipline }: { discipline: ProgramDi
               {templates.map((template) => (
                 <ListRow
                   key={template.id}
-                  icon="copy-outline"
+                  icon={barebone ? undefined : 'copy-outline'}
                   tint={palette.textMuted}
                   title={template.name[language]}
-                  subtitle={template.frequency[language]}
+                  subtitle={barebone ? undefined : template.frequency[language]}
                   onPress={() => router.push({ pathname: '/program/[id]', params: { id: template.id } })}
-                  trailing={(
+                  trailing={barebone ? undefined : (
                     <IconButton
                       icon="trash-outline"
                       tone="plain"

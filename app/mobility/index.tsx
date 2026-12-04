@@ -16,6 +16,8 @@ import { getMobilityCycles, getMobilityWeek } from '../../src/features/analytics
 import type { ExerciseCycle, MobilityWeek } from '../../src/features/analytics/mobility';
 import { formatMinutes } from '../../src/shared/utils/format';
 import { ActionButton, Chip, EmptyState, Icon, IconButton, ListGroup, ListRow, PageHeading, Screen, SectionTitle, Sheet, Text } from '../../src/shared/components/ui';
+import { LIST_COMPRESSED_KEY } from '../../src/shared/settings/preferences';
+import { useBooleanPreference } from '../../src/shared/settings/useBooleanPreference';
 import { useTheme } from '../../src/shared/theme/ThemeProvider';
 import { fonts } from '../../src/shared/theme/typography';
 import { useScaledStyles } from '../../src/shared/theme/useScaledStyles';
@@ -37,6 +39,7 @@ export default function MobilityHubScreen() {
   const [week, setWeek] = useState<MobilityWeek | null>(null);
   const [cycles, setCycles] = useState<ExerciseCycle[]>([]);
   const [filter, setFilter] = useState<'all' | 'favourites'>('all');
+  const [barebone, toggleBarebone] = useBooleanPreference(LIST_COMPRESSED_KEY, true);
   // Every group starts folded each time the screen opens.
   const [opened, setOpened] = useState<string[]>([]);
   const [cyclesOpen, setCyclesOpen] = useState(false);
@@ -200,6 +203,7 @@ export default function MobilityHubScreen() {
       {routines && routines.length > 0 ? (
         <View style={styles.filterRow}>
           <View style={styles.chips}>
+            <Chip icon="list-outline" label={t('programsList.barebone')} selected={barebone} onPress={() => toggleBarebone()} />
             <Chip label={t('mobilityHub.filterAll')} selected={filter === 'all'} onPress={() => setFilter('all')} />
             <Chip icon="star-outline" label={t('mobilityHub.filterFavourites')} selected={filter === 'favourites'} onPress={() => setFilter('favourites')} />
           </View>
@@ -250,14 +254,20 @@ export default function MobilityHubScreen() {
                     >
                       <View style={styles.nameRow}>
                         <Text style={styles.rowName}>{routine.name}</Text>
-                        {routine.favourite ? <Icon name="star" size={16} color={palette.record} /> : null}
+                        {!barebone && routine.favourite ? <Icon name="star" size={16} color={palette.record} /> : null}
                       </View>
-                      <Text style={[styles.meta, { color: palette.textMuted }]}>
-                        {t('mobility.drills', { count: routine.steps.length })} · {t('mobility.minutes', { count: minutesOf(routine) })} · {lastRun(routine)}
-                      </Text>
+                      {barebone ? null : (
+                        <Text style={[styles.meta, { color: palette.textMuted }]}>
+                          {t('mobility.drills', { count: routine.steps.length })} · {t('mobility.minutes', { count: minutesOf(routine) })} · {lastRun(routine)}
+                        </Text>
+                      )}
                     </Pressable>
-                    <IconButton icon="barbell-outline" tone="plain" size={48} color={palette.accentStrong} label={`${t('mobilityHub.startAsWorkout')}: ${routine.name}`} onPress={() => void startAsWorkout(routine)} />
-                    <IconButton icon="play" tone="accent" size={48} label={`${t('mobilityHub.startNarrated')}: ${routine.name}`} onPress={() => play(routine, true)} />
+                    {barebone ? null : (
+                      <>
+                        <IconButton icon="barbell-outline" tone="plain" size={48} color={palette.accentStrong} label={`${t('mobilityHub.startAsWorkout')}: ${routine.name}`} onPress={() => void startAsWorkout(routine)} />
+                        <IconButton icon="play" tone="accent" size={48} label={`${t('mobilityHub.startNarrated')}: ${routine.name}`} onPress={() => play(routine, true)} />
+                      </>
+                    )}
                     <IconButton icon="ellipsis-vertical" tone="plain" size={48} label={t('mobilityHub.more', { name: routine.name })} onPress={() => setMenuFor(routine)} />
                   </View>
                 ))}

@@ -36,7 +36,7 @@ export default function LogScreen() {
   const [counts, setCounts] = useState<ReadonlyMap<string, number>>(new Map());
   const [pastOpen, setPastOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [barebone, toggleBarebone] = useBooleanPreference(LOG_BAREBONE_KEY, false);
+  const [barebone, toggleBarebone] = useBooleanPreference(LOG_BAREBONE_KEY, true);
   const [todayKey] = useState(() => dateKey(new Date()));
   // Date keys are YYYY-MM-DD, so they compare as strings.
   const selectedIsFuture = selectedDate !== null && selectedDate > todayKey;
