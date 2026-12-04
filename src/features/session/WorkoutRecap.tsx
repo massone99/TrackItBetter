@@ -20,7 +20,7 @@ import { listUserPrograms } from '../programs/userPrograms';
 import { findPrescribedWorkout, hasStructureChange, prescriptionChanges, trainedExercises, type PrescribedMatch } from '../../domain/prescriptionSync';
 import { LoadError } from '../../shared/components/LoadError';
 import { useStartGuard } from './useStartGuard';
-import { Arrive } from '../../shared/components/Arrive';
+import { Arrive, RecordReveal } from '../../shared/components/Arrive';
 import { useTheme } from '../../shared/theme/ThemeProvider';
 import { fonts } from '../../shared/theme/typography';
 import { formatBestValue, formatNumber } from '../../shared/utils/format';
@@ -259,7 +259,7 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
               const exercise = exerciseById.get(line.exerciseId);
               const metric = exercise?.metric ?? 'reps';
               return (
-                <Arrive key={line.key} delay={mode === 'finish' ? Math.min(index * 60, 240) : 0}>
+                <RecordReveal key={line.key} active={mode === 'finish'} delay={mode === 'finish' ? Math.min(index * 55, 220) : 0}>
                   <View style={[styles.record, { backgroundColor: palette.recordSoft, borderLeftColor: palette.record }]}>
                     <View style={[styles.recordCopy, largeText && styles.recordCopyLarge]}>
                       <Text style={styles.recordName}>{exercise?.name ?? ''}</Text>
@@ -270,11 +270,11 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
                       <Text style={[styles.recordValue, { color: palette.record }]}>{formatRecordValue(line.kind, line.value, metric, t)}</Text>
                     </View>
                   </View>
-                </Arrive>
+                </RecordReveal>
               );
             })}
             {records.map((record, index) => (
-              <Arrive key={`${record.exerciseId}-${record.kind}`} delay={mode === 'finish' ? Math.min((prLines.length + index) * 60, 240) : 0}>
+              <RecordReveal key={`${record.exerciseId}-${record.kind}`} active={mode === 'finish'} delay={mode === 'finish' ? Math.min((prLines.length + index) * 55, 220) : 0}>
                 <View style={[styles.record, { backgroundColor: palette.recordSoft, borderLeftColor: palette.record }]}>
                   <View style={[styles.recordCopy, largeText && styles.recordCopyLarge]}>
                     <Text style={styles.recordName}>{record.exerciseName}</Text>
@@ -285,7 +285,7 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
                     <Text style={[styles.recordValue, { color: palette.record }]}>{formatBestValue(record)}</Text>
                   </View>
                 </View>
-              </Arrive>
+              </RecordReveal>
             ))}
           </View>
         </>

@@ -2,6 +2,12 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.84.8 - 2026-12-04
+
+- Replaced bouncy PR animations with a restrained kinetic reveal (`RecordReveal`) featuring a single-pass sheen sweep on finish, and refined `Arrive` to a critically damped spring entrance.
+- Migrated `Motion.tsx` primitives, `Sheet`, `Toast`, `ProgressMeter`, and `SegmentedControl` to Reanimated 4 + Gesture Handler 2 on the UI thread (with a sliding spring indicator on `SegmentedControl` and `GestureHandlerRootView` inside `Sheet` modals).
+- Upgraded system-wide touch and feel with `useSpringPress` and semantic haptics (`selection`, `light`, `medium`, `heavy`, `success`, `warning`) across buttons, chips, rows, switches, and checkboxes.
+
 ## 0.84.7 - 2026-12-04
 
 - Fixed broken set-row stepper alignment and wrapping captions in the completed-workout editor (`ExerciseCard` `editDone` mode) when large buttons are enabled and added load is 0 kg.

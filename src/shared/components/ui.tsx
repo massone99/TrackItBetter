@@ -1,12 +1,15 @@
 import * as Haptics from "expo-haptics";
 import { router, useSegments } from "expo-router";
-import { Children, PropsWithChildren, ReactNode, Ref, createContext, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { Animated, Image, Modal, PanResponder, Platform, Pressable, ScrollView, StyleProp, StyleSheet, Switch, TextInputProps, TextProps, TextStyle, useWindowDimensions, View, ViewProps } from "react-native";
+import { Children, PropsWithChildren, ReactNode, Ref, createContext, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { Image, Modal, Platform, Pressable, ScrollView, StyleProp, StyleSheet, Switch, TextInputProps, TextProps, TextStyle, useWindowDimensions, View, ViewProps } from "react-native";
+import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
+import Animated, { Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming, type SharedValue } from "react-native-reanimated";
 import { KeyboardLift, KeyboardScroll, useKeyboardVisible, type ScrollHandle } from "./keyboard";
 import { useAppInsets } from "../layout/useAppInsets";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "../theme/ThemeProvider";
 import { useAnimationSettings } from "../settings/AnimationProvider";
+import { useSpringPress } from "./Motion";
 import { fonts } from "../theme/typography";
 import { TextInput } from "./AppTextInput";
 import { useInk } from "../theme/ink";
@@ -21,9 +24,19 @@ export { Text } from "./Text";
 export { Icon } from "./Icon";
 export type { IconName } from "./Icon";
 
-export function tapFeedback(kind: "light" | "medium" | "success" = "light") {
+function setShared<V>(shared: SharedValue<V>, value: V): void {
+  "worklet";
+  shared.value = value;
+}
+
+export type FeedbackKind = "selection" | "light" | "medium" | "heavy" | "success" | "warning";
+
+export function tapFeedback(kind: FeedbackKind = "light") {
   if (Platform.OS === "web") return;
-  if (kind === "success") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+  if (kind === "selection") void Haptics.selectionAsync().catch(() => undefined);
+  else if (kind === "success") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+  else if (kind === "warning") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => undefined);
+  else if (kind === "heavy") void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => undefined);
   else if (kind === "medium") void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined);
   else void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
 }
@@ -228,8 +241,18 @@ export function Metric({ value, label, detail }: { value: string | number; label
 export function ProgressMeter({ value, total, label, tone = "accent" }: { value: number; total: number; label: string; tone?: "accent" | "success" }) {
   const styles = useScaledStyles(baseStyles);
   const { palette } = useTheme();
+  const systemReduce = useReducedMotion();
+  const { reducedMotion, speed } = useAnimationSettings();
+  const calm = systemReduce || reducedMotion || speed === "off";
   const max = Number.isFinite(total) ? Math.max(0, total) : 0;
   const now = Number.isFinite(value) ? Math.min(max, Math.max(0, value)) : 0;
+  const pct = max > 0 ? (now / max) * 100 : 0;
+  const fill = useSharedValue(calm ? pct : 0);
+  useEffect(() => {
+    if (calm) { fill.value = pct; return; }
+    fill.value = withTiming(pct, { duration: speed === "fast" ? 200 : 360, easing: Easing.bezier(0.22, 1, 0.36, 1) });
+  }, [calm, pct, speed, fill]);
+  const fillStyle = useAnimatedStyle(() => ({ width: `${fill.value}%` }));
   return <View
     accessibilityRole="progressbar"
     accessibilityLabel={label}
@@ -237,7 +260,7 @@ export function ProgressMeter({ value, total, label, tone = "accent" }: { value:
     style={[styles.progressTrack, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}
   >
     {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((tick) => <View key={tick} style={[styles.progressTick, { left: `${tick * 10}%`, backgroundColor: palette.border }]} />)}
-    <View style={[styles.progressFill, { width: `${max > 0 ? (now / max) * 100 : 0}%`, backgroundColor: tone === "success" ? palette.success : palette.accentStrong }]} />
+    <Animated.View style={[styles.progressFill, { backgroundColor: tone === "success" ? palette.success : palette.accentStrong }, fillStyle]} />
   </View>;
 }
 
@@ -258,40 +281,44 @@ export function ActionButton({ label, onPress, onLongPress, longPressLabel, acce
   const styles = useScaledStyles(baseStyles);
   const { palette, largeText } = useTheme();
   const kind: ButtonVariant = variant ?? (secondary ? "secondary" : "primary");
-  const pressScale = usePressScale(0.98);
+  const { animatedStyle, onPressIn, onPressOut } = useSpringPress(0.975);
   const ink = useInk();
   const background = kind === "primary" ? palette.accent : kind === "secondary" ? palette.surfaceMuted : kind === "inverse" ? palette.heroText : "transparent";
   const color = kind === "primary" ? palette.accentText : kind === "danger" ? palette.warning : kind === "ghost" ? palette.accentStrong : kind === "inverse" ? palette.hero : palette.text;
+  const feedback: FeedbackKind = kind === "primary" ? "medium" : kind === "danger" ? "heavy" : "light";
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      accessibilityHint={accessibilityHint}
-      accessibilityActions={onLongPress && longPressLabel ? [{ name: 'longpress', label: longPressLabel }] : undefined}
-      onAccessibilityAction={onLongPress ? ({ nativeEvent }) => {
-        if (!disabled && nativeEvent.actionName === 'longpress') onLongPress();
-      } : undefined}
-      disabled={disabled}
-      onPress={() => { tapFeedback(); onPress?.(); }}
-      onLongPress={onLongPress}
-      delayLongPress={400}
-      style={({ pressed }) => [
-        styles.button,
-        largeText && styles.buttonStacked,
-        compact && styles.compactButton,
-        { minHeight: Math.max(MIN_TOUCH_TARGET, styles.button.minHeight) },
-        { backgroundColor: compact && kind === "secondary" ? palette.surface : background, opacity: disabled ? 0.45 : pressed ? 0.8 : 1 },
-        pressScale(pressed),
-        kind !== "ghost" && { borderWidth: 1, borderColor: kind === "danger" ? palette.warning : compact ? (kind === "primary" ? palette.accent : palette.border) : ink },
-      ]}
-    >
-      {icon ? <Icon name={icon} size={19} color={color} /> : null}
-      {/* Large text: the icon goes above the label, which drops capitals and tracking (about a quarter
-          narrower), so long Italian words still fit the button. */}
-      {/* A long word ("all'allenamento") in a half-width footer button: the label shrinks until each
-          word fits its line rather than being cut. */}
-      <Text numberOfLines={largeText ? 4 : 2} adjustsFontSizeToFit minimumFontScale={0.6} style={[styles.buttonText, compact && styles.compactButtonText, largeText && styles.buttonTextLarge, { color }]}>{label}</Text>
-    </Pressable>
+    <Animated.View style={animatedStyle}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ disabled }}
+        accessibilityHint={accessibilityHint}
+        accessibilityActions={onLongPress && longPressLabel ? [{ name: 'longpress', label: longPressLabel }] : undefined}
+        onAccessibilityAction={onLongPress ? ({ nativeEvent }) => {
+          if (!disabled && nativeEvent.actionName === 'longpress') onLongPress();
+        } : undefined}
+        disabled={disabled}
+        onPressIn={disabled ? undefined : onPressIn}
+        onPressOut={onPressOut}
+        onPress={() => { tapFeedback(feedback); onPress?.(); }}
+        onLongPress={onLongPress}
+        delayLongPress={400}
+        style={({ pressed }) => [
+          styles.button,
+          largeText && styles.buttonStacked,
+          compact && styles.compactButton,
+          { minHeight: Math.max(MIN_TOUCH_TARGET, styles.button.minHeight) },
+          { backgroundColor: compact && kind === "secondary" ? palette.surface : background, opacity: disabled ? 0.45 : pressed ? 0.85 : 1 },
+          kind !== "ghost" && { borderWidth: 1, borderColor: kind === "danger" ? palette.warning : compact ? (kind === "primary" ? palette.accent : palette.border) : ink },
+        ]}
+      >
+        {icon ? <Icon name={icon} size={19} color={color} /> : null}
+        {/* Large text: the icon goes above the label, which drops capitals and tracking (about a quarter
+            narrower), so long Italian words still fit the button. */}
+        {/* A long word ("all'allenamento") in a half-width footer button: the label shrinks until each
+            word fits its line rather than being cut. */}
+        <Text numberOfLines={largeText ? 4 : 2} adjustsFontSizeToFit minimumFontScale={0.6} style={[styles.buttonText, compact && styles.compactButtonText, largeText && styles.buttonTextLarge, { color }]}>{label}</Text>
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -310,20 +337,24 @@ export function IconButton({ icon, onPress, label, tone = "muted", size = 40, co
   const box = Math.max(MIN_TOUCH_TARGET, Math.round(size * scale));
   const background = tone === "accent" ? palette.accent : tone === "muted" ? palette.surfaceMuted : "transparent";
   const color = colorOverride ?? (tone === "accent" ? palette.accentText : palette.text);
-  const pressScale = usePressScale(0.92);
+  const { animatedStyle, onPressIn, onPressOut } = useSpringPress(0.92);
   const ink = useInk();
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={disabled !== undefined ? { disabled } : undefined}
-      disabled={disabled}
-      hitSlop={6}
-      onPress={() => { tapFeedback(); onPress(); }}
-      style={({ pressed }) => [styles.iconButton, { width: box, height: box, borderRadius: radii.control, backgroundColor: background, borderWidth: tone === "plain" ? 0 : 1, borderColor: ink, opacity: disabled ? 0.3 : pressed ? 0.7 : 1 }, pressScale(pressed)]}
-    >
-      <Icon name={icon} size={Math.round(size * 0.5)} color={color} />
-    </Pressable>
+    <Animated.View style={animatedStyle}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={disabled !== undefined ? { disabled } : undefined}
+        disabled={disabled}
+        hitSlop={6}
+        onPressIn={disabled ? undefined : onPressIn}
+        onPressOut={onPressOut}
+        onPress={() => { tapFeedback("light"); onPress(); }}
+        style={({ pressed }) => [styles.iconButton, { width: box, height: box, borderRadius: radii.control, backgroundColor: background, borderWidth: tone === "plain" ? 0 : 1, borderColor: ink, opacity: disabled ? 0.3 : pressed ? 0.75 : 1 }]}
+      >
+        <Icon name={icon} size={Math.round(size * 0.5)} color={color} />
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -382,6 +413,7 @@ export function ListRow({ icon, title, subtitle, value, onPress, onLongPress, lo
   const styles = useScaledStyles(baseStyles);
   const { palette, largeText } = useTheme();
   const ink = useInk();
+  const { animatedStyle, onPressIn, onPressOut } = useSpringPress(0.985);
   // Large text: the decorative icon gives its width to the title (the title says the same thing).
   const content = (
     <>
@@ -406,18 +438,22 @@ export function ListRow({ icon, title, subtitle, value, onPress, onLongPress, lo
   return (
     <View style={styles.listRowOuter}>
       {onPress ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={[title, subtitle, value].filter(Boolean).join(", ")}
-          accessibilityState={selected !== undefined ? { selected } : undefined}
-          onPress={() => { tapFeedback(); onPress(); }}
-          onLongPress={onLongPress}
-          accessibilityActions={onLongPress ? [{ name: "longpress", label: longPressLabel }] : undefined}
-          onAccessibilityAction={onLongPress ? (event) => { if (event.nativeEvent.actionName === "longpress") onLongPress(); } : undefined}
-          style={({ pressed }) => [styles.listRow, { minHeight: Math.max(MIN_TOUCH_TARGET, styles.listRow.minHeight), backgroundColor: pressed ? palette.surfaceMuted : "transparent" }]}
-        >
-          {content}
-        </Pressable>
+        <Animated.View style={[styles.flexFill, animatedStyle]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={[title, subtitle, value].filter(Boolean).join(", ")}
+            accessibilityState={selected !== undefined ? { selected } : undefined}
+            onPressIn={onPressIn}
+            onPressOut={onPressOut}
+            onPress={() => { tapFeedback("light"); onPress(); }}
+            onLongPress={onLongPress}
+            accessibilityActions={onLongPress ? [{ name: "longpress", label: longPressLabel }] : undefined}
+            onAccessibilityAction={onLongPress ? (event) => { if (event.nativeEvent.actionName === "longpress") onLongPress(); } : undefined}
+            style={({ pressed }) => [styles.listRow, { minHeight: Math.max(MIN_TOUCH_TARGET, styles.listRow.minHeight), backgroundColor: pressed ? palette.surfaceMuted : "transparent" }]}
+          >
+            {content}
+          </Pressable>
+        </Animated.View>
       ) : <View style={styles.listRow}>{content}</View>}
       {trailing ? <View style={styles.listTrailing}>{trailing}</View> : null}
     </View>
@@ -525,7 +561,7 @@ export function SwitchRow({ icon, title, subtitle, value, onChange }: { icon?: I
   const styles = useScaledStyles(baseStyles);
   const { palette, largeText } = useTheme();
   const ink = useInk();
-  const toggle = (next: boolean) => { tapFeedback(); onChange(next); };
+  const toggle = (next: boolean) => { tapFeedback("selection"); onChange(next); };
   return (
     <Pressable
       accessibilityRole="switch"
@@ -573,7 +609,7 @@ export function CheckRow({ icon, title, subtitle, checked, onChange, tint }: {
       accessibilityRole="checkbox"
       accessibilityState={{ checked }}
       accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title}
-      onPress={() => { tapFeedback(); onChange(!checked); }}
+      onPress={() => { tapFeedback("selection"); onChange(!checked); }}
       style={({ pressed }) => [styles.listRow, { minHeight: Math.max(MIN_TOUCH_TARGET, styles.listRow.minHeight), backgroundColor: pressed ? palette.surfaceMuted : "transparent" }]}
     >
       {icon && !largeText ? (
@@ -614,20 +650,24 @@ export function Chip({ label, selected = false, onPress, icon, accessibilityLabe
   const styles = useScaledStyles(baseStyles);
   const { palette } = useTheme();
   const color = selected ? palette.accentStrong : palette.textMuted;
-  const pressScale = usePressScale(0.95);
+  const { animatedStyle, onPressIn, onPressOut } = useSpringPress(0.96);
   const ink = useInk();
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ selected }}
-      hitSlop={4}
-      onPress={() => { tapFeedback(); onPress?.(); }}
-      style={({ pressed }) => [styles.chip, { minHeight: MIN_TOUCH_TARGET, backgroundColor: selected ? palette.accentSoft : palette.surface, borderColor: selected ? palette.accentStrong : ink, opacity: pressed ? 0.75 : 1 }, pressScale(pressed)]}
-    >
-      {icon ? <Icon name={icon} size={14} color={color} /> : null}
-      <Text style={[styles.chipText, { color }]}>{label}</Text>
-    </Pressable>
+    <Animated.View style={animatedStyle}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        accessibilityState={{ selected }}
+        hitSlop={4}
+        onPressIn={onPressIn}
+        onPressOut={onPressOut}
+        onPress={() => { tapFeedback("selection"); onPress?.(); }}
+        style={({ pressed }) => [styles.chip, { minHeight: MIN_TOUCH_TARGET, backgroundColor: selected ? palette.accentSoft : palette.surface, borderColor: selected ? palette.accentStrong : ink, opacity: pressed ? 0.8 : 1 }]}
+      >
+        {icon ? <Icon name={icon} size={14} color={color} /> : null}
+        <Text style={[styles.chipText, { color }]}>{label}</Text>
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -650,13 +690,44 @@ export function EmptyState({ icon, title, body, action }: { icon: IconName; titl
 export function SegmentedControl<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string }[]; onChange: (value: T) => void }) {
   const styles = useScaledStyles(baseStyles);
   const { palette, largeText } = useTheme();
+  const systemReduce = useReducedMotion();
+  const { reducedMotion, speed } = useAnimationSettings();
+  const calm = systemReduce || reducedMotion || speed === "off";
   // Large text: options wrap two per row (or one per row when only two) and their labels may wrap too.
   // More than five options never fit one row at 48 dp each: they wrap four per row at any size.
   const many = options.length > 5;
   const stacked = (largeText && options.length > 1) || many;
   const ink = useInk();
+  const [width, setWidth] = useState(0);
+  const activeIndex = Math.max(0, options.findIndex((option) => option.value === value));
+  const innerWidth = Math.max(0, width - 10);
+  const gap = 4;
+  const optionWidth = options.length > 0 ? Math.max(0, (innerWidth - gap * (options.length - 1)) / options.length) : 0;
+  const indicatorX = useSharedValue(0);
+  const useSlidingPill = !stacked && optionWidth > 0;
+  useEffect(() => {
+    if (!useSlidingPill) return;
+    const target = activeIndex * (optionWidth + gap);
+    indicatorX.value = calm ? target : withSpring(target, { damping: 24, stiffness: 320, mass: 0.8 });
+  }, [useSlidingPill, activeIndex, optionWidth, calm, indicatorX]);
+  const indicatorStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: indicatorX.value }],
+  }));
   return (
-    <View style={[styles.segment, stacked && styles.segmentWrap, { backgroundColor: palette.surfaceMuted, borderColor: ink }]}>
+    <View
+      onLayout={!stacked ? (event) => setWidth(event.nativeEvent.layout.width) : undefined}
+      style={[styles.segment, stacked && styles.segmentWrap, { backgroundColor: palette.surfaceMuted, borderColor: ink }]}
+    >
+      {useSlidingPill ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.segmentIndicator,
+            { width: optionWidth, backgroundColor: ink },
+            indicatorStyle,
+          ]}
+        />
+      ) : null}
       {options.map((option) => {
         const selected = option.value === value;
         return (
@@ -664,8 +735,8 @@ export function SegmentedControl<T extends string>({ value, options, onChange }:
             key={option.value}
             accessibilityRole="button"
             accessibilityState={{ selected }}
-            onPress={() => { tapFeedback(); onChange(option.value); }}
-            style={({ pressed }) => [styles.segmentOption, stacked && (options.length === 2 ? styles.segmentFull : many && !largeText ? styles.segmentQuarter : styles.segmentHalf), { minHeight: MIN_TOUCH_TARGET, opacity: pressed ? 0.75 : 1 }, selected && { backgroundColor: ink }]}
+            onPress={() => { tapFeedback("selection"); onChange(option.value); }}
+            style={({ pressed }) => [styles.segmentOption, stacked && (options.length === 2 ? styles.segmentFull : many && !largeText ? styles.segmentQuarter : styles.segmentHalf), { minHeight: MIN_TOUCH_TARGET, opacity: pressed ? 0.8 : 1 }, selected && !useSlidingPill && { backgroundColor: ink }]}
           >
             <Text numberOfLines={stacked ? 2 : 1} adjustsFontSizeToFit={!stacked} minimumFontScale={0.7} style={[styles.segmentText, { color: selected ? palette.surface : palette.textMuted }]}>{option.label}</Text>
           </Pressable>
@@ -697,24 +768,29 @@ export function MenuList({ children }: PropsWithChildren) {
 export function MenuRow({ icon, label, onPress, tone = "default", value, chevron = false }: { icon?: IconName; label: string; onPress: () => void; tone?: "default" | "danger"; /** Current value, shown muted on the right. */ value?: string; /** A trailing chevron: the row opens another view. */ chevron?: boolean }) {
   const styles = useScaledStyles(baseStyles);
   const { palette, largeText } = useTheme();
+  const { animatedStyle, onPressIn, onPressOut } = useSpringPress(0.985);
   const color = tone === "danger" ? palette.warning : palette.text;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={value ? `${label}, ${value}` : label}
-      onPress={() => { tapFeedback(); onPress(); }}
-      style={({ pressed }) => [styles.menuRow, { minHeight: Math.max(MIN_TOUCH_TARGET, styles.menuRow.minHeight), backgroundColor: pressed ? palette.surfaceMuted : palette.surface }]}
-    >
-      {icon ? <Icon name={icon} size={20} color={tone === "danger" ? palette.warning : palette.accentStrong} /> : null}
-      {value && largeText ? (
-        <View style={styles.menuRowLabel}>
-          <Text style={[styles.menuRowLabelText, { color }]}>{label}</Text>
-          <Text style={[styles.menuRowValueStacked, { color: palette.textMuted }]}>{value}</Text>
-        </View>
-      ) : <Text style={[styles.menuRowLabel, { color }]}>{label}</Text>}
-      {value && !largeText ? <Text style={[styles.menuRowValue, { color: palette.textMuted }]}>{value}</Text> : null}
-      {chevron ? <Icon name="chevron-forward" size={18} color={palette.textMuted} /> : null}
-    </Pressable>
+    <Animated.View style={animatedStyle}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={value ? `${label}, ${value}` : label}
+        onPressIn={onPressIn}
+        onPressOut={onPressOut}
+        onPress={() => { tapFeedback("light"); onPress(); }}
+        style={({ pressed }) => [styles.menuRow, { minHeight: Math.max(MIN_TOUCH_TARGET, styles.menuRow.minHeight), backgroundColor: pressed ? palette.surfaceMuted : palette.surface }]}
+      >
+        {icon ? <Icon name={icon} size={20} color={tone === "danger" ? palette.warning : palette.accentStrong} /> : null}
+        {value && largeText ? (
+          <View style={styles.menuRowLabel}>
+            <Text style={[styles.menuRowLabelText, { color }]}>{label}</Text>
+            <Text style={[styles.menuRowValueStacked, { color: palette.textMuted }]}>{value}</Text>
+          </View>
+        ) : <Text style={[styles.menuRowLabel, { color }]}>{label}</Text>}
+        {value && !largeText ? <Text style={[styles.menuRowValue, { color: palette.textMuted }]}>{value}</Text> : null}
+        {chevron ? <Icon name="chevron-forward" size={18} color={palette.textMuted} /> : null}
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -727,7 +803,7 @@ export function MenuSwitchRow({ label, value, onChange }: { label: string; value
       accessibilityRole="switch"
       accessibilityLabel={label}
       accessibilityState={{ checked: value }}
-      onPress={() => { tapFeedback(); onChange(!value); }}
+      onPress={() => { tapFeedback("selection"); onChange(!value); }}
       style={({ pressed }) => [styles.menuRow, { minHeight: Math.max(MIN_TOUCH_TARGET, styles.menuRow.minHeight), backgroundColor: pressed ? palette.surfaceMuted : palette.surface }]}
     >
       <Text style={[styles.menuRowLabel, { color: palette.text }]}>{label}</Text>
@@ -747,17 +823,21 @@ export function MenuGrid({ children }: PropsWithChildren) {
 export function MenuTile({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
   const styles = useScaledStyles(baseStyles);
   const { palette, largeText } = useTheme();
-  const pressScale = usePressScale(0.97);
+  const { animatedStyle, onPressIn, onPressOut } = useSpringPress(0.96);
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={() => { tapFeedback(); onPress(); }}
-      style={({ pressed }) => [styles.menuTile, largeText && styles.menuTileLarge, { backgroundColor: palette.surfaceMuted, opacity: pressed ? 0.8 : 1 }, pressScale(pressed)]}
-    >
-      <Icon name={icon} size={22} color={palette.accentStrong} />
-      <Text style={[styles.menuTileLabel, { color: palette.text }]}>{label}</Text>
-    </Pressable>
+    <Animated.View style={[styles.menuTile, largeText && styles.menuTileLarge, { backgroundColor: palette.surfaceMuted }, animatedStyle]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        onPressIn={onPressIn}
+        onPressOut={onPressOut}
+        onPress={() => { tapFeedback("light"); onPress(); }}
+        style={({ pressed }) => [styles.menuTileInner, { opacity: pressed ? 0.8 : 1 }]}
+      >
+        <Icon name={icon} size={22} color={palette.accentStrong} />
+        <Text style={[styles.menuTileLabel, { color: palette.text }]}>{label}</Text>
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -768,9 +848,10 @@ export function Sheet({ visible, onClose, title, subtitle, headerAction, body, c
   const { palette } = useTheme();
   const ink = useInk();
   const insets = useAppInsets();
+  const systemReduce = useReducedMotion();
   const { speed, reducedMotion } = useAnimationSettings();
-  const calm = reducedMotion || speed === "off";
-  const [dragY] = useState(() => new Animated.Value(0));
+  const calm = systemReduce || reducedMotion || speed === "off";
+  const dragY = useSharedValue(0);
   const [wasVisible, setWasVisible] = useState(visible);
   const [dismissed, setDismissed] = useState(false);
   if (visible !== wasVisible) {
@@ -778,57 +859,72 @@ export function Sheet({ visible, onClose, title, subtitle, headerAction, body, c
     if (visible) setDismissed(false);
   }
   useEffect(() => {
-    if (visible) dragY.setValue(0);
+    if (visible) dragY.value = 0;
   }, [visible, dragY]);
   useEffect(() => {
     if (dismissed && visible) onClose();
   }, [dismissed, visible, onClose]);
-  const swipe = useMemo(() => {
-    const downward = (g: { dx: number; dy: number }) => g.dy > 6 && g.dy > Math.abs(g.dx);
-    const native = Platform.OS !== "web";
-    return PanResponder.create({
-      onMoveShouldSetPanResponder: (_, g) => downward(g),
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderMove: (_, g) => dragY.setValue(Math.max(0, g.dy)),
-      onPanResponderRelease: (_, g) => {
-        if (g.dy > 80 || g.vy > 0.6) {
-          if (calm) { setDismissed(true); return; }
-          Animated.timing(dragY, { toValue: 420, duration: 150, useNativeDriver: native }).start(() => setDismissed(true));
-        } else if (calm) {
-          dragY.setValue(0);
+  const dismiss = useCallback(() => {
+    setDismissed(true);
+  }, []);
+  const panGesture = useMemo(() => (
+    Gesture.Pan()
+      .activeOffsetY(6)
+      .onUpdate((event) => {
+        "worklet";
+        setShared(dragY, event.translationY < 0 ? event.translationY * 0.15 : event.translationY);
+      })
+      .onEnd((event) => {
+        "worklet";
+        if (event.translationY > 80 || event.velocityY > 600) {
+          if (calm) {
+            runOnJS(dismiss)();
+            return;
+          }
+          setShared(dragY, withTiming(420, { duration: 150, easing: Easing.out(Easing.cubic) }, (finished) => {
+            if (finished) runOnJS(dismiss)();
+          }));
         } else {
-          Animated.spring(dragY, { toValue: 0, useNativeDriver: native }).start();
+          setShared(dragY, calm ? 0 : withSpring(0, { damping: 24, stiffness: 320 }));
         }
-      },
-      onPanResponderTerminate: () => (calm ? dragY.setValue(0) : Animated.spring(dragY, { toValue: 0, useNativeDriver: native }).start()),
-    });
-  }, [dragY, calm]);
+      })
+  ), [calm, dragY, dismiss]);
+  const sheetAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: dragY.value }],
+  }));
+  const backdropAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: Math.max(0, 1 - Math.max(0, dragY.value) / 360),
+  }));
   return (
     // Translucent bars give the keyboard controller correct coordinates inside an edge-to-edge Modal.
     <Modal visible={visible} transparent animationType={calm ? "none" : speed === "fast" ? "fade" : "slide"} onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-      <KeyboardLift style={styles.flexFill}>
-        <View style={[styles.sheetBackdrop, compact && styles.compactSheetBackdrop, { paddingTop: insets.top + 12 }]}>
-          {/* A sibling of the sheet, not its parent: content inside a button breaks screen readers and web. */}
-          <Pressable accessibilityRole="button" accessibilityLabel={t("common.close")} style={StyleSheet.absoluteFill} onPress={onClose} />
-          <Animated.View style={[styles.sheet, { backgroundColor: palette.surface, borderTopColor: ink, paddingBottom: insets.bottom + 20, maxHeight: "100%", transform: [{ translateY: dragY }] }]}>
-            <View {...swipe.panHandlers} collapsable={false}>
-              {compact ? null : <View style={[styles.sheetHandle, { backgroundColor: palette.border }]} />}
-              <View style={styles.sheetHeading}>
-                <View style={styles.sheetTitleBlock}>
-                  <Heading style={[styles.sheetTitle, compact && styles.compactSheetTitle]}>{title}</Heading>
-                  {subtitle ? <Text style={[styles.sheetSubtitle, compact && styles.compactSheetSubtitle, { color: palette.textMuted }]}>{subtitle}</Text> : null}
+      <GestureHandlerRootView style={styles.flexFill}>
+        <KeyboardLift style={styles.flexFill}>
+          <Animated.View style={[styles.sheetBackdrop, compact && styles.compactSheetBackdrop, { paddingTop: insets.top + 12 }, backdropAnimatedStyle]}>
+            {/* A sibling of the sheet, not its parent: content inside a button breaks screen readers and web. */}
+            <Pressable accessibilityRole="button" accessibilityLabel={t("common.close")} style={StyleSheet.absoluteFill} onPress={onClose} />
+            <Animated.View style={[styles.sheet, { backgroundColor: palette.surface, borderTopColor: ink, paddingBottom: insets.bottom + 20, maxHeight: "100%" }, sheetAnimatedStyle]}>
+              <GestureDetector gesture={panGesture}>
+                <View collapsable={false}>
+                  {compact ? null : <View style={[styles.sheetHandle, { backgroundColor: palette.border }]} />}
+                  <View style={styles.sheetHeading}>
+                    <View style={styles.sheetTitleBlock}>
+                      <Heading style={[styles.sheetTitle, compact && styles.compactSheetTitle]}>{title}</Heading>
+                      {subtitle ? <Text style={[styles.sheetSubtitle, compact && styles.compactSheetSubtitle, { color: palette.textMuted }]}>{subtitle}</Text> : null}
+                    </View>
+                    {headerAction}
+                    {compact ? null : <IconButton icon="close" label={t("common.close")} tone="plain" onPress={onClose} />}
+                  </View>
                 </View>
-                {headerAction}
-                {compact ? null : <IconButton icon="close" label={t("common.close")} tone="plain" onPress={onClose} />}
-              </View>
-            </View>
-            <ScrollView nestedScrollEnabled bounces={false} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.sheetContent}>
-              {body ? <Body>{body}</Body> : null}
-              <View style={styles.sheetActions}>{children}</View>
-            </ScrollView>
+              </GestureDetector>
+              <ScrollView nestedScrollEnabled bounces={false} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.sheetContent}>
+                {body ? <Body>{body}</Body> : null}
+                <View style={styles.sheetActions}>{children}</View>
+              </ScrollView>
+            </Animated.View>
           </Animated.View>
-        </View>
-      </KeyboardLift>
+        </KeyboardLift>
+      </GestureHandlerRootView>
     </Modal>
   );
 }
@@ -987,8 +1083,9 @@ export function Toast({ message, actionLabel, onAction, onHide, bottomOffset = 0
   const styles = useScaledStyles(baseStyles);
   const { palette } = useTheme();
   const insets = useAppInsets();
+  const systemReduce = useReducedMotion();
   const { reducedMotion, speed } = useAnimationSettings();
-  const calm = reducedMotion || speed === "off";
+  const calm = systemReduce || reducedMotion || speed === "off";
   // Dismissed (swiped, timed out or escaped) for the message on screen; a new message starts fresh. This is state,
   // not a call to onHide: screens pass a new onHide on every render (a running clock renders four times a second),
   // and depending on it would restart the timer and rebuild the swipe mid-drag.
@@ -1003,48 +1100,70 @@ export function Toast({ message, actionLabel, onAction, onHide, bottomOffset = 0
   }, [message]);
   // Every toast can be swiped away sideways (or flicked); a short drag springs back. It takes a sideways move
   // before the action button or a scrolling parent does, and keeps it until the finger lifts.
-  const [drag] = useState(() => new Animated.Value(0));
-  useEffect(() => { drag.setValue(0); }, [message, drag]);
-  const swipe = useMemo(() => {
-    const sideways = (g: { dx: number; dy: number }) => Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy);
-    const native = Platform.OS !== "web";
-    return PanResponder.create({
-      // Claimed at the touch start too (the action button, deeper, still gets its own taps first): on web a drag
-      // that nobody claims at once becomes a text selection and never reaches the move handlers.
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: (_, g) => sideways(g),
-      onMoveShouldSetPanResponderCapture: (_, g) => sideways(g),
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderMove: (_, g) => drag.setValue(g.dx),
-      onPanResponderRelease: (_, g) => {
-        if (Math.abs(g.dx) > 80 || Math.abs(g.vx) > 0.6) {
-          if (calm) { setGone(true); return; }
-          Animated.timing(drag, { toValue: Math.sign(g.dx || g.vx) * 500, duration: 150, useNativeDriver: native }).start(() => setGone(true));
-        } else if (calm) {
-          drag.setValue(0);
+  const dragX = useSharedValue(0);
+  const enterY = useSharedValue(calm ? 0 : 16);
+  const enterOpacity = useSharedValue(calm ? 1 : 0);
+  useEffect(() => {
+    dragX.value = 0;
+    if (message === null) return;
+    if (calm) {
+      enterY.value = 0;
+      enterOpacity.value = 1;
+      return;
+    }
+    enterY.value = 16;
+    enterOpacity.value = 0;
+    enterY.value = withSpring(0, { damping: 24, stiffness: 320 });
+    enterOpacity.value = withTiming(1, { duration: 160, easing: Easing.out(Easing.cubic) });
+  }, [message, calm, dragX, enterY, enterOpacity]);
+  const dismiss = useCallback(() => {
+    setGone(true);
+  }, []);
+  const panGesture = useMemo(() => (
+    Gesture.Pan()
+      .activeOffsetX([-8, 8])
+      .failOffsetY([-12, 12])
+      .onUpdate((event) => {
+        "worklet";
+        setShared(dragX, event.translationX);
+      })
+      .onEnd((event) => {
+        "worklet";
+        if (Math.abs(event.translationX) > 80 || Math.abs(event.velocityX) > 600) {
+          if (calm) {
+            runOnJS(dismiss)();
+            return;
+          }
+          const dir = event.translationX !== 0 ? Math.sign(event.translationX) : Math.sign(event.velocityX || 1);
+          setShared(dragX, withTiming(dir * 500, { duration: 150, easing: Easing.out(Easing.cubic) }, (finished) => {
+            if (finished) runOnJS(dismiss)();
+          }));
         } else {
-          Animated.spring(drag, { toValue: 0, useNativeDriver: native }).start();
+          setShared(dragX, calm ? 0 : withSpring(0, { damping: 24, stiffness: 320 }));
         }
-      },
-      onPanResponderTerminate: () => (calm ? drag.setValue(0) : Animated.spring(drag, { toValue: 0, useNativeDriver: native }).start()),
-    });
-  }, [drag, calm]);
+      })
+  ), [calm, dragX, dismiss]);
+  const toastAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: dragX.value }, { translateY: enterY.value }],
+    opacity: enterOpacity.value * Math.max(0.2, 1 - (Math.abs(dragX.value) / 300) * 0.8),
+  }));
   if (message === null) return null;
   return (
-    <Animated.View
-      {...swipe.panHandlers}
-      accessibilityLiveRegion="polite"
-      accessibilityActions={[{ name: "escape", label: "dismiss" }]}
-      onAccessibilityEscape={() => setGone(true)}
-      style={[styles.toast, { bottom: insets.bottom + 16 + bottomOffset, backgroundColor: palette.text, borderColor: palette.surface, transform: [{ translateX: drag }], opacity: drag.interpolate({ inputRange: [-300, 0, 300], outputRange: [0.2, 1, 0.2] }) }]}
-    >
-      <Text style={[styles.toastText, { color: palette.background }]}>{message}</Text>
-      {actionLabel && onAction ? (
-        <Pressable accessibilityRole="button" hitSlop={10} onPress={() => { tapFeedback(); onAction(); onHide(); }} style={styles.toastAction}>
-          <Text style={[styles.toastActionText, { color: palette.accentSoft }]}>{actionLabel}</Text>
-        </Pressable>
-      ) : null}
-    </Animated.View>
+    <GestureDetector gesture={panGesture}>
+      <Animated.View
+        accessibilityLiveRegion="polite"
+        accessibilityActions={[{ name: "escape", label: "dismiss" }]}
+        onAccessibilityEscape={() => setGone(true)}
+        style={[styles.toast, { bottom: insets.bottom + 16 + bottomOffset, backgroundColor: palette.text, borderColor: palette.surface }, toastAnimatedStyle]}
+      >
+        <Text style={[styles.toastText, { color: palette.background }]}>{message}</Text>
+        {actionLabel && onAction ? (
+          <Pressable accessibilityRole="button" hitSlop={10} onPress={() => { tapFeedback("light"); onAction(); onHide(); }} style={styles.toastAction}>
+            <Text style={[styles.toastActionText, { color: palette.accentSoft }]}>{actionLabel}</Text>
+          </Pressable>
+        ) : null}
+      </Animated.View>
+    </GestureDetector>
   );
 }
 
@@ -1154,7 +1273,8 @@ const baseStyles = StyleSheet.create({
   menuSwitch: { width: 44, height: 26, borderRadius: radii.control, padding: 3, justifyContent: "center" },
   menuSwitchKnob: { width: 20, height: 20, borderRadius: radii.small },
   menuGrid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
-  menuTile: { flexGrow: 0, flexBasis: "31.5%", minHeight: 64, borderRadius: radii.surface, paddingHorizontal: spacing.sm, paddingVertical: spacing.sm, alignItems: "center", justifyContent: "center", gap: spacing.xs },
+  menuTile: { flexGrow: 0, flexBasis: "31.5%", minHeight: 64, borderRadius: radii.surface, overflow: "hidden" },
+  menuTileInner: { flex: 1, width: "100%", paddingHorizontal: spacing.sm, paddingVertical: spacing.sm, alignItems: "center", justifyContent: "center", gap: spacing.xs },
   menuTileLarge: { flexBasis: "48%" },
   menuTileLabel: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 17, textAlign: "center" },
   sheetContent: { gap: 10 },
@@ -1205,7 +1325,8 @@ const baseStyles = StyleSheet.create({
   empty: { borderWidth: 1, borderRadius: radii.surface, padding: spacing.lg, alignItems: "center", gap: spacing.md },
   emptyIcon: { width: 44, height: 44, borderWidth: 1, borderRadius: radii.control, alignItems: "center", justifyContent: "center", marginBottom: 4 },
   center: { textAlign: "center" },
-  segment: { flexDirection: "row", borderRadius: radii.surface, borderWidth: 1, padding: 4, gap: 4 },
+  segment: { position: "relative", flexDirection: "row", borderRadius: radii.surface, borderWidth: 1, padding: 4, gap: 4 },
+  segmentIndicator: { position: "absolute", left: 4, top: 4, bottom: 4, borderRadius: radii.control },
   segmentOption: { flex: 1, minWidth: 0, minHeight: 44, paddingHorizontal: 6, paddingVertical: 10, alignItems: "center", justifyContent: "center", borderRadius: radii.control },
   segmentWrap: { flexWrap: "wrap" },
   segmentHalf: { flexBasis: "47%", flexGrow: 1 },

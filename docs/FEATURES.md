@@ -69,7 +69,7 @@
 ## 3. Workout Recap, Past Workout Editing & Prescription Sync
 
 - **Workout Recap** (`WorkoutRecap.tsx`, `app/workout/summary/[id].tsx`, `app/workout/recap/[id].tsx`):
-  - Post-workout summary (`mode="finish"`) and log recap (`mode="log"`): total reps/volume/duration, average RPE/form/ROM, PRs (`set`, `volume`, `sameLoad`, `distance`) with staggered entrance (`Arrive`) and left accent highlights, improvements vs last time, per-exercise drill-down (`app/workout/entry/[entryId].tsx`), share card (`app/workout/share/[id].tsx`).
+  - Post-workout summary (`mode="finish"`) and log recap (`mode="log"`): total reps/volume/duration, average RPE/form/ROM, PRs (`set`, `volume`, `sameLoad`, `distance`) with staggered kinetic reveal (`RecordReveal`) and left accent highlights, improvements vs last time, per-exercise drill-down (`app/workout/entry/[entryId].tsx`), share card (`app/workout/share/[id].tsx`).
   - The workout and exercise recaps refresh when you return from editing. Record names and values wrap onto separate lines at large text sizes.
   - In `mode="finish"`, automatically prompts `PrescriptionSyncSheet` (`mode="structure"`) if the finished workout structurally differs from its referenced prescribed workout.
 - **Past Workout Editor** (`app/workout/history/[id].tsx`):

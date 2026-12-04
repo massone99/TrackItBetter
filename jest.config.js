@@ -4,5 +4,6 @@ process.env.EXPO_PUBLIC_USE_RN_FETCH = "1";
 
 module.exports = {
   preset: "jest-expo",
+  setupFiles: ["./jest.setup.js"],
   testPathIgnorePatterns: ["/node_modules/", "/.expo/"],
 };

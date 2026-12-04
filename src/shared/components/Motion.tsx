@@ -1,19 +1,68 @@
-import { useEffect, useState, type PropsWithChildren, type ReactNode } from 'react';
-import { Animated, Easing, Platform, Pressable, StyleSheet, View, type AccessibilityState, type StyleProp, type ViewStyle } from 'react-native';
+import { useCallback, useEffect, type PropsWithChildren, type ReactNode } from 'react';
+import { Pressable, StyleSheet, View, type AccessibilityState, type StyleProp, type ViewStyle } from 'react-native';
+import Animated, {
+  Easing,
+  cancelAnimation,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withRepeat,
+  withSpring,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
 import { useAnimationSettings } from '../settings/AnimationProvider';
 import { radii } from '../theme/tokens';
 import { tapFeedback } from './ui';
 
+const easeOutExpo = () => Easing.bezier?.(0.22, 1, 0.36, 1) ?? Easing.out(Easing.cubic);
+const PRESS_SPRING = { damping: 22, stiffness: 420, mass: 0.55 } as const;
+const REVEAL_SPRING = { damping: 26, stiffness: 280, mass: 0.85 } as const;
+
 function useMotionConfig() {
+  const systemReduce = useReducedMotion();
   const { speed, reducedMotion } = useAnimationSettings();
-  const calm = reducedMotion || speed === 'off';
+  const calm = systemReduce || reducedMotion || speed === 'off';
   const factor = speed === 'fast' ? 0.55 : 1;
-  return { calm, factor, native: Platform.OS !== 'web' };
+  return { calm, factor };
+}
+
+function setShared<V>(shared: SharedValue<V>, value: V): void {
+  shared.value = value;
+}
+
+/**
+ * Tactile UI-thread spring press hook for buttons, chips, and interactive rows.
+ * Returns static identity when reduced motion or animation speed "off" is active.
+ */
+export function useSpringPress(scaleTo = 0.975) {
+  const { calm } = useMotionConfig();
+  const scale = useSharedValue(1);
+
+  const onPressIn = useCallback(() => {
+    if (calm) return;
+    setShared(scale, withSpring(scaleTo, PRESS_SPRING));
+  }, [calm, scale, scaleTo]);
+
+  const onPressOut = useCallback(() => {
+    if (calm) {
+      setShared(scale, 1);
+      return;
+    }
+    setShared(scale, withSpring(1, PRESS_SPRING));
+  }, [calm, scale]);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: calm ? 1 : scale.value }],
+  }));
+
+  return { animatedStyle, onPressIn, onPressOut };
 }
 
 /**
  * Choreographed entrance: slides up slightly while fading and settling into scale 1.
- * Respects reduced motion and animation speed preferences.
+ * Runs on the UI thread via Reanimated 4 and respects reduced motion.
  */
 export function StaggerReveal({
   children,
@@ -21,53 +70,40 @@ export function StaggerReveal({
   distance = 14,
   style,
 }: PropsWithChildren<{ delay?: number; distance?: number; style?: StyleProp<ViewStyle> }>) {
-  const { calm, factor, native } = useMotionConfig();
-  const [opacity] = useState(() => new Animated.Value(calm ? 1 : 0));
-  const [translateY] = useState(() => new Animated.Value(calm ? 0 : distance));
-  const [scale] = useState(() => new Animated.Value(calm ? 1 : 0.985));
+  const { calm, factor } = useMotionConfig();
+  const opacity = useSharedValue(calm ? 1 : 0);
+  const translateY = useSharedValue(calm ? 0 : distance);
+  const scale = useSharedValue(calm ? 1 : 0.985);
 
   useEffect(() => {
     if (calm) {
-      opacity.setValue(1);
-      translateY.setValue(0);
-      scale.setValue(1);
+      opacity.value = 1;
+      translateY.value = 0;
+      scale.value = 1;
       return;
     }
-    const anim = Animated.parallel([
-      Animated.timing(opacity, {
-        toValue: 1,
-        duration: Math.round(280 * factor),
-        delay: Math.round(delay * factor),
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: native,
-      }),
-      Animated.spring(translateY, {
-        toValue: 0,
-        delay: Math.round(delay * factor),
-        friction: 8,
-        tension: 90,
-        useNativeDriver: native,
-      }),
-      Animated.spring(scale, {
-        toValue: 1,
-        delay: Math.round(delay * factor),
-        friction: 8,
-        tension: 90,
-        useNativeDriver: native,
-      }),
-    ]);
-    anim.start();
-    return () => anim.stop();
-  }, [calm, factor, native, delay, opacity, translateY, scale]);
+    const wait = Math.round(delay * factor);
+    const fade = withTiming(1, { duration: Math.round(240 * factor), easing: easeOutExpo() });
+    const slide = withSpring(0, REVEAL_SPRING);
+    const settle = withSpring(1, REVEAL_SPRING);
+    opacity.value = wait > 0 ? withDelay(wait, fade) : fade;
+    translateY.value = wait > 0 ? withDelay(wait, slide) : slide;
+    scale.value = wait > 0 ? withDelay(wait, settle) : settle;
+  }, [calm, factor, delay, opacity, translateY, scale]);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [{ translateY: translateY.value }, { scale: scale.value }],
+  }));
 
   return (
-    <Animated.View style={[style, { opacity, transform: [{ translateY }, { scale }] }]}>
+    <Animated.View style={[style, animatedStyle]}>
       {children}
     </Animated.View>
   );
 }
 
-/** Smoothly fills a squared progress track from 0 to `progress` (0..1) with cubic easing. */
+/** Smoothly fills a squared progress track from 0 to `progress` (0..1) on the UI thread. */
 export function AnimatedProgressFill({
   progress,
   color,
@@ -82,70 +118,56 @@ export function AnimatedProgressFill({
   delay?: number;
 }) {
   const { calm, factor } = useMotionConfig();
-  const clamped = Math.max(0, Math.min(1, progress));
-  const [value] = useState(() => new Animated.Value(calm ? clamped : 0));
+  const clamped = Number.isFinite(progress) ? Math.max(0, Math.min(1, progress)) : 0;
+  const fill = useSharedValue(calm ? clamped : 0);
 
   useEffect(() => {
     if (calm) {
-      value.setValue(clamped);
+      fill.value = clamped;
       return;
     }
-    const anim = Animated.timing(value, {
-      toValue: clamped,
-      duration: Math.round(480 * factor),
-      delay: Math.round(delay * factor),
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    });
-    anim.start();
-    return () => anim.stop();
-  }, [calm, factor, clamped, delay, value]);
+    const wait = Math.round(delay * factor);
+    const anim = withTiming(clamped, { duration: Math.round(440 * factor), easing: easeOutExpo() });
+    fill.value = wait > 0 ? withDelay(wait, anim) : anim;
+  }, [calm, factor, clamped, delay, fill]);
 
-  const width = value.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0%', '100%'],
-  });
+  const fillStyle = useAnimatedStyle(() => ({
+    width: `${fill.value * 100}%`,
+  }));
 
   return (
     <View style={[styles.progressTrack, { height, backgroundColor: trackColor }]}>
-      <Animated.View style={[styles.progressFill, { width, backgroundColor: color }]} />
+      <Animated.View style={[styles.progressFill, { backgroundColor: color }, fillStyle]} />
     </View>
   );
 }
 
 /** Concentric live pulse indicator for an active workout in progress. */
 export function HeroLivePulse({ color }: { color: string }) {
-  const { calm, native } = useMotionConfig();
-  const [ringScale] = useState(() => new Animated.Value(1));
-  const [ringOpacity] = useState(() => new Animated.Value(0));
+  const { calm } = useMotionConfig();
+  const progress = useSharedValue(0);
 
   useEffect(() => {
     if (calm) {
-      ringScale.setValue(1);
-      ringOpacity.setValue(0);
+      cancelAnimation(progress);
+      progress.value = 0;
       return;
     }
-    ringScale.setValue(1);
-    ringOpacity.setValue(0.7);
-    const loop = Animated.loop(
-      Animated.parallel([
-        Animated.timing(ringScale, {
-          toValue: 2.1,
-          duration: 1400,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: native,
-        }),
-        Animated.timing(ringOpacity, {
-          toValue: 0,
-          duration: 1400,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: native,
-        }),
-      ]),
+    progress.value = 0;
+    progress.value = withRepeat(
+      withTiming(1, { duration: 1400, easing: Easing.out(Easing.cubic) }),
+      -1,
+      false,
     );
-    loop.start();
-    return () => loop.stop();
-  }, [calm, native, ringScale, ringOpacity]);
+    return () => {
+      cancelAnimation(progress);
+    };
+  }, [calm, progress]);
+
+  const ringStyle = useAnimatedStyle(() => ({
+    opacity: 0.7 * (1 - progress.value),
+    transform: [{ scale: 1 + 1.1 * progress.value }],
+  }));
 
   return (
     <View style={styles.pulseWrap}>
@@ -153,7 +175,8 @@ export function HeroLivePulse({ color }: { color: string }) {
         <Animated.View
           style={[
             styles.pulseRing,
-            { backgroundColor: color, opacity: ringOpacity, transform: [{ scale: ringScale }] },
+            { backgroundColor: color },
+            ringStyle,
           ]}
         />
       )}
@@ -176,30 +199,34 @@ export function AnimatedDayBadge({
   borderColor: string;
   children?: ReactNode;
 }) {
-  const { calm, factor, native } = useMotionConfig();
-  const [scale] = useState(() => new Animated.Value(calm ? 1 : 0.72));
+  const { calm, factor } = useMotionConfig();
+  const scale = useSharedValue(calm ? 1 : 0.9);
+  const opacity = useSharedValue(calm ? 1 : 0);
 
   useEffect(() => {
     if (calm) {
-      scale.setValue(1);
+      scale.value = 1;
+      opacity.value = 1;
       return;
     }
-    const anim = Animated.spring(scale, {
-      toValue: 1,
-      delay: Math.round(index * 45 * factor),
-      friction: 7,
-      tension: 130,
-      useNativeDriver: native,
-    });
-    anim.start();
-    return () => anim.stop();
-  }, [calm, factor, native, index, scale]);
+    const wait = Math.round(index * 40 * factor);
+    const spring = withSpring(1, { damping: 20, stiffness: 260, mass: 0.75 });
+    const fade = withTiming(1, { duration: Math.round(180 * factor), easing: easeOutExpo() });
+    scale.value = wait > 0 ? withDelay(wait, spring) : spring;
+    opacity.value = wait > 0 ? withDelay(wait, fade) : fade;
+  }, [calm, factor, index, scale, opacity]);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [{ scale: scale.value }],
+  }));
 
   return (
     <Animated.View
       style={[
         styles.dayDot,
-        { backgroundColor, borderColor, transform: [{ scale }] },
+        { backgroundColor, borderColor },
+        animatedStyle,
       ]}
     >
       {children}
@@ -226,42 +253,18 @@ export function SpringPress({
   accessibilityState?: AccessibilityState;
   disabled?: boolean;
 }>) {
-  const { calm, native } = useMotionConfig();
-  const [scale] = useState(() => new Animated.Value(1));
-
-  const pressIn = () => {
-    if (calm || disabled) return;
-    Animated.spring(scale, {
-      toValue: 0.975,
-      friction: 6,
-      tension: 260,
-      useNativeDriver: native,
-    }).start();
-  };
-
-  const pressOut = () => {
-    if (calm) {
-      scale.setValue(1);
-      return;
-    }
-    Animated.spring(scale, {
-      toValue: 1,
-      friction: 5,
-      tension: 240,
-      useNativeDriver: native,
-    }).start();
-  };
+  const { animatedStyle, onPressIn, onPressOut } = useSpringPress(0.975);
 
   return (
-    <Animated.View style={[style, { transform: [{ scale }] }]}>
+    <Animated.View style={[style, animatedStyle]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
         accessibilityHint={accessibilityHint}
         accessibilityState={accessibilityState}
         disabled={disabled}
-        onPressIn={pressIn}
-        onPressOut={pressOut}
+        onPressIn={disabled ? undefined : onPressIn}
+        onPressOut={onPressOut}
         onPress={() => {
           if (disabled) return;
           tapFeedback();

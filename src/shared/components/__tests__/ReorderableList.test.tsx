@@ -17,19 +17,6 @@ type CapturedGesture = {
 };
 const captured: CapturedGesture[] = [];
 
-jest.mock('react-native-reanimated', () => {
-  const { View: RNView } = jest.requireActual('react-native');
-  return {
-    __esModule: true,
-    default: { View: RNView, createAnimatedComponent: (component: unknown) => component },
-    useSharedValue: (initial: unknown) => ({ value: initial }),
-    useAnimatedStyle: (factory: () => object) => factory(),
-    withTiming: (value: unknown) => value,
-    withSpring: (value: unknown) => value,
-    Easing: { out: (fn: unknown) => fn, cubic: (x: number) => x },
-  };
-});
-
 jest.mock('react-native-gesture-handler', () => ({
   Gesture: {
     Pan: () => {

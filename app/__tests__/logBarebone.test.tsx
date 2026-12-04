@@ -20,22 +20,6 @@ jest.mock('../../src/shared/settings/preferences', () => {
   };
 });
 jest.mock('react-native-keyboard-controller', () => jest.requireActual('react-native-keyboard-controller/jest'));
-jest.mock('react-native-reanimated', () => {
-  const { View } = jest.requireActual('react-native');
-  return {
-    __esModule: true,
-    default: { View, createAnimatedComponent: (component: unknown) => component },
-    useSharedValue: (initial: unknown) => ({ value: initial }),
-    useAnimatedStyle: (factory: () => object) => factory(),
-    withTiming: (value: unknown) => value,
-    withSpring: (value: unknown) => value,
-    Easing: { out: (fn: unknown) => fn, cubic: (x: number) => x },
-  };
-});
-jest.mock('react-native-gesture-handler', () => {
-  const chain: object = new Proxy(() => chain, { get: () => () => chain });
-  return { Gesture: { Pan: () => chain }, GestureDetector: ({ children }: { children: unknown }) => children };
-});
 jest.mock('expo-router', () => {
   const React = jest.requireActual('react');
   return {
