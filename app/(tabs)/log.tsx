@@ -7,7 +7,8 @@ import { PastWorkoutFlow } from '../../src/features/session/PastWorkoutFlow';
 import { getActiveWorkout, listWorkoutsBetween, listWorkoutsPage, listWorkoutStarts } from '../../src/features/session/repository';
 import type { WorkoutHistoryItem } from '../../src/features/session/repository';
 import { WorkoutLogRow } from '../../src/features/session/WorkoutLogRow';
-import { ActionButton, Body, Card, Chip, EmptyState, Heading, IconButton, Label, PageHeading, Screen } from '../../src/shared/components/ui';
+import { displayWorkoutName } from '../../src/features/session/workoutName';
+import { ActionButton, Body, Card, Chip, EmptyState, Heading, IconButton, Label, PageHeading, Screen, TextField } from '../../src/shared/components/ui';
 import { LOG_BAREBONE_KEY } from '../../src/shared/settings/preferences';
 import { useBooleanPreference } from '../../src/shared/settings/useBooleanPreference';
 import { useTheme } from '../../src/shared/theme/ThemeProvider';
@@ -34,6 +35,7 @@ export default function LogScreen() {
   const [dayWorkouts, setDayWorkouts] = useState<WorkoutHistoryItem[] | null>(null);
   const [counts, setCounts] = useState<ReadonlyMap<string, number>>(new Map());
   const [pastOpen, setPastOpen] = useState(false);
+  const [query, setQuery] = useState('');
   const [barebone, toggleBarebone] = useBooleanPreference(LOG_BAREBONE_KEY, false);
   const [todayKey] = useState(() => dateKey(new Date()));
   // Date keys are YYYY-MM-DD, so they compare as strings.
@@ -76,13 +78,19 @@ export default function LogScreen() {
   };
 
   const calendarDays = monthOpen ? monthGrid(anchor) : weekOf(anchor);
+  const todayVisible = calendarDays.some((date) => dateKey(date) === todayKey);
   const locale = i18n.language.startsWith('it') ? 'it-IT' : 'en-US';
   const monthLabel = anchor.toLocaleDateString(locale, { month: 'long', year: 'numeric' });
   const weekdayLabels = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
   const step = (direction: 1 | -1) => setAnchor((current) => monthOpen
     ? new Date(current.getFullYear(), current.getMonth() + direction, 1)
     : new Date(current.getFullYear(), current.getMonth(), current.getDate() + 7 * direction));
-  const shown = selectedDate ? dayWorkouts ?? [] : workouts;
+  const needle = query.trim().toLocaleLowerCase();
+  const shown = selectedDate
+    ? dayWorkouts ?? []
+    : needle
+      ? workouts.filter((workout) => displayWorkoutName(workout.name, t('log.pastName')).toLocaleLowerCase().includes(needle))
+      : workouts;
   // Month headers over the rows, like the exercise history.
   const months = groupByMonth(shown, locale);
 
@@ -140,14 +148,58 @@ export default function LogScreen() {
                 );
               })}
             </View>
-            {selectedDate ? (
+            {selectedDate || !todayVisible ? (
               <View style={styles.calendarFooter}>
-                <Body>{new Date(`${selectedDate}T12:00:00`).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}</Body>
-                <Pressable accessibilityRole="button" hitSlop={12} onPress={() => setSelectedDate(null)}><Text style={[styles.clear, { color: palette.accentStrong }]}>{t('log.clearDate')}</Text></Pressable>
+                {selectedDate ? (
+                  <Body>{new Date(`${selectedDate}T12:00:00`).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}</Body>
+                ) : <View />}
+                <View style={styles.calendarFooterActions}>
+                  {!todayVisible ? (
+                    <Pressable accessibilityRole="button" hitSlop={12} onPress={() => { setAnchor(new Date()); setSelectedDate(null); }}>
+                      <Text style={[styles.clear, { color: palette.accentStrong }]}>{t('log.jumpToday')}</Text>
+                    </Pressable>
+                  ) : null}
+                  {selectedDate ? (
+                    <Pressable accessibilityRole="button" hitSlop={12} onPress={() => setSelectedDate(null)}>
+                      <Text style={[styles.clear, { color: palette.accentStrong }]}>{t('log.clearDate')}</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
               </View>
             ) : null}
           </Card>
-          {selectedDate && dayWorkouts && dayWorkouts.length === 0 ? <Body style={styles.center}>{t('log.noWorkoutsOnDate')}</Body> : null}
+          {!selectedDate ? (
+            <TextField
+              clearable
+              value={query}
+              onChangeText={setQuery}
+              placeholder={t('log.search')}
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="search"
+            />
+          ) : null}
+          {selectedDate && dayWorkouts && dayWorkouts.length === 0 ? (
+            <View style={styles.emptyDay}>
+              <Body style={styles.center}>{t('log.noWorkoutsOnDate')}</Body>
+              {!selectedIsFuture ? (
+                <ActionButton
+                  icon="time-outline"
+                  secondary
+                  label={t('log.addPastOnDate', { date: new Date(`${selectedDate}T12:00:00`).toLocaleDateString(locale, { day: 'numeric', month: 'short' }) })}
+                  onPress={() => setPastOpen(true)}
+                />
+              ) : null}
+            </View>
+          ) : null}
+          {!selectedDate && needle && shown.length === 0 ? (
+            <EmptyState
+              icon="search-outline"
+              title={t('programsList.noMatches')}
+              body={t('programsList.noMatchesBody')}
+              action={<ActionButton secondary label={t('compare.clearFilters')} onPress={() => setQuery('')} />}
+            />
+          ) : null}
           {shown.length > 0 ? (
             <View style={styles.viewBar}>
               <Chip icon="list-outline" label={t('programsList.barebone')} selected={barebone} onPress={() => toggleBarebone()} />
@@ -186,7 +238,9 @@ const baseStyles = StyleSheet.create({
   day: { width: '14.2857%', minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: radii.control },
   dayNumber: { fontFamily: fonts.medium, fontSize: 15 },
   dayDot: { width: 5, height: 5, borderRadius: 3, marginTop: 3 },
-  calendarFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 32, paddingHorizontal: 4 },
+  calendarFooter: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8, minHeight: 32, paddingHorizontal: 4 },
+  calendarFooterActions: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  emptyDay: { gap: 10 },
   clear: { fontFamily: fonts.semibold, fontSize: 14 },
   month: { gap: 6 },
   viewBar: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { TextInput } from '../../shared/components/AppTextInput';
 import { useAppInsets } from '../../shared/layout/useAppInsets';
-import { ActionButton, Body, Chip, Heading, Icon, IconButton, Label, ListRow, tapFeedback } from '../../shared/components/ui';
+import { ActionButton, Body, Chip, EmptyState, Heading, Icon, IconButton, Label, ListRow, tapFeedback } from '../../shared/components/ui';
 import { KeyboardScroll } from '../../shared/components/keyboard';
 import { iconForCategory } from '../../shared/components/categoryIcons';
 import { useTheme } from '../../shared/theme/ThemeProvider';
@@ -52,31 +52,32 @@ export function ExercisePicker({ visible, title, subtitle, initialCategory = nul
   const { speed, reducedMotion } = useAnimationSettings();
   const [query, setQuery] = useState(visible ? initialQuery : '');
   const [category, setCategory] = useState<string | null>(initialCategory);
+  const [favouritesOnly, setFavouritesOnly] = useState(false);
   const [choices, setChoices] = useState<ExerciseChoice[]>([]);
   const { grouping } = useExerciseGrouping();
   // Each opening starts from `initialQuery`, even when the last one was closed by another way.
   const [wasVisible, setWasVisible] = useState(visible);
   if (visible !== wasVisible) {
     setWasVisible(visible);
-    if (visible) { setQuery(initialQuery); setCategory(initialCategory); }
+    if (visible) { setQuery(initialQuery); setCategory(initialCategory); setFavouritesOnly(false); }
   }
 
   useEffect(() => {
     if (!visible) return;
     let mounted = true;
-    void listExercises({ query }).then((items) => {
+    void listExercises({ query, favouritesOnly }).then((items) => {
       if (mounted) setChoices(items.map(({ id, name, metric, category: itemCategory, extraCategories, level, movementGroup, movementTag, movementTags }) => ({ id, name, metric, category: itemCategory, extraCategories, level, movementGroup, movementTag, movementTags })));
     });
     return () => { mounted = false; };
-  }, [visible, query]);
+  }, [visible, query, favouritesOnly]);
 
   // Every opening starts from a clean search: leaving the picker clears what was typed.
-  const leave = (action: () => void) => () => { setQuery(''); setCategory(initialCategory); action(); };
+  const leave = (action: () => void) => () => { setQuery(''); setCategory(initialCategory); setFavouritesOnly(false); action(); };
   const filtered = useMemo(() => choices.filter((choice) => !include || include(choice)).filter((choice) => !category || choice.category === category || choice.extraCategories.includes(`"${category}"`)), [choices, include, category]);
   const sections = useMemo(() => groupExercises(filtered, grouping), [filtered, grouping]);
   // 40 exercises at a time; a new search or category starts from the top.
   const describe = (exercise: ExerciseChoice) => [t(`library.category.${exercise.category}`), t(`metric.${exercise.metric}`), exercise.level ? t('progression.level', { number: exercise.level }) : null, exerciseMovementTags(exercise).map((tag) => movementTagLabel(tag, t)).join(', ')].filter(Boolean).join(' · ');
-  const page = usePagedSections(sections, 40, `${query}:${category}:${JSON.stringify(grouping)}:${visible}`);
+  const page = usePagedSections(sections, 40, `${query}:${category}:${favouritesOnly}:${JSON.stringify(grouping)}:${visible}`);
 
   const filters = (
     <>
@@ -97,9 +98,11 @@ export function ExercisePicker({ visible, title, subtitle, initialCategory = nul
           onChangeText={setQuery}
           style={[styles.searchInput, { color: palette.text }]}
         />
+        {query.length > 0 ? <IconButton icon="close-circle" tone="plain" size={36} label={t('common.clear')} onPress={() => setQuery('')} /> : null}
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll} contentContainerStyle={styles.chips}>
         <Chip label={t('logger.filterAll')} selected={category === null} onPress={() => setCategory(null)} />
+        <Chip icon={favouritesOnly ? 'star' : 'star-outline'} label={t('library.favourites')} selected={favouritesOnly} onPress={() => setFavouritesOnly((current) => !current)} />
         {CATEGORIES.map((item) => <Chip key={item} label={t(`library.category.${item}`)} selected={category === item} onPress={() => setCategory(item)} />)}
       </ScrollView>
     </>
@@ -151,6 +154,14 @@ export function ExercisePicker({ visible, title, subtitle, initialCategory = nul
             />
             ))}
           </View>)}
+          {filtered.length === 0 && (query.trim().length > 0 || category !== null || favouritesOnly) ? (
+            <EmptyState
+              icon="search-outline"
+              title={t('library.empty')}
+              body={t('library.emptyBody')}
+              action={<ActionButton secondary label={t('compare.clearFilters')} onPress={() => { setQuery(''); setCategory(null); setFavouritesOnly(false); }} />}
+            />
+          ) : null}
           <ShowMore remaining={page.remaining} onPress={page.more} />
         </KeyboardScroll>
         {selected ? (

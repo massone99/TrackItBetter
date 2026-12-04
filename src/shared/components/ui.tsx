@@ -1040,30 +1040,48 @@ export function Toast({ message, actionLabel, onAction, onHide, bottomOffset = 0
   );
 }
 
-/** Labelled text input with an optional hint and error message. */
-export function TextField({ label, hint, error, style, multiline, onFocus, onBlur, ...props }: TextInputProps & { label?: string; hint?: string; error?: string | null }) {
+/** Labelled text input with an optional hint, error message, and inline clear button. */
+export function TextField({ label, hint, error, style, multiline, clearable = false, onFocus, onBlur, ...props }: TextInputProps & { label?: string; hint?: string; error?: string | null; clearable?: boolean }) {
   const styles = useScaledStyles(baseStyles);
+  const { t } = useTranslation();
   const { palette, layoutScale: scale } = useTheme();
   const [focused, setFocused] = useState(false);
   const ink = useInk();
+  const borderColor = error ? palette.warning : focused ? palette.accentStrong : ink;
+  const showClear = clearable && !multiline && typeof props.value === "string" && props.value.length > 0 && typeof props.onChangeText === "function";
+  const minHeight = Math.max(MIN_TOUCH_TARGET, multiline ? styles.inputMultiline.minHeight : styles.input.minHeight);
+
+  const input = (
+    <TextInput maxFontSizeMultiplier={MAX_FONT_SCALE}
+      accessibilityLabel={label ?? props.placeholder}
+      placeholderTextColor={palette.textMuted}
+      multiline={multiline}
+      textAlignVertical={multiline ? "top" : "center"}
+      {...props}
+      onFocus={(event) => { setFocused(true); onFocus?.(event); }}
+      onBlur={(event) => { setFocused(false); onBlur?.(event); }}
+      style={showClear ? [
+        styles.inputInner,
+        { color: palette.text, fontSize: 16 * scale },
+        style,
+      ] : [
+        styles.input,
+        multiline && styles.inputMultiline,
+        { minHeight, backgroundColor: palette.surface, borderColor, color: palette.text, fontSize: 16 * scale },
+        style,
+      ]}
+    />
+  );
+
   return (
     <View style={styles.field}>
       {label ? <Label>{label}</Label> : null}
-      <TextInput maxFontSizeMultiplier={MAX_FONT_SCALE}
-        accessibilityLabel={label ?? props.placeholder}
-        placeholderTextColor={palette.textMuted}
-        multiline={multiline}
-        textAlignVertical={multiline ? "top" : "center"}
-        {...props}
-        onFocus={(event) => { setFocused(true); onFocus?.(event); }}
-        onBlur={(event) => { setFocused(false); onBlur?.(event); }}
-        style={[
-          styles.input,
-          multiline && styles.inputMultiline,
-          { minHeight: Math.max(MIN_TOUCH_TARGET, multiline ? styles.inputMultiline.minHeight : styles.input.minHeight), backgroundColor: palette.surface, borderColor: error ? palette.warning : focused ? palette.accentStrong : ink, color: palette.text, fontSize: 16 * scale },
-          style,
-        ]}
-      />
+      {showClear ? (
+        <View style={[styles.inputWrap, { minHeight, backgroundColor: palette.surface, borderColor }]}>
+          {input}
+          <IconButton icon="close-circle" tone="plain" size={40} label={t("common.clear")} onPress={() => props.onChangeText?.("")} />
+        </View>
+      ) : input}
       {error ? <Text style={[styles.fieldNote, { color: palette.warning }]}>{error}</Text> : hint ? <Text style={[styles.fieldNote, { color: palette.textMuted }]}>{hint}</Text> : null}
     </View>
   );
@@ -1100,6 +1118,8 @@ const baseStyles = StyleSheet.create({
   stepperValue: { fontFamily: fonts.display, fontSize: 24, lineHeight: 30, minWidth: 52, textAlign: "center", fontVariant: ["tabular-nums"] },
   field: { gap: 6 },
   input: { minHeight: 48, borderRadius: radii.control, borderWidth: 1.5, paddingHorizontal: 14, paddingVertical: 10, fontFamily: fonts.body, fontSize: 16, outlineWidth: 0 },
+  inputWrap: { minHeight: 48, borderRadius: radii.control, borderWidth: 1.5, paddingLeft: 14, paddingRight: 4, flexDirection: "row", alignItems: "center", gap: 4 },
+  inputInner: { flex: 1, paddingVertical: 10, fontFamily: fonts.body, fontSize: 16, outlineWidth: 0 },
   inputMultiline: { minHeight: 72, paddingTop: 10, paddingBottom: 10 },
   fieldNote: { fontFamily: fonts.body, fontSize: 13, lineHeight: 18 },
   compactButton: { borderRadius: 4, paddingHorizontal: 12 },

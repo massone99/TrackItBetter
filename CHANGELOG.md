@@ -2,6 +2,14 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.84.6 - 2026-12-04
+
+- Added `clearable` inline clear button support to `TextField` and enabled clear buttons across `ProgramsView`, `LibraryView`, and `ExercisePicker` search inputs.
+- Added a Favourites filter chip and 1-tap empty-state filter reset to `ExercisePicker`.
+- Added clearable workout search, a 1-tap Jump to Today button when viewing other weeks/months, and inline past-workout logging on empty dates in the `Log` tab.
+- Upgraded `Progress` with staggered card entrances, a proportional weekly stimulus-zones bar, animated push/pull balance split bars, and a Start workout CTA in empty Personal Bests.
+- Added a 1-tap Light/Dark theme toggle in `Profile` and staggered group entrances, plus per-exercise completion progress strips in `WorkoutOverview`.
+
 ## 0.84.5 - 2026-12-04
 
 - Added reusable choreographed motion primitives (`StaggerReveal`, `AnimatedProgressFill`, `HeroLivePulse`, `AnimatedDayBadge`, `SpringPress`) in `Motion.tsx`, respecting animation speed and reduced motion.

@@ -83,37 +83,52 @@ export function WorkoutExerciseRow({ exercise, next, marker, expanded, onPress, 
     ].filter(Boolean).join(' · ');
   return (
     <View style={[styles.exerciseOuter, { borderColor: palette.border, backgroundColor: next ? palette.nextExercise : palette.surface }]}>
-      <Pressable accessibilityRole="button" accessibilityState={expanded === undefined ? undefined : { expanded }} aria-expanded={expanded}
-        accessibilityLabel={exercise.name}
-        accessibilityHint={[hint, exercise.notes, t('liveWorkout.count', { done, total: sets.length })].filter(Boolean).join(' · ')}
-        onLongPress={onLongPress ?? (() => {})}
-        accessibilityActions={onLongPress ? [{ name: 'longpress', label: t('logger.options') }] : undefined}
-        onAccessibilityAction={onLongPress ? (event) => { if (event.nativeEvent.actionName === 'longpress') onLongPress(); } : undefined}
-        delayLongPress={onLongPress ? 350 : 240}
-        onPress={() => { tapFeedback(); onPress(); }}
-        style={({ pressed }) => [styles.exercise, pressed && { opacity: 0.72 }]}>
-        {marker ? <Text style={[styles.smallMono, { color: palette.textMuted }]}>{marker}</Text> : null}
-        <View style={styles.flex}>
-          <Text style={styles.exerciseName}>{exercise.name}</Text>
-          {hint ? <Text style={[styles.hint, { color: next ? palette.accentStrong : palette.textMuted }]}>{hint}</Text> : null}
-          {exercise.notes ? (
-            <View style={styles.noteLine}>
-              <Icon name="document-text-outline" size={11} color={palette.accentStrong} />
-              <Text numberOfLines={1} style={[styles.notePreview, { color: palette.textMuted }]}>{exercise.notes}</Text>
-            </View>
-          ) : null}
-        </View>
-        <View style={styles.exerciseProgress}>
-          <Text style={[styles.exerciseCount, { color: finished ? palette.success : palette.text }]}>{done}/{sets.length}</Text>
-          {sets.length > 0 && sets.length <= 10 ? <View style={styles.ticks}>{sets.map((set) => (
-            <View key={set[0].id} style={[styles.tick, { backgroundColor: set.every((side) => side.completedAt) ? palette.success : next && set.some(({ id }) => id === open?.id) ? palette.accentStrong : palette.border }]} />
-          ))}</View> : null}
-        </View>
-        {onOptions ? null : <Icon name={expanded ? 'chevron-up' : 'chevron-forward'} size={15} color={palette.textMuted} />}
-      </Pressable>
-      {onOptions ? (
-        <View style={[styles.exerciseOptionsDivider, { borderLeftColor: palette.border }]}>
-          <IconButton icon="options-outline" tone="plain" label={t('simple.exerciseMenu', { name: exercise.name })} onPress={onOptions} />
+      <View style={styles.exerciseRowInner}>
+        <Pressable accessibilityRole="button" accessibilityState={expanded === undefined ? undefined : { expanded }} aria-expanded={expanded}
+          accessibilityLabel={exercise.name}
+          accessibilityHint={[hint, exercise.notes, t('liveWorkout.count', { done, total: sets.length })].filter(Boolean).join(' · ')}
+          onLongPress={onLongPress ?? (() => {})}
+          accessibilityActions={onLongPress ? [{ name: 'longpress', label: t('logger.options') }] : undefined}
+          onAccessibilityAction={onLongPress ? (event) => { if (event.nativeEvent.actionName === 'longpress') onLongPress(); } : undefined}
+          delayLongPress={onLongPress ? 350 : 240}
+          onPress={() => { tapFeedback(); onPress(); }}
+          style={({ pressed }) => [styles.exercise, pressed && { opacity: 0.72 }]}>
+          {marker ? <Text style={[styles.smallMono, { color: palette.textMuted }]}>{marker}</Text> : null}
+          <View style={styles.flex}>
+            <Text style={styles.exerciseName}>{exercise.name}</Text>
+            {hint ? <Text style={[styles.hint, { color: next ? palette.accentStrong : palette.textMuted }]}>{hint}</Text> : null}
+            {exercise.notes ? (
+              <View style={styles.noteLine}>
+                <Icon name="document-text-outline" size={11} color={palette.accentStrong} />
+                <Text numberOfLines={1} style={[styles.notePreview, { color: palette.textMuted }]}>{exercise.notes}</Text>
+              </View>
+            ) : null}
+          </View>
+          <View style={styles.exerciseProgress}>
+            <Text style={[styles.exerciseCount, { color: finished ? palette.success : palette.text }]}>{done}/{sets.length}</Text>
+            {sets.length > 0 && sets.length <= 10 ? <View style={styles.ticks}>{sets.map((set) => (
+              <View key={set[0].id} style={[styles.tick, { backgroundColor: set.every((side) => side.completedAt) ? palette.success : next && set.some(({ id }) => id === open?.id) ? palette.accentStrong : palette.border }]} />
+            ))}</View> : null}
+          </View>
+          {onOptions ? null : <Icon name={expanded ? 'chevron-up' : 'chevron-forward'} size={15} color={palette.textMuted} />}
+        </Pressable>
+        {onOptions ? (
+          <View style={[styles.exerciseOptionsDivider, { borderLeftColor: palette.border }]}>
+            <IconButton icon="options-outline" tone="plain" label={t('simple.exerciseMenu', { name: exercise.name })} onPress={onOptions} />
+          </View>
+        ) : null}
+      </View>
+      {done > 0 && sets.length > 0 ? (
+        <View style={styles.progressTrack} pointerEvents="none">
+          <View
+            style={[
+              styles.progressFill,
+              {
+                width: `${Math.min(100, Math.round((done / sets.length) * 100))}%`,
+                backgroundColor: finished ? palette.success : palette.accent,
+              },
+            ]}
+          />
         </View>
       ) : null}
     </View>
@@ -344,7 +359,10 @@ const baseStyles = StyleSheet.create({
   groupTitle: { fontFamily: fonts.display, fontSize: 21, lineHeight: 24 },
   nestedTitle: { fontFamily: fonts.semibold, fontSize: 13 },
   groupMenu: { minWidth: 48, minHeight: 48, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderRadius: 4 },
-  exerciseOuter: { flexDirection: 'row', alignItems: 'stretch', borderRadius: 4, borderWidth: 1, minHeight: 61, overflow: 'hidden' },
+  exerciseOuter: { borderRadius: 4, borderWidth: 1, minHeight: 61, overflow: 'hidden' },
+  exerciseRowInner: { flex: 1, flexDirection: 'row', alignItems: 'stretch' },
+  progressTrack: { width: '100%', height: 3 },
+  progressFill: { height: '100%' },
   exercise: { flex: 1, minWidth: 0, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 11, paddingVertical: 10 },
   exerciseOptionsDivider: { borderLeftWidth: StyleSheet.hairlineWidth, alignSelf: 'stretch', justifyContent: 'center', paddingHorizontal: 2 },
   flex: { flex: 1, minWidth: 0 },

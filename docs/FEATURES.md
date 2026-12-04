@@ -11,9 +11,9 @@
 - **5-tab bottom navigation** (`app/(tabs)/_layout.tsx`) with a persistent floating **ActiveWorkoutBanner** (`src/features/session/ActiveWorkoutBanner.tsx`) above the tab bar (or beside the rail on wide screens) whenever a workout is in progress and the user is on another tab:
   1. **Today** (`app/(tabs)/today.tsx`) — choreographed `StaggerReveal` entrance (`src/shared/components/Motion.tsx`), active workout hero with live concentric pulse (`HeroLivePulse`) or next prescribed workout in rotation, tonal quick-start pills, daily/weekly goals summary, weekly rhythm card with animated progress bar (`AnimatedProgressFill`) and staggered day badges (`AnimatedDayBadge`), dedicated repeat-last-workout row, and 2-column `SpringPress` quick-action grid (micro-session, bodyweight, mobility, 1RM estimator, pose).
   2. **Programs** (`app/(tabs)/programs.tsx`, `src/features/programs/list/ProgramsView.tsx`) — `ProgramHero` with cycle progress bar, search (`SEARCH_FROM = 6`), discipline chips, View sheet (status, category/author/cluster filters, sort, barebone mode, cluster grouping) with active-filter count badge and 1-tap dismissible active-filter chips, 1-tap row actions button (`ProgramRow.tsx`), and horizontal `SpringPress` template shelf (`app/programs/strength.tsx`, `app/programs/mobility.tsx`).
-  3. **Log** (`app/(tabs)/log.tsx`) — cursor-paged workout history (`listWorkoutsPage`), search/filter, past-workout creation (`PastWorkoutFlow.tsx`).
-  4. **Progress** (`app/(tabs)/progress.tsx`) — analytics hub: records, strength estimates, training stats, progressions, body & photos, pose analysis.
-  5. **Profile** (`app/(tabs)/profile.tsx`) — appearance, font, set layout, training defaults, equipment, reminders, backup/restore/import/reset.
+  3. **Log** (`app/(tabs)/log.tsx`) — cursor-paged workout history (`listWorkoutsPage`), clearable workout name search, 1-tap "Today" jump when viewing other weeks/months, inline empty-date past-workout logging, and past-workout creation (`PastWorkoutFlow.tsx`).
+  4. **Progress** (`app/(tabs)/progress.tsx`) — analytics hub with staggered entrances, proportional weekly stimulus-zone bar, animated push/pull balance split bars, records (with empty-state start CTA), strength estimates, training stats, progressions, body & photos, pose analysis.
+  5. **Profile** (`app/(tabs)/profile.tsx`) — staggered groups with 1-tap Light/Dark theme toggle in the header, appearance, font, set layout, training defaults, equipment, reminders, backup/restore/import/reset.
 - **Portrait-only** (`orientation: portrait` in `app.json`).
 - **Offline-first SQLite + Drizzle** (`src/db/schema.ts`, `src/db/migrations.ts`, `src/db/client.ts`).
 - **Bilingual UI (EN & IT)** (`src/shared/i18n/resources.ts`, enforced by `resources.test.ts`).
@@ -24,7 +24,7 @@
 ## 2. Live Workout Session (`app/workout/[id].tsx`)
 
 ### 2.1 Overview & Exercise Focus
-- Always opens in **Workout Overview** (`WorkoutOverview.tsx`) showing exercises grouped by blocks/custom groups/supersets, readiness check-in (sleep, energy, soreness 1–5), workout note, and resume/finish actions.
+- Always opens in **Workout Overview** (`WorkoutOverview.tsx`) showing exercises grouped by blocks/custom groups/supersets with per-exercise completion progress strips, readiness check-in (sleep, energy, soreness 1–5), workout note, and resume/finish actions.
 - **Direct long-press drag reordering** (`ReorderableList.tsx`): a simple long press on any movable exercise lifts it with spring scale/outline feedback, smooth spring neighbour shifts, slot-crossing haptics, and zero-flicker optimistic landing—directly from Workout Overview (no Edit toggle required), Past Workout Editor (`app/workout/history/[id].tsx`), Program Workout Editor (`app/program-workout.tsx`), Mobility Routine Editor (`app/mobility/routine/[id].tsx`), Progression Chain Detail (`app/chain/[id].tsx`), Program Builder (`app/program-builder.tsx`), and Band lists.
 - Tapping an exercise opens **Exercise Focus** with `ExerciseSwitcherBar` (showing per-exercise `done/total` progress bars on each chip) and horizontal swipe navigation (`ExerciseSwipeArea.tsx`).
 - Two live set-editor layouts (`FOCUS_MODE_KEY`):
@@ -98,7 +98,7 @@
   - Custom multi-session programs with rotation tracking, clusters/tags, prescribed sets/targets/load/RPE/rest/notes, and ready-made templates.
   - Editing a live workout never mutates the program unless the user explicitly accepts `PrescriptionSyncSheet` or `SaveToProgramSheet`.
 - **Exercise Library** (`src/features/exercises/`, `app/exercise/[id].tsx`, `app/exercise/new.tsx`, `app/exercise/history/[id].tsx`):
-  - Seeded calisthenics catalog + custom exercises creatable from any picker flow; hide/delete/transfer history (`lifecycle.ts`); form cues, muscles, reference video links, exercise images.
+  - Seeded calisthenics catalog + custom exercises creatable from any picker flow; clearable search and favourites filter + 1-tap empty-state reset in `LibraryView` and `ExercisePicker`; hide/delete/transfer history (`lifecycle.ts`); form cues, muscles, reference video links, exercise images.
 - **Equipment** (`src/features/equipment/`, `app/equipment.tsx`, `app/band-set/[id].tsx`, `app/band-order.tsx`):
   - Global apparatus list with per-exercise `apparatusAffectsDifficulty` flag (scopes comparisons & records to same apparatus).
   - Band sets, bands with optional min/max kg, 3-level tension, and global strength order (`compareBandHelp`).

@@ -166,6 +166,7 @@ export const materialIcons = {
   stop: "stop",
   sunny: "white-balance-sunny",
   "sunny-outline": "white-balance-sunny",
+  "moon-outline": "weather-night",
   "swap-horizontal": "swap-horizontal",
   "swap-horizontal-outline": "swap-horizontal",
   "swap-vertical-outline": "swap-vertical",

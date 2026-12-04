@@ -7,6 +7,7 @@ import { Text } from '../../src/shared/components/Text';
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
 import { ActionButton, Body, Card, Heading, Icon, Label, ListGroup, ListRow, Metric, PageHeading, Screen, SectionTitle } from '../../src/shared/components/ui';
+import { AnimatedProgressFill, StaggerReveal } from '../../src/shared/components/Motion';
 import { getProgressSnapshot } from '../../src/features/analytics/repository';
 import { readTrendChoice, selectTrends, writeTrendChoice, type TrendChoice } from '../../src/features/analytics/trendChoice';
 import { TrendSettings } from '../../src/features/analytics/TrendSettings';
@@ -49,7 +50,7 @@ export default function ProgressScreen() {
   return (
     <Screen>
       <PageHeading title={t('progress.title')} subtitle={t('progress.subtitle')} />
-      {snapshot ? <Card>
+      {snapshot ? <StaggerReveal delay={0}><Card>
         <SectionTitle title={t('progress.week')} />
         <View style={styles.metrics}>
           <Metric label={t('progress.sessions')} value={snapshot.weekSessions} />
@@ -59,15 +60,30 @@ export default function ProgressScreen() {
         {snapshot.weeklyZones.total > 0 ? (
           <View style={[styles.zoneRow, { borderTopColor: palette.border }]}>
             <Label>{t('progress.stimulusZones')}</Label>
+            <View style={[styles.zoneBar, { backgroundColor: palette.surfaceMuted }]}>
+              {snapshot.weeklyZones.strength > 0 ? <View style={{ flex: snapshot.weeklyZones.strength, backgroundColor: palette.accent }} /> : null}
+              {snapshot.weeklyZones.hypertrophy > 0 ? <View style={{ flex: snapshot.weeklyZones.hypertrophy, backgroundColor: palette.success }} /> : null}
+              {snapshot.weeklyZones.endurance > 0 ? <View style={{ flex: snapshot.weeklyZones.endurance, backgroundColor: palette.record }} /> : null}
+            </View>
             <View style={styles.zoneItems}>
-              <Text style={[styles.zoneText, { color: palette.textMuted }]}>{`${t('progress.zoneStrength')} ${snapshot.weeklyZones.strength}`}</Text>
-              <Text style={[styles.zoneText, { color: palette.textMuted }]}>{`${t('progress.zoneHypertrophy')} ${snapshot.weeklyZones.hypertrophy}`}</Text>
-              <Text style={[styles.zoneText, { color: palette.textMuted }]}>{`${t('progress.zoneEndurance')} ${snapshot.weeklyZones.endurance}`}</Text>
+              <View style={styles.zoneItem}>
+                <View style={[styles.zoneDot, { backgroundColor: palette.accent }]} />
+                <Text style={[styles.zoneText, { color: palette.textMuted }]}>{`${t('progress.zoneStrength')} ${snapshot.weeklyZones.strength}`}</Text>
+              </View>
+              <View style={styles.zoneItem}>
+                <View style={[styles.zoneDot, { backgroundColor: palette.success }]} />
+                <Text style={[styles.zoneText, { color: palette.textMuted }]}>{`${t('progress.zoneHypertrophy')} ${snapshot.weeklyZones.hypertrophy}`}</Text>
+              </View>
+              <View style={styles.zoneItem}>
+                <View style={[styles.zoneDot, { backgroundColor: palette.record }]} />
+                <Text style={[styles.zoneText, { color: palette.textMuted }]}>{`${t('progress.zoneEndurance')} ${snapshot.weeklyZones.endurance}`}</Text>
+              </View>
             </View>
           </View>
         ) : null}
-      </Card> : null}
+      </Card></StaggerReveal> : null}
       {snapshot?.mesocycle ? (
+        <StaggerReveal delay={60}>
         <Card style={snapshot.mesocycle.state === 'deload_window' ? { borderColor: palette.warning } : undefined}>
           <SectionTitle
             title={t('progress.mesocycleTitle')}
@@ -93,11 +109,14 @@ export default function ProgressScreen() {
                 : t('progress.mesocycleBuildingBody')}
           </Body>
         </Card>
+        </StaggerReveal>
       ) : null}
+      <StaggerReveal delay={120}>
       <ListGroup>
         <ListRow icon="stats-chart-outline" title={t('stats.open')} subtitle={t('stats.openBody')} onPress={() => router.push('/stats')} />
         <ListRow icon="bar-chart-outline" title={t('progress.stats')} onPress={() => router.push('/training-stats')} />
       </ListGroup>
+      </StaggerReveal>
       {snapshot ? <>
         {snapshot.weeklyBalance.totalSets > 0 && <Card>
           <SectionTitle
@@ -152,6 +171,7 @@ export default function ProgressScreen() {
           )) : <View style={styles.empty}>
             <Heading>{t('progress.emptyTitle')}</Heading>
             <Body>{t('progress.emptyBody')}</Body>
+            <ActionButton icon="play" label={t('common.startWorkout')} onPress={() => router.push({ pathname: '/workout/[id]', params: { id: 'new' } })} />
           </View>}
         </Card>
       </> : <Card style={styles.loadingCard}>
@@ -259,11 +279,15 @@ function VolumeMetric({ label, value, palette }: { label: string; value: string;
 
 function BalanceMetric({ label, first, second, palette }: { label: string; first: number; second: number; palette: ReturnType<typeof useTheme>['palette'] }) {
   const styles = useScaledStyles(baseStyles);
+  const total = first + second;
   const ratio = first === 0 && second === 0 ? '—' : second === 0 ? `${first} : 0` : `${(first / second).toFixed(1)} : 1`;
-  return <View style={[styles.balanceRow, { borderTopColor: palette.border }]}>
-    <Body style={styles.balanceLabel}>{label}</Body>
-    <Text style={[styles.balanceValue, { color: palette.text }]}>{ratio}</Text>
-    <Body style={styles.balanceCount}>{first} : {second}</Body>
+  return <View style={[styles.balanceBlock, { borderTopColor: palette.border }]}>
+    <View style={styles.balanceRow}>
+      <Body style={styles.balanceLabel}>{label}</Body>
+      <Text style={[styles.balanceValue, { color: palette.text }]}>{ratio}</Text>
+      <Body style={styles.balanceCount}>{first} : {second}</Body>
+    </View>
+    {total > 0 ? <AnimatedProgressFill progress={first / total} color={palette.accent} trackColor={palette.successSoft} height={5} /> : null}
   </View>;
 }
 
@@ -301,8 +325,11 @@ function BestRow({ best, label, palette }: { best: PersonalBest; label: string; 
 const baseStyles = StyleSheet.create({
   metrics: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
   metricDivider: { width: StyleSheet.hairlineWidth },
-  zoneRow: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10, gap: 6 },
+  zoneRow: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10, gap: 8 },
+  zoneBar: { height: 6, borderRadius: radii.pill, overflow: 'hidden', flexDirection: 'row' },
   zoneItems: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 4 },
+  zoneItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  zoneDot: { width: 7, height: 7, borderRadius: radii.pill },
   zoneText: { fontFamily: fonts.mono, fontSize: 13 },
   mesocycleHeadline: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 20 },
   customize: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 48 },
@@ -313,7 +340,8 @@ const baseStyles = StyleSheet.create({
   volumeValue: { fontFamily: fonts.display, fontSize: 26, lineHeight: 32, fontVariant: ['tabular-nums'] },
   volumeLabel: { fontSize: 14, lineHeight: 20 },
   // The ratio and count wrap under the pattern pair when the three do not fit on one line.
-  balanceRow: { minHeight: 48, borderTopWidth: StyleSheet.hairlineWidth, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  balanceBlock: { borderTopWidth: StyleSheet.hairlineWidth, paddingBottom: 8, gap: 4 },
+  balanceRow: { minHeight: 42, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   balanceLabel: { flexGrow: 1, flexShrink: 1, flexBasis: 150, fontSize: 13 },
   balanceValue: { minWidth: 54, textAlign: 'right', fontSize: 15, fontWeight: '800' },
   balanceCount: { minWidth: 52, textAlign: 'right', fontSize: 12 },

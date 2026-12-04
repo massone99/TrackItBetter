@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { TextInput } from '../../shared/components/AppTextInput';
 import type { Exercise } from '../../db/schema';
-import { ActionButton, Chip, EmptyState, Icon, Label, ListGroup, ListRow } from '../../shared/components/ui';
+import { ActionButton, Chip, EmptyState, Icon, IconButton, Label, ListGroup, ListRow } from '../../shared/components/ui';
 import { iconForCategory } from '../../shared/components/categoryIcons';
 import { useTheme } from '../../shared/theme/ThemeProvider';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
@@ -86,6 +86,7 @@ export function LibraryView() {
           placeholderTextColor={palette.textMuted}
           style={[styles.search, { color: palette.text }]}
         />
+        {query.length > 0 ? <IconButton icon="close-circle" tone="plain" size={36} label={t('common.clear')} onPress={() => setQuery('')} /> : null}
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categories} style={styles.chipRow}>
         <Chip icon={favouritesOnly ? 'star' : 'star-outline'} label={t('library.favourites')} selected={favouritesOnly} onPress={() => setFavouritesOnly(!favouritesOnly)} />

@@ -195,6 +195,7 @@ export function ProgramsView({ programs, savedClusters = [], recentNames, starti
 
       {searching ? (
         <TextField
+          clearable
           placeholder={t('programsList.search', { count: programs.length })}
           value={query}
           onChangeText={setQuery}
