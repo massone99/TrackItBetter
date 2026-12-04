@@ -2,6 +2,11 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.86.3 - 2026-12-04
+
+- Collapsed all 10 Performance Lab list sections by default with item counts, an Expand/Collapse all chip, and 6-item paging (`<Paged>`).
+- Excluded mobility exercises from Isometric Prilepin Targets (`computeIsometricPrilepinTargets`).
+
 ## 0.86.2 - 2026-12-04
 
 - Applied the app-wide compressed-list preference (`LIST_COMPRESSED_KEY`, default `true`) and added `?` explanatory sheets to all 12 sections of Performance Lab (`app/performance-lab.tsx`).

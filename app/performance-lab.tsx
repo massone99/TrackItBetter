@@ -1,18 +1,20 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { getPerformanceLabSnapshot, type PerformanceLabSnapshot } from '../src/features/analytics/performanceLab';
 import { openExercisePage } from '../src/features/exercises/openExercise';
 import { MOVEMENT_GROUPS } from '../src/features/exercises/movementCatalog';
 import { LoadError } from '../src/shared/components/LoadError';
 import { StaggerReveal } from '../src/shared/components/Motion';
+import { Paged } from '../src/shared/components/paging';
 import {
   ActionButton,
   Body,
   Card,
   Chip,
   EmptyState,
+  Icon,
   IconButton,
   Label,
   ListGroup,
@@ -23,11 +25,14 @@ import {
   SectionTitle,
   SegmentedControl,
   Sheet,
+  Text,
 } from '../src/shared/components/ui';
 import { LIST_COMPRESSED_KEY } from '../src/shared/settings/preferences';
 import { useBooleanPreference } from '../src/shared/settings/useBooleanPreference';
+import { useInk } from '../src/shared/theme/ink';
 import { useTheme } from '../src/shared/theme/ThemeProvider';
-import { radii, spacing } from '../src/shared/theme/tokens';
+import { MIN_TOUCH_TARGET, radii, spacing } from '../src/shared/theme/tokens';
+import { fonts } from '../src/shared/theme/typography';
 import { useScaledStyles } from '../src/shared/theme/useScaledStyles';
 
 type LabTab = 'og2' | 'volume' | 'diagnostics';
@@ -47,6 +52,50 @@ type PerfLabHelpTopic =
 
 const groupLabel = new Map<string, string>(MOVEMENT_GROUPS.map((g) => [g.id, g.label]));
 
+function CollapsibleLabSection({
+  title,
+  count,
+  expanded,
+  onToggle,
+  helpAction,
+  children,
+}: {
+  title: string;
+  count: number;
+  expanded: boolean;
+  onToggle: () => void;
+  helpAction: ReactNode;
+  children: ReactNode;
+}) {
+  const styles = useScaledStyles(baseStyles);
+  const { palette } = useTheme();
+  const ink = useInk();
+  return (
+    <View style={styles.collapsibleSection}>
+      <View style={[styles.collapsibleHeader, { borderBottomColor: ink }]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}
+          accessibilityLabel={`${title} (${count})`}
+          onPress={onToggle}
+          style={styles.collapsibleTap}
+        >
+          <Icon
+            name={expanded ? 'chevron-down' : 'chevron-forward'}
+            size={18}
+            color={palette.textMuted}
+          />
+          <Text style={[styles.collapsibleTitle, { color: palette.text }]}>
+            {`${title} (${count})`}
+          </Text>
+        </Pressable>
+        {helpAction}
+      </View>
+      {expanded ? children : null}
+    </View>
+  );
+}
+
 export default function PerformanceLabScreen() {
   const styles = useScaledStyles(baseStyles);
   const { t } = useTranslation();
@@ -56,6 +105,7 @@ export default function PerformanceLabScreen() {
   const [failed, setFailed] = useState(false);
   const [barebone, toggleBarebone] = useBooleanPreference(LIST_COMPRESSED_KEY, true);
   const [helpTopic, setHelpTopic] = useState<PerfLabHelpTopic | null>(null);
+  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
 
   const load = useCallback(() => {
     let active = true;
@@ -77,6 +127,45 @@ export default function PerformanceLabScreen() {
       onPress={() => setHelpTopic(topic)}
     />
   );
+
+  const isExpanded = (key: string) => Boolean(expandedSections[key]);
+  const toggleSection = (key: string) => {
+    setExpandedSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const tabSectionKeys: string[] =
+    snapshot == null
+      ? []
+      : tab === 'og2'
+        ? [
+            ...(snapshot.prilepinTargets.length > 0 ? ['prilepin'] : []),
+            ...(snapshot.progressionCoach.length > 0 ? ['coach'] : []),
+          ]
+        : tab === 'volume'
+          ? [
+              'effective',
+              'acwr',
+              ...(snapshot.rpeNormalized.length > 0 ? ['rpeIndex'] : []),
+              ...(snapshot.relativeStrength.length > 0 && snapshot.bodyweightKg ? ['relStrength'] : []),
+              'readiness',
+            ]
+          : [
+              'plateaus',
+              ...(snapshot.skillDropoff.length > 0 ? ['skill'] : []),
+              ...(snapshot.unilateralAsymmetry.length > 0 ? ['asym'] : []),
+            ];
+
+  const allTabExpanded =
+    tabSectionKeys.length > 0 && tabSectionKeys.every((key) => Boolean(expandedSections[key]));
+
+  const toggleAllTabSections = () => {
+    const nextValue = !allTabExpanded;
+    setExpandedSections((prev) => {
+      const next = { ...prev };
+      for (const key of tabSectionKeys) next[key] = nextValue;
+      return next;
+    });
+  };
 
   return (
     <Screen>
@@ -107,6 +196,14 @@ export default function PerformanceLabScreen() {
               selected={barebone}
               onPress={() => toggleBarebone()}
             />
+            {tabSectionKeys.length > 0 ? (
+              <Chip
+                icon={allTabExpanded ? 'chevron-up' : 'chevron-down'}
+                label={t(allTabExpanded ? 'perfLab.collapseAll' : 'perfLab.expandAll')}
+                selected={allTabExpanded}
+                onPress={toggleAllTabSections}
+              />
+            ) : null}
           </View>
 
           {tab === 'og2' ? (
@@ -166,53 +263,69 @@ export default function PerformanceLabScreen() {
 
               {snapshot.prilepinTargets.length > 0 ? (
                 <StaggerReveal delay={100}>
-                  <SectionTitle
+                  <CollapsibleLabSection
                     title={t('perfLab.prilepinTitle')}
-                    action={helpButton('prilepin', t('perfLab.prilepinTitle'))}
-                  />
-                  <ListGroup>
-                    {snapshot.prilepinTargets.map((item) => (
-                      <ListRow
-                        key={item.exerciseId}
-                        icon={barebone ? undefined : 'timer-outline'}
-                        title={item.exerciseName}
-                        subtitle={barebone ? undefined : t('perfLab.prilepinSub', {
-                          max: item.prescription.maxHoldSec,
-                          hold: item.prescription.prilepin.holdSec,
-                          sets: item.prescription.prilepin.sweetSpotSets,
-                          total: item.prescription.prilepin.totalSec,
-                          sixty: item.prescription.sixtySecond.holdSec,
-                          sixtySets: item.prescription.sixtySecond.sets,
-                        })}
-                        onPress={() => openExercisePage(item.exerciseId)}
-                      />
-                    ))}
-                  </ListGroup>
+                    count={snapshot.prilepinTargets.length}
+                    expanded={isExpanded('prilepin')}
+                    onToggle={() => toggleSection('prilepin')}
+                    helpAction={helpButton('prilepin', t('perfLab.prilepinTitle'))}
+                  >
+                    <Paged items={snapshot.prilepinTargets} pageSize={6}>
+                      {(shown) => (
+                        <ListGroup>
+                          {shown.map((item) => (
+                            <ListRow
+                              key={item.exerciseId}
+                              icon={barebone ? undefined : 'timer-outline'}
+                              title={item.exerciseName}
+                              subtitle={barebone ? undefined : t('perfLab.prilepinSub', {
+                                max: item.prescription.maxHoldSec,
+                                hold: item.prescription.prilepin.holdSec,
+                                sets: item.prescription.prilepin.sweetSpotSets,
+                                total: item.prescription.prilepin.totalSec,
+                                sixty: item.prescription.sixtySecond.holdSec,
+                                sixtySets: item.prescription.sixtySecond.sets,
+                              })}
+                              onPress={() => openExercisePage(item.exerciseId)}
+                            />
+                          ))}
+                        </ListGroup>
+                      )}
+                    </Paged>
+                  </CollapsibleLabSection>
                 </StaggerReveal>
               ) : null}
 
               {snapshot.progressionCoach.length > 0 ? (
                 <StaggerReveal delay={140}>
-                  <SectionTitle
+                  <CollapsibleLabSection
                     title={t('perfLab.coachTitle')}
-                    action={helpButton('coach', t('perfLab.coachTitle'))}
-                  />
-                  <ListGroup>
-                    {snapshot.progressionCoach.map((hint) => (
-                      <ListRow
-                        key={hint.exerciseId}
-                        icon={barebone ? undefined : (hint.confidence === 'ready' ? 'trending-up' : 'refresh-outline')}
-                        tint={barebone ? undefined : (hint.confidence === 'ready' ? palette.success : palette.record)}
-                        title={hint.exerciseName}
-                        subtitle={barebone ? undefined : t('perfLab.coachSub', {
-                          last: hint.lastSummary,
-                          next: hint.nextTarget,
-                          method: t(`perfLab.methods.${hint.method}`),
-                        })}
-                        onPress={() => openExercisePage(hint.exerciseId)}
-                      />
-                    ))}
-                  </ListGroup>
+                    count={snapshot.progressionCoach.length}
+                    expanded={isExpanded('coach')}
+                    onToggle={() => toggleSection('coach')}
+                    helpAction={helpButton('coach', t('perfLab.coachTitle'))}
+                  >
+                    <Paged items={snapshot.progressionCoach} pageSize={6}>
+                      {(shown) => (
+                        <ListGroup>
+                          {shown.map((hint) => (
+                            <ListRow
+                              key={hint.exerciseId}
+                              icon={barebone ? undefined : (hint.confidence === 'ready' ? 'trending-up' : 'refresh-outline')}
+                              tint={barebone ? undefined : (hint.confidence === 'ready' ? palette.success : palette.record)}
+                              title={hint.exerciseName}
+                              subtitle={barebone ? undefined : t('perfLab.coachSub', {
+                                last: hint.lastSummary,
+                                next: hint.nextTarget,
+                                method: t(`perfLab.methods.${hint.method}`),
+                              })}
+                              onPress={() => openExercisePage(hint.exerciseId)}
+                            />
+                          ))}
+                        </ListGroup>
+                      )}
+                    </Paged>
+                  </CollapsibleLabSection>
                 </StaggerReveal>
               ) : null}
             </>
@@ -221,130 +334,170 @@ export default function PerformanceLabScreen() {
           {tab === 'volume' ? (
             <>
               <StaggerReveal delay={0}>
-                <SectionTitle
+                <CollapsibleLabSection
                   title={t('perfLab.effectiveTitle')}
-                  action={helpButton('effective', t('perfLab.effectiveTitle'))}
-                />
-                <ListGroup>
-                  {snapshot.effectiveSets.map((row) => (
-                    <ListRow
-                      key={row.group}
-                      icon={barebone ? undefined : 'layers-outline'}
-                      tint={barebone ? undefined : (row.zone === 'optimal' ? palette.success : row.zone === 'high' ? palette.warning : palette.accent)}
-                      title={renderGroupName(row.group)}
-                      subtitle={barebone ? undefined : t('perfLab.effectiveSub', {
-                        hard: row.hardSets7d,
-                        total: row.totalSets7d,
-                        zone: t(`perfLab.zones.${row.zone}`),
-                      })}
-                      value={barebone ? undefined : (row.avgRpe !== null ? `RPE ${row.avgRpe}` : undefined)}
-                    />
-                  ))}
-                </ListGroup>
+                  count={snapshot.effectiveSets.length}
+                  expanded={isExpanded('effective')}
+                  onToggle={() => toggleSection('effective')}
+                  helpAction={helpButton('effective', t('perfLab.effectiveTitle'))}
+                >
+                  <Paged items={snapshot.effectiveSets} pageSize={6}>
+                    {(shown) => (
+                      <ListGroup>
+                        {shown.map((row) => (
+                          <ListRow
+                            key={row.group}
+                            icon={barebone ? undefined : 'layers-outline'}
+                            tint={barebone ? undefined : (row.zone === 'optimal' ? palette.success : row.zone === 'high' ? palette.warning : palette.accent)}
+                            title={renderGroupName(row.group)}
+                            subtitle={barebone ? undefined : t('perfLab.effectiveSub', {
+                              hard: row.hardSets7d,
+                              total: row.totalSets7d,
+                              zone: t(`perfLab.zones.${row.zone}`),
+                            })}
+                            value={barebone ? undefined : (row.avgRpe !== null ? `RPE ${row.avgRpe}` : undefined)}
+                          />
+                        ))}
+                      </ListGroup>
+                    )}
+                  </Paged>
+                </CollapsibleLabSection>
               </StaggerReveal>
 
               <StaggerReveal delay={50}>
-                <SectionTitle
+                <CollapsibleLabSection
                   title={t('perfLab.acwrTitle')}
-                  action={helpButton('acwr', t('perfLab.acwrTitle'))}
-                />
-                <ListGroup>
-                  {snapshot.acwr.map((row) => (
-                    <ListRow
-                      key={row.group}
-                      icon={barebone ? undefined : 'speedometer-outline'}
-                      tint={barebone ? undefined : (row.zone === 'sweet_spot' ? palette.success : row.zone === 'spike' ? palette.warning : palette.record)}
-                      title={renderGroupName(row.group)}
-                      subtitle={barebone ? undefined : t('perfLab.acwrSub', {
-                        acute: row.acute7d,
-                        chronic: row.chronicWeekly28d,
-                        zone: t(`perfLab.zones.${row.zone}`),
-                      })}
-                      value={barebone ? undefined : (row.ratio !== null ? `${row.ratio}×` : undefined)}
-                    />
-                  ))}
-                </ListGroup>
+                  count={snapshot.acwr.length}
+                  expanded={isExpanded('acwr')}
+                  onToggle={() => toggleSection('acwr')}
+                  helpAction={helpButton('acwr', t('perfLab.acwrTitle'))}
+                >
+                  <Paged items={snapshot.acwr} pageSize={6}>
+                    {(shown) => (
+                      <ListGroup>
+                        {shown.map((row) => (
+                          <ListRow
+                            key={row.group}
+                            icon={barebone ? undefined : 'speedometer-outline'}
+                            tint={barebone ? undefined : (row.zone === 'sweet_spot' ? palette.success : row.zone === 'spike' ? palette.warning : palette.record)}
+                            title={renderGroupName(row.group)}
+                            subtitle={barebone ? undefined : t('perfLab.acwrSub', {
+                              acute: row.acute7d,
+                              chronic: row.chronicWeekly28d,
+                              zone: t(`perfLab.zones.${row.zone}`),
+                            })}
+                            value={barebone ? undefined : (row.ratio !== null ? `${row.ratio}×` : undefined)}
+                          />
+                        ))}
+                      </ListGroup>
+                    )}
+                  </Paged>
+                </CollapsibleLabSection>
               </StaggerReveal>
 
               {snapshot.rpeNormalized.length > 0 ? (
                 <StaggerReveal delay={100}>
-                  <SectionTitle
+                  <CollapsibleLabSection
                     title={t('perfLab.rpeIndexTitle')}
-                    action={helpButton('rpeIndex', t('perfLab.rpeIndexTitle'))}
-                  />
-                  <ListGroup>
-                    {snapshot.rpeNormalized.map((item) => (
-                      <ListRow
-                        key={item.exerciseId}
-                        icon={barebone ? undefined : 'trophy-outline'}
-                        title={item.exerciseName}
-                        subtitle={barebone ? undefined : t('perfLab.rpeIndexSub', {
-                          ratio: item.latestOutputPerRpe ?? '—',
-                          gated: item.formGatedBest ?? '—',
-                          raw: item.unfilteredBest ?? '—',
-                        })}
-                        value={barebone ? undefined : (item.deltaPct !== null ? `${item.deltaPct > 0 ? '+' : ''}${item.deltaPct}%` : undefined)}
-                        onPress={() => openExercisePage(item.exerciseId)}
-                      />
-                    ))}
-                  </ListGroup>
+                    count={snapshot.rpeNormalized.length}
+                    expanded={isExpanded('rpeIndex')}
+                    onToggle={() => toggleSection('rpeIndex')}
+                    helpAction={helpButton('rpeIndex', t('perfLab.rpeIndexTitle'))}
+                  >
+                    <Paged items={snapshot.rpeNormalized} pageSize={6}>
+                      {(shown) => (
+                        <ListGroup>
+                          {shown.map((item) => (
+                            <ListRow
+                              key={item.exerciseId}
+                              icon={barebone ? undefined : 'trophy-outline'}
+                              title={item.exerciseName}
+                              subtitle={barebone ? undefined : t('perfLab.rpeIndexSub', {
+                                ratio: item.latestOutputPerRpe ?? '—',
+                                gated: item.formGatedBest ?? '—',
+                                raw: item.unfilteredBest ?? '—',
+                              })}
+                              value={barebone ? undefined : (item.deltaPct !== null ? `${item.deltaPct > 0 ? '+' : ''}${item.deltaPct}%` : undefined)}
+                              onPress={() => openExercisePage(item.exerciseId)}
+                            />
+                          ))}
+                        </ListGroup>
+                      )}
+                    </Paged>
+                  </CollapsibleLabSection>
                 </StaggerReveal>
               ) : null}
 
               {snapshot.relativeStrength.length > 0 && snapshot.bodyweightKg ? (
                 <StaggerReveal delay={140}>
-                  <SectionTitle
+                  <CollapsibleLabSection
                     title={t('perfLab.relStrengthTitle', { bw: snapshot.bodyweightKg })}
-                    action={helpButton('relStrength', t('perfLab.relStrengthTitle', { bw: snapshot.bodyweightKg }))}
-                  />
-                  <ListGroup>
-                    {snapshot.relativeStrength.map((item) => (
-                      <ListRow
-                        key={item.exerciseId}
-                        icon={barebone ? undefined : 'barbell-outline'}
-                        title={item.exerciseName}
-                        subtitle={barebone ? undefined : t('perfLab.relStrengthSub', { net: item.bestNetLoadKg, e1rm: item.bestE1rmKg })}
-                        value={barebone ? undefined : `${item.ratioToBw}× BW`}
-                        onPress={() => openExercisePage(item.exerciseId)}
-                      />
-                    ))}
-                  </ListGroup>
+                    count={snapshot.relativeStrength.length}
+                    expanded={isExpanded('relStrength')}
+                    onToggle={() => toggleSection('relStrength')}
+                    helpAction={helpButton('relStrength', t('perfLab.relStrengthTitle', { bw: snapshot.bodyweightKg }))}
+                  >
+                    <Paged items={snapshot.relativeStrength} pageSize={6}>
+                      {(shown) => (
+                        <ListGroup>
+                          {shown.map((item) => (
+                            <ListRow
+                              key={item.exerciseId}
+                              icon={barebone ? undefined : 'barbell-outline'}
+                              title={item.exerciseName}
+                              subtitle={barebone ? undefined : t('perfLab.relStrengthSub', { net: item.bestNetLoadKg, e1rm: item.bestE1rmKg })}
+                              value={barebone ? undefined : `${item.ratioToBw}× BW`}
+                              onPress={() => openExercisePage(item.exerciseId)}
+                            />
+                          ))}
+                        </ListGroup>
+                      )}
+                    </Paged>
+                  </CollapsibleLabSection>
                 </StaggerReveal>
               ) : null}
 
               <StaggerReveal delay={180}>
-                <SectionTitle
+                <CollapsibleLabSection
                   title={t('perfLab.readinessTitle')}
-                  action={helpButton('readiness', t('perfLab.readinessTitle'))}
-                />
-                {snapshot.readinessCorrelations.every((c) => c.strength === 'insufficient') ? (
-                  <Card><Label style={{ color: palette.textMuted }}>{t('perfLab.readinessEmpty')}</Label></Card>
-                ) : (
-                  <ListGroup>
-                    {snapshot.readinessCorrelations.map((item) => (
-                      <ListRow
-                        key={item.metric}
-                        icon={barebone ? undefined : (item.metric === 'sleep' ? 'moon-outline' : item.metric === 'energy' ? 'flash-outline' : 'body-outline')}
-                        tint={
-                          barebone ? undefined : (
-                            item.strength === 'strong_positive' || item.strength === 'moderate_positive'
-                              ? palette.success
-                              : item.strength === 'strong_negative' || item.strength === 'moderate_negative'
-                                ? palette.warning
-                                : palette.accent
-                          )
-                        }
-                        title={t(`perfLab.readinessMetrics.${item.metric}`)}
-                        subtitle={barebone ? undefined : t('perfLab.readinessSub', {
-                          samples: item.sampleCount,
-                          r: item.outputR ?? '—',
-                          delta: item.highOutputDeltaPct !== null ? `${item.highOutputDeltaPct > 0 ? '+' : ''}${item.highOutputDeltaPct}%` : '—',
-                        })}
-                        value={barebone ? undefined : t(`perfLab.readinessStrength.${item.strength}`)}
-                      />
-                    ))}
-                  </ListGroup>
-                )}
+                  count={snapshot.readinessCorrelations.length}
+                  expanded={isExpanded('readiness')}
+                  onToggle={() => toggleSection('readiness')}
+                  helpAction={helpButton('readiness', t('perfLab.readinessTitle'))}
+                >
+                  {snapshot.readinessCorrelations.every((c) => c.strength === 'insufficient') ? (
+                    <Card><Label style={{ color: palette.textMuted }}>{t('perfLab.readinessEmpty')}</Label></Card>
+                  ) : (
+                    <Paged items={snapshot.readinessCorrelations} pageSize={6}>
+                      {(shown) => (
+                        <ListGroup>
+                          {shown.map((item) => (
+                            <ListRow
+                              key={item.metric}
+                              icon={barebone ? undefined : (item.metric === 'sleep' ? 'moon-outline' : item.metric === 'energy' ? 'flash-outline' : 'body-outline')}
+                              tint={
+                                barebone ? undefined : (
+                                  item.strength === 'strong_positive' || item.strength === 'moderate_positive'
+                                    ? palette.success
+                                    : item.strength === 'strong_negative' || item.strength === 'moderate_negative'
+                                      ? palette.warning
+                                      : palette.accent
+                                )
+                              }
+                              title={t(`perfLab.readinessMetrics.${item.metric}`)}
+                              subtitle={barebone ? undefined : t('perfLab.readinessSub', {
+                                samples: item.sampleCount,
+                                r: item.outputR ?? '—',
+                                delta: item.highOutputDeltaPct !== null ? `${item.highOutputDeltaPct > 0 ? '+' : ''}${item.highOutputDeltaPct}%` : '—',
+                              })}
+                              value={barebone ? undefined : t(`perfLab.readinessStrength.${item.strength}`)}
+                            />
+                          ))}
+                        </ListGroup>
+                      )}
+                    </Paged>
+                  )}
+                </CollapsibleLabSection>
               </StaggerReveal>
             </>
           ) : null}
@@ -352,77 +505,101 @@ export default function PerformanceLabScreen() {
           {tab === 'diagnostics' ? (
             <>
               <StaggerReveal delay={0}>
-                <SectionTitle
+                <CollapsibleLabSection
                   title={t('perfLab.plateausTitle')}
-                  action={helpButton('plateaus', t('perfLab.plateausTitle'))}
-                />
-                {snapshot.plateaus.length === 0 ? (
-                  <Card><Label style={{ color: palette.success }}>{t('perfLab.plateausNone')}</Label></Card>
-                ) : (
-                  <ListGroup>
-                    {snapshot.plateaus.map((item) => (
-                      <ListRow
-                        key={item.exerciseId}
-                        icon={barebone ? undefined : 'alert-circle-outline'}
-                        tint={barebone ? undefined : palette.warning}
-                        title={item.exerciseName}
-                        subtitle={barebone ? undefined : t('perfLab.plateauSub', {
-                          sessions: item.stalledSessions,
-                          limiter: t(`perfLab.limiters.${item.limiter}`),
-                        })}
-                        onPress={() => openExercisePage(item.exerciseId)}
-                      />
-                    ))}
-                  </ListGroup>
-                )}
+                  count={snapshot.plateaus.length}
+                  expanded={isExpanded('plateaus')}
+                  onToggle={() => toggleSection('plateaus')}
+                  helpAction={helpButton('plateaus', t('perfLab.plateausTitle'))}
+                >
+                  {snapshot.plateaus.length === 0 ? (
+                    <Card><Label style={{ color: palette.success }}>{t('perfLab.plateausNone')}</Label></Card>
+                  ) : (
+                    <Paged items={snapshot.plateaus} pageSize={6}>
+                      {(shown) => (
+                        <ListGroup>
+                          {shown.map((item) => (
+                            <ListRow
+                              key={item.exerciseId}
+                              icon={barebone ? undefined : 'alert-circle-outline'}
+                              tint={barebone ? undefined : palette.warning}
+                              title={item.exerciseName}
+                              subtitle={barebone ? undefined : t('perfLab.plateauSub', {
+                                sessions: item.stalledSessions,
+                                limiter: t(`perfLab.limiters.${item.limiter}`),
+                              })}
+                              onPress={() => openExercisePage(item.exerciseId)}
+                            />
+                          ))}
+                        </ListGroup>
+                      )}
+                    </Paged>
+                  )}
+                </CollapsibleLabSection>
               </StaggerReveal>
 
               {snapshot.skillDropoff.length > 0 ? (
                 <StaggerReveal delay={60}>
-                  <SectionTitle
+                  <CollapsibleLabSection
                     title={t('perfLab.skillTitle')}
-                    action={helpButton('skill', t('perfLab.skillTitle'))}
-                  />
-                  <ListGroup>
-                    {snapshot.skillDropoff.map((item) => (
-                      <ListRow
-                        key={item.exerciseId}
-                        icon={barebone ? undefined : 'fitness-outline'}
-                        tint={barebone ? undefined : (item.dropoffSetIndex ? palette.record : palette.success)}
-                        title={item.exerciseName}
-                        subtitle={barebone ? undefined : item.sets.map((s) => `S${s.setIndex}: ${s.avgHoldSec}s`).join(' · ')}
-                        value={barebone ? undefined : (item.dropoffSetIndex ? t('perfLab.skillDrop', { set: item.dropoffSetIndex }) : t('perfLab.skillClean'))}
-                        onPress={() => openExercisePage(item.exerciseId)}
-                      />
-                    ))}
-                  </ListGroup>
+                    count={snapshot.skillDropoff.length}
+                    expanded={isExpanded('skill')}
+                    onToggle={() => toggleSection('skill')}
+                    helpAction={helpButton('skill', t('perfLab.skillTitle'))}
+                  >
+                    <Paged items={snapshot.skillDropoff} pageSize={6}>
+                      {(shown) => (
+                        <ListGroup>
+                          {shown.map((item) => (
+                            <ListRow
+                              key={item.exerciseId}
+                              icon={barebone ? undefined : 'fitness-outline'}
+                              tint={barebone ? undefined : (item.dropoffSetIndex ? palette.record : palette.success)}
+                              title={item.exerciseName}
+                              subtitle={barebone ? undefined : item.sets.map((s) => `S${s.setIndex}: ${s.avgHoldSec}s`).join(' · ')}
+                              value={barebone ? undefined : (item.dropoffSetIndex ? t('perfLab.skillDrop', { set: item.dropoffSetIndex }) : t('perfLab.skillClean'))}
+                              onPress={() => openExercisePage(item.exerciseId)}
+                            />
+                          ))}
+                        </ListGroup>
+                      )}
+                    </Paged>
+                  </CollapsibleLabSection>
                 </StaggerReveal>
               ) : null}
 
               {snapshot.unilateralAsymmetry.length > 0 ? (
                 <StaggerReveal delay={110}>
-                  <SectionTitle
+                  <CollapsibleLabSection
                     title={t('perfLab.asymTitle')}
-                    action={helpButton('asym', t('perfLab.asymTitle'))}
-                  />
-                  <ListGroup>
-                    {snapshot.unilateralAsymmetry.map((item) => (
-                      <ListRow
-                        key={item.exerciseId}
-                        icon={barebone ? undefined : 'swap-horizontal-outline'}
-                        tint={barebone ? undefined : (item.flagged ? palette.warning : palette.success)}
-                        title={item.exerciseName}
-                        subtitle={barebone ? undefined : t('perfLab.asymSub', {
-                          left: item.leftAvg,
-                          right: item.rightAvg,
-                          gap: item.gapPct,
-                          pairs: item.pairsCount,
-                        })}
-                        value={barebone ? undefined : (item.strongerSide === 'even' ? 'Even' : `${item.strongerSide}+`)}
-                        onPress={() => openExercisePage(item.exerciseId)}
-                      />
-                    ))}
-                  </ListGroup>
+                    count={snapshot.unilateralAsymmetry.length}
+                    expanded={isExpanded('asym')}
+                    onToggle={() => toggleSection('asym')}
+                    helpAction={helpButton('asym', t('perfLab.asymTitle'))}
+                  >
+                    <Paged items={snapshot.unilateralAsymmetry} pageSize={6}>
+                      {(shown) => (
+                        <ListGroup>
+                          {shown.map((item) => (
+                            <ListRow
+                              key={item.exerciseId}
+                              icon={barebone ? undefined : 'swap-horizontal-outline'}
+                              tint={barebone ? undefined : (item.flagged ? palette.warning : palette.success)}
+                              title={item.exerciseName}
+                              subtitle={barebone ? undefined : t('perfLab.asymSub', {
+                                left: item.leftAvg,
+                                right: item.rightAvg,
+                                gap: item.gapPct,
+                                pairs: item.pairsCount,
+                              })}
+                              value={barebone ? undefined : (item.strongerSide === 'even' ? 'Even' : `${item.strongerSide}+`)}
+                              onPress={() => openExercisePage(item.exerciseId)}
+                            />
+                          ))}
+                        </ListGroup>
+                      )}
+                    </Paged>
+                  </CollapsibleLabSection>
                 </StaggerReveal>
               ) : null}
             </>
@@ -463,6 +640,30 @@ export default function PerformanceLabScreen() {
 
 const baseStyles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  collapsibleSection: { gap: spacing.xs },
+  collapsibleHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: 1,
+    paddingBottom: spacing.xs,
+    gap: spacing.xs,
+  },
+  collapsibleTap: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    minHeight: MIN_TOUCH_TARGET,
+  },
+  collapsibleTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 13,
+    fontWeight: '700',
+    letterSpacing: 1.2,
+    textTransform: 'uppercase',
+    flexShrink: 1,
+  },
   metricsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
   metricsStack: { flexDirection: 'column' },
   helpSection: { gap: spacing.xs },

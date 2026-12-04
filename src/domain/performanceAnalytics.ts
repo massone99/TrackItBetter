@@ -194,6 +194,7 @@ export function computeIsometricPrilepinTargets(
   const maxByExercise = new Map<string, { name: string; maxHold: number }>();
   for (const s of sets) {
     if (s.kind !== 'working' || !isTimed(s.metric) || !s.durationSec || s.durationSec <= 0) continue;
+    if (s.category === 'mobility') continue;
     const prev = maxByExercise.get(s.exerciseId);
     if (!prev || s.durationSec > prev.maxHold) {
       maxByExercise.set(s.exerciseId, { name: s.exerciseName, maxHold: s.durationSec });
