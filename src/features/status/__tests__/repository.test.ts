@@ -1,11 +1,14 @@
 import { migrateDatabase } from '../../../db/migrations';
+import { DEFAULT_PHYSICAL_STATUS_CONFIG } from '../../../domain/physicalStatus';
 import {
   deleteDailyStatus,
   getPerfTestConfig,
   getPhysicalStatusAnalysis,
+  getPhysicalStatusConfig,
   getStatusByDate,
   listRecentStatus,
   savePerfTestConfig,
+  savePhysicalStatusConfig,
   upsertDailyStatus,
 } from '../repository';
 
@@ -63,5 +66,24 @@ describe('status repository', () => {
 
     await deleteDailyStatus('2026-12-04');
     expect(await getStatusByDate('2026-12-04')).toBeNull();
+  });
+
+  it('persists and normalizes physical status tuning config', async () => {
+    const initial = await getPhysicalStatusConfig();
+    expect(initial).toEqual(DEFAULT_PHYSICAL_STATUS_CONFIG);
+
+    const saved = await savePhysicalStatusConfig({
+      ...DEFAULT_PHYSICAL_STATUS_CONFIG,
+      readyThreshold: 80,
+      cautionThreshold: 55,
+      sleepTargetHours: 8,
+      capOnSevereRegional: false,
+    });
+    expect(saved.readyThreshold).toBe(80);
+    expect(saved.sleepTargetHours).toBe(8);
+    expect(saved.capOnSevereRegional).toBe(false);
+
+    const loaded = await getPhysicalStatusConfig();
+    expect(loaded).toEqual(saved);
   });
 });

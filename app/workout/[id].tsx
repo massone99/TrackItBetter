@@ -35,6 +35,7 @@ import {
   addSet,
   completeSet,
   addWarmupsFromLastTime,
+  addWorkingSetsFromLastTime,
   copyValuesToSet,
   switchEntryExercise,
   undoSwitch,
@@ -946,7 +947,12 @@ export default function WorkoutScreen() {
     </View>
   );
   const renderExercise = (exercise: SessionExercise) => {
-    const copyable = copyableSets(exercise, previous.get(exercise.exerciseId));
+    const prev = previous.get(exercise.exerciseId);
+    const copyable = copyableSets(exercise, prev);
+    const canCopyAll =
+      copyable.length > 0 ||
+      missingWarmups(exercise, prev) > 0 ||
+      missingWorkingSets(exercise, prev) > 0;
     return (
       <ExerciseCard
         key={`${exercise.entryId}-${scaleKey}`}
@@ -963,7 +969,7 @@ export default function WorkoutScreen() {
         exercise={exercise}
         collapsed={false}
         onToggleCollapsed={showOverview}
-        previous={previous.get(exercise.exerciseId)}
+        previous={prev}
         hold={hold.active}
         holdModeFor={holdModeFor}
         onHoldMode={updateHoldMode}
@@ -976,8 +982,9 @@ export default function WorkoutScreen() {
         showRatings={showRatings}
         onAddCopies={exercise.entryId === emomEntryId ? undefined : (count) => void addSet(exercise.entryId, undefined, count).then(() => refresh(workout.id))}
         onAddWarmup={() => void addWarmupSet(exercise.entryId).then(() => refresh(workout.id))}
-        onCopyAllLast={copyable.length > 0 || missingWarmups(exercise, previous.get(exercise.exerciseId)) > 0 ? () => void Promise.all(copyable.map(({ set, values }) => copyValuesToSet(set.id, values)))
-          .then(() => addWarmupsFromLastTime(exercise.entryId, previous.get(exercise.exerciseId)?.warmups ?? []))
+        onCopyAllLast={canCopyAll ? () => void Promise.all(copyable.map(({ set, values }) => copyValuesToSet(set.id, values)))
+          .then(() => addWarmupsFromLastTime(exercise.entryId, prev?.warmups ?? []))
+          .then(() => addWorkingSetsFromLastTime(exercise.entryId, prev?.sets ?? []))
           .then(() => refresh(workout.id)) : undefined}
         onSetOptions={(set, view) => openSetOptions(exercise, set, view)}
         onToggleWarmup={(set) => void toggleWarmup(set)}
@@ -1684,6 +1691,12 @@ function lastTimeFor(exercise: SessionExercise, set: SessionSet, previous: Previ
 function missingWarmups(exercise: SessionExercise, previous: PreviousPerformance | undefined): number {
   if (!previous) return 0;
   return Math.max(0, groupSets(previous.warmups).length - groupSets(exercise.sets.filter((set) => set.kind === 'warmup')).length);
+}
+
+/** How many working sets of last time this exercise does not have yet (they come with "copy last time"). */
+function missingWorkingSets(exercise: SessionExercise, previous: PreviousPerformance | undefined): number {
+  if (!previous) return 0;
+  return Math.max(0, groupSets(previous.sets).length - groupSets(exercise.sets.filter((set) => set.kind === 'working')).length);
 }
 
 /** The open sets of an exercise that have a matching set last time, with its values. */

@@ -4,9 +4,12 @@ import { db, initializeDatabase } from '../../db/client';
 import { exerciseEntries, exercises, physicalStatusLogs, settings, trainingSets, workouts } from '../../db/schema';
 import {
   analyzePhysicalStatus,
+  DEFAULT_PHYSICAL_STATUS_CONFIG,
+  normalizePhysicalStatusConfig,
   parseRegionalSoreness,
   toDateKey,
   type PhysicalStatusAnalysis,
+  type PhysicalStatusConfig,
   type PhysicalStatusEntry,
   type RegionalSoreness,
   type StatusWorkoutSet,
@@ -15,6 +18,7 @@ import {
 export { toDateKey };
 
 const PERF_TEST_KEY = 'status.perfTest';
+const STATUS_CONFIG_KEY = 'status.config';
 
 export interface PerfTestConfig {
   name: string;
@@ -176,13 +180,47 @@ export async function savePerfTestConfig(config: PerfTestConfig): Promise<void> 
     });
 }
 
+export async function getPhysicalStatusConfig(): Promise<PhysicalStatusConfig> {
+  await initializeDatabase();
+  const [row] = await db
+    .select({ value: settings.value })
+    .from(settings)
+    .where(eq(settings.key, STATUS_CONFIG_KEY))
+    .limit(1);
+  if (!row) return { ...DEFAULT_PHYSICAL_STATUS_CONFIG, weights: { ...DEFAULT_PHYSICAL_STATUS_CONFIG.weights } };
+  try {
+    const parsed: unknown = JSON.parse(row.value);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return normalizePhysicalStatusConfig(parsed as Partial<PhysicalStatusConfig>);
+    }
+  } catch {
+    // ignore malformed setting
+  }
+  return { ...DEFAULT_PHYSICAL_STATUS_CONFIG, weights: { ...DEFAULT_PHYSICAL_STATUS_CONFIG.weights } };
+}
+
+export async function savePhysicalStatusConfig(config: PhysicalStatusConfig): Promise<PhysicalStatusConfig> {
+  await initializeDatabase();
+  const normalized = normalizePhysicalStatusConfig(config);
+  const value = JSON.stringify(normalized);
+  await db
+    .insert(settings)
+    .values({ key: STATUS_CONFIG_KEY, value })
+    .onConflictDoUpdate({
+      target: settings.key,
+      set: { value },
+    });
+  return normalized;
+}
+
 export async function getPhysicalStatusAnalysis(now = new Date()): Promise<PhysicalStatusAnalysis> {
   await initializeDatabase();
   const cutoff28d = new Date(now.getTime() - 28 * 86_400_000);
 
-  const [entries, perfConfig, rawSets] = await Promise.all([
+  const [entries, perfConfig, statusConfig, rawSets] = await Promise.all([
     listRecentStatus(35, now),
     getPerfTestConfig(),
+    getPhysicalStatusConfig(),
     db
       .select({
         workoutId: workouts.id,
@@ -192,6 +230,7 @@ export async function getPhysicalStatusAnalysis(now = new Date()): Promise<Physi
         category: exercises.category,
         extraCategories: exercises.extraCategories,
         movementGroup: exercises.movementGroup,
+        block: exerciseEntries.block,
       })
       .from(trainingSets)
       .innerJoin(exerciseEntries, eq(trainingSets.entryId, exerciseEntries.id))
@@ -217,6 +256,7 @@ export async function getPhysicalStatusAnalysis(now = new Date()): Promise<Physi
       category: row.category,
       extraCategories: parseJsonStringArray(row.extraCategories),
       movementGroup: row.movementGroup,
+      block: row.block,
     }));
 
   return analyzePhysicalStatus({
@@ -224,5 +264,6 @@ export async function getPhysicalStatusAnalysis(now = new Date()): Promise<Physi
     workoutSets,
     now,
     perfUnit: perfConfig.unit,
+    config: statusConfig,
   });
 }

@@ -1191,6 +1191,81 @@ export async function addWarmupsFromLastTime(entryId: string, warmups: readonly 
   return missing.length;
 }
 
+/**
+ * Appends any working sets from last time that this exercise does not have yet (by position),
+ * preserving L/R unilateral pairs and copying their values, notes, and bands.
+ */
+export async function addWorkingSetsFromLastTime(entryId: string, workingSets: readonly PreviousSetValues[]): Promise<number> {
+  await initializeDatabase();
+  const [entryExercise] = await db
+    .select({ unilateral: exercises.unilateral, endedAt: workouts.endedAt })
+    .from(exerciseEntries)
+    .innerJoin(exercises, eq(exerciseEntries.exerciseId, exercises.id))
+    .innerJoin(workouts, eq(exerciseEntries.workoutId, workouts.id))
+    .where(eq(exerciseEntries.id, entryId))
+    .limit(1);
+  const rows = await db.select().from(trainingSets).where(eq(trainingSets.entryId, entryId)).orderBy(asc(trainingSets.index));
+  const existingWorkingCount = groupSets(rows.filter((row) => row.kind === 'working')).length;
+  const missing = groupSets(workingSets).slice(existingWorkingCount);
+  if (missing.length === 0) return 0;
+
+  let nextIndex = rows.reduce((max, row) => Math.max(max, row.index), 0) + 1;
+  await db.transaction(async (tx) => {
+    for (const group of missing) {
+      const isPair = Boolean(
+        entryExercise?.unilateral ||
+          group.length > 1 ||
+          group.some((item) => item.pairId || item.side === 'left' || item.side === 'right'),
+      );
+      if (isPair) {
+        const pairId = id();
+        for (const side of ['left', 'right'] as const) {
+          const source = group.find((item) => item.side === side) ?? group[0];
+          const bandsJson = source.bands && source.bands.length > 0 ? JSON.stringify(source.bands) : null;
+          await tx.insert(trainingSets).values({
+            id: id(),
+            entryId,
+            index: nextIndex,
+            kind: 'working',
+            reps: source.reps ?? null,
+            durationSec: source.durationSec ?? null,
+            distanceM: source.distanceM ?? null,
+            addedLoadKg: source.addedLoadKg ?? 0,
+            bands: bandsJson,
+            assistKg: bandsJson ? (source.assistKg ?? null) : null,
+            note: source.note ?? null,
+            side,
+            pairId,
+            completedAt: entryExercise?.endedAt ?? null,
+          });
+        }
+      } else {
+        const source = group[0];
+        const bandsJson = source.bands && source.bands.length > 0 ? JSON.stringify(source.bands) : null;
+        await tx.insert(trainingSets).values({
+          id: id(),
+          entryId,
+          index: nextIndex,
+          kind: 'working',
+          reps: source.reps ?? null,
+          durationSec: source.durationSec ?? null,
+          distanceM: source.distanceM ?? null,
+          addedLoadKg: source.addedLoadKg ?? 0,
+          bands: bandsJson,
+          assistKg: bandsJson ? (source.assistKg ?? null) : null,
+          note: source.note ?? null,
+          side: 'both',
+          pairId: null,
+          completedAt: entryExercise?.endedAt ?? null,
+        });
+      }
+      nextIndex += 1;
+    }
+  });
+  await bumpIfFinished({ entryId });
+  return missing.length;
+}
+
 /** Sets the rest after every not-yet-completed set of one kind in an exercise. */
 export async function setEntryRest(entryId: string, kind: SetKind, seconds: number): Promise<void> {
   await initializeDatabase();

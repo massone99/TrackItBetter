@@ -2,6 +2,12 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.86.0 - 2026-12-04
+
+- Excluded mobility work (`mobility` category or block) from physical status recovery score, fatigue window, movement-group recovery, and strength ACWR; added a dedicated **Mobility training** card (`app/status.tsx`) comparing recent mobility sets and sessions strictly against prior mobility training.
+- Updated "Copy last time to all sets" (`app/workout/[id].tsx`, `addWorkingSetsFromLastTime`) to also append any missing working sets (preserving L/R unilateral pairs and values) so the copied exercise matches the previous workout's full set structure.
+- Added `?` help buttons and `StatusHelpSheet` across every physical status section, factor, and the daily check-in sheet, plus `StatusTuningSheet` to customize verdict thresholds, sleep target, recovery window, ACWR thresholds, regional soreness cap, and individual factor weights.
+
 ## 0.85.0 - 2026-12-04
 
 - Added **Physical Status & Recovery** (`app/status.tsx`, `TodayStatusCard`, `StatusCheckInSheet`, linked from Today and Progress): daily subjective check-in (sleep hours/quality, energy, soreness, stress), objective biometrics (resting HR, HRV, configurable performance test), and regional joint/muscle soreness (`shoulders`, `elbows`, `wrists`, `back`, `legs`).

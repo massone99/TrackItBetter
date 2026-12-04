@@ -93,6 +93,7 @@ export const materialIcons = {
   "git-network-outline": "graph-outline",
   "hand-left-outline": "hand-back-left-outline",
   "heart-outline": "heart-outline",
+  "help-circle-outline": "help-circle-outline",
   home: "home",
   "hourglass-outline": "timer-sand",
   image: "image",

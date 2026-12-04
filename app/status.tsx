@@ -2,7 +2,14 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
-import type { PhysicalStatusAnalysis, PhysicalStatusEntry, RecoveryFactor, RecoveryVerdict } from '../src/domain/physicalStatus';
+import {
+  DEFAULT_PHYSICAL_STATUS_CONFIG,
+  type MobilityComparison,
+  type PhysicalStatusAnalysis,
+  type PhysicalStatusEntry,
+  type RecoveryFactor,
+  type RecoveryVerdict,
+} from '../src/domain/physicalStatus';
 import {
   deleteDailyStatus,
   getPerfTestConfig,
@@ -12,6 +19,8 @@ import {
   type PerfTestConfig,
 } from '../src/features/status/repository';
 import { StatusCheckInSheet } from '../src/features/status/StatusCheckInSheet';
+import { StatusHelpSheet, type StatusHelpTopic } from '../src/features/status/StatusHelpSheet';
+import { StatusTuningSheet } from '../src/features/status/StatusTuningSheet';
 import { LoadError } from '../src/shared/components/LoadError';
 import { AnimatedProgressFill, StaggerReveal } from '../src/shared/components/Motion';
 import { Paged } from '../src/shared/components/paging';
@@ -19,7 +28,6 @@ import {
   Body,
   Card,
   FooterAction,
-  Icon,
   IconButton,
   Label,
   Metric,
@@ -48,6 +56,16 @@ function impactColor(impact: RecoveryFactor['impact'], palette: ReturnType<typeo
   return palette.textMuted;
 }
 
+function mobilityColor(
+  status: MobilityComparison['status'],
+  palette: ReturnType<typeof useTheme>['palette'],
+): string {
+  if (status === 'up') return palette.success;
+  if (status === 'steady') return palette.accentStrong;
+  if (status === 'down') return palette.record;
+  return palette.textMuted;
+}
+
 export default function StatusScreen() {
   const styles = useScaledStyles(baseStyles);
   const { t } = useTranslation();
@@ -57,7 +75,11 @@ export default function StatusScreen() {
   const [recentEntries, setRecentEntries] = useState<PhysicalStatusEntry[]>([]);
   const [perfConfig, setPerfConfig] = useState<PerfTestConfig>({ name: '', unit: '' });
   const [failed, setFailed] = useState(false);
-  const [showFormula, setShowFormula] = useState(false);
+  const [helpTopic, setHelpTopic] = useState<StatusHelpTopic | null>(null);
+  const [tuningState, setTuningState] = useState<{ open: boolean; nonce: number }>({
+    open: false,
+    nonce: 0,
+  });
 
   const [sheetState, setSheetState] = useState<{
     dateKey: string;
@@ -102,6 +124,10 @@ export default function StatusScreen() {
     await loadData();
   };
 
+  const openTuning = () => {
+    setTuningState((prev) => ({ open: true, nonce: prev.nonce + 1 }));
+  };
+
   return (
     <Screen
       footer={
@@ -112,7 +138,26 @@ export default function StatusScreen() {
         />
       }
     >
-      <PageHeading title={t('status.title')} subtitle={t('status.subtitle')} />
+      <PageHeading
+        title={t('status.title')}
+        subtitle={t('status.subtitle')}
+        action={
+          <View style={styles.sectionActions}>
+            <IconButton
+              icon="help-circle-outline"
+              label={t('status.helpButton')}
+              tone="plain"
+              onPress={() => setHelpTopic('verdict')}
+            />
+            <IconButton
+              icon="options-outline"
+              label={t('status.tuneMechanics')}
+              tone="plain"
+              onPress={openTuning}
+            />
+          </View>
+        }
+      />
 
       {failed ? (
         <LoadError onRetry={() => void loadData()} />
@@ -125,9 +170,17 @@ export default function StatusScreen() {
               <SectionTitle
                 title={t('status.verdictHeading')}
                 action={
-                  <Tag color={verdictColor(analysis.verdict, palette)}>
-                    {t(`status.verdict_${analysis.verdict}`)}
-                  </Tag>
+                  <View style={styles.sectionActions}>
+                    <Tag color={verdictColor(analysis.verdict, palette)}>
+                      {t(`status.verdict_${analysis.verdict}`)}
+                    </Tag>
+                    <IconButton
+                      icon="help-circle-outline"
+                      label={t('status.helpVerdictLabel')}
+                      tone="plain"
+                      onPress={() => setHelpTopic('verdict')}
+                    />
+                  </View>
                 }
               />
               <View style={styles.heroMetrics}>
@@ -158,25 +211,22 @@ export default function StatusScreen() {
               <SectionTitle
                 title={t('status.breakdownTitle')}
                 action={
-                  <Pressable
-                    accessibilityRole="button"
-                    hitSlop={10}
-                    onPress={() => setShowFormula((prev) => !prev)}
-                    style={styles.formulaToggle}
-                  >
-                    <Icon name="book-outline" size={16} color={palette.accentStrong} />
-                    <Text style={[styles.formulaToggleText, { color: palette.accentStrong }]}>
-                      {t('status.howCalculated')}
-                    </Text>
-                  </Pressable>
+                  <View style={styles.sectionActions}>
+                    <IconButton
+                      icon="options-outline"
+                      label={t('status.tuneMechanics')}
+                      tone="plain"
+                      onPress={openTuning}
+                    />
+                    <IconButton
+                      icon="help-circle-outline"
+                      label={t('status.helpBreakdownLabel')}
+                      tone="plain"
+                      onPress={() => setHelpTopic('breakdown')}
+                    />
+                  </View>
                 }
               />
-
-              {showFormula ? (
-                <View style={[styles.formulaBox, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}>
-                  <Body>{t('status.formulaDescription')}</Body>
-                </View>
-              ) : null}
 
               {analysis.factors.length === 0 ? (
                 <Body>{t('status.noFactorsBody')}</Body>
@@ -205,6 +255,13 @@ export default function StatusScreen() {
                             <Text style={[styles.factorWeight, { color: palette.textMuted }]}>
                               {`${factor.score} · ${factor.normalizedWeight}%`}
                             </Text>
+                            <IconButton
+                              icon="help-circle-outline"
+                              label={t('status.helpFactorLabel', { metric: t(factor.labelKey) })}
+                              tone="plain"
+                              size={36}
+                              onPress={() => setHelpTopic(`factor:${factor.id}`)}
+                            />
                           </View>
                         </View>
                         <Body>{t(factor.reasonKey, factor.reasonParams)}</Body>
@@ -221,7 +278,17 @@ export default function StatusScreen() {
 
           <StaggerReveal delay={100}>
             <Card testID="status-groups-card">
-              <SectionTitle title={t('status.groupsTitle')} />
+              <SectionTitle
+                title={t('status.groupsTitle')}
+                action={
+                  <IconButton
+                    icon="help-circle-outline"
+                    label={t('status.helpGroupsLabel')}
+                    tone="plain"
+                    onPress={() => setHelpTopic('groups')}
+                  />
+                }
+              />
               <View style={styles.groupList}>
                 {analysis.groupRecovery.map((item) => {
                   const barColor =
@@ -270,19 +337,27 @@ export default function StatusScreen() {
               <SectionTitle
                 title={t('status.workloadTitle')}
                 action={
-                  <Tag
-                    color={
-                      analysis.workload.status === 'overload'
-                        ? palette.warning
-                        : analysis.workload.status === 'high'
-                          ? palette.record
-                          : analysis.workload.status === 'optimal'
-                            ? palette.success
-                            : palette.textMuted
-                    }
-                  >
-                    {t(`status.workloadStatus_${analysis.workload.status}`)}
-                  </Tag>
+                  <View style={styles.sectionActions}>
+                    <Tag
+                      color={
+                        analysis.workload.status === 'overload'
+                          ? palette.warning
+                          : analysis.workload.status === 'high'
+                            ? palette.record
+                            : analysis.workload.status === 'optimal'
+                              ? palette.success
+                              : palette.textMuted
+                      }
+                    >
+                      {t(`status.workloadStatus_${analysis.workload.status}`)}
+                    </Tag>
+                    <IconButton
+                      icon="help-circle-outline"
+                      label={t('status.helpWorkloadLabel')}
+                      tone="plain"
+                      onPress={() => setHelpTopic('workload')}
+                    />
+                  </View>
                 }
               />
               <View style={styles.heroMetrics}>
@@ -296,6 +371,54 @@ export default function StatusScreen() {
                 />
               </View>
               <Body>{t('status.workloadHint')}</Body>
+            </Card>
+          </StaggerReveal>
+
+          <StaggerReveal delay={175}>
+            <Card testID="status-mobility-card">
+              <SectionTitle
+                title={t('status.mobilityTitle')}
+                action={
+                  <View style={styles.sectionActions}>
+                    <Tag color={mobilityColor(analysis.mobility.status, palette)}>
+                      {t(`status.mobilityStatus_${analysis.mobility.status}`)}
+                    </Tag>
+                    <IconButton
+                      icon="help-circle-outline"
+                      label={t('status.helpMobilityLabel')}
+                      tone="plain"
+                      onPress={() => setHelpTopic('mobility')}
+                    />
+                  </View>
+                }
+              />
+              {analysis.mobility.status === 'none' ? (
+                <Body>{t('status.mobilityEmpty')}</Body>
+              ) : (
+                <>
+                  <View style={styles.heroMetrics}>
+                    <Metric
+                      label={t('status.mobility7d')}
+                      value={analysis.mobility.sets7d}
+                      detail={
+                        analysis.mobility.deltaSetsVsPrev7d !== 0
+                          ? `${analysis.mobility.deltaSetsVsPrev7d > 0 ? '+' : ''}${analysis.mobility.deltaSetsVsPrev7d} ${t('status.mobilityVsPrev')}`
+                          : undefined
+                      }
+                    />
+                    {largeText ? null : <View style={[styles.divider, { backgroundColor: palette.border }]} />}
+                    <Metric label={t('status.mobilityPrev7d')} value={analysis.mobility.setsPrev7d} />
+                    {largeText ? null : <View style={[styles.divider, { backgroundColor: palette.border }]} />}
+                    <Metric label={t('status.mobility28dAvg')} value={analysis.mobility.weeklyAvg28d} />
+                  </View>
+                  <Body>
+                    {t('status.mobilitySummary', {
+                      sessions7d: analysis.mobility.sessions7d,
+                      sessionsPrev7d: analysis.mobility.sessionsPrev7d,
+                    })}
+                  </Body>
+                </>
+              )}
             </Card>
           </StaggerReveal>
 
@@ -360,6 +483,23 @@ export default function StatusScreen() {
           onClose={() => setSheetState(null)}
         />
       ) : null}
+
+      <StatusHelpSheet
+        topic={helpTopic}
+        config={analysis?.config ?? DEFAULT_PHYSICAL_STATUS_CONFIG}
+        onClose={() => setHelpTopic(null)}
+        onOpenTuning={openTuning}
+      />
+
+      {tuningState.open ? (
+        <StatusTuningSheet
+          key={`tuning-${tuningState.nonce}`}
+          visible
+          initialConfig={analysis?.config ?? DEFAULT_PHYSICAL_STATUS_CONFIG}
+          onSaved={loadData}
+          onClose={() => setTuningState((prev) => ({ ...prev, open: false }))}
+        />
+      ) : null}
     </Screen>
   );
 }
@@ -375,25 +515,11 @@ const baseStyles = StyleSheet.create({
     width: 1,
     alignSelf: 'stretch',
   },
-  formulaToggle: {
+  sectionActions: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: spacing.xs,
-    minHeight: MIN_TOUCH_TARGET,
-    paddingHorizontal: spacing.xs,
-    flexShrink: 1,
-    maxWidth: '100%',
-  },
-  formulaToggleText: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    fontWeight: '600',
-    flexShrink: 1,
-  },
-  formulaBox: {
-    padding: spacing.sm,
-    borderRadius: radii.control,
-    borderWidth: 1,
   },
   factorList: {
     gap: spacing.sm,

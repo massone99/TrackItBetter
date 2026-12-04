@@ -1,5 +1,7 @@
 import {
   analyzePhysicalStatus,
+  DEFAULT_PHYSICAL_STATUS_CONFIG,
+  normalizePhysicalStatusConfig,
   parseRegionalSoreness,
   toDateKey,
   type PhysicalStatusEntry,
@@ -147,5 +149,130 @@ describe('analyzePhysicalStatus', () => {
   it('parses regional soreness JSON safely', () => {
     expect(parseRegionalSoreness('{"shoulders":2,"invalid":9}')).toEqual({ shoulders: 2 });
     expect(parseRegionalSoreness('bad-json')).toEqual({});
+  });
+
+  it('excludes mobility sets from recovery, group fatigue, and ACWR while comparing mobility to mobility', () => {
+    const twoHoursAgo = new Date(now.getTime() - 2 * 3_600_000);
+    const nineDaysAgo = new Date(now.getTime() - 9 * 86_400_000);
+    const mobilitySets: StatusWorkoutSet[] = [
+      // 4 recent mobility sets across 2 sessions (category, extraCategories, block)
+      {
+        workoutId: 'm1',
+        workoutStartedAt: twoHoursAgo,
+        workoutEndedAt: twoHoursAgo,
+        rpe: 9,
+        category: 'mobility',
+        extraCategories: [],
+        movementGroup: 'squat',
+      },
+      {
+        workoutId: 'm1',
+        workoutStartedAt: twoHoursAgo,
+        workoutEndedAt: twoHoursAgo,
+        rpe: 9,
+        category: 'push',
+        extraCategories: ['mobility'],
+        movementGroup: 'horizontal-push',
+      },
+      {
+        workoutId: 'm2',
+        workoutStartedAt: new Date(now.getTime() - 3 * 86_400_000),
+        workoutEndedAt: new Date(now.getTime() - 3 * 86_400_000),
+        rpe: 8,
+        category: 'legs',
+        extraCategories: [],
+        movementGroup: 'squat',
+        block: 'mobility',
+      },
+      {
+        workoutId: 'm2',
+        workoutStartedAt: new Date(now.getTime() - 3 * 86_400_000),
+        workoutEndedAt: new Date(now.getTime() - 3 * 86_400_000),
+        rpe: 8,
+        category: 'mobility',
+        extraCategories: [],
+        movementGroup: null,
+      },
+      // 2 mobility sets in previous 7d
+      {
+        workoutId: 'm-prev',
+        workoutStartedAt: nineDaysAgo,
+        workoutEndedAt: nineDaysAgo,
+        rpe: 7,
+        category: 'mobility',
+        extraCategories: [],
+        movementGroup: null,
+      },
+      {
+        workoutId: 'm-prev',
+        workoutStartedAt: nineDaysAgo,
+        workoutEndedAt: nineDaysAgo,
+        rpe: 7,
+        category: 'mobility',
+        extraCategories: [],
+        movementGroup: null,
+      },
+    ];
+
+    const result = analyzePhysicalStatus({ entries: [], workoutSets: mobilitySets, now });
+    expect(result.verdict).toBe('insufficient');
+    expect(result.score).toBeNull();
+    expect(result.hoursSinceLastWorkout).toBeNull();
+    expect(result.workload.acute7d).toBe(0);
+    expect(result.groupRecovery.every((g) => g.status === 'untrained' && g.setsLast72h === 0)).toBe(true);
+
+    expect(result.mobility).toEqual({
+      sets7d: 4,
+      setsPrev7d: 2,
+      sessions7d: 2,
+      sessionsPrev7d: 1,
+      weeklyAvg28d: 1.5,
+      deltaSetsVsPrev7d: 2,
+      ratioVs28dAvg: 2.67,
+      hoursSinceLast: 2,
+      status: 'up',
+    });
+  });
+
+  it('respects custom PhysicalStatusConfig thresholds, weights, and regional cap toggle', () => {
+    const entries: PhysicalStatusEntry[] = [
+      makeEntry({
+        dateKey: toDateKey(now),
+        sleepHours: 7,
+        energy: 4,
+        regionalSoreness: { shoulders: 3 },
+      }),
+    ];
+
+    const custom = normalizePhysicalStatusConfig({
+      readyThreshold: 60,
+      cautionThreshold: 40,
+      sleepTargetHours: 7,
+      capOnSevereRegional: false,
+      weights: {
+        ...DEFAULT_PHYSICAL_STATUS_CONFIG.weights,
+        regionalSoreness: 0,
+      },
+    });
+
+    const result = analyzePhysicalStatus({ entries, workoutSets: [], now, config: custom });
+    expect(result.factors.some((f) => f.id === 'regionalSoreness')).toBe(false);
+    expect(result.score).toBeGreaterThanOrEqual(60);
+    expect(result.verdict).toBe('ready');
+  });
+
+  it('normalizes and clamps out-of-range config values', () => {
+    const normalized = normalizePhysicalStatusConfig({
+      readyThreshold: 62,
+      cautionThreshold: 70, // should be clamped <= readyThreshold - 5
+      acwrHighThreshold: 1.8,
+      acwrOverloadThreshold: 1.5, // should be clamped >= acwrHighThreshold + 0.1
+      weights: { ...DEFAULT_PHYSICAL_STATUS_CONFIG.weights, hrvMs: 99 },
+    });
+    expect(normalized.readyThreshold).toBe(62);
+    expect(normalized.cautionThreshold).toBe(57);
+    expect(normalized.acwrHighThreshold).toBe(1.8);
+    expect(normalized.acwrOverloadThreshold).toBe(1.9);
+    expect(normalized.weights.hrvMs).toBe(40);
   });
 });

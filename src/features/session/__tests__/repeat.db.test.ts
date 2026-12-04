@@ -1,6 +1,6 @@
 import { migrateDatabase } from '../../../db/migrations';
 import { seedCatalogIfEmpty } from '../../../db/seed/import';
-import { addExerciseToWorkout, addSet, addWarmupsFromLastTime, copyValuesToSet, getActiveWorkout, getPreviousPerformance, repeatWorkout, repeatWorkoutIfIdle, setEntryAverages, setEntryCompareWorkout, listComparableWorkouts, setSetKind, setSetRomRating, startWorkout, updateEntryNote, updateSet, updateSetNote, updateSetRpe } from '../repository';
+import { addExerciseToWorkout, addSet, addWarmupsFromLastTime, addWorkingSetsFromLastTime, copyValuesToSet, getActiveWorkout, getPreviousPerformance, repeatWorkout, repeatWorkoutIfIdle, setEntryAverages, setEntryCompareWorkout, listComparableWorkouts, setSetKind, setSetRomRating, startWorkout, updateEntryNote, updateSet, updateSetNote, updateSetRpe } from '../repository';
 
 jest.mock('../../../db/client', () => {
   const { createRealDatabase } = jest.requireActual('../../../test/realDatabase');
@@ -124,6 +124,38 @@ describe('warm-ups from last time', () => {
     expect(sets.map((set) => set.kind)).toEqual(['warmup', 'working']);
     expect(sets[0].reps).toBe(3);
     expect(await addWarmupsFromLastTime(entryId, previous.warmups)).toBe(0);
+    real.sqlite.prepare('DELETE FROM workout WHERE id = ?').run(workoutId);
+  });
+});
+
+describe('working sets from last time', () => {
+  it('adds missing working sets with previous values, and adds nothing when current count matches', async () => {
+    const workoutId = await startWorkout('Match structure');
+    const entryId = await addExerciseToWorkout(workoutId, 'pull-up', false);
+    const prevSets = [
+      { reps: 6, durationSec: null, distanceM: null, addedLoadKg: 15, rpe: 8.5, note: 'Presa stretta' },
+      { reps: 5, durationSec: null, distanceM: null, addedLoadKg: 20, rpe: 9, note: 'Ultima' },
+    ];
+    expect(await addWorkingSetsFromLastTime(entryId, prevSets)).toBe(1);
+    const sets = (await getActiveWorkout(workoutId))!.exercises[0].sets;
+    expect(sets).toHaveLength(2);
+    expect(sets[1]).toMatchObject({ kind: 'working', reps: 5, addedLoadKg: 20, note: 'Ultima', rpe: null, completedAt: null });
+    expect(await addWorkingSetsFromLastTime(entryId, prevSets)).toBe(0);
+    real.sqlite.prepare('DELETE FROM workout WHERE id = ?').run(workoutId);
+  });
+
+  it('adds working sets (not warmups) even when the exercise currently only has warm-up sets', async () => {
+    const workoutId = await startWorkout('Warmup only');
+    const entryId = await addExerciseToWorkout(workoutId, 'pull-up', false);
+    const { id } = real.sqlite.prepare('SELECT id FROM training_set WHERE entry_id = ?').get(entryId) as { id: string };
+    await setSetKind(id, 'warmup');
+    const prevSets = [
+      { reps: 6, durationSec: null, distanceM: null, addedLoadKg: 15, rpe: 8, note: null },
+    ];
+    expect(await addWorkingSetsFromLastTime(entryId, prevSets)).toBe(1);
+    const sets = (await getActiveWorkout(workoutId))!.exercises[0].sets;
+    expect(sets.map((s) => s.kind)).toEqual(['warmup', 'working']);
+    expect(sets[1]).toMatchObject({ reps: 6, addedLoadKg: 15 });
     real.sqlite.prepare('DELETE FROM workout WHERE id = ?').run(workoutId);
   });
 });

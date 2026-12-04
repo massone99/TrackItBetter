@@ -9,7 +9,7 @@ import {
   type RegionSeverity,
 } from '../../domain/physicalStatus';
 import { savePerfTestConfig, upsertDailyStatus, type PerfTestConfig } from './repository';
-import { ActionButton, Body, Chip, Label, Sheet, Text, TextField } from '../../shared/components/ui';
+import { ActionButton, Body, Chip, IconButton, Label, Sheet, Text, TextField } from '../../shared/components/ui';
 import { useTheme } from '../../shared/theme/ThemeProvider';
 import { fonts } from '../../shared/theme/typography';
 import { MIN_TOUCH_TARGET, radii, spacing } from '../../shared/theme/tokens';
@@ -115,6 +115,7 @@ export function StatusCheckInSheet({
   const [perfName, setPerfName] = useState(perfConfig.name);
   const [perfUnit, setPerfUnit] = useState(perfConfig.unit);
   const [showPerfConfig, setShowPerfConfig] = useState(false);
+  const [showCheckInHelp, setShowCheckInHelp] = useState(false);
   const [regional, setRegional] = useState<RegionalSoreness>(initialEntry?.regionalSoreness ?? {});
   const [note, setNote] = useState(initialEntry?.note ?? '');
   const [saving, setSaving] = useState(false);
@@ -195,7 +196,26 @@ export function StatusCheckInSheet({
       title={t('status.checkInTitle')}
       subtitle={dateKey}
       body={t('status.checkInBody')}
+      headerAction={
+        <IconButton
+          icon="help-circle-outline"
+          label={t('status.checkInHelpLabel')}
+          tone="plain"
+          onPress={() => setShowCheckInHelp((prev) => !prev)}
+        />
+      }
     >
+      {showCheckInHelp ? (
+        <View
+          style={[
+            styles.perfConfigBox,
+            { borderColor: palette.border, backgroundColor: palette.surfaceMuted },
+          ]}
+        >
+          <Label>{t('status.checkInHelpTitle')}</Label>
+          <Body>{t('status.checkInHelpBody')}</Body>
+        </View>
+      ) : null}
       <Label>{t('status.sectionSubjective')}</Label>
       <TextField
         label={t('status.metricSleepHours')}
