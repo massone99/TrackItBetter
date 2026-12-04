@@ -2,6 +2,11 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.86.2 - 2026-12-04
+
+- Applied the app-wide compressed-list preference (`LIST_COMPRESSED_KEY`, default `true`) and added `?` explanatory sheets to all 12 sections of Performance Lab (`app/performance-lab.tsx`).
+- Added a 4-step calibration guide, 3 quick presets (Balanced, Fast recoverer, Joint-safe), and per-control personalization hints to `StatusTuningSheet`.
+
 ## 0.86.1 - 2026-12-04
 
 - Removed all user-facing OG2 / Overcoming Gravity mentions from Performance Lab EN/IT strings.
