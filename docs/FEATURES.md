@@ -70,9 +70,11 @@
 
 - **Workout Recap** (`WorkoutRecap.tsx`, `app/workout/summary/[id].tsx`, `app/workout/recap/[id].tsx`):
   - Post-workout summary (`mode="finish"`) and log recap (`mode="log"`): total reps/volume/duration, average RPE/form/ROM, PRs (`set`, `volume`, `sameLoad`, `distance`) with staggered entrance (`Arrive`) and left accent highlights, improvements vs last time, per-exercise drill-down (`app/workout/entry/[entryId].tsx`), share card (`app/workout/share/[id].tsx`).
+  - The workout and exercise recaps refresh when you return from editing. Record names and values wrap onto separate lines at large text sizes.
   - In `mode="finish"`, automatically prompts `PrescriptionSyncSheet` (`mode="structure"`) if the finished workout structurally differs from its referenced prescribed workout.
 - **Past Workout Editor** (`app/workout/history/[id].tsx`):
   - Full editing of any completed workout: reorder exercises (`ReorderableList`), add/remove exercises & sets (with undo), edit reps/duration/distance/load/RPE/form/ROM/bands/rest/notes, convert/edit L/R pairs (`PairEditor.tsx`), edit workout name/date/duration/notes (`DetailsSheet`), repeat workout (`repeatWorkoutIfIdle`), save as new program workout (`SaveToProgramSheet.tsx`), delete workout.
+  - Sets start as compact summaries. Tap one to edit its values in a full-width panel. Editing from an exercise recap opens that exercise. Workout details, prescription sync, save to program, share and delete are in the workout options menu.
   - **Automatic prescription sync prompt on leave**: tracks any edits made on the screen; when navigating back (`beforeRemove`), if the workout references a prescribed workout (`findPrescribedWorkout`) and differs in structure or values (`prescriptionChanges`), opens `PrescriptionSyncSheet` (`mode="values"`) before leaving.
 - **Micro-sessions** (`app/micro-session.tsx`, `src/features/session/microSession.ts`): quick single-exercise / grease-the-groove logging.
 

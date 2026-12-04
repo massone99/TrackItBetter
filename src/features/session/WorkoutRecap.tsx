@@ -1,5 +1,5 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { getSessionRecords, getWorkoutMobilitySeconds, getWorkoutRecords } from '../analytics/repository';
@@ -37,6 +37,7 @@ import { radii } from '../../shared/theme/tokens';
 export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
   const styles = useScaledStyles(baseStyles);
   const { id } = useLocalSearchParams<{ id: string }>();
+  const focused = useIsFocused();
   const { t, i18n } = useTranslation();
   const { palette, largeText } = useTheme();
   const [workout, setWorkout] = useState<CompletedWorkout | null>(null);
@@ -53,10 +54,19 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
   const [syncOpen, setSyncOpen] = useState(false);
   const [updatedProgram, setUpdatedProgram] = useState<string | null>(null);
   const { block, sheet: inProgressSheet } = useStartGuard();
+  const announcedWorkout = useRef<string | null>(null);
 
   useEffect(() => {
+    if (!focused) return;
     let mounted = true;
-    void Promise.all([getCompletedWorkout(id), getWorkoutRecords(id), getWorkoutMobilitySeconds(id), getSessionRecords(id)]).then(async ([completed, found, mobility, session]) => {
+    const showFinishFeedback = mode === 'finish' && announcedWorkout.current !== id;
+    void Promise.all([
+      getCompletedWorkout(id),
+      getWorkoutRecords(id),
+      getWorkoutMobilitySeconds(id),
+      getSessionRecords(id),
+      showFinishFeedback ? listUserPrograms().catch(() => null) : null,
+    ]).then(async ([completed, found, mobility, session, programs]) => {
       const last = completed ? await getPreviousPerformance(completed.exercises.map((exercise) => exercise.exerciseId), completed.id, new Map(completed.exercises.map((exercise) => [exercise.exerciseId, exercise.apparatusId ?? null] as const))) : new Map<string, PreviousPerformance>();
       const catalog = await getEquipment();
       const ranks = bandRanks(catalog.bandSets, catalog.bandOrder);
@@ -70,17 +80,16 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
       const distance = found.filter((record) => record.kind === 'distance');
       setRecords(distance);
       setPrs(session);
+      setLoadFailed(false);
       setLoading(false);
-      if (mode !== 'finish') return;
-      if (completed) {
-        void listUserPrograms().then((programs) => {
-          if (!mounted) return;
-          const match = findPrescribedWorkout(programs, completed.name);
-          setPrescribed(match);
-          if (match && hasStructureChange(prescriptionChanges(match.session, trainedExercises(completed.exercises)))) {
-            setSyncOpen(true);
-          }
-        }).catch(() => undefined);
+      if (!showFinishFeedback) return;
+      announcedWorkout.current = id;
+      if (completed && programs) {
+        const match = findPrescribedWorkout(programs, completed.name);
+        setPrescribed(match);
+        if (match && hasStructureChange(prescriptionChanges(match.session, trainedExercises(completed.exercises)))) {
+          setSyncOpen(true);
+        }
       }
       const beatLastTime = (completed?.exercises ?? []).some((exercise) => {
         const before = last.get(exercise.exerciseId);
@@ -90,7 +99,7 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
       if (distance.length + session.sets.length + session.volume.length > 0 || beatLastTime) tapFeedback('success');
     }).catch(() => { if (mounted) { setLoadFailed(true); setLoading(false); } });
     return () => { mounted = false; };
-  }, [id, attempt, mode]);
+  }, [id, attempt, mode, focused]);
 
   const done = () => router.replace('/(tabs)/today');
   const edit = () => router.push({ pathname: '/workout/history/[id]', params: { id } });
@@ -170,8 +179,8 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
 
   const footer = mode === 'log' ? (
     <>
-      <FooterAction icon="create-outline" label={t('recap.edit')} secondary onPress={edit} />
-      <FooterAction icon="repeat" label={t('history.repeat')} onPress={repeat} />
+      <FooterAction icon={largeText ? undefined : 'create-outline'} label={t('recap.edit')} secondary onPress={edit} />
+      <FooterAction icon={largeText ? undefined : 'repeat'} label={t('history.repeat')} onPress={repeat} />
     </>
   ) : <FooterAction label={t('summary.done')} onPress={done} />;
 
@@ -211,8 +220,8 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
             <IconButton icon="arrow-back" tone="plain" label={t('common.back')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/log'))} />
             <IconButton icon="share-outline" tone="plain" label={t('summary.share')} onPress={() => router.push({ pathname: '/workout/share/[id]', params: { id: workout.id } })} />
           </View>
-          <Label>{when}</Label>
           <Title>{name}</Title>
+          <Label>{when}</Label>
           {recordCount + betterLines.length > 0 ? (
             <View style={styles.badges}>
               {recordCount > 0 ? (
@@ -252,12 +261,14 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
               return (
                 <Arrive key={line.key} delay={mode === 'finish' ? Math.min(index * 60, 240) : 0}>
                   <View style={[styles.record, { backgroundColor: palette.recordSoft, borderLeftColor: palette.record }]}>
-                    <Icon name={line.kind === 'volume' ? 'trophy-outline' : 'trophy'} size={20} color={palette.record} />
                     <View style={[styles.recordCopy, largeText && styles.recordCopyLarge]}>
                       <Text style={styles.recordName}>{exercise?.name ?? ''}</Text>
                       <Label>{t(`records.kinds.${line.kind}`)} · {t(line.withBands ? 'records.withBands' : 'records.withoutBands')} · {t('summary.previous', { value: formatRecordValue(line.kind, line.previous, metric, t, true) })}</Label>
                     </View>
-                    <Text style={[styles.recordValue, { color: palette.record }]}>{formatRecordValue(line.kind, line.value, metric, t)}</Text>
+                    <View style={styles.recordResult}>
+                      <Icon name={line.kind === 'volume' ? 'trophy-outline' : 'trophy'} size={20} color={palette.record} />
+                      <Text style={[styles.recordValue, { color: palette.record }]}>{formatRecordValue(line.kind, line.value, metric, t)}</Text>
+                    </View>
                   </View>
                 </Arrive>
               );
@@ -265,12 +276,14 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
             {records.map((record, index) => (
               <Arrive key={`${record.exerciseId}-${record.kind}`} delay={mode === 'finish' ? Math.min((prLines.length + index) * 60, 240) : 0}>
                 <View style={[styles.record, { backgroundColor: palette.recordSoft, borderLeftColor: palette.record }]}>
-                  <Icon name="trophy" size={20} color={palette.record} />
                   <View style={[styles.recordCopy, largeText && styles.recordCopyLarge]}>
                     <Text style={styles.recordName}>{record.exerciseName}</Text>
                     <Label>{t('summary.previous', { value: formatBestValue({ kind: record.kind, value: record.previous }) })}</Label>
                   </View>
-                  <Text style={[styles.recordValue, { color: palette.record }]}>{formatBestValue(record)}</Text>
+                  <View style={styles.recordResult}>
+                    <Icon name="trophy" size={20} color={palette.record} />
+                    <Text style={[styles.recordValue, { color: palette.record }]}>{formatBestValue(record)}</Text>
+                  </View>
                 </View>
               </Arrive>
             ))}
@@ -370,11 +383,12 @@ const baseStyles = StyleSheet.create({
   records: { gap: 10 },
   // Very large text: two numbers per row, and a record's value moves under its text.
   tileLarge: { width: '50%' },
-  recordCopyLarge: { minWidth: '75%' },
+  recordCopyLarge: { flexBasis: '100%' },
   record: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, borderRadius: radii.control, borderLeftWidth: 3, padding: 16 },
-  recordCopy: { flex: 1, minWidth: 160, gap: 2 },
+  recordCopy: { flexGrow: 1, flexShrink: 1, flexBasis: 160, gap: 2 },
+  recordResult: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '100%' },
   recordName: { fontFamily: fonts.semibold, fontSize: 16 },
-  recordValue: { fontFamily: fonts.display, fontSize: 26, lineHeight: 30, fontVariant: ['tabular-nums'] },
+  recordValue: { flexShrink: 1, fontFamily: fonts.display, fontSize: 26, lineHeight: 30, fontVariant: ['tabular-nums'] },
   noRecords: { textAlign: 'center', paddingHorizontal: 12 },
   exerciseList: { borderRadius: radii.control, overflow: 'hidden' },
   // The trailing values wrap under the name when both do not fit on one line (long names, large text).

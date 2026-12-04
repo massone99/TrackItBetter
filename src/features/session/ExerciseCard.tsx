@@ -148,8 +148,8 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
   const { t, i18n } = useTranslation();
   // Very large text: each set stacks its fields (reps, then kg, then done) instead of one tight row.
   const { palette, largeText: textIsLarge, setLayout, layoutScale } = useTheme();
-  // Focus mode stacks the set in hand like very large text does: big fields, one set at a time.
-  const largeText = textIsLarge || focus;
+  // The set in hand gets a full-width editor in focus mode and in past workouts.
+  const largeText = textIsLarge || focus || editDone;
   // The number fields that are open, so − and + step what is typed rather than the saved value.
   const controls = useRef(new Map<string, NumberEditControl>());
   const step = (set: SessionSet, field: Parameters<typeof onChange>[1], delta: number) => {
@@ -295,7 +295,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
   // Normal text lists the sets as table rows that open on a tap; very large text, a finished workout and a running
   // EMOM keep their own layouts.
   // A very narrow screen (display zoom) keeps the set blocks too: five columns plus the tail do not fit.
-  const table = !largeText && !editDone && !emomBadgeLabel && windowWidth >= TABLE_MIN_WIDTH && setLayout.rows === 'table';
+  const table = !largeText && !emomBadgeLabel && windowWidth >= TABLE_MIN_WIDTH && setLayout.rows === 'table';
   const bigButtons = setLayout.buttons === 'large';
   // The done button never shrinks below the touch target with the interface size, so it stays easy to hit at 70 %.
   const doneSize = (base: number) => Math.max(MIN_TOUCH_TARGET, Math.round(base * layoutScale));
@@ -310,7 +310,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
   const openOnly = (setId: string) => { onSetExpanded?.(); setExpanded(new Map(exercise.sets.map((item) => [item.id, item.id === setId] as const))); };
   const setAllOpen = (value: boolean) => { if (value) onSetExpanded?.(); setExpanded(new Map(exercise.sets.map((item) => [item.id, value] as const))); };
   const allOpen = table && exercise.sets.length > 1 && exercise.sets.every(openOf);
-  const focusedId = hold && exercise.sets.some((set) => set.id === hold.setId) ? hold.setId : pickedSet?.id ?? nextSetId;
+  const focusedId = hold && exercise.sets.some((set) => set.id === hold.setId) ? hold.setId : pickedSet?.id ?? (editDone ? null : nextSetId);
   // Last time's value of the same set (same position and kind, same side for L/R pairs): the marker on the set's gauge.
   const previousMatchFor = (set: SessionSet) => {
     if (!previous) return null;
@@ -411,7 +411,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
     const live = done || editing || set.id === nextSetId;
     // With large text RPE is asked before completing; a done set opens form next, so the set in hand does not slide away.
     // Ledger (focus): pickers open only from their chips, never by themselves.
-    const fallback = focus ? null : canRpe && live && !isFolded(set.rpe) && (set.rpe === null || !done) && !(largeText && done) ? 'rpe'
+    const fallback = focus || editDone ? null : canRpe && live && !isFolded(set.rpe) && (set.rpe === null || !done) && !(largeText && done) ? 'rpe'
       : canForm && done && !isFolded(set.formRating) && set.formRating === null ? 'form'
         : canRom && live && !isFolded(set.romRating) && set.romRating === null ? 'rom'
           : null;
@@ -423,7 +423,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
     // The chip strip shows on done sets and the next one (every set in a finished workout); other sets show only what they carry.
     const strip = done || editDone || set.id === nextSetId || isOpen || editing;
     const title = `${set.kind === 'warmup' ? t('workout.blocks.warmup') : t('logger.setTitle', { number: workingNumber })}${set.side === 'left' ? ' · L' : set.side === 'right' ? ' · R' : ''}`;
-    const liveStepLarge = liveLayout ? bigButtons : (largeText && (textIsLarge || bigButtons));
+    const liveStepLarge = liveLayout ? bigButtons : largeText && (editDone ? bigButtons && !textIsLarge : textIsLarge || bigButtons);
     const liveStepFlat = Boolean(liveLayout) || (focus && !textIsLarge);
     const valueDown = showSteps ? <StepButton flat={liveStepFlat} large={liveStepLarge} icon="remove" label={t('logger.stepDown', { field: fieldLabel, number: workingNumber, side: sideLabel }).trim()} onPress={(multiplier) => step(set, field, (distance ? -0.5 : timed ? -5 : -1) * multiplier)} /> : null;
     const valueUp = showSteps ? <StepButton flat={liveStepFlat} large={liveStepLarge} icon="add" label={t('logger.stepUp', { field: fieldLabel, number: workingNumber, side: sideLabel }).trim()} onPress={(multiplier) => step(set, field, (distance ? 0.5 : timed ? 5 : 1) * multiplier)} /> : null;
@@ -437,6 +437,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
         display={value}
         label={`${fieldLabel} · ${t('logger.editValue', { number: set.index })} ${sideLabel}`}
         integer={field === 'reps'}
+        fitDisplay={editDone}
         onCommit={(next) => onSetValue(set, field, field === 'reps' ? Math.round(next) : next)}
         onControl={(control) => { controls.current.set(`${set.id}:${field}`, control); }}
         onLongPress={openMenu}
@@ -452,6 +453,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
         value={set.addedLoadKg}
         display={loadText}
         allowNegative
+        fitDisplay={editDone}
         label={`${t('history.addedLoad')} ${sideLabel}`}
         onCommit={(next) => onSetValue(set, 'addedLoadKg', next)}
         onControl={(control) => { controls.current.set(`${set.id}:addedLoadKg`, control); }}
@@ -566,7 +568,18 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
     )}
   </View>
     );
-    const compact = [timed ? value : distance ? `${value} m` : `${value} ${t('history.units.reps')}`, withLoad ? `${loadText} kg` : null, canRpe && set.rpe !== null ? t('logger.rpeTag', { value: formatRpe(set.rpe) }) : null, canForm && set.formRating !== null ? `${t('lastTime.form')} ${formatNumber(set.formRating)}` : done && canForm ? `${t('lastTime.form')}?` : null].filter(Boolean).join(' · ');
+    const compact = [
+      timed ? value : distance ? `${value} m` : `${value} ${t('history.units.reps')}`,
+      withLoad && (!editDone || set.addedLoadKg !== 0) ? `${loadText} kg` : null,
+      canRpe && set.rpe !== null ? t('logger.rpeTag', { value: formatRpe(set.rpe) }) : null,
+      canForm && set.formRating !== null ? `${t('lastTime.form')} ${formatNumber(set.formRating)}` : done && canForm && !editDone ? `${t('lastTime.form')}?` : null,
+    ].filter(Boolean).join(' · ');
+    const stackSummary = editDone && textIsLarge;
+    const summaryValue = (
+      <Text style={[styles.summaryText, stackSummary && styles.pastSummaryValue, { color: editDone && done ? palette.text : palette.textMuted }]}>
+        {compact}
+      </Text>
+    );
     // Large text: a folded set is always one quiet row, like the compact list; ratings are given from the open set.
     const quiet = largeText && !editing;
     const rowBody = (
@@ -612,7 +625,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
         /* Large text, the set in hand: title, then each field on its own line with big − and +. */
         <Pressable accessible={false} accessibilityRole="none" onLongPress={openMenu} delayLongPress={450} style={styles.largeFields}>
           {/* The open set reads as a sheet: an ink strip names it and folds it, the fields below. */}
-          <View style={[styles.largeStrip, textIsLarge && styles.largeStripWrap, { backgroundColor: done ? palette.success : ink }]}>
+          <View style={[styles.largeStrip, editDone && styles.pastSetStrip, textIsLarge && styles.largeStripWrap, { backgroundColor: done ? palette.success : ink }]}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={set.kind === 'warmup' ? t('logger.warmupOn') : t('logger.warmupOff', { number: workingNumber })}
@@ -691,17 +704,19 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${summary}${done ? `, ${t('history.setCompleted')}` : ''}`}
+          accessibilityState={editDone ? { expanded: false } : undefined}
           accessibilityHint={t('logger.openSetHint')}
           onPress={() => { unfold(set.id); setPicked({ id: set.id, done }); }}
           onLongPress={openMenu}
           delayLongPress={450}
-          style={styles.summaryRow}
+          style={({ pressed }) => [styles.summaryRow, stackSummary && styles.pastSummaryRow, editDone && pressed && { opacity: 0.7 }]}
         >
           <Text style={[styles.summaryNum, { color: palette.textMuted }]}>{`${set.kind === 'warmup' ? 'W' : String(workingNumber).padStart(2, '0')}${set.side === 'left' ? 'L' : set.side === 'right' ? 'R' : ''}`}</Text>
-          <Text style={[styles.summaryText, { color: palette.textMuted }]}>{compact}</Text>
+          {stackSummary ? null : summaryValue}
           {done
             ? <View style={[styles.summaryBox, { backgroundColor: palette.success }]}><Icon name="checkmark" size={16} color={palette.successText} /></View>
             : <View style={[styles.summaryBox, { borderColor: palette.textMuted, borderWidth: 1.5 }]} />}
+          {stackSummary ? summaryValue : null}
         </Pressable>
         {foldButton(false, () => { unfold(set.id); setPicked({ id: set.id, done }); })}
         </View>
@@ -926,7 +941,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
       );
     }
     return (
-      <Animated.View key={`${set.id}${largeText ? (editing ? "-e" : "-f") : table ? (isOpen ? "-o" : "-r") : ""}`} entering={largeText || table ? undefined : setEntering} style={[styles.setBlock, largeText && !editing && styles.setBlockLine, editing && [styles.largeBlock, { borderColor: done ? palette.success : palette.border, backgroundColor: done ? palette.successSoft : palette.background }], table && [styles.tableBlock, { borderTopColor: palette.border }, isOpen && { backgroundColor: palette.background, borderTopColor: ink, borderBottomWidth: 1, borderBottomColor: ink, borderLeftWidth: 4, borderLeftColor: palette.accentStrong }]]}>
+      <Animated.View key={`${set.id}${largeText ? (editing ? "-e" : "-f") : table ? (isOpen ? "-o" : "-r") : ""}`} entering={largeText || table ? undefined : setEntering} style={[styles.setBlock, largeText && !editing && styles.setBlockLine, editing && [styles.largeBlock, editDone && styles.pastSetBlock, { borderColor: done ? palette.success : palette.border, backgroundColor: done ? palette.successSoft : palette.background }], table && [styles.tableBlock, { borderTopColor: palette.border }, isOpen && { backgroundColor: palette.background, borderTopColor: ink, borderBottomWidth: 1, borderBottomColor: ink, borderLeftWidth: 4, borderLeftColor: palette.accentStrong }]]}>
         {editing || table || largeText ? null : <DoneTint done={done} color={palette.accentSoft} />}
         {/* The set in hand with very large text is not swiped: its steppers and buttons own the gestures. */}
         {editing ? rowBody : (
@@ -1124,7 +1139,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
               style={({ pressed }) => [styles.largeAction, { backgroundColor: palette.success }, pressed && styles.checkPressed]}
             >
               <Icon name="checkmark" size={22} color={palette.successText} />
-              <Text style={[styles.largeActionText, { color: palette.successText }]}>{t('workout.setCompleted')}</Text>
+              <Text style={[styles.largeActionText, { color: palette.successText }]}>{t(editDone ? 'logger.swipeReopen' : 'workout.setCompleted')}</Text>
             </Pressable>
           ) : timed && onStartHold ? (
             <Pressable
@@ -1347,12 +1362,21 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
     </View>;
   }
 
+  const pastHeaderStacked = editDone && textIsLarge;
+  const exerciseTools = (
+    <>
+      {exercise.demoUrl ? (
+        <IconButton icon="play-circle-outline" label={t('logger.referenceOpen')} tone="plain" onPress={() => openReferenceVideo(exercise.demoUrl!)} />
+      ) : null}
+      <IconButton icon="ellipsis-vertical" label={t('logger.options')} tone="plain" onPress={onOptions} />
+    </>
+  );
   return (
     <View
       // Always an opaque card: the dot grid stays outside the exercises and their sets, at every text size.
       style={[styles.exerciseCard, { backgroundColor: palette.surface, borderColor: nowLabel ? palette.accentStrong : ink }]}
     >
-      <RegistrationMarks />
+      {editDone ? null : <RegistrationMarks />}
       {nowLabel ? <View pointerEvents="none" style={[styles.halo, { borderColor: palette.accentSoft }]} /> : null}
       {/* Empty space in the header block (figure tag, name row, the card's top and right edge, and the bottom edge when folded) folds or unfolds the exercise; the chevron stays the labelled control. */}
       {(wrapDrag ?? ((content: ReactElement) => content))(<View collapsable={false}>
@@ -1362,13 +1386,13 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
         onPress={onToggleCollapsed}
         onLongPress={wrapDrag ? (() => {}) : undefined}
         delayLongPress={wrapDrag ? 240 : undefined}
-        style={[styles.headerTap, collapsed && styles.headerTapFolded]}
+        style={editDone ? undefined : [styles.headerTap, collapsed && styles.headerTapFolded]}
       >
       {(table || focus) && (figure !== null || nowLabel) ? (
         <Tag color={nowLabel ? palette.accentStrong : undefined} style={styles.nowRow}>{[figure !== null ? `Fig. ${String(figure).padStart(2, '0')}` : null, nowLabel].filter(Boolean).join(' · ')}</Tag>
       ) : nowLabel ? <Label style={[styles.nowRow, { color: palette.accentStrong }]}>{nowLabel}</Label> : null}
-      <View style={styles.exerciseHeader}>
-        {handle}
+      <View style={[styles.exerciseHeader, editDone && styles.pastExerciseHeader]}>
+        {pastHeaderStacked ? null : handle}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t(collapsed ? 'logger.expand' : 'logger.collapse', { name: exercise.name })}
@@ -1380,12 +1404,15 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
           onAccessibilityAction={wrapDrag ? undefined : (event) => { if (event.nativeEvent.actionName === 'longpress') openExercisePage(exercise.exerciseId); }}
           style={styles.flex}
         >
-                    <View style={styles.nameRow}>
-            {/* Long English names ("Counterbalanced") in capitals beside three buttons: the text shrinks
-                until every word fits its line, up to three lines. */}
-            <Heading numberOfLines={3} adjustsFontSizeToFit minimumFontScale={0.4} style={[styles.exerciseName, table && styles.exerciseNameCard, styles.flex]}>{exercise.name}</Heading>
-          </View>
+          {editDone ? (
+            <Heading style={styles.pastExerciseName}>{exercise.name}</Heading>
+          ) : (
+            <View style={styles.nameRow}>
+              <Heading numberOfLines={3} adjustsFontSizeToFit minimumFontScale={0.4} style={[styles.exerciseName, table && styles.exerciseNameCard, styles.flex]}>{exercise.name}</Heading>
+            </View>
+          )}
           <View style={styles.progressRow}>
+            {editDone ? <Icon name={collapsed ? 'chevron-down' : 'chevron-up'} size={16} color={palette.textMuted} /> : null}
             <Icon name={allDone ? 'checkmark-circle' : 'ellipse-outline'} size={14} color={allDone ? palette.success : palette.textMuted} />
             {goal ? (
               <Label style={goal.reached ? { color: palette.success } : undefined}>{`${t('totalGoal.label')} · ${t('totalGoal.setsDone', { count: doneSets })}`}</Label>
@@ -1398,7 +1425,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
             {emomBadgeLabel ? <Label accessibilityLiveRegion="polite" style={{ color: palette.accentStrong }}>{`· ${emomBadgeLabel}`}</Label> : null}
             {recordBadges}
           </View>
-          {collapsed && results ? <Text numberOfLines={2} style={[styles.results, { color: palette.text }]}>{results}</Text> : null}
+          {collapsed && results ? <Text numberOfLines={editDone ? 3 : 2} style={[styles.results, { color: palette.text }]}>{results}</Text> : null}
           {collapsed && comparisonFormNow !== null ? (
             // Average form with its trend against last time in one line: green ↑ better, red ↓ worse.
             <Label style={comparison.improved.form ? { color: palette.success } : comparison.worse.form ? { color: palette.warning } : undefined}>
@@ -1415,12 +1442,10 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
         </Pressable>
         {/* The collapse chevron sits with the buttons, so all three share one row and one centre line. */}
         {/* Large text: the name itself opens and closes the card, so the chevron gives its width to the name. */}
-        {textIsLarge ? null : <IconButton icon={collapsed ? 'chevron-down' : 'chevron-up'} label={t(collapsed ? 'logger.expand' : 'logger.collapse', { name: exercise.name })} tone="plain" onPress={onToggleCollapsed} />}
-        {exercise.demoUrl ? (
-          <IconButton icon="play-circle-outline" label={t('logger.referenceOpen')} tone="plain" onPress={() => openReferenceVideo(exercise.demoUrl!)} />
-        ) : null}
-        <IconButton icon="ellipsis-vertical" label={t('logger.options')} tone="plain" onPress={onOptions} />
+        {textIsLarge || editDone ? null : <IconButton icon={collapsed ? 'chevron-down' : 'chevron-up'} label={t(collapsed ? 'logger.expand' : 'logger.collapse', { name: exercise.name })} tone="plain" onPress={onToggleCollapsed} />}
+        {pastHeaderStacked ? null : exerciseTools}
       </View>
+      {pastHeaderStacked ? <View style={styles.pastExerciseTools}>{handle}<View style={styles.flex} />{exerciseTools}</View> : null}
       </Pressable>
       </View>)}
       {/* Outside the header tap area: the note has its own tap (edit in place), on open and folded cards. */}
@@ -1599,6 +1624,9 @@ const baseStyles = StyleSheet.create({
   exerciseNow: { borderTopWidth: 2 },
   exerciseSection: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 16, gap: 8 },
   exerciseHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingHorizontal: 4, marginBottom: 4 },
+  pastExerciseHeader: { paddingHorizontal: 0, marginBottom: 0 },
+  pastExerciseName: { fontFamily: fonts.displayMedium, fontSize: 20, lineHeight: 24, textTransform: 'none' },
+  pastExerciseTools: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   results: { fontFamily: fonts.semibold, fontSize: 15, marginTop: 2 },
   prNotes: { fontFamily: fonts.semibold, fontSize: 13 },
   // As tall as the 48 dp buttons beside it, so the chevron and the buttons share one centre line.
@@ -1628,6 +1656,8 @@ const baseStyles = StyleSheet.create({
   // Large text: the open set is a card of one-column fields; the other sets are one line each.
   // Focus card: one 16 rhythm between header, fields, chips, scale and button.
   largeBlock: { borderRadius: radii.control, borderWidth: 2, padding: 16, gap: 16, marginVertical: 8, marginHorizontal: -spacing.sm },
+  pastSetBlock: { marginHorizontal: 0, padding: spacing.md, gap: spacing.md },
+  pastSetStrip: { marginTop: -spacing.md },
   largeStripWrap: { flexWrap: 'wrap', paddingBottom: spacing.sm },
   largeStrip: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 56, marginHorizontal: -spacing.md, marginTop: -16, paddingHorizontal: spacing.md },
   stripTitles: { flex: 1, minWidth: 0 },
@@ -1657,6 +1687,8 @@ const baseStyles = StyleSheet.create({
   largeActionText: { flexShrink: 1, fontFamily: fonts.semibold, fontSize: 17, textAlign: 'center' },
   summaryLine: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderStyle: 'dashed' },
   summaryRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 4, paddingLeft: 4 },
+  pastSummaryRow: { flexWrap: 'wrap', justifyContent: 'space-between', rowGap: spacing.xs, paddingVertical: spacing.sm },
+  pastSummaryValue: { flexGrow: 0, flexBasis: '100%' },
   summaryNum: { minWidth: 36, fontFamily: fonts.monoSemibold, fontSize: 14 },
   stripBadge: { minWidth: 40, minHeight: 40, paddingHorizontal: 6, borderRadius: radii.control, alignItems: 'center', justifyContent: 'center' },
   summaryBox: { width: 28, height: 28, borderRadius: radii.control, alignItems: 'center', justifyContent: 'center' },

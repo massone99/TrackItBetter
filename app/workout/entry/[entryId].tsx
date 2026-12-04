@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
@@ -29,6 +29,7 @@ type Measure = 'amount' | 'rest' | 'rpe' | 'form' | 'kg';
 export default function WorkoutEntryScreen() {
   const styles = useScaledStyles(baseStyles);
   const { entryId, workout: workoutId, exercise: fromExercise } = useLocalSearchParams<{ entryId: string; workout: string; exercise?: string }>();
+  const focused = useIsFocused();
   const { t, i18n } = useTranslation();
   const { palette, largeText } = useTheme();
   const [workout, setWorkout] = useState<CompletedWorkout | null>(null);
@@ -41,6 +42,7 @@ export default function WorkoutEntryScreen() {
   const [runs, setRuns] = useState<ExerciseHistorySession[]>([]);
 
   useEffect(() => {
+    if (!focused) return;
     let mounted = true;
     if (fromExercise) void getExerciseHistory(fromExercise).then((found) => { if (mounted) setRuns(found); }).catch(() => undefined);
     void Promise.all([getCompletedWorkout(workoutId), getSessionRecords(workoutId)]).then(async ([completed, session]) => {
@@ -50,10 +52,11 @@ export default function WorkoutEntryScreen() {
       setWorkout(completed);
       setPrevious(exercise ? last?.get(exercise.exerciseId) ?? null : null);
       setRecords(session);
+      setLoadFailed(false);
       setLoading(false);
     }).catch(() => { if (mounted) { setLoadFailed(true); setLoading(false); } });
     return () => { mounted = false; };
-  }, [entryId, workoutId, fromExercise, attempt]);
+  }, [entryId, workoutId, fromExercise, attempt, focused]);
 
   const back = () => (router.canGoBack() ? router.back() : router.replace({ pathname: '/workout/recap/[id]', params: { id: workoutId } }));
   if (loading) return <Screen><ActivityIndicator color={palette.accentStrong} /></Screen>;
@@ -104,8 +107,8 @@ export default function WorkoutEntryScreen() {
   return (
     <Screen footer={(
       <>
-        <FooterAction icon="pulse-outline" label={t('entryRecap.wholeWorkout')} secondary onPress={() => router.push({ pathname: '/workout/recap/[id]', params: { id: workoutId } })} />
-        <FooterAction icon="create-outline" label={t('recap.edit')} onPress={() => router.push({ pathname: '/workout/history/[id]', params: { id: workoutId } })} />
+        <FooterAction icon={largeText ? undefined : 'pulse-outline'} label={t('entryRecap.wholeWorkout')} secondary onPress={() => router.push({ pathname: '/workout/recap/[id]', params: { id: workoutId } })} />
+        <FooterAction icon={largeText ? undefined : 'create-outline'} label={t('recap.edit')} onPress={() => router.push({ pathname: '/workout/history/[id]', params: { id: workoutId, entry: entryId } })} />
       </>
     )}>
       <View style={styles.header}>
@@ -119,8 +122,8 @@ export default function WorkoutEntryScreen() {
             </View>
           ) : null}
         </View>
-        <Label>{`${displayWorkoutName(workout.name, t('log.pastName'))} · ${workout.startedAt.toLocaleDateString(i18n.language, { weekday: 'short', day: 'numeric', month: 'short' })}`}</Label>
         <Title>{exercise.name}</Title>
+        <Label>{`${displayWorkoutName(workout.name, t('log.pastName'))} · ${workout.startedAt.toLocaleDateString(i18n.language, { weekday: 'short', day: 'numeric', month: 'short' })}`}</Label>
         {exercise.totalTarget != null ? (() => {
           const goal = totalProgress(exercise.sets, metric, exercise.totalTarget);
           return (
@@ -203,12 +206,14 @@ export default function WorkoutEntryScreen() {
             {[...exerciseRecords.map((record) => ({ key: `${record.setId}:${record.kind}`, kind: record.kind, withBands: record.withBands, value: record.value, previous: record.previous })),
               ...volumeRecords.map((record, index) => ({ key: `volume:${index}`, kind: 'volume' as const, withBands: record.withBands, value: record.value, previous: record.previous }))].map((line) => (
               <View key={line.key} style={[styles.record, { backgroundColor: palette.recordSoft }]}>
-                <Icon name={line.kind === 'volume' ? 'trophy-outline' : 'trophy'} size={20} color={palette.record} />
                 <View style={[styles.recordCopy, largeText && styles.recordCopyLarge]}>
                   <Text style={[styles.recordName, { color: palette.text }]}>{t(`records.kinds.${line.kind}`)} · {t(line.withBands ? 'records.withBands' : 'records.withoutBands')}</Text>
                   <Label>{t('summary.previous', { value: formatRecordValue(line.kind, line.previous, metric, t, true) })}</Label>
                 </View>
-                <Text style={[styles.recordValue, { color: palette.record }]}>{formatRecordValue(line.kind, line.value, metric, t)}</Text>
+                <View style={styles.recordResult}>
+                  <Icon name={line.kind === 'volume' ? 'trophy-outline' : 'trophy'} size={20} color={palette.record} />
+                  <Text style={[styles.recordValue, { color: palette.record }]}>{formatRecordValue(line.kind, line.value, metric, t)}</Text>
+                </View>
               </View>
             ))}
           </View>
@@ -224,7 +229,7 @@ const baseStyles = StyleSheet.create({
   goalLine: { fontFamily: fonts.semibold, fontSize: 15 },
   topBar: { flexDirection: 'row', alignItems: 'center', marginLeft: -8 },
   stepper: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
-  stepperText: { fontFamily: fonts.medium, fontSize: 14, marginRight: 4 },
+  stepperText: { flexShrink: 1, fontFamily: fonts.medium, fontSize: 14, marginRight: 4 },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', borderRadius: radii.control, paddingVertical: 12, paddingHorizontal: 8, rowGap: 12 },
   tile: { width: '33.3%', minWidth: 96, flexGrow: 1, gap: 2, paddingHorizontal: 8 },
   card: { borderRadius: radii.control, overflow: 'hidden' },
@@ -245,9 +250,10 @@ const baseStyles = StyleSheet.create({
   records: { gap: 10 },
   // Very large text: two numbers per row, and a record's value moves under its text.
   tileLarge: { width: '50%' },
-  recordCopyLarge: { minWidth: '75%' },
+  recordCopyLarge: { flexBasis: '100%' },
   record: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, borderRadius: radii.control, padding: 16 },
-  recordCopy: { flex: 1, minWidth: 160, gap: 2 },
+  recordCopy: { flexGrow: 1, flexShrink: 1, flexBasis: 160, gap: 2 },
+  recordResult: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '100%' },
   recordName: { fontFamily: fonts.semibold, fontSize: 16 },
-  recordValue: { fontFamily: fonts.display, fontSize: 26, lineHeight: 30, fontVariant: ['tabular-nums'] },
+  recordValue: { flexShrink: 1, fontFamily: fonts.display, fontSize: 26, lineHeight: 30, fontVariant: ['tabular-nums'] },
 });

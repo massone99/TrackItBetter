@@ -160,18 +160,20 @@ describe('ExerciseCard table rows', () => {
     expect(onToggleWarmup.mock.calls[0][0].id).toBe('s3');
   });
 
-  it('does not use rows in a finished workout', () => {
-    show([set(1, { completedAt: new Date() }), set(2, { completedAt: new Date() })], { editDone: true });
-    expect(screen.queryAllByRole('button', { name: /^Set [12] ·/ }).filter((node) => node.props.accessibilityState?.expanded !== undefined)).toHaveLength(0);
-  });
-
-  it('keeps completed set steppers, value, single-line caption, and + kg button aligned in editDone mode', () => {
-    show([set(1, { completedAt: new Date(), reps: 20, addedLoadKg: 0 })], { editDone: true });
-    expect(screen.getByText('20')).toBeTruthy();
-    const caption = screen.getByText('Reps');
-    expect(caption.props.numberOfLines).toBe(1);
-    expect(screen.getByLabelText('Reps −, set 1')).toBeTruthy();
+  it('opens one completed set at a time for editing reps and load', () => {
+    show([
+      set(1, { completedAt: new Date(), reps: 20, addedLoadKg: 12.5 }),
+      set(2, { completedAt: new Date() }),
+    ], { editDone: true });
+    expect(screen.queryByLabelText('Reps +, set 1')).toBeNull();
+    expect(screen.getByText('20 reps · +12.5 kg')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: /^Set 1 ·/ }));
     expect(screen.getByLabelText('Reps +, set 1')).toBeTruthy();
-    expect(screen.getByText('+ kg')).toBeTruthy();
+    expect(screen.getByLabelText('Added load in kilograms +, set 1')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Reopen' })).toBeTruthy();
+    expect(screen.queryByLabelText('Reps +, set 2')).toBeNull();
+    fireEvent.press(screen.getByRole('button', { name: /^Set 2 ·/ }));
+    expect(screen.queryByLabelText('Reps +, set 1')).toBeNull();
+    expect(screen.getByLabelText('Reps +, set 2')).toBeTruthy();
   });
 });

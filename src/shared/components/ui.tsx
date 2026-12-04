@@ -854,7 +854,7 @@ function clockDigits(seconds: number): string {
   return total < 60 ? String(total) : `${Math.floor(total / 60)}${String(total % 60).padStart(2, "0")}`;
 }
 
-export function NumberEdit({ value, display, label, onCommit, onLongPress, initialDraft, clock = false, integer = false, allowNegative = false, disabled = false, style, onControl }: {
+export function NumberEdit({ value, display, label, onCommit, onLongPress, initialDraft, clock = false, integer = false, allowNegative = false, disabled = false, fitDisplay = false, style, onControl }: {
   value: number;
   /** Text shown while not editing, e.g. "1:05". */
   display: string;
@@ -870,6 +870,7 @@ export function NumberEdit({ value, display, label, onCommit, onLongPress, initi
   integer?: boolean;
   allowNegative?: boolean;
   disabled?: boolean;
+  fitDisplay?: boolean;
   style?: TextProps["style"];
   /** Called after every render with the controls, for buttons that step the typed number. */
   onControl?: (control: NumberEditControl) => void;
@@ -959,7 +960,14 @@ export function NumberEdit({ value, display, label, onCommit, onLongPress, initi
       // The value is the touch target: at least 48 dp tall whatever its text size (hitSlop adds the width).
       style={styles.numberEditTarget}
     >
-      <Text style={style}>{display}</Text>
+      <Text
+        numberOfLines={fitDisplay ? 1 : undefined}
+        adjustsFontSizeToFit={fitDisplay}
+        minimumFontScale={fitDisplay ? 0.5 : undefined}
+        style={style}
+      >
+        {display}
+      </Text>
     </Pressable>
   );
 }

@@ -97,6 +97,7 @@ jest.mock('expo-router', () => {
     usePathname: () => '/',
     useNavigation: () => ({ setOptions: jest.fn(), addListener: () => () => undefined, dispatch: jest.fn(), getState: () => ({ routes: [] }) }),
     useFocusEffect: (callback: () => void) => React.useEffect(callback, [callback]),
+    useIsFocused: () => true,
     Link: ({ children }: { children: unknown }) => children,
     Stack: Object.assign(() => null, { Screen: () => null }),
     Tabs: Object.assign(() => null, { Screen: () => null }),

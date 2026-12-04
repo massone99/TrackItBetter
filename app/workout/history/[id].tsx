@@ -56,6 +56,8 @@ import {
   Icon,
   IconButton,
   ListRow,
+  MenuList,
+  MenuRow,
   PageHeading,
   Screen,
   Sheet,
@@ -63,6 +65,7 @@ import {
   tapFeedback,
   Text,
   TextField,
+  Title,
   Toast,
 } from "../../../src/shared/components/ui";
 import { useTheme } from "../../../src/shared/theme/ThemeProvider";
@@ -74,22 +77,22 @@ import {
 } from "../../../src/shared/components/DateTimePickers";
 import { ReorderableList } from "../../../src/shared/components/ReorderableList";
 import { goBack } from "../../../src/shared/navigation/goBack";
-import { radii } from '../../../src/shared/theme/tokens';
+import { radii, spacing } from '../../../src/shared/theme/tokens';
 
 type SetTarget = { exercise: SessionExercise; set: SessionSet };
 
 export default function PastWorkoutScreen() {
   const styles = useScaledStyles(baseStyles);
-  const { id, edit: openDetails } = useLocalSearchParams<{ id: string; edit?: string }>();
+  const { id, edit: openDetails, entry } = useLocalSearchParams<{ id: string; edit?: string; entry?: string }>();
   const { t, i18n } = useTranslation();
-  const { palette } = useTheme();
+  const { palette, largeText } = useTheme();
   const [workout, setWorkout] = useState<CompletedWorkout | null>(null);
   const [loading, setLoading] = useState(true);
   const [mobilitySeconds, setMobilitySeconds] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const { block, sheet } = useStartGuard();
   const [loadError, setLoadError] = useState(false);
-  const [setFor, setSetFor] = useState<(SetTarget & { view?: 'bands' | 'note' | 'rest' | 'rest' }) | null>(null);
+  const [setFor, setSetFor] = useState<(SetTarget & { view?: 'bands' | 'note' | 'rest' }) | null>(null);
   const [pairFor, setPairFor] = useState<(SetTarget & { pairedSet: SessionSet | null }) | null>(
     null,
   );
@@ -97,6 +100,7 @@ export default function PastWorkoutScreen() {
   const [exerciseFor, setExerciseFor] = useState<SessionExercise | null>(null);
   // A just-created past workout opens on its details, so its day and time are set first.
   const [detailsOpen, setDetailsOpen] = useState(openDetails === "1");
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   // Exercises folded to a one-line summary, to skim a long workout.
@@ -122,14 +126,16 @@ export default function PastWorkoutScreen() {
 
   const refresh = useCallback(async () => {
     try {
-      const [completed, mobility] = await Promise.all([
+      const [completed, mobility, programs] = await Promise.all([
         getCompletedWorkout(id),
         getWorkoutMobilitySeconds(id),
+        listUserPrograms().catch(() => null),
       ]);
       setWorkout(completed);
-      if (completed) void listUserPrograms().then((programs) => setPrescribed(findPrescribedWorkout(programs, completed.name)), () => undefined);
-      // Like the workout in progress, exercises open folded to their results; tap one to edit it.
-      if (completed && !loadedOnce.current) setCollapsed(new Set(completed.exercises.map((item) => item.entryId)));
+      setPrescribed(completed && programs ? findPrescribedWorkout(programs, completed.name) : null);
+      if (completed && !loadedOnce.current && completed.exercises.length > 1) {
+        setCollapsed(new Set(completed.exercises.filter((item) => item.entryId !== entry).map((item) => item.entryId)));
+      }
       if (completed) loadedOnce.current = true;
       setMobilitySeconds(mobility);
       setLoadError(false);
@@ -138,7 +144,7 @@ export default function PastWorkoutScreen() {
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, entry]);
 
   // Reloads on focus so clips added on the form-check screen show up when returning.
   useFocusEffect(
@@ -223,6 +229,7 @@ export default function PastWorkoutScreen() {
       if (router.canDismiss()) router.dismissAll();
       router.navigate("/(tabs)/log");
     } catch {
+      leavingRef.current = false;
       setError(t("history.deleteError"));
     }
   };
@@ -284,6 +291,7 @@ export default function PastWorkoutScreen() {
     (total, exercise) => total + exercise.sets.filter((set) => set.completedAt).length,
     0,
   );
+  const allCollapsed = workout.exercises.every((exercise) => collapsed.has(exercise.entryId));
   const liveSet = setFor
     ? workout.exercises
         .find((item) => item.entryId === setFor.exercise.entryId)
@@ -294,8 +302,8 @@ export default function PastWorkoutScreen() {
     <Screen
       footer={
         <>
-          <FooterAction icon="add" label={t("workout.addExercise")} secondary onPress={() => setPickerOpen(true)} />
-          <FooterAction icon="repeat" label={t("history.repeat")} onPress={repeat} />
+          <FooterAction icon={largeText ? undefined : "add"} label={t("workout.addExercise")} onPress={() => setPickerOpen(true)} />
+          <FooterAction icon={largeText ? undefined : "repeat"} label={t("history.repeat")} secondary onPress={repeat} />
         </>
       }
       overlay={
@@ -310,29 +318,34 @@ export default function PastWorkoutScreen() {
         />
       }
     >
-      <PageHeading
-        title={displayWorkoutName(workout.name, t("log.pastName"))}
-        subtitle={t("history.subtitle", {
-          date: workout.startedAt.toLocaleString(locale, {
-            weekday: "short",
-            day: "numeric",
-            month: "short",
-            hour: "2-digit",
-            minute: "2-digit",
-          }),
-          duration,
-          unit: t("history.minutes"),
-          status: t("history.completed"),
-        })}
-        action={
+      <View style={styles.header}>
+        <View style={styles.topBar}>
+          <IconButton icon="arrow-back" tone="plain" label={t("common.back")} onPress={() => goBack("/(tabs)/log")} />
           <IconButton
-            icon="create-outline"
-            tone="accent"
-            label={t("history.editDetails")}
-            onPress={() => setDetailsOpen(true)}
+            icon="ellipsis-vertical"
+            tone="plain"
+            label={t("history.options")}
+            onPress={() => setOptionsOpen(true)}
           />
-        }
-      />
+        </View>
+        <Title numberOfLines={3} adjustsFontSizeToFit minimumFontScale={0.75}>
+          {displayWorkoutName(workout.name, t("log.pastName"))}
+        </Title>
+        <Body>
+          {t("history.subtitle", {
+            date: workout.startedAt.toLocaleString(locale, {
+              weekday: "short",
+              day: "numeric",
+              month: "short",
+              hour: "2-digit",
+              minute: "2-digit",
+            }),
+            duration,
+            unit: t("history.minutes"),
+            status: t("history.completed"),
+          })}
+        </Body>
+      </View>
       {workout.notes ? (
         <ListRow icon="document-text-outline" title={t("workoutDetails.notes")} subtitle={workout.notes} onPress={() => setDetailsOpen(true)} />
       ) : null}
@@ -358,7 +371,7 @@ export default function PastWorkoutScreen() {
           onPress={() => {
             tapFeedback();
             setCollapsed(
-              collapsed.size === workout.exercises.length
+              allCollapsed
                 ? new Set()
                 : new Set(workout.exercises.map((item) => item.entryId)),
             );
@@ -366,7 +379,7 @@ export default function PastWorkoutScreen() {
           style={styles.foldAll}
         >
           <Text style={[styles.foldAllText, { color: palette.accentStrong }]}>
-            {collapsed.size === workout.exercises.length
+            {allCollapsed
               ? t("common.expandAll")
               : t("common.collapseAll")}
           </Text>
@@ -378,13 +391,13 @@ export default function PastWorkoutScreen() {
         items={workout.exercises}
         keyOf={(item) => item.entryId}
         nameOf={(item) => item.name}
-        gap={20}
+        gap={spacing.md}
         onMove={(from, to) =>
           void edit(() => moveExerciseEntry(id, workout.exercises[from].entryId, to))
         }
         renderRow={(exercise, _index, row) => (
           <ExerciseCard
-            handle={row.handle}
+            handle={workout.exercises.length > 1 ? row.handle : undefined}
             wrapDrag={workout.exercises.length > 1 ? row.wrapDrag : undefined}
             exercise={exercise}
             collapsed={collapsed.has(exercise.entryId)}
@@ -435,22 +448,20 @@ export default function PastWorkoutScreen() {
         )}
       />
 
-      <View style={styles.footerRow}>
-        {prescribed ? (
-          <View style={styles.footerCellWide}>
-            <ActionButton icon="refresh" label={t("prescriptionSync.action")} variant="ghost" onPress={() => setSyncOpen(true)} />
-          </View>
-        ) : null}
-        <View style={styles.footerCellWide}>
-          <ActionButton icon="bookmark-outline" label={t("saveToProgram.action")} variant="ghost" onPress={() => setSaveOpen(true)} />
-        </View>
-        <View style={styles.footerCellWide}>
-          <ActionButton icon="share-social-outline" label={t("shareCard.action")} variant="ghost" onPress={() => router.push({ pathname: "/workout/share/[id]", params: { id } })} />
-        </View>
-        <View style={styles.footerCellWide}>
-          <ActionButton icon="trash-outline" label={t("history.delete")} variant="danger" onPress={() => setDeleteOpen(true)} />
-        </View>
-      </View>
+      <Sheet visible={optionsOpen} onClose={() => setOptionsOpen(false)} title={t("history.options")}>
+        <MenuList>
+          <MenuRow icon="create-outline" label={t("history.editDetails")} onPress={() => { setOptionsOpen(false); setDetailsOpen(true); }} />
+          {prescribed ? (
+            <MenuRow icon="refresh" label={t("prescriptionSync.action")} onPress={() => { setOptionsOpen(false); setSyncOpen(true); }} />
+          ) : null}
+          <MenuRow icon="bookmark-outline" label={t("saveToProgram.action")} onPress={() => { setOptionsOpen(false); setSaveOpen(true); }} />
+          <MenuRow icon="share-social-outline" label={t("shareCard.action")} onPress={() => {
+            setOptionsOpen(false);
+            router.push({ pathname: "/workout/share/[id]", params: { id } });
+          }} />
+          <MenuRow icon="trash-outline" label={t("history.delete")} tone="danger" onPress={() => { setOptionsOpen(false); setDeleteOpen(true); }} />
+        </MenuList>
+      </Sheet>
 
       {setFor && liveSet ? (
         <SetSheet
@@ -789,6 +800,8 @@ function DetailsSheet({
 }
 
 const baseStyles = StyleSheet.create({
+  header: { gap: spacing.xs },
+  topBar: { flexDirection: "row", justifyContent: "space-between" },
   mobility: {
     flexDirection: "row",
     alignItems: "center",
@@ -802,8 +815,5 @@ const baseStyles = StyleSheet.create({
   mobilityText: { fontFamily: fonts.semibold, fontSize: 14 },
   error: { fontFamily: fonts.medium, fontSize: 14 },
   foldAll: { alignSelf: "flex-end", minHeight: 48, justifyContent: "center" },
-  footerRow: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  // Long labels: side by side only when each gets room for one line.
-  footerCellWide: { flex: 1, minWidth: 220 },
   foldAllText: { fontFamily: fonts.semibold, fontSize: 14 },
 });
