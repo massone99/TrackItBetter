@@ -164,4 +164,14 @@ describe('ExerciseCard table rows', () => {
     show([set(1, { completedAt: new Date() }), set(2, { completedAt: new Date() })], { editDone: true });
     expect(screen.queryAllByRole('button', { name: /^Set [12] ·/ }).filter((node) => node.props.accessibilityState?.expanded !== undefined)).toHaveLength(0);
   });
+
+  it('keeps completed set steppers, value, single-line caption, and + kg button aligned in editDone mode', () => {
+    show([set(1, { completedAt: new Date(), reps: 20, addedLoadKg: 0 })], { editDone: true });
+    expect(screen.getByText('20')).toBeTruthy();
+    const caption = screen.getByText('Reps');
+    expect(caption.props.numberOfLines).toBe(1);
+    expect(screen.getByLabelText('Reps −, set 1')).toBeTruthy();
+    expect(screen.getByLabelText('Reps +, set 1')).toBeTruthy();
+    expect(screen.getByText('+ kg')).toBeTruthy();
+  });
 });

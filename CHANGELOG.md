@@ -2,6 +2,11 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.84.7 - 2026-12-04
+
+- Fixed broken set-row stepper alignment and wrapping captions in the completed-workout editor (`ExerciseCard` `editDone` mode) when large buttons are enabled and added load is 0 kg.
+- Updated `StepButton` to use `palette.surface` with `palette.border` so `−` and `+` buttons remain clearly visible on completed set rows.
+
 ## 0.84.6 - 2026-12-04
 
 - Added `clearable` inline clear button support to `TextField` and enabled clear buttons across `ProgramsView`, `LibraryView`, and `ExercisePicker` search inputs.

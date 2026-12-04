@@ -32,7 +32,14 @@ export function StepButton({ icon, label, onPress, large = false, flat = false }
       // 28 dp button + 10 dp on each side = the 48 dp touch target.
       hitSlop={large ? 0 : 10}
       {...handlers}
-      style={({ pressed }) => [styles.stepButton, large && styles.stepButtonLarge, { backgroundColor: flat ? 'transparent' : palette.surfaceMuted, opacity: pressed ? 0.6 : 1 }]}
+      style={({ pressed }) => [
+        styles.stepButton,
+        large && styles.stepButtonLarge,
+        flat
+          ? { backgroundColor: 'transparent' }
+          : { backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border },
+        pressed && { opacity: 0.6 },
+      ]}
     >
       <Icon name={icon} size={large ? 24 : flat ? 18 : 16} color={palette.text} />
     </Pressable>

@@ -423,7 +423,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
     // The chip strip shows on done sets and the next one (every set in a finished workout); other sets show only what they carry.
     const strip = done || editDone || set.id === nextSetId || isOpen || editing;
     const title = `${set.kind === 'warmup' ? t('workout.blocks.warmup') : t('logger.setTitle', { number: workingNumber })}${set.side === 'left' ? ' · L' : set.side === 'right' ? ' · R' : ''}`;
-    const liveStepLarge = liveLayout ? bigButtons : (textIsLarge || bigButtons);
+    const liveStepLarge = liveLayout ? bigButtons : (largeText && (textIsLarge || bigButtons));
     const liveStepFlat = Boolean(liveLayout) || (focus && !textIsLarge);
     const valueDown = showSteps ? <StepButton flat={liveStepFlat} large={liveStepLarge} icon="remove" label={t('logger.stepDown', { field: fieldLabel, number: workingNumber, side: sideLabel }).trim()} onPress={(multiplier) => step(set, field, (distance ? -0.5 : timed ? -5 : -1) * multiplier)} /> : null;
     const valueUp = showSteps ? <StepButton flat={liveStepFlat} large={liveStepLarge} icon="add" label={t('logger.stepUp', { field: fieldLabel, number: workingNumber, side: sideLabel }).trim()} onPress={(multiplier) => step(set, field, (distance ? 0.5 : timed ? 5 : 1) * multiplier)} /> : null;
@@ -580,7 +580,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
             {valueDown}
             <View style={styles.valueStack}>
               {valueField}
-              <Text style={[styles.valueCaption, { color: palette.textMuted }]}>{fieldLabel}</Text>
+              <Text numberOfLines={1} style={[styles.valueCaption, { color: palette.textMuted }]}>{fieldLabel}</Text>
             </View>
             {valueUp}
           </View>
@@ -589,12 +589,12 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
               {loadDown}
               <View style={styles.valueStack}>
                 {loadField}
-                <Text style={[styles.valueCaption, { color: palette.textMuted }]}>kg</Text>
+                <Text numberOfLines={1} style={[styles.valueCaption, { color: palette.textMuted }]}>kg</Text>
               </View>
               {loadUp}
             </View>
-          ) : done ? <View style={styles.colLoad} /> : (
-            <View style={[styles.colLoad, styles.stepper]}>
+          ) : done && !editDone ? null : (
+            <View style={styles.colLoadCompact}>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={t('logger.addLoad')}
@@ -1608,8 +1608,9 @@ const baseStyles = StyleSheet.create({
   // Column labels only: the section's hairline above already separates it, a second line would be noise.
   columns: { flexDirection: 'row', alignItems: 'center', paddingLeft: 2 },
   colSet: { width: 40 },
-  colValue: { flex: 1, textAlign: 'center' },
-  colLoad: { flex: 1, textAlign: 'center' },
+  colValue: { flex: 1, minWidth: 0 },
+  colLoad: { flex: 1, minWidth: 0 },
+  colLoadCompact: { flexShrink: 0, marginHorizontal: spacing.xs, justifyContent: 'center' },
   colHeader: { textAlign: 'center' },
   colAction: { alignItems: 'center' },
   colMenu: { width: 36, alignItems: 'center' },
@@ -1620,7 +1621,7 @@ const baseStyles = StyleSheet.create({
   goalTarget: { fontFamily: fonts.medium, fontSize: 16 },
   goalState: { fontFamily: fonts.semibold, fontSize: 15 },
   setBlock: { borderRadius: radii.control, overflow: 'hidden', marginBottom: 8 },
-  valueStack: { flexShrink: 1, alignItems: 'center' },
+  valueStack: { minWidth: 44, flexShrink: 0, alignItems: 'center' },
   valueCaption: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 16, textAlign: 'center' },
   addLoad: { minWidth: 56, minHeight: 48, paddingHorizontal: 10, borderRadius: radii.control, borderWidth: 1, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
   addLoadText: { fontFamily: fonts.semibold, fontSize: 15 },
@@ -1692,7 +1693,7 @@ const baseStyles = StyleSheet.create({
   tablePanel: { marginLeft: spacing.lg, marginRight: spacing.lg },
   tableSetRow: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, gap: spacing.xs },
   tile: { borderRadius: radii.control, paddingVertical: spacing.xs, marginHorizontal: spacing.sm },
-  setRow: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingTop: 4, paddingLeft: 2 },
+  setRow: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingVertical: spacing.xs, paddingLeft: 2 },
   recordChip: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', maxWidth: '100%', borderRadius: radii.control, paddingHorizontal: 8, paddingVertical: 3, marginTop: 4 },
   setMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingLeft: 48, paddingRight: 12, paddingBottom: 8 }, // 48: under the values, after the set number
   clipChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, minHeight: 32, borderRadius: radii.pill },
