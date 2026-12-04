@@ -13,6 +13,7 @@ import {
   exerciseLinks,
   exercises,
   levelCriteria,
+  physicalStatusLogs,
   progressionChains,
   poseCaptures,
   progressPhotos,
@@ -170,6 +171,22 @@ const measurementSchema = z.object({
 }).strict();
 
 const settingSchema = z.object({ key: z.string().min(1), value: z.string() }).strict();
+
+const physicalStatusSchema = z.object({
+  id: z.string().min(1),
+  dateKey: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  recordedAt: timestamp,
+  sleepHours: nullableNumber,
+  sleepQuality: z.number().int().min(1).max(5).nullable(),
+  energy: z.number().int().min(1).max(5).nullable(),
+  stress: z.number().int().min(1).max(5).nullable(),
+  soreness: z.number().int().min(1).max(5).nullable(),
+  restingHr: nullableNumber,
+  hrvMs: nullableNumber,
+  perfValue: nullableNumber,
+  regionalSoreness: z.string(),
+  note: nullableString,
+}).strict();
 
 const backupDataObject = z.object({
     exercises: z.array(exerciseSchema),
@@ -378,6 +395,8 @@ const backupV3Schema = z.object({
     // Added with user chains and relations (schema v23); without them, chains are rebuilt from exercise.chain_id/level.
     chainSteps: z.array(chainStepSchema).optional(),
     exerciseLinks: z.array(exerciseLinkSchema).optional(),
+    // Added with physical status & recovery tracking (schema v25).
+    physicalStatus: z.array(physicalStatusSchema).optional(),
   }).strict().superRefine((data, ctx) => {
     validateBackupData(data, ctx);
   }),
@@ -460,7 +479,11 @@ export async function createBackup(scope: BackupScope = { kind: 'full' }): Promi
     db.select().from(poseCaptures),
     db.select().from(exerciseImages),
   ]);
-  const [stepRows, linkRows] = await Promise.all([db.select().from(chainSteps), db.select().from(exerciseLinks)]);
+  const [stepRows, linkRows, statusRows] = await Promise.all([
+    db.select().from(chainSteps),
+    db.select().from(exerciseLinks),
+    db.select().from(physicalStatusLogs),
+  ]);
   const images = await Promise.all(imageRows.map(async (row) => ({
     ...row,
     createdAt: row.createdAt.toISOString(),
@@ -496,6 +519,7 @@ export async function createBackup(scope: BackupScope = { kind: 'full' }): Promi
       exerciseImages: images,
       chainSteps: stepRows.map(stepOut),
       exerciseLinks: linkRows.map(linkOut),
+      physicalStatus: statusRows.map((row) => ({ ...row, recordedAt: row.recordedAt.toISOString() })),
     },
   });
 }
@@ -607,6 +631,11 @@ export async function mergeBackup(input: string): Promise<void> {
     await insertInChunks(data.bodyMeasurements, async (rows) => {
       await tx.insert(bodyMeasurements).values(rows.map((row) => ({ ...row, measuredAt: date(row.measuredAt) }))).onConflictDoNothing();
     });
+    if ('physicalStatus' in data && data.physicalStatus?.length) {
+      await insertInChunks(data.physicalStatus, async (rows) => {
+        await tx.insert(physicalStatusLogs).values(rows.map((row) => ({ ...row, recordedAt: date(row.recordedAt) }))).onConflictDoNothing();
+      });
+    }
     await insertGraph(tx, data, true);
   });
   bumpFinishedVersion();
@@ -727,6 +756,7 @@ async function replaceWithBackup(input: string): Promise<void> {
     await tx.delete(exerciseEntries);
     await tx.delete(workouts);
     await tx.delete(bodyMeasurements);
+    await tx.delete(physicalStatusLogs);
     await tx.delete(progressPhotos);
     await tx.delete(poseCaptures);
     await tx.delete(exerciseImages);
@@ -770,6 +800,11 @@ async function replaceWithBackup(input: string): Promise<void> {
     await insertInChunks(data.bodyMeasurements, async (rows) => {
       await tx.insert(bodyMeasurements).values(rows.map((row) => ({ ...row, measuredAt: date(row.measuredAt) })));
     });
+    if ('physicalStatus' in data && data.physicalStatus?.length) {
+      await insertInChunks(data.physicalStatus, async (rows) => {
+        await tx.insert(physicalStatusLogs).values(rows.map((row) => ({ ...row, recordedAt: date(row.recordedAt) })));
+      });
+    }
     await insertInChunks(data.settings, async (rows) => {
       await tx.insert(settings).values(rows);
     });

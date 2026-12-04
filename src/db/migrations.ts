@@ -489,4 +489,30 @@ export async function migrateDatabase(database: SQLiteDatabase): Promise<void> {
       `);
     });
   }
+
+  if (version < 25) {
+    await database.withTransactionAsync(async () => {
+      await database.execAsync(physicalStatusSchema);
+    });
+  }
 }
+
+export const physicalStatusSchema = `
+CREATE TABLE IF NOT EXISTS physical_status (
+  id TEXT PRIMARY KEY NOT NULL,
+  date_key TEXT NOT NULL UNIQUE,
+  recorded_at INTEGER NOT NULL,
+  sleep_hours REAL,
+  sleep_quality INTEGER,
+  energy INTEGER,
+  stress INTEGER,
+  soreness INTEGER,
+  resting_hr REAL,
+  hrv_ms REAL,
+  perf_value REAL,
+  regional_soreness TEXT NOT NULL DEFAULT '{}',
+  note TEXT
+);
+CREATE INDEX IF NOT EXISTS physical_status_recorded_at_idx ON physical_status(recorded_at);
+PRAGMA user_version = 25;
+`;

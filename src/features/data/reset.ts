@@ -12,6 +12,7 @@ import {
   exercises,
   formCheckVideos,
   levelCriteria,
+  physicalStatusLogs,
   poseCaptures,
   progressionChains,
   progressPhotos,
@@ -73,6 +74,7 @@ export async function resetData(scopes: readonly ResetScope[]): Promise<void> {
     if (clear.has('body')) {
       await tx.delete(bodyMeasurements);
       await tx.delete(progressPhotos);
+      await tx.delete(physicalStatusLogs);
     }
     if (clear.has('pose')) await tx.delete(poseCaptures);
     if (clear.has('plans')) await tx.delete(settings);

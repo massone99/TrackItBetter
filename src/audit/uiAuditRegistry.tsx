@@ -59,6 +59,7 @@ import SettingsFontScreen from '../../app/settings/font';
 import SettingsSetsScreen from '../../app/settings/sets';
 import SettingsTrainingScreen from '../../app/settings/training';
 import StatsScreen from '../../app/stats';
+import StatusScreen from '../../app/status';
 import TrainingStatsScreen from '../../app/training-stats';
 import WeeklyGoalIdScreen from '../../app/weekly-goal/[id]';
 import WeeklyGoalsScreen from '../../app/weekly-goals';
@@ -229,6 +230,7 @@ export const uiAuditRegistry: AuditScreenDefinition[] = [
   { id: 'settings-training', render: () => wrap(<SettingsTrainingScreen />), states },
   { id: 'skill-chainId', render: () => wrap(<SkillChainidScreen />), states: withParams((ids) => ({ chainId: ids.chain })) },
   { id: 'stats', render: () => wrap(<StatsScreen />), states },
+  { id: 'status', render: () => wrap(<StatusScreen />), states },
   { id: 'training-stats', render: () => wrap(<TrainingStatsScreen />), states },
   { id: 'weekly-goal-id', render: () => wrap(<WeeklyGoalIdScreen />), states: withParams((ids) => ({ id: ids.weeklyGoal })) },
   { id: 'weekly-goals', render: () => wrap(<WeeklyGoalsScreen />), states },

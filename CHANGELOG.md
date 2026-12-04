@@ -2,6 +2,11 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.85.0 - 2026-12-04
+
+- Added **Physical Status & Recovery** (`app/status.tsx`, `TodayStatusCard`, `StatusCheckInSheet`, linked from Today and Progress): daily subjective check-in (sleep hours/quality, energy, soreness, stress), objective biometrics (resting HR, HRV, configurable performance test), and regional joint/muscle soreness (`shoulders`, `elbows`, `wrists`, `back`, `legs`).
+- Added deterministic recovery analysis (`src/domain/physicalStatus.ts`) with 7–28 day personal rolling baselines, normalized factor scoring and transparent breakdown, post-workout recovery window, movement-group recovery (`Push`, `Pull`, `Legs`, `Core`), and ACWR training load balance, persisted in SQLite (`physical_status`, schema v25) with backup/restore support.
+
 ## 0.84.9 - 2026-12-04
 
 - Fixed first-character blur and keyboard dismissal in clearable `TextField` inputs (programs, library, and log search).

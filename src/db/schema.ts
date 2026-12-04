@@ -273,3 +273,23 @@ export const poseCaptures = sqliteTable(
     index('pose_capture_set_idx').on(table.setId),
   ],
 );
+
+export const physicalStatusLogs = sqliteTable(
+  'physical_status',
+  {
+    id: text('id').primaryKey(),
+    dateKey: text('date_key').notNull().unique(),
+    recordedAt: integer('recorded_at', { mode: 'timestamp_ms' }).notNull(),
+    sleepHours: real('sleep_hours'),
+    sleepQuality: integer('sleep_quality'),
+    energy: integer('energy'),
+    stress: integer('stress'),
+    soreness: integer('soreness'),
+    restingHr: real('resting_hr'),
+    hrvMs: real('hrv_ms'),
+    perfValue: real('perf_value'),
+    regionalSoreness: text('regional_soreness').notNull().default('{}'),
+    note: text('note'),
+  },
+  (table) => [index('physical_status_recorded_at_idx').on(table.recordedAt)],
+);

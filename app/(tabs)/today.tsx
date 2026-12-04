@@ -26,6 +26,10 @@ import { MIN_TOUCH_TARGET, radii, spacing } from "../../src/shared/theme/tokens"
 import { formatBestValue, formatMinutes } from "../../src/shared/utils/format";
 import { useScaledStyles } from "../../src/shared/theme/useScaledStyles";
 import { openExercisePage } from "../../src/features/exercises/openExercise";
+import type { PhysicalStatusAnalysis } from "../../src/domain/physicalStatus";
+import { getPerfTestConfig, getPhysicalStatusAnalysis, toDateKey, type PerfTestConfig } from "../../src/features/status/repository";
+import { TodayStatusCard } from "../../src/features/status/TodayStatusCard";
+import { StatusCheckInSheet } from "../../src/features/status/StatusCheckInSheet";
 
 type Planned = { program: UserProgram; session: UserProgramSession; seconds: number };
 
@@ -41,6 +45,8 @@ type HomeData = {
   daily: DailyGoalProgress[];
   /** This week's goals, empty when none are set. */
   weekly: DailyGoalProgress[];
+  status: PhysicalStatusAnalysis;
+  perfConfig: PerfTestConfig;
 };
 
 /** Midnight of this week's Monday. */
@@ -51,8 +57,8 @@ function startOfWeek(now: Date): Date {
 }
 
 async function loadHome(): Promise<HomeData> {
-  const [active, goals, progress, recent, programs, names, exercises, daily, weekly] = await Promise.all([
-    getActiveWorkout(), getGoalSnapshot(), getProgressSnapshot(), listRecentWorkouts(1), listUserPrograms(), listRecentWorkoutNames(), listExercises(), getDailyGoalsSnapshot(), getWeeklyGoalsSnapshot(),
+  const [active, goals, progress, recent, programs, names, exercises, daily, weekly, status, perfConfig] = await Promise.all([
+    getActiveWorkout(), getGoalSnapshot(), getProgressSnapshot(), listRecentWorkouts(1), listUserPrograms(), listRecentWorkoutNames(), listExercises(), getDailyGoalsSnapshot(), getWeeklyGoalsSnapshot(), getPhysicalStatusAnalysis(), getPerfTestConfig(),
   ]);
   const metricById = new Map(exercises.map((exercise) => [exercise.id, exercise.metric]));
   const rest = readDefaultRest("working");
@@ -66,6 +72,8 @@ async function loadHome(): Promise<HomeData> {
     daily: daily.progress,
     weekly: weekly.progress,
     planned: programsByRecentUse(programs, names).map((item) => ({ ...item, seconds: estimateSessionSeconds(item.session, metricById, rest) })),
+    status,
+    perfConfig,
   };
 }
 
@@ -78,6 +86,8 @@ export default function TodayScreen() {
   const [starting, setStarting] = useState<string | null>(null);
   const [repeating, setRepeating] = useState(false);
   const [chooserOpen, setChooserOpen] = useState(false);
+  const [statusSheetOpen, setStatusSheetOpen] = useState(false);
+  const [statusSheetNonce, setStatusSheetNonce] = useState(0);
   const { block, sheet: inProgressSheet } = useStartGuard();
   const [notice, setNotice] = useState<{ message: string; programId?: string } | null>(null);
 
@@ -270,7 +280,30 @@ export default function TodayScreen() {
         </View>
       </StaggerReveal>
 
+      <StaggerReveal delay={40}>
+        <TodayStatusCard
+          analysis={data.status}
+          onCheckIn={() => { setStatusSheetNonce((n) => n + 1); setStatusSheetOpen(true); }}
+          onDetails={() => router.push("/status" as never)}
+        />
+      </StaggerReveal>
+
       {data ? <GoalsArea daily={data.daily} weekly={data.weekly} /> : null}
+
+      {statusSheetOpen ? (
+        <StatusCheckInSheet
+          key={`today-status-${statusSheetNonce}`}
+          visible
+          dateKey={toDateKey(now)}
+          initialEntry={data.status.todayEntry}
+          perfConfig={data.perfConfig}
+          onSaved={async () => {
+            const next = await loadHome();
+            setData(next);
+          }}
+          onClose={() => setStatusSheetOpen(false)}
+        />
+      ) : null}
 
       {inProgressSheet}
       <StartFromProgramSheet
