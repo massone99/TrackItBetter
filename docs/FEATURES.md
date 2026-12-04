@@ -125,6 +125,7 @@
 ## 7. Data, Backup, Import & Settings
 
 - **Backup & Restore** (`app/data.tsx`, `src/features/data/backup.ts`, `shareBackup.ts`): full & partial JSON backup/export and restore.
+- **Interaction Log & Export** (`app/data.tsx`, `src/features/usage/tracker.ts`, `shareUsage.ts`): opt-out local ring buffer (1,000 recent events) plus persistent lifetime aggregate rollup (app sessions, active time, screen visits/dwell, action/sheet/error counts), exportable as JSON (`schemaVersion: 2`) for UX review.
 - **JSON Import** (`app/import-json.tsx`, `src/features/data/importJson.ts`, `docs/IMPORT_JSON.md`, `docs/trackitbetter-import.schema.json`): import exercises, mobility routines, programs, progression chains, and links with preview and deduplication.
 - **Scoped Reset** (`app/reset.tsx`, `src/features/data/resetScopes.ts`).
 - **Settings & Reminders** (`app/settings/appearance.tsx`, `app/settings/font.tsx`, `app/settings/sets.tsx`, `app/settings/training.tsx`, `app/reminders.tsx`, `app/principles.tsx`): theme, layout/font scale, set row layout, default rests, RPE/rating visibility, rest/hold sound cues, local reminders.

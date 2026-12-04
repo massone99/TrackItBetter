@@ -114,6 +114,7 @@ export default function ProgressScreen() {
       <StaggerReveal delay={120}>
       <ListGroup>
         <ListRow icon="stats-chart-outline" title={t('stats.open')} subtitle={t('stats.openBody')} onPress={() => router.push('/stats')} />
+        <ListRow icon="pulse-outline" title={t('perfLab.open')} subtitle={t('perfLab.openBody')} onPress={() => router.push('/performance-lab' as never)} />
         <ListRow icon="bar-chart-outline" title={t('progress.stats')} onPress={() => router.push('/training-stats')} />
       </ListGroup>
       </StaggerReveal>

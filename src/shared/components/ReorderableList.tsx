@@ -259,6 +259,7 @@ export function ReorderableList<T>({ items: currentItems, keyOf, nameOf, gap = 1
             animated={animated}
             useSpringMotion={useSpringMotion}
             shiftMs={shiftMs}
+            active={lifted !== null}
             dragged={dragged}
             onLayout={(event) => {
               const { height, y } = event.nativeEvent.layout;
@@ -306,22 +307,24 @@ interface Motion {
 }
 
 /** One row: scales up smoothly when lifted, follows the finger, and neighbours spring out of the way. */
-function Row({ index, motion, animated, useSpringMotion, shiftMs, dragged, onLayout, children }: {
+function Row({ index, motion, animated, useSpringMotion, shiftMs, active, dragged, onLayout, children }: {
   index: number;
   motion: Motion;
   animated: boolean;
   useSpringMotion: boolean;
   shiftMs: number;
+  active: boolean;
   dragged: boolean;
   onLayout: (event: LayoutChangeEvent) => void;
   children: ReactNode;
 }) {
   const rowStyle = useAnimatedStyle(() => {
+    if (!active) return { transform: [{ translateY: 0 }, { scale: 1 }] };
     const from = motion.from.value;
-    if (from < 0) return { transform: [{ translateY: 0 }, { scale: 1 }], opacity: 1 };
+    if (from < 0) return { transform: [{ translateY: 0 }, { scale: 1 }] };
     if (index === from) {
       const scale = animated ? 1 + motion.lift.value * 0.025 : 1;
-      return { transform: [{ translateY: motion.offset.value }, { scale }], opacity: 1 };
+      return { transform: [{ translateY: motion.offset.value }, { scale }] };
     }
     const over = motion.over.value;
     const shift = over > from && index > from && index <= over ? -motion.travel.value
@@ -329,19 +332,23 @@ function Row({ index, motion, animated, useSpringMotion, shiftMs, dragged, onLay
     const translateY = !animated ? shift
       : useSpringMotion ? withSpring(shift, SHIFT_SPRING)
         : withTiming(shift, { duration: shiftMs });
-    const opacity = animated ? 1 - motion.lift.value * 0.14 : 1;
-    return { transform: [{ translateY }, { scale: 1 }], opacity };
+    return { transform: [{ translateY }, { scale: 1 }] };
+  });
+  const dimStyle = useAnimatedStyle(() => {
+    if (!active || !animated) return { opacity: 1 };
+    const from = motion.from.value;
+    if (from < 0 || index === from) return { opacity: 1 };
+    return { opacity: 1 - motion.lift.value * 0.14 };
   });
   const outlineStyle = useAnimatedStyle(() => ({
-    opacity: motion.from.value === index ? motion.lift.value : 0,
+    opacity: active && motion.from.value === index ? motion.lift.value : 0,
   }));
   const { palette } = useTheme();
-  // Opaque surface while lifted keeps rows underneath from showing through; the outline is
-  // overlaid absolutely so lifting never alters inner dimensions or causes text reflow.
+  // The outline is overlaid absolutely so lifting never alters inner dimensions or causes text reflow.
   return (
     <Animated.View
       onLayout={onLayout}
-      style={[dragged && [styles.lifted, { backgroundColor: palette.surface }], rowStyle]}
+      style={[dragged && styles.lifted, rowStyle, dimStyle]}
     >
       {children}
       {dragged ? (

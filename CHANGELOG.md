@@ -2,6 +2,13 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.84.9 - 2026-12-04
+
+- Fixed first-character blur and keyboard dismissal in clearable `TextField` inputs (programs, library, and log search).
+- Fixed a 1-frame flash when dragging and dropping exercises in `ReorderableList`.
+- Added **Performance Lab** (`app/performance-lab.tsx`, linked from `Progress`) with 12 OG2 & evidence-based analytics: isometric Prilepin targets, straight-arm vs. bent-arm tendon guardrails, 4-quadrant structural balance, progression coach, effective hard sets, ACWR, RPE-normalized strength & form-gated bests, relative strength, plateau & bottleneck detector, skill drop-off curve, unilateral L/R asymmetry, and pre-workout sleep/energy/soreness ↔ performance correlations.
+- Added pervasive, memory-efficient local interaction tracking (1,000-event ring buffer + persistent lifetime aggregate rollup + `AppState` session tracking) with JSON export in **Backup & restore**.
+
 ## 0.84.8 - 2026-12-04
 
 - Replaced bouncy PR animations with a restrained kinetic reveal (`RecordReveal`) featuring a single-pass sheen sweep on finish, and refined `Arrive` to a critically damped spring entrance.

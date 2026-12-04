@@ -4,10 +4,12 @@ import { StyleSheet, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
-import { ActionButton, Body, Card, Chip, Heading, Icon, PageHeading, Screen, Sheet, Stepper } from "../src/shared/components/ui";
+import { ActionButton, Body, Card, Chip, Heading, Icon, Label, PageHeading, Screen, Sheet, Stepper, SwitchRow } from "../src/shared/components/ui";
 import { useTheme } from "../src/shared/theme/ThemeProvider";
 import { importBackup, type BackupScope, type ImportMode } from "../src/features/data/backup";
 import { shareBackupFile } from "../src/features/data/shareBackup";
+import { shareUsageFile } from "../src/features/usage/shareUsage";
+import { clearUsageEvents, getUsageEventCount, isUsageTrackingEnabled, setUsageTrackingEnabled } from "../src/features/usage/tracker";
 import { useScaledStyles } from "../src/shared/theme/useScaledStyles";
 import { radii } from '../src/shared/theme/tokens';
 
@@ -24,6 +26,34 @@ export default function DataScreen() {
   // Days back from today, inclusive on both ends.
   const [fromDaysAgo, setFromDaysAgo] = useState(29);
   const [toDaysAgo, setToDaysAgo] = useState(0);
+  const [usageEnabled, setUsageEnabled] = useState(() => isUsageTrackingEnabled());
+  const [usageCount, setUsageCount] = useState(() => getUsageEventCount());
+
+  const toggleUsage = (next: boolean) => {
+    setUsageTrackingEnabled(next);
+    setUsageEnabled(next);
+    setUsageCount(getUsageEventCount());
+  };
+
+  const exportUsageLog = async () => {
+    setWorking(true);
+    setMessage("");
+    try {
+      const result = await shareUsageFile(t("data.usageExport"));
+      setUsageCount(getUsageEventCount());
+      setMessage(result === "shared" ? t("data.usageExportReady") : t("data.exportUnavailable"));
+    } catch {
+      setMessage(t("data.usageExportError"));
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  const resetUsageLog = () => {
+    clearUsageEvents();
+    setUsageCount(0);
+    setMessage(t("data.usageCleared"));
+  };
 
   const dayAt = (daysAgo: number, end: boolean) => {
     const day = new Date();
@@ -111,6 +141,18 @@ export default function DataScreen() {
         <Heading>{t("importJson.title")}</Heading>
         <Body>{t("importJson.dataBody")}</Body>
         <ActionButton icon="document-outline" label={t("importJson.open")} secondary disabled={working} onPress={() => router.push("/import-json")} />
+      </Card>
+
+      <Card style={styles.card}>
+        <View style={[styles.icon, { backgroundColor: palette.surfaceMuted }]}>
+          <Icon name="analytics-outline" size={20} color={palette.accentStrong} />
+        </View>
+        <Heading>{t("data.usageTitle")}</Heading>
+        <Body>{t("data.usageBody")}</Body>
+        <SwitchRow title={t("data.usageToggle")} value={usageEnabled} onChange={toggleUsage} />
+        <Label style={{ color: palette.textMuted }}>{t("data.usageCount", { count: usageCount })}</Label>
+        <ActionButton icon="share-outline" label={working ? t("data.working") : t("data.usageExport")} disabled={working} onPress={() => void exportUsageLog()} />
+        {usageCount > 0 ? <ActionButton icon="trash-outline" label={t("data.usageClear")} variant="ghost" disabled={working} onPress={resetUsageLog} /> : null}
       </Card>
 
       {message ? <Body accessibilityLiveRegion="polite" style={{ color: palette.text }}>{message}</Body> : null}

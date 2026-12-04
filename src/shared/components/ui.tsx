@@ -9,6 +9,7 @@ import { useAppInsets } from "../layout/useAppInsets";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "../theme/ThemeProvider";
 import { useAnimationSettings } from "../settings/AnimationProvider";
+import { trackUsage } from "../../features/usage/tracker";
 import { useSpringPress } from "./Motion";
 import { fonts } from "../theme/typography";
 import { TextInput } from "./AppTextInput";
@@ -299,7 +300,7 @@ export function ActionButton({ label, onPress, onLongPress, longPressLabel, acce
         disabled={disabled}
         onPressIn={disabled ? undefined : onPressIn}
         onPressOut={onPressOut}
-        onPress={() => { tapFeedback(feedback); onPress?.(); }}
+        onPress={() => { tapFeedback(feedback); trackUsage("press", label, { variant: kind }); onPress?.(); }}
         onLongPress={onLongPress}
         delayLongPress={400}
         style={({ pressed }) => [
@@ -349,7 +350,7 @@ export function IconButton({ icon, onPress, label, tone = "muted", size = 40, co
         hitSlop={6}
         onPressIn={disabled ? undefined : onPressIn}
         onPressOut={onPressOut}
-        onPress={() => { tapFeedback("light"); onPress(); }}
+        onPress={() => { tapFeedback("light"); trackUsage("press", label); onPress(); }}
         style={({ pressed }) => [styles.iconButton, { width: box, height: box, borderRadius: radii.control, backgroundColor: background, borderWidth: tone === "plain" ? 0 : 1, borderColor: ink, opacity: disabled ? 0.3 : pressed ? 0.75 : 1 }]}
       >
         <Icon name={icon} size={Math.round(size * 0.5)} color={color} />
@@ -445,7 +446,7 @@ export function ListRow({ icon, title, subtitle, value, onPress, onLongPress, lo
             accessibilityState={selected !== undefined ? { selected } : undefined}
             onPressIn={onPressIn}
             onPressOut={onPressOut}
-            onPress={() => { tapFeedback("light"); onPress(); }}
+            onPress={() => { tapFeedback("light"); trackUsage("press", title); onPress(); }}
             onLongPress={onLongPress}
             accessibilityActions={onLongPress ? [{ name: "longpress", label: longPressLabel }] : undefined}
             onAccessibilityAction={onLongPress ? (event) => { if (event.nativeEvent.actionName === "longpress") onLongPress(); } : undefined}
@@ -561,7 +562,7 @@ export function SwitchRow({ icon, title, subtitle, value, onChange }: { icon?: I
   const styles = useScaledStyles(baseStyles);
   const { palette, largeText } = useTheme();
   const ink = useInk();
-  const toggle = (next: boolean) => { tapFeedback("selection"); onChange(next); };
+  const toggle = (next: boolean) => { tapFeedback("selection"); trackUsage("toggle", title, { value: next }); onChange(next); };
   return (
     <Pressable
       accessibilityRole="switch"
@@ -609,7 +610,7 @@ export function CheckRow({ icon, title, subtitle, checked, onChange, tint }: {
       accessibilityRole="checkbox"
       accessibilityState={{ checked }}
       accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title}
-      onPress={() => { tapFeedback("selection"); onChange(!checked); }}
+      onPress={() => { tapFeedback("selection"); trackUsage("toggle", title, { value: !checked }); onChange(!checked); }}
       style={({ pressed }) => [styles.listRow, { minHeight: Math.max(MIN_TOUCH_TARGET, styles.listRow.minHeight), backgroundColor: pressed ? palette.surfaceMuted : "transparent" }]}
     >
       {icon && !largeText ? (
@@ -661,7 +662,7 @@ export function Chip({ label, selected = false, onPress, icon, accessibilityLabe
         hitSlop={4}
         onPressIn={onPressIn}
         onPressOut={onPressOut}
-        onPress={() => { tapFeedback("selection"); onPress?.(); }}
+        onPress={() => { tapFeedback("selection"); trackUsage("press", label, { selected: !selected }); onPress?.(); }}
         style={({ pressed }) => [styles.chip, { minHeight: MIN_TOUCH_TARGET, backgroundColor: selected ? palette.accentSoft : palette.surface, borderColor: selected ? palette.accentStrong : ink, opacity: pressed ? 0.8 : 1 }]}
       >
         {icon ? <Icon name={icon} size={14} color={color} /> : null}
@@ -735,7 +736,7 @@ export function SegmentedControl<T extends string>({ value, options, onChange }:
             key={option.value}
             accessibilityRole="button"
             accessibilityState={{ selected }}
-            onPress={() => { tapFeedback("selection"); onChange(option.value); }}
+            onPress={() => { tapFeedback("selection"); trackUsage("press", option.label, { value: option.value }); onChange(option.value); }}
             style={({ pressed }) => [styles.segmentOption, stacked && (options.length === 2 ? styles.segmentFull : many && !largeText ? styles.segmentQuarter : styles.segmentHalf), { minHeight: MIN_TOUCH_TARGET, opacity: pressed ? 0.8 : 1 }, selected && !useSlidingPill && { backgroundColor: ink }]}
           >
             <Text numberOfLines={stacked ? 2 : 1} adjustsFontSizeToFit={!stacked} minimumFontScale={0.7} style={[styles.segmentText, { color: selected ? palette.surface : palette.textMuted }]}>{option.label}</Text>
@@ -777,7 +778,7 @@ export function MenuRow({ icon, label, onPress, tone = "default", value, chevron
         accessibilityLabel={value ? `${label}, ${value}` : label}
         onPressIn={onPressIn}
         onPressOut={onPressOut}
-        onPress={() => { tapFeedback("light"); onPress(); }}
+        onPress={() => { tapFeedback("light"); trackUsage("press", label, { tone }); onPress(); }}
         style={({ pressed }) => [styles.menuRow, { minHeight: Math.max(MIN_TOUCH_TARGET, styles.menuRow.minHeight), backgroundColor: pressed ? palette.surfaceMuted : palette.surface }]}
       >
         {icon ? <Icon name={icon} size={20} color={tone === "danger" ? palette.warning : palette.accentStrong} /> : null}
@@ -803,7 +804,7 @@ export function MenuSwitchRow({ label, value, onChange }: { label: string; value
       accessibilityRole="switch"
       accessibilityLabel={label}
       accessibilityState={{ checked: value }}
-      onPress={() => { tapFeedback("selection"); onChange(!value); }}
+      onPress={() => { tapFeedback("selection"); trackUsage("toggle", label, { value: !value }); onChange(!value); }}
       style={({ pressed }) => [styles.menuRow, { minHeight: Math.max(MIN_TOUCH_TARGET, styles.menuRow.minHeight), backgroundColor: pressed ? palette.surfaceMuted : palette.surface }]}
     >
       <Text style={[styles.menuRowLabel, { color: palette.text }]}>{label}</Text>
@@ -831,7 +832,7 @@ export function MenuTile({ icon, label, onPress }: { icon: IconName; label: stri
         accessibilityLabel={label}
         onPressIn={onPressIn}
         onPressOut={onPressOut}
-        onPress={() => { tapFeedback("light"); onPress(); }}
+        onPress={() => { tapFeedback("light"); trackUsage("press", label); onPress(); }}
         style={({ pressed }) => [styles.menuTileInner, { opacity: pressed ? 0.8 : 1 }]}
       >
         <Icon name={icon} size={22} color={palette.accentStrong} />
@@ -856,7 +857,10 @@ export function Sheet({ visible, onClose, title, subtitle, headerAction, body, c
   const [dismissed, setDismissed] = useState(false);
   if (visible !== wasVisible) {
     setWasVisible(visible);
-    if (visible) setDismissed(false);
+    if (visible) {
+      setDismissed(false);
+      trackUsage("sheet", title);
+    }
   }
   useEffect(() => {
     if (visible) dragY.value = 0;
@@ -1175,7 +1179,8 @@ export function TextField({ label, hint, error, style, multiline, clearable = fa
   const [focused, setFocused] = useState(false);
   const ink = useInk();
   const borderColor = error ? palette.warning : focused ? palette.accentStrong : ink;
-  const showClear = clearable && !multiline && typeof props.value === "string" && props.value.length > 0 && typeof props.onChangeText === "function";
+  const wrapClearable = clearable && !multiline && typeof props.onChangeText === "function";
+  const showClear = wrapClearable && typeof props.value === "string" && props.value.length > 0;
   const minHeight = Math.max(MIN_TOUCH_TARGET, multiline ? styles.inputMultiline.minHeight : styles.input.minHeight);
 
   const input = (
@@ -1187,7 +1192,7 @@ export function TextField({ label, hint, error, style, multiline, clearable = fa
       {...props}
       onFocus={(event) => { setFocused(true); onFocus?.(event); }}
       onBlur={(event) => { setFocused(false); onBlur?.(event); }}
-      style={showClear ? [
+      style={wrapClearable ? [
         styles.inputInner,
         { color: palette.text, fontSize: 16 * scale },
         style,
@@ -1203,10 +1208,10 @@ export function TextField({ label, hint, error, style, multiline, clearable = fa
   return (
     <View style={styles.field}>
       {label ? <Label>{label}</Label> : null}
-      {showClear ? (
+      {wrapClearable ? (
         <View style={[styles.inputWrap, { minHeight, backgroundColor: palette.surface, borderColor }]}>
           {input}
-          <IconButton icon="close-circle" tone="plain" size={40} label={t("common.clear")} onPress={() => props.onChangeText?.("")} />
+          {showClear ? <IconButton icon="close-circle" tone="plain" size={40} label={t("common.clear")} onPress={() => props.onChangeText?.("")} /> : null}
         </View>
       ) : input}
       {error ? <Text style={[styles.fieldNote, { color: palette.warning }]}>{error}</Text> : hint ? <Text style={[styles.fieldNote, { color: palette.textMuted }]}>{hint}</Text> : null}

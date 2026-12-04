@@ -1,11 +1,11 @@
 import "../src/shared/i18n";
 import "../src/features/reminders/notifications";
-import { Stack } from "expo-router";
+import { Stack, usePathname } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useFonts } from "expo-font";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { AppState, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { initialWindowMetrics, SafeAreaProvider } from "react-native-safe-area-context";
 import { KeyboardRoot } from "../src/shared/components/keyboard";
@@ -17,6 +17,7 @@ import { ThemeProvider, useTheme } from "../src/shared/theme/ThemeProvider";
 import { fontAssets } from "../src/shared/theme/typography";
 import { useTranslation } from "react-i18next";
 import { AnimationProvider, useAnimationSettings } from "../src/shared/settings/AnimationProvider";
+import { setCurrentUsageScreen, trackAppStateChange } from "../src/features/usage/tracker";
 import { PhoneFrame, shouldHostPhoneFrame } from "../src/shared/web/PhoneFrame";
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -47,6 +48,15 @@ function AppNavigator() {
   const { mode, palette } = useTheme();
   const { speed, reducedMotion } = useAnimationSettings();
   const { t } = useTranslation();
+  const pathname = usePathname();
+  useEffect(() => {
+    if (pathname) setCurrentUsageScreen(pathname);
+  }, [pathname]);
+  useEffect(() => {
+    trackAppStateChange(AppState.currentState);
+    const sub = AppState.addEventListener("change", trackAppStateChange);
+    return () => sub.remove();
+  }, []);
   const [fontsLoaded, fontError] = useFonts(fontAssets);
   const [retry, setRetry] = useState(0);
   const [databaseResult, setDatabaseResult] = useState<{ attempt: number; status: "ready" | "error" } | null>(null);
@@ -119,6 +129,7 @@ function AppNavigator() {
         <Stack.Screen name="program-builder" />
         <Stack.Screen name="bodyweight" />
         <Stack.Screen name="stats" />
+        <Stack.Screen name="performance-lab" />
         <Stack.Screen name="training-stats" />
         <Stack.Screen name="data" />
         <Stack.Screen name="import-json" />

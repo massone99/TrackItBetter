@@ -53,3 +53,6 @@ export const PROGRAMS_BAREBONE_KEY = "programs.barebone";
 export const PROGRAM_WORKOUTS_BAREBONE_KEY = "programWorkouts.barebone";
 export const PROGRAM_BUILDER_BAREBONE_KEY = "programBuilder.barebone";
 export const LOG_BAREBONE_KEY = "log.barebone";
+export const USAGE_TRACKING_KEY = "usage.tracking";
+export const USAGE_EVENTS_KEY = "usage.events";
+export const USAGE_ROLLUP_KEY = "usage.rollup";

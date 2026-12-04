@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import i18n from '../../i18n';
@@ -33,5 +34,30 @@ describe('TextField clearable', () => {
     const clearBtn = screen.getByRole('button', { name: 'Clear' });
     fireEvent.press(clearBtn);
     expect(onChangeText).toHaveBeenCalledWith('');
+  });
+
+  it('keeps the same TextInput mounted when typing the first character', () => {
+    const onBlur = jest.fn();
+    function ControlledSearch() {
+      const [value, setValue] = useState('');
+      return <TextField clearable value={value} onChangeText={setValue} onBlur={onBlur} placeholder="Search" />;
+    }
+
+    render(wrap(<ControlledSearch />));
+
+    const inputBefore = screen.getByPlaceholderText('Search');
+    fireEvent(inputBefore, 'focus');
+    fireEvent.changeText(inputBefore, 'a');
+
+    const inputAfter = screen.getByPlaceholderText('Search');
+    expect(inputAfter).toBe(inputBefore);
+    expect(onBlur).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Clear' })).toBeTruthy();
+
+    fireEvent.changeText(inputAfter, 'ab');
+    expect(screen.getByPlaceholderText('Search').props.value).toBe('ab');
+
+    fireEvent.press(screen.getByRole('button', { name: 'Clear' }));
+    expect(screen.getByPlaceholderText('Search').props.value).toBe('');
   });
 });
