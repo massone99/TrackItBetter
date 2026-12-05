@@ -2,6 +2,10 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.86.4 - 2026-12-05
+
+- Upgraded Exercise Trends (`app/(tabs)/progress.tsx`): added linear regression trendline and direction tag (`Rising` / `Steady` / `Dipping`), 3-session moving average, Y-axis scale with gridlines, peak/latest markers, `Best`/`Avg`/`Sessions` stats, and chart legend.
+
 ## 0.86.3 - 2026-12-04
 
 - Collapsed all 10 Performance Lab list sections by default with item counts, an Expand/Collapse all chip, and 6-item paging (`<Paged>`).

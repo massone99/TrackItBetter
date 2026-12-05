@@ -6,7 +6,7 @@ import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from 'react-
 import { Text } from '../../src/shared/components/Text';
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
-import { ActionButton, Body, Card, Heading, Icon, Label, ListGroup, ListRow, Metric, PageHeading, Screen, SectionTitle } from '../../src/shared/components/ui';
+import { ActionButton, Body, Card, Heading, Icon, Label, ListGroup, ListRow, Metric, PageHeading, Screen, SectionTitle, Tag } from '../../src/shared/components/ui';
 import { AnimatedProgressFill, StaggerReveal } from '../../src/shared/components/Motion';
 import { getProgressSnapshot } from '../../src/features/analytics/repository';
 import { readTrendChoice, selectTrends, writeTrendChoice, type TrendChoice } from '../../src/features/analytics/trendChoice';
@@ -189,6 +189,72 @@ export default function ProgressScreen() {
 /** Opens the statistics explorer on the same exercise and measure. */
 const TREND_METRIC: Record<TrendKind, string> = { reps: 'bestReps', hold: 'bestHold', effective_load: 'bestLoad', added_load: 'bestLoad', estimated1rm: 'bestE1rm', distance: 'distanceM' };
 
+type TrendDirection = 'rising' | 'steady' | 'dipping';
+
+interface TrendStats {
+  min: number;
+  max: number;
+  avg: number;
+  first: number;
+  latest: number;
+  delta: number;
+  deltaPct: number | null;
+  peakIndex: number;
+  movingAvg: number[] | null;
+  regStart: number;
+  regEnd: number;
+  direction: TrendDirection;
+}
+
+function computeTrendStats(values: readonly number[]): TrendStats {
+  const n = values.length;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const sum = values.reduce((acc, v) => acc + v, 0);
+  const avg = Math.round((sum / Math.max(1, n)) * 10) / 10;
+  const first = values[0];
+  const latest = values[n - 1];
+  const delta = latest - first;
+  const deltaPct = first > 0 ? Math.round(((latest - first) / first) * 100) : null;
+
+  let peakIndex = 0;
+  for (let i = 0; i < n; i += 1) {
+    if (values[i] >= values[peakIndex]) peakIndex = i;
+  }
+
+  const movingAvg =
+    n >= 4
+      ? values.map((_, i) => {
+          const start = Math.max(0, i - 2);
+          const slice = values.slice(start, i + 1);
+          return slice.reduce((acc, v) => acc + v, 0) / slice.length;
+        })
+      : null;
+
+  let regStart = first;
+  let regEnd = latest;
+  if (n >= 2) {
+    const meanX = (n - 1) / 2;
+    let num = 0;
+    let den = 0;
+    for (let i = 0; i < n; i += 1) {
+      const dx = i - meanX;
+      num += dx * (values[i] - avg);
+      den += dx * dx;
+    }
+    const slope = den > 0 ? num / den : 0;
+    const intercept = avg - slope * meanX;
+    regStart = intercept;
+    regEnd = intercept + slope * (n - 1);
+  }
+
+  const relChange = (regEnd - regStart) / (avg || 1);
+  const direction: TrendDirection =
+    relChange >= 0.03 ? 'rising' : relChange <= -0.03 ? 'dipping' : 'steady';
+
+  return { min, max, avg, first, latest, delta, deltaPct, peakIndex, movingAvg, regStart, regEnd, direction };
+}
+
 function TrendCard({ trend, label, palette, locale }: { trend: ExerciseTrend; label: string; palette: ReturnType<typeof useTheme>['palette']; locale: string }) {
   const styles = useScaledStyles(baseStyles);
   const { t } = useTranslation();
@@ -197,12 +263,21 @@ function TrendCard({ trend, label, palette, locale }: { trend: ExerciseTrend; la
   const estimate = trend.estimate?.length ? trend.points.map((point) => estimateByDate.get(point.date.getTime()) ?? null) : undefined;
   const latestEstimate = trend.estimate?.[trend.estimate.length - 1]?.value;
   const values = trend.points.map((point) => point.value);
-  const first = values[0];
-  const latest = values[values.length - 1];
-  const delta = latest - first;
-  const deltaText = `${delta > 0 ? '+' : ''}${formatNumber(delta)}${trendUnit(trend.kind, t)}`;
+  const stats = computeTrendStats(values);
+  const unit = trendUnit(trend.kind, t);
+  const deltaSign = stats.delta > 0 ? '+' : '';
+  const pctText = stats.deltaPct !== null ? ` (${stats.deltaPct > 0 ? '+' : ''}${stats.deltaPct}%)` : '';
+  const deltaText = `${deltaSign}${formatNumber(stats.delta)}${unit}${pctText}`;
+  const directionColor =
+    stats.direction === 'rising'
+      ? palette.success
+      : stats.direction === 'dipping'
+        ? palette.warning
+        : palette.textMuted;
   const metric = latestEstimate != null ? (trend.kind === 'hold' ? 'estMaxHold' : 'estMaxReps') : TREND_METRIC[trend.kind];
   const open = () => router.push({ pathname: '/stats', params: { exerciseId: trend.exerciseId, metric } });
+  const midIndex = trend.points.length >= 3 ? Math.floor((trend.points.length - 1) / 2) : null;
+
   return <Pressable accessibilityRole="button" accessibilityLabel={`${trend.exerciseName} · ${label}`} onPress={open} onLongPress={() => openExercisePage(trend.exerciseId)} style={[styles.trendCard, { borderTopColor: palette.border }]}>
     <View style={styles.trendHeader}>
       <View style={styles.bestText}>
@@ -210,54 +285,159 @@ function TrendCard({ trend, label, palette, locale }: { trend: ExerciseTrend; la
         <Body>{label}</Body>
       </View>
       <View style={styles.trendLatest}>
-        <Text style={[styles.bestValue, { color: palette.accentStrong }]}>{formatNumber(latest)}{trendUnit(trend.kind, t)}</Text>
-        <Text style={[styles.trendDelta, { color: delta > 0 ? palette.success : palette.textMuted }]}>{deltaText}</Text>
+        <Tag color={directionColor}>{t(`progress.trendDir_${stats.direction}`)}</Tag>
+        <Text style={[styles.bestValue, { color: palette.accentStrong }]}>{formatNumber(stats.latest)}{unit}</Text>
+        <Text style={[styles.trendDelta, { color: stats.delta > 0 ? palette.success : stats.delta < 0 ? palette.warning : palette.textMuted }]}>{deltaText}</Text>
       </View>
     </View>
-    {latestEstimate != null ? <Text style={[styles.trendEstimate, { color: palette.record }]}>{t('estimate.trendLine', { value: `${formatNumber(Math.round(latestEstimate))}${trendUnit(trend.kind, t)}` })}</Text> : null}
-    <TrendLine values={values} estimate={estimate} color={palette.accentStrong} estimateColor={palette.record} muted={palette.border} />
+    <View style={styles.trendStatsStrip}>
+      <Text style={[styles.trendStatText, { color: palette.textMuted }]}>
+        {`${t('progress.trendStatBest')}: ${formatNumber(stats.max)}${unit}`}
+      </Text>
+      <Text style={[styles.trendStatText, { color: palette.textMuted }]}>
+        {`${t('progress.trendStatAvg')}: ${formatNumber(stats.avg)}${unit}`}
+      </Text>
+      <Text style={[styles.trendStatText, { color: palette.textMuted }]}>
+        {`${t('progress.trendStatSessions')}: ${values.length}`}
+      </Text>
+    </View>
+    {latestEstimate != null ? <Text style={[styles.trendEstimate, { color: palette.record }]}>{t('estimate.trendLine', { value: `${formatNumber(Math.round(latestEstimate))}${unit}` })}</Text> : null}
+    <TrendLine
+      values={values}
+      estimate={estimate}
+      movingAvg={stats.movingAvg}
+      regStart={stats.regStart}
+      regEnd={stats.regEnd}
+      peakIndex={stats.peakIndex}
+      unit={unit}
+      color={palette.accentStrong}
+      directionColor={directionColor}
+      estimateColor={palette.record}
+      muted={palette.border}
+    />
     <View style={styles.trendDates}>
       <Body style={styles.trendDate}>{formatTrendDate(trend.points[0].date, locale)}</Body>
+      {midIndex !== null ? <Body style={styles.trendDate}>{formatTrendDate(trend.points[midIndex].date, locale)}</Body> : null}
       <Body style={styles.trendDate}>{formatTrendDate(trend.points[trend.points.length - 1].date, locale)}</Body>
+    </View>
+    <View style={styles.trendLegend}>
+      <View style={styles.trendLegendItem}>
+        <View style={[styles.trendLegendDot, { backgroundColor: palette.accentStrong }]} />
+        <Text style={[styles.trendLegendText, { color: palette.textMuted }]}>{t('progress.trendLegendLogged')}</Text>
+      </View>
+      <View style={styles.trendLegendItem}>
+        <View style={[styles.trendLegendLine, { backgroundColor: directionColor }]} />
+        <Text style={[styles.trendLegendText, { color: palette.textMuted }]}>{t('progress.trendLegendTrend')}</Text>
+      </View>
+      {stats.movingAvg ? (
+        <View style={styles.trendLegendItem}>
+          <View style={[styles.trendLegendLine, { backgroundColor: palette.accent }]} />
+          <Text style={[styles.trendLegendText, { color: palette.textMuted }]}>{t('progress.trendLegendAvg')}</Text>
+        </View>
+      ) : null}
+      {estimate ? (
+        <View style={styles.trendLegendItem}>
+          <View style={[styles.trendLegendDot, { backgroundColor: palette.record }]} />
+          <Text style={[styles.trendLegendText, { color: palette.textMuted }]}>{t('progress.trendLegendEstimate')}</Text>
+        </View>
+      ) : null}
     </View>
   </Pressable>;
 }
 
-/** One line for the logged values and, when there is one, a lighter line for the RPE estimate on the same scale. */
-function TrendLine({ values, estimate, color, estimateColor, muted }: { values: number[]; estimate?: (number | null)[]; color: string; estimateColor: string; muted: string }) {
+/** Multi-layer trend chart: logged values, peak/latest markers, 3-session moving average, linear regression, and optional RPE estimate. */
+function TrendLine({
+  values,
+  estimate,
+  movingAvg,
+  regStart,
+  regEnd,
+  peakIndex,
+  unit,
+  color,
+  directionColor,
+  estimateColor,
+  muted,
+}: {
+  values: number[];
+  estimate?: (number | null)[];
+  movingAvg: number[] | null;
+  regStart: number;
+  regEnd: number;
+  peakIndex: number;
+  unit: string;
+  color: string;
+  directionColor: string;
+  estimateColor: string;
+  muted: string;
+}) {
   const styles = useScaledStyles(baseStyles);
   const { palette } = useTheme();
   const [width, setWidth] = useState(280);
-  const height = 58;
+  const height = 108;
   // Points follow the interface size: centre them on their radius and keep the outermost ones inside.
   const pointRadius = Number(styles.chartPoint.width) / 2;
   const estimateRadius = Number(styles.chartEstimatePoint.width) / 2;
-  const inset = Math.ceil(pointRadius) + 1;
-  const all = [...values, ...(estimate ?? []).filter((value): value is number => value != null)];
+  const peakRadius = Number(styles.chartPeakPoint.width) / 2;
+  const inset = Math.max(Math.ceil(peakRadius) + 2, 16);
+  const all = [
+    ...values,
+    regStart,
+    regEnd,
+    ...(movingAvg ?? []),
+    ...(estimate ?? []).filter((value): value is number => value != null),
+  ];
   const min = Math.min(...all);
   const max = Math.max(...all);
+  const mid = (min + max) / 2;
   const span = max - min || 1;
   const place = (value: number, index: number) => ({
     x: inset + (values.length === 1 ? 0 : index * (width - inset * 2) / (values.length - 1)),
     y: height - inset - (value - min) * (height - inset * 2) / span,
   });
   const points = values.map(place);
+  const movingPoints = movingAvg ? movingAvg.map(place) : [];
+  const regPoints = values.length >= 2 ? [place(regStart, 0), place(regEnd, values.length - 1)] : [];
   const estimatePoints = (estimate ?? []).map((value, index) => (value == null ? null : place(value, index))).filter((point): point is { x: number; y: number } => point != null);
-  const segments = (line: { x: number; y: number }[], lineColor: string, key: string, thin = false) => line.slice(1).map((point, index) => {
+  const segments = (line: { x: number; y: number }[], lineColor: string, key: string, thin = false, opacity = 1) => line.slice(1).map((point, index) => {
     const previous = line[index];
     const dx = point.x - previous.x;
     const dy = point.y - previous.y;
     const length = Math.sqrt(dx * dx + dy * dy);
+    if (Math.abs(dy) > Math.abs(dx)) {
+      const angle = (Math.atan2(dy, dx) * 180) / Math.PI - 90;
+      return <View key={`${key}-${index}`} style={[styles.chartSegmentVert, { height: length, left: (previous.x + point.x) / 2 - 1, top: (previous.y + point.y - length) / 2, backgroundColor: lineColor, opacity, transform: [{ rotate: `${angle}deg` }] }, thin && styles.chartSegmentVertThin]} />;
+    }
     const angle = Math.atan2(dy, dx) * 180 / Math.PI;
-    return <View key={`${key}-${index}`} style={[styles.chartSegment, { width: length, left: (previous.x + point.x - length) / 2, top: (previous.y + point.y) / 2 - 1, backgroundColor: lineColor, transform: [{ rotate: `${angle}deg` }] }, thin && styles.chartSegmentThin]} />;
+    return <View key={`${key}-${index}`} style={[styles.chartSegment, { width: length, left: (previous.x + point.x - length) / 2, top: (previous.y + point.y) / 2 - 1, backgroundColor: lineColor, opacity, transform: [{ rotate: `${angle}deg` }] }, thin && styles.chartSegmentThin]} />;
   });
-  return <View onLayout={(event) => setWidth(Math.max(120, event.nativeEvent.layout.width))} style={[styles.chart, { height }]}>
-    <View style={[styles.chartBase, { backgroundColor: muted }]} />
-    {segments(estimatePoints, estimateColor, 'estimate', true)}
-    {estimatePoints.map((point, index) => <View key={`estimate-point-${index}`} style={[styles.chartEstimatePoint, { left: point.x - estimateRadius, top: point.y - estimateRadius, backgroundColor: estimateColor }]} />)}
-    {segments(points, color, 'line')}
-    {points.map((point, index) => <View key={`point-${index}`} style={[styles.chartPoint, { left: point.x - pointRadius, top: point.y - pointRadius, borderColor: color, backgroundColor: palette.surface }]} />)}
-  </View>;
+  return (
+    <View style={styles.chartWrap}>
+      <View style={styles.chartScaleCol}>
+        <Text style={[styles.chartScaleText, { color: palette.textMuted }]}>{`${formatNumber(Math.round(max * 10) / 10)}${unit}`}</Text>
+        <Text style={[styles.chartScaleText, { color: palette.textMuted }]}>{`${formatNumber(Math.round(mid * 10) / 10)}${unit}`}</Text>
+        <Text style={[styles.chartScaleText, { color: palette.textMuted }]}>{`${formatNumber(Math.round(min * 10) / 10)}${unit}`}</Text>
+      </View>
+      <View onLayout={(event) => setWidth(Math.max(120, event.nativeEvent.layout.width))} style={[styles.chart, { height }]}>
+        <View style={[styles.chartGridLine, { top: inset, backgroundColor: muted }]} />
+        <View style={[styles.chartGridLine, { top: height / 2, backgroundColor: muted }]} />
+        <View style={[styles.chartGridLine, { top: height - inset, backgroundColor: muted }]} />
+        {segments(regPoints, directionColor, 'reg', false, 0.45)}
+        {segments(movingPoints, palette.accent, 'mavg', true, 0.6)}
+        {segments(estimatePoints, estimateColor, 'estimate', true, 0.8)}
+        {estimatePoints.map((point, index) => <View key={`estimate-point-${index}`} style={[styles.chartEstimatePoint, { left: point.x - estimateRadius, top: point.y - estimateRadius, backgroundColor: estimateColor }]} />)}
+        {segments(points, color, 'line')}
+        {points.map((point, index) => {
+          const isPeak = index === peakIndex && values.length > 1;
+          const isLatest = index === points.length - 1;
+          if (isPeak) {
+            return <View key={`point-${index}`} style={[styles.chartPeakPoint, { left: point.x - peakRadius, top: point.y - peakRadius, borderColor: palette.record, backgroundColor: isLatest ? palette.record : palette.surface }]} />;
+          }
+          return <View key={`point-${index}`} style={[styles.chartPoint, { left: point.x - pointRadius, top: point.y - pointRadius, borderColor: color, backgroundColor: isLatest ? color : palette.surface }]} />;
+        })}
+      </View>
+    </View>
+  );
 }
 
 function trendUnit(kind: TrendKind, t: TFunction): string {
@@ -356,17 +536,30 @@ const baseStyles = StyleSheet.create({
   trendCard: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 12, paddingBottom: 8, gap: 8 },
   // The value wraps under the exercise name when both do not fit on one line.
   trendHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  trendLatest: { alignItems: 'flex-end' },
+  trendLatest: { alignItems: 'flex-end', gap: 3 },
   trendDelta: { fontSize: 12, fontWeight: '700' },
-  chart: { position: 'relative', width: '100%', overflow: 'hidden' },
-  chartBase: { position: 'absolute', height: StyleSheet.hairlineWidth, left: 0, right: 0, top: 29 },
+  trendStatsStrip: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 4 },
+  trendStatText: { fontFamily: fonts.mono, fontSize: 12 },
+  chartWrap: { flexDirection: 'row', alignItems: 'stretch', gap: 6 },
+  chartScaleCol: { justifyContent: 'space-between', paddingVertical: 2 },
+  chartScaleText: { fontFamily: fonts.mono, fontSize: 12, fontVariant: ['tabular-nums'] },
+  chart: { flex: 1, position: 'relative', overflow: 'hidden' },
+  chartGridLine: { position: 'absolute', height: StyleSheet.hairlineWidth, left: 0, right: 0, opacity: 0.7 },
   chartSegment: { position: 'absolute', height: 2 },
   chartSegmentThin: { height: 1.5, opacity: 0.8 },
+  chartSegmentVert: { position: 'absolute', width: 2 },
+  chartSegmentVertThin: { width: 1.5, opacity: 0.8 },
   chartEstimatePoint: { position: 'absolute', width: 6, height: 6, borderRadius: 3 },
   trendEstimate: { fontSize: 12, fontWeight: '700' },
   chartPoint: { position: 'absolute', width: 8, height: 8, borderRadius: 4, borderWidth: 2 },
-  trendDates: { flexDirection: 'row', justifyContent: 'space-between' },
+  chartPeakPoint: { position: 'absolute', width: 10, height: 10, borderRadius: 5, borderWidth: 2.5 },
+  trendDates: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 6 },
   trendDate: { fontSize: 12 },
+  trendLegend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 4 },
+  trendLegendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  trendLegendDot: { width: 7, height: 7, borderRadius: 4 },
+  trendLegendLine: { width: 12, height: 2, borderRadius: 1 },
+  trendLegendText: { fontSize: 12 },
   bestText: { flexGrow: 1, flexShrink: 1, flexBasis: 160, gap: 3 },
   exerciseName: { fontSize: 15, fontWeight: '700' },
   bestValue: { fontFamily: fonts.display, fontSize: 24, lineHeight: 30, fontVariant: ['tabular-nums'] },
