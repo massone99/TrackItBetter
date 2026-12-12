@@ -2,6 +2,11 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.86.5 - 2026-12-12
+
+- View daily and global INOL and per-set calculations in past workout recaps and exercise analysis.
+- Choose a higher or lower muscular endurance table for RM estimates. Daily INOL uses logged RPE with or without added load.
+
 ## 0.86.4 - 2026-12-05
 
 - Upgraded Exercise Trends (`app/(tabs)/progress.tsx`): added linear regression trendline and direction tag (`Rising` / `Steady` / `Dipping`), 3-session moving average, Y-axis scale with gridlines, peak/latest markers, `Best`/`Avg`/`Sessions` stats, and chart legend.

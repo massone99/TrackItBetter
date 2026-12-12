@@ -1,3 +1,4 @@
+import { ExerciseInolStrip } from '../../../src/features/session/ExerciseInolStrip';
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -143,6 +144,10 @@ export default function WorkoutEntryScreen() {
           </View>
         ))}
       </View>
+
+      {done.some(set => (set.reps ?? 0) > 0) && (
+        <ExerciseInolStrip key={exercise.entryId} historical workoutId={workout.id} exercise={exercise} readiness={workout} />
+      )}
 
       <SectionTitle title={t('entryRecap.sets')} />
       <View style={[styles.card, { backgroundColor: palette.surface }]}>

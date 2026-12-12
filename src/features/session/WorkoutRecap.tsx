@@ -1,3 +1,4 @@
+import { ExerciseInolStrip } from './ExerciseInolStrip';
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -324,21 +325,25 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
             item.form !== null ? t('recap.formShort', { value: formatNumber(item.form) }) : null,
           ].filter(Boolean).join(' · ');
           return (
-            <Pressable
-              key={exercise.entryId}
-              accessibilityRole="button"
-              accessibilityLabel={`${exercise.name}, ${detail}${trend ? `, ${trend.text}` : ''}`}
-              onPress={() => { tapFeedback(); router.push({ pathname: '/workout/entry/[entryId]', params: { entryId: exercise.entryId, workout: workout.id, exercise: exercise.exerciseId } }); }}
-              style={({ pressed }) => [styles.exerciseRow, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.border }, pressed && { backgroundColor: palette.surfaceMuted }]}
-            >
-              <View style={[styles.exerciseCopy, largeText && styles.fullRow]}>
-                <Text style={[styles.exerciseName, { color: palette.text }]}>{exercise.name}</Text>
-                <Text style={[styles.exerciseDetail, { color: palette.textMuted }]}>{detail}</Text>
-              </View>
-              {recordExercises.has(exercise.exerciseId) ? <Icon name="trophy" size={16} color={palette.record} /> : null}
-              {trend ? <Text style={[styles.trend, { color: trend.color }]}>{trend.text}</Text> : null}
-              <Icon name="chevron-forward" size={18} color={palette.textMuted} />
-            </Pressable>
+            <View key={exercise.entryId}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${exercise.name}, ${detail}${trend ? `, ${trend.text}` : ''}`}
+                onPress={() => { tapFeedback(); router.push({ pathname: '/workout/entry/[entryId]', params: { entryId: exercise.entryId, workout: workout.id, exercise: exercise.exerciseId } }); }}
+                style={({ pressed }) => [styles.exerciseRow, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.border }, pressed && { backgroundColor: palette.surfaceMuted }]}
+              >
+                <View style={[styles.exerciseCopy, largeText && styles.fullRow]}>
+                  <Text style={[styles.exerciseName, { color: palette.text }]}>{exercise.name}</Text>
+                  <Text style={[styles.exerciseDetail, { color: palette.textMuted }]}>{detail}</Text>
+                </View>
+                {recordExercises.has(exercise.exerciseId) ? <Icon name="trophy" size={16} color={palette.record} /> : null}
+                {trend ? <Text style={[styles.trend, { color: trend.color }]}>{trend.text}</Text> : null}
+                <Icon name="chevron-forward" size={18} color={palette.textMuted} />
+              </Pressable>
+              {exercise.sets.some(set => set.completedAt && (set.reps ?? 0) > 0) && (
+                <ExerciseInolStrip historical workoutId={workout.id} exercise={exercise} readiness={workout} />
+              )}
+            </View>
           );
         })}
       </View>

@@ -38,7 +38,9 @@ export function ExerciseInolStrip({
   workoutId,
   exercise,
   readiness,
+  historical = false,
 }: {
+  historical?: boolean;
   workoutId: string;
   exercise: SessionExercise;
   readiness?: ReadinessSnapshot | null;
@@ -195,7 +197,7 @@ export function ExerciseInolStrip({
     <>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={[t('inol.stripA11y'), bestLabel].filter(Boolean).join(', ')}
+        accessibilityLabel={[exercise.name, t('inol.stripA11y'), activeSummary.totalInol.toFixed(2), bestLabel].filter(Boolean).join(', ')}
         onPress={() => setSheetOpen(true)}
         style={[styles.strip, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}
       >
@@ -215,7 +217,7 @@ export function ExerciseInolStrip({
             <Text style={[styles.monoSub, { color: palette.textMuted }]}>
               {activeSummary.meanIntensityPct !== null
                 ? t('inol.meanPct', { pct: Number(activeSummary.meanIntensityPct.toFixed(2)), n: activeSummary.countedSets })
-                : t('inol.tapToSetRm')}
+                : t(historical ? 'inol.perSetBreakdown' : 'inol.tapToSetRm')}
             </Text>
             <Icon name="chevron-forward" size={14} color={palette.textMuted} />
           </View>
@@ -298,7 +300,7 @@ export function ExerciseInolStrip({
           ) : null}
         </Card>
 
-        {nextSetPreview ? (
+        {!historical && nextSetPreview ? (
           <View style={[styles.previewBox, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}>
             <Label>{t('inol.nextSetPreviewTitle')}</Label>
             <Text style={[styles.monoTitle, { color: palette.text }]}>
@@ -367,28 +369,32 @@ export function ExerciseInolStrip({
           })}
         </View>
 
-        <View style={styles.inputsRow}>
-          <View style={styles.inputCol}>
-            <TextField
-              label={t('inol.dailyRmOverride')}
-              keyboardType="numeric"
-              value={draftDaily}
-              onChangeText={setDraftDaily}
-              placeholder={dailyEst.oneRmKg ? String(dailyEst.oneRmKg) : 'kg'}
-            />
-          </View>
-          <View style={styles.inputCol}>
-            <TextField
-              label={t('inol.globalRmOverride')}
-              keyboardType="numeric"
-              value={draftGlobal}
-              onChangeText={setDraftGlobal}
-              placeholder={global1Rm ? String(global1Rm) : 'kg'}
-            />
-          </View>
-        </View>
+        {!historical && (
+          <>
+            <View style={styles.inputsRow}>
+              <View style={styles.inputCol}>
+                <TextField
+                  label={t('inol.dailyRmOverride')}
+                  keyboardType="numeric"
+                  value={draftDaily}
+                  onChangeText={setDraftDaily}
+                  placeholder={dailyEst.oneRmKg ? String(dailyEst.oneRmKg) : 'kg'}
+                />
+              </View>
+              <View style={styles.inputCol}>
+                <TextField
+                  label={t('inol.globalRmOverride')}
+                  keyboardType="numeric"
+                  value={draftGlobal}
+                  onChangeText={setDraftGlobal}
+                  placeholder={global1Rm ? String(global1Rm) : 'kg'}
+                />
+              </View>
+            </View>
 
-        <ActionButton label={t('common.save')} onPress={() => void saveOverrides()} />
+            <ActionButton label={t('common.save')} onPress={() => void saveOverrides()} />
+          </>
+        )}
         <ActionButton
           secondary
           icon="stats-chart-outline"
