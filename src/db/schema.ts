@@ -176,6 +176,8 @@ export const trainingSets = sqliteTable(
     bands: text('bands'),
     /** Assistance of those bands in kg when the set was logged; null without bands or when a band's kg are unknown. */
     assistKg: real('assist_kg'),
+    /** JSON ClusterSetData for cluster sets modeled as a single set (mini-sets + intra-set rest); null for straight sets. */
+    cluster: text('cluster'),
     completedAt: integer('completed_at', { mode: 'timestamp_ms' }),
   },
   (table) => [index('set_entry_index_idx').on(table.entryId, table.index)],
@@ -292,4 +294,125 @@ export const physicalStatusLogs = sqliteTable(
     note: text('note'),
   },
   (table) => [index('physical_status_recorded_at_idx').on(table.recordedAt)],
+);
+
+export const vbtExerciseConfigs = sqliteTable('vbt_exercise_config', {
+  id: text('id').primaryKey(),
+  exerciseId: text('exercise_id')
+    .notNull()
+    .unique()
+    .references(() => exercises.id, { onDelete: 'cascade' }),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+  archetype: text('archetype').notNull(),
+  trackingTarget: text('tracking_target').notNull().default('anatomical'),
+  preferredTrackedPoint: text('preferred_tracked_point').notNull().default('shoulder_midpoint'),
+  startDirection: text('start_direction').notNull().default('concentric_first'),
+  minRomRatio: real('min_rom_ratio').notNull().default(0.72),
+  minPhaseDurationMs: integer('min_phase_duration_ms').notNull().default(180),
+  extensionAngleDeg: real('extension_angle_deg').notNull().default(155),
+  flexionAngleDeg: real('flexion_angle_deg').notNull().default(95),
+  velocityLossThresholdPct: real('velocity_loss_threshold_pct').notNull().default(20),
+  filterMethod: text('filter_method').notNull().default('butterworth'),
+  cutoffHz: real('cutoff_hz').notNull().default(6),
+  swingThresholdRatio: real('swing_threshold_ratio').notNull().default(0.35),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+});
+
+export const vbtCalibrationPresets = sqliteTable('vbt_calibration_preset', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  exerciseId: text('exercise_id').references(() => exercises.id, { onDelete: 'set null' }),
+  apparatusId: text('apparatus_id'),
+  mode: text('mode').notNull(),
+  pixelsPerMeter: real('pixels_per_meter'),
+  referenceLengthMm: real('reference_length_mm'),
+  p1X: real('p1_x'),
+  p1Y: real('p1_y'),
+  p2X: real('p2_x'),
+  p2Y: real('p2_y'),
+  plateDiameterMm: real('plate_diameter_mm'),
+  athleteHeightCm: real('athlete_height_cm'),
+  cameraTiltDeg: real('camera_tilt_deg'),
+  validity: text('validity').notNull(),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+});
+
+export const vbtSessions = sqliteTable(
+  'vbt_session',
+  {
+    id: text('id').primaryKey(),
+    exerciseId: text('exercise_id')
+      .notNull()
+      .references(() => exercises.id, { onDelete: 'cascade' }),
+    setId: text('set_id').references(() => trainingSets.id, { onDelete: 'set null' }),
+    workoutId: text('workout_id').references(() => workouts.id, { onDelete: 'cascade' }),
+    apparatusId: text('apparatus_id'),
+    archetype: text('archetype').notNull(),
+    trackedPoint: text('tracked_point').notNull(),
+    externalLoadKg: real('external_load_kg').notNull().default(0),
+    bodyweightKg: real('bodyweight_kg'),
+    netLoadKg: real('net_load_kg'),
+    calibrationMode: text('calibration_mode').notNull(),
+    pixelsPerMeter: real('pixels_per_meter'),
+    calibrationValidity: text('calibration_validity').notNull(),
+    filterMethod: text('filter_method').notNull(),
+    fpsMeasured: real('fps_measured').notNull(),
+    isVariableFrameRate: integer('is_variable_frame_rate', { mode: 'boolean' }).notNull().default(false),
+    qualityScore: integer('quality_score').notNull(),
+    qualityFlagsJson: text('quality_flags_json').notNull().default('[]'),
+    strictRepCount: integer('strict_rep_count').notNull().default(0),
+    partialRepCount: integer('partial_rep_count').notNull().default(0),
+    failedRepCount: integer('failed_rep_count').notNull().default(0),
+    uncertainRepCount: integer('uncertain_rep_count').notNull().default(0),
+    fastestMeanVelocityMs: real('fastest_mean_velocity_ms'),
+    fastestMeanVelocityNorm: real('fastest_mean_velocity_norm'),
+    velocityLossPct: real('velocity_loss_pct'),
+    videoFileName: text('video_file_name'),
+    trackFileName: text('track_file_name').notNull(),
+    durationMs: integer('duration_ms').notNull(),
+    note: text('note').notNull().default(''),
+    recordedAt: integer('recorded_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [
+    index('vbt_session_exercise_idx').on(table.exerciseId, table.recordedAt),
+    index('vbt_session_set_idx').on(table.setId),
+  ],
+);
+
+export const vbtReps = sqliteTable(
+  'vbt_rep',
+  {
+    id: text('id').primaryKey(),
+    vbtSessionId: text('vbt_session_id')
+      .notNull()
+      .references(() => vbtSessions.id, { onDelete: 'cascade' }),
+    repIndex: integer('rep_index').notNull(),
+    classification: text('classification').notNull(),
+    startMs: integer('start_ms').notNull(),
+    concentricStartMs: integer('concentric_start_ms').notNull(),
+    concentricEndMs: integer('concentric_end_ms').notNull(),
+    eccentricStartMs: integer('eccentric_start_ms').notNull(),
+    eccentricEndMs: integer('eccentric_end_ms').notNull(),
+    endMs: integer('end_ms').notNull(),
+    concentricDurationSec: real('concentric_duration_sec').notNull(),
+    eccentricDurationSec: real('eccentric_duration_sec').notNull(),
+    isometricPauseSec: real('isometric_pause_sec').notNull().default(0),
+    totalDurationSec: real('total_duration_sec').notNull(),
+    verticalDisplacementM: real('vertical_displacement_m'),
+    romM: real('rom_m'),
+    romNormalized: real('rom_normalized').notNull(),
+    meanConcentricVelocityMs: real('mean_concentric_velocity_ms'),
+    peakConcentricVelocityMs: real('peak_concentric_velocity_ms'),
+    meanEccentricVelocityMs: real('mean_eccentric_velocity_ms'),
+    meanConcentricVelocityNorm: real('mean_concentric_velocity_norm').notNull(),
+    peakConcentricVelocityNorm: real('peak_concentric_velocity_norm').notNull(),
+    meanEccentricVelocityNorm: real('mean_eccentric_velocity_norm').notNull(),
+    velocityLossPct: real('velocity_loss_pct').notNull().default(0),
+    horizontalSwingM: real('horizontal_swing_m'),
+    horizontalSwingNorm: real('horizontal_swing_norm').notNull().default(0),
+    jointMetricsJson: text('joint_metrics_json').notNull().default('{}'),
+    qualityFlagsJson: text('quality_flags_json').notNull().default('[]'),
+    manualEdited: integer('manual_edited', { mode: 'boolean' }).notNull().default(false),
+  },
+  (table) => [index('vbt_rep_session_idx').on(table.vbtSessionId, table.repIndex)],
 );

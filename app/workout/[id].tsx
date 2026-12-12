@@ -59,6 +59,7 @@ import {
   updateSetRpe,
   updateWorkoutReadiness,
   updateSet,
+  updateSetCluster,
   setEntryTotalTarget,
   removeSet,
   planTimedRepsSets,
@@ -125,6 +126,7 @@ import { apparatusName, bandComparer, bandsById, describeSetBands, useEquipment 
 import { LoadError } from '../../src/shared/components/LoadError';
 import { SetSheet } from '../../src/features/session/SetSheet';
 import { ExerciseCard, holdDisplay } from '../../src/features/session/ExerciseCard';
+import { ExerciseInolStrip } from '../../src/features/session/ExerciseInolStrip';
 import { SET_RATINGS_KEY, readBooleanPreference, RPE_PROMPT_KEY, writePreference } from '../../src/shared/settings/preferences';
 
 import { instrument, MIN_TOUCH_TARGET, radii, spacing } from '../../src/shared/theme/tokens';
@@ -954,8 +956,8 @@ export default function WorkoutScreen() {
       missingWarmups(exercise, prev) > 0 ||
       missingWorkingSets(exercise, prev) > 0;
     return (
+      <View key={`${exercise.entryId}-${scaleKey}`}>
       <ExerciseCard
-        key={`${exercise.entryId}-${scaleKey}`}
         focus
         liveLayout={focusMode ? 'standalone' : 'inline'}
         footerAction={!dockMinimized}
@@ -975,6 +977,7 @@ export default function WorkoutScreen() {
         onHoldMode={updateHoldMode}
         onChange={changeSet}
         onSetValue={(set, field, value) => void (field === 'addedLoadKg' && value !== 0 ? allowLoad(exercise) : Promise.resolve()).then(() => updateSet(set.id, field, value)).then(() => refresh(workout.id))}
+        onClusterChange={(set, cluster, completedAll) => void updateSetCluster(set.id, cluster, { mode: exercise.metric === 'time' || exercise.metric === 'time_load' ? 'time' : 'reps', complete: completedAll ? true : undefined }).then(() => refresh(workout.id))}
         onComplete={(set) => void completeHoldManually(set.id)}
         onStartHold={startHoldFor}
         onFinishHold={() => void finishCurrentHold()}
@@ -1009,6 +1012,16 @@ export default function WorkoutScreen() {
         progressionRule={exerciseRules.get(exercise.exerciseId) ?? null}
         onOptions={() => setOptionsFor(exercise)}
           />
+      <ExerciseInolStrip
+        workoutId={workout.id}
+        exercise={exercise}
+        readiness={{
+          sleep: workout.sleep,
+          energy: workout.energy,
+          soreness: workout.soreness,
+        }}
+      />
+      </View>
     );
   };
 

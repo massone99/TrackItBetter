@@ -2,7 +2,7 @@ const http = require('http');
 const { getDefaultConfig } = require('expo/metro-config');
 
 const config = getDefaultConfig(__dirname);
-config.resolver.assetExts.push('wasm', 'tflite');
+config.resolver.assetExts.push('wasm', 'tflite', 'task');
 
 // expo-sqlite on web uses SharedArrayBuffer, which requires cross-origin isolation. `enhanceMiddleware`
 // only wraps Metro's own requests: Expo CLI serves the HTML page earlier, without these headers, so

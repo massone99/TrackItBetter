@@ -9,6 +9,7 @@ import * as Sharing from 'expo-sharing';
 import { ActionButton, Body, Card, Heading, Icon, Label, ListGroup, ListRow, Metric, PageHeading, Screen, SectionTitle, Tag } from '../../src/shared/components/ui';
 import { AnimatedProgressFill, StaggerReveal } from '../../src/shared/components/Motion';
 import { getProgressSnapshot } from '../../src/features/analytics/repository';
+import { InolWeeklyCard } from '../../src/features/analytics/InolWeeklyCard';
 import { readTrendChoice, selectTrends, writeTrendChoice, type TrendChoice } from '../../src/features/analytics/trendChoice';
 import { TrendSettings } from '../../src/features/analytics/TrendSettings';
 import { listExercises } from '../../src/features/exercises/repository';
@@ -82,6 +83,9 @@ export default function ProgressScreen() {
           </View>
         ) : null}
       </Card></StaggerReveal> : null}
+      <StaggerReveal delay={40}>
+        <InolWeeklyCard />
+      </StaggerReveal>
       {snapshot?.mesocycle ? (
         <StaggerReveal delay={60}>
         <Card style={snapshot.mesocycle.state === 'deload_window' ? { borderColor: palette.warning } : undefined}>
@@ -116,6 +120,7 @@ export default function ProgressScreen() {
         <ListRow icon="heart-outline" title={t('status.open')} subtitle={t('status.openBody')} onPress={() => router.push('/status' as never)} />
         <ListRow icon="stats-chart-outline" title={t('stats.open')} subtitle={t('stats.openBody')} onPress={() => router.push('/stats')} />
         <ListRow icon="pulse-outline" title={t('perfLab.open')} subtitle={t('perfLab.openBody')} onPress={() => router.push('/performance-lab' as never)} />
+        <ListRow icon="speedometer-outline" title={t('vbt.progressOpen')} subtitle={t('vbt.progressOpenBody')} onPress={() => router.push('/vbt' as never)} />
         <ListRow icon="bar-chart-outline" title={t('progress.stats')} onPress={() => router.push('/training-stats')} />
       </ListGroup>
       </StaggerReveal>

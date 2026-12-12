@@ -1,4 +1,5 @@
 import type { Block } from './blocks';
+import type { ClusterPrescriptionInput } from './clusterSet';
 import { nextSession, type ProgramGroup, type ProgramLayout, type ProgramStatus } from './programStructure';
 
 import { ESTIMATED_SEC_PER_REP } from './mobilityPlan';
@@ -34,6 +35,8 @@ export interface UserProgramExercise {
   totalTarget?: number | null;
   /** Part of the workout this exercise belongs to: warm-up, main work or mobility; null or missing means main work. */
   block?: Block | null;
+  /** Optional cluster set prescription (e.g. 2+2+2 with 10s intra-set rest) modeled as a single set. */
+  cluster?: ClusterPrescriptionInput | null;
 }
 
 /** One workout of a program; programs rotate through them in order, on whatever days suit the user. */

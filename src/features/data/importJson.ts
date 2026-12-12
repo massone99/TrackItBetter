@@ -57,6 +57,14 @@ const routineSchema = z.object({
   steps: z.array(stepSchema).min(1).max(40),
 });
 
+const clusterPrescriptionSchema = z.object({
+  miniSets: z.array(count(1, 200)).min(2).max(20).optional(),
+  count: count(2, 20).optional(),
+  reps: count(1, 200).optional(),
+  seconds: count(1, 600).optional(),
+  intraRestSec: count(3, 180).default(10),
+});
+
 const prescriptionSchema = z.object({
   exercise: z.string().min(1),
   sets: count(1, 30).default(1),
@@ -67,6 +75,7 @@ const prescriptionSchema = z.object({
   rpe: z.number().nullable().default(null),
   rpePerSet: z.array(z.number().nullable()).nullable().default(null),
   totalTarget: z.number().positive().nullable().default(null),
+  cluster: clusterPrescriptionSchema.nullable().default(null),
 });
 
 const programSchema = z.object({
@@ -207,7 +216,7 @@ function toProgram(program: ImportFile['programs'][number], idOf: (reference: st
       notes: session.notes,
       exercises: session.exercises.map((item): UserProgramExercise => ({
         id: Crypto.randomUUID(), exerciseId: idOf(item.exercise), sets: item.sets, target: item.target, note: item.note,
-        restSeconds: item.restSeconds, loadKg: item.loadKg, rpe: item.rpe, rpePerSet: item.rpePerSet, totalTarget: item.totalTarget,
+        restSeconds: item.restSeconds, loadKg: item.loadKg, rpe: item.rpe, rpePerSet: item.rpePerSet, totalTarget: item.totalTarget, cluster: item.cluster ?? null,
       })),
     })),
   };

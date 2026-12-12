@@ -18,6 +18,10 @@ import {
   progressPhotos,
   settings,
   trainingSets,
+  vbtCalibrationPresets,
+  vbtExerciseConfigs,
+  vbtReps,
+  vbtSessions,
   workouts,
 } from '../../db/schema';
 import { seedCatalogIfEmpty } from '../../db/seed/import';
@@ -25,6 +29,7 @@ import { getFormCheckVideoFile } from '../media/formVideos';
 import { getProgressPhotoFile } from '../photos/repository';
 import { getExerciseImageFile } from '../exercises/images';
 import { getPoseCaptureFile } from '../pose/repository';
+import { getVbtTrackFile, getVbtVideoFile } from '../vbt/storage';
 import { expandScopes, type ResetScope } from './resetScopes';
 
 export { expandScopes, RESET_SCOPES, type ResetScope } from './resetScopes';
@@ -57,14 +62,25 @@ export async function resetData(scopes: readonly ResetScope[]): Promise<void> {
   const clear = expandScopes(scopes);
   if (clear.size === 0) return;
   await initializeDatabase();
+  const vbtRows = (clear.has('workouts') || clear.has('pose'))
+    ? await db.select({ trackFileName: vbtSessions.trackFileName, videoFileName: vbtSessions.videoFileName }).from(vbtSessions)
+    : [];
   const files = [
     ...(clear.has('workouts') ? (await db.select({ fileName: formCheckVideos.fileName }).from(formCheckVideos)).map((row) => getFormCheckVideoFile(row.fileName)) : []),
     ...(clear.has('body') ? (await db.select({ fileName: progressPhotos.fileName }).from(progressPhotos)).map((row) => getProgressPhotoFile(row.fileName)) : []),
     ...(clear.has('pose') ? (await db.select({ fileName: poseCaptures.fileName }).from(poseCaptures)).map((row) => getPoseCaptureFile(row.fileName)) : []),
+    ...vbtRows.flatMap((row) => [
+      getVbtTrackFile(row.trackFileName),
+      ...(row.videoFileName ? [getVbtVideoFile(row.videoFileName)] : []),
+    ]),
     ...(clear.has('everything') ? (await db.select({ fileName: exerciseImages.fileName }).from(exerciseImages)).map((row) => getExerciseImageFile(row.fileName)) : []),
   ];
 
   await db.transaction(async (tx) => {
+    if (clear.has('workouts') || clear.has('pose')) {
+      await tx.delete(vbtReps);
+      await tx.delete(vbtSessions);
+    }
     if (clear.has('workouts')) {
       await tx.delete(formCheckVideos);
       await tx.delete(trainingSets);
@@ -77,7 +93,11 @@ export async function resetData(scopes: readonly ResetScope[]): Promise<void> {
       await tx.delete(physicalStatusLogs);
     }
     if (clear.has('pose')) await tx.delete(poseCaptures);
-    if (clear.has('plans')) await tx.delete(settings);
+    if (clear.has('plans')) {
+      await tx.delete(vbtExerciseConfigs);
+      await tx.delete(vbtCalibrationPresets);
+      await tx.delete(settings);
+    }
     if (clear.has('everything')) {
       await tx.delete(chainSteps);
       await tx.delete(exerciseLinks);

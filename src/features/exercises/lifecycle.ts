@@ -2,7 +2,7 @@ import { aggregatePairs } from '../../domain/setPairs';
 import { and, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import { db, initializeDatabase } from '../../db/client';
 import { bumpFinishedVersion } from '../../db/cache';
-import { exerciseEntries, exerciseImages, exercises, formCheckVideos, settings, trainingSets, workouts } from '../../db/schema';
+import { exerciseEntries, exerciseImages, exercises, formCheckVideos, settings, trainingSets, vbtCalibrationPresets, vbtExerciseConfigs, vbtSessions, workouts } from '../../db/schema';
 import { isLoadMetric, measureOf } from '../../domain/userProgram';
 import { deleteFormCheckVideosForSets } from '../media/formVideos';
 import { deleteExerciseImageFileNames, exerciseImageFileNames } from './images';
@@ -74,6 +74,9 @@ export async function transferExerciseHistory(fromId: string, toId: string, opti
     if (metric !== to.metric) await tx.update(exercises).set({ metric }).where(eq(exercises.id, toId));
     await tx.update(exerciseEntries).set({ exerciseId: toId }).where(eq(exerciseEntries.exerciseId, fromId));
     await tx.update(formCheckVideos).set({ exerciseId: toId }).where(eq(formCheckVideos.exerciseId, fromId));
+    await tx.update(vbtSessions).set({ exerciseId: toId }).where(eq(vbtSessions.exerciseId, fromId));
+    await tx.update(vbtCalibrationPresets).set({ exerciseId: toId }).where(eq(vbtCalibrationPresets.exerciseId, fromId));
+    await tx.delete(vbtExerciseConfigs).where(eq(vbtExerciseConfigs.exerciseId, fromId));
     // Pictures follow the history, so deleting the source keeps them.
     await tx.update(exerciseImages).set({ exerciseId: toId }).where(eq(exerciseImages.exerciseId, fromId));
     await rewriteSettingsJson(tx, (id) => (id === fromId ? toId : id));
@@ -108,6 +111,8 @@ export async function deleteExerciseWithHistory(exerciseId: string): Promise<voi
   const imageFiles = await exerciseImageFileNames(exerciseId);
   await db.transaction(async (tx) => {
     await tx.delete(formCheckVideos).where(eq(formCheckVideos.exerciseId, exerciseId));
+    await tx.delete(vbtSessions).where(eq(vbtSessions.exerciseId, exerciseId));
+    await tx.delete(vbtExerciseConfigs).where(eq(vbtExerciseConfigs.exerciseId, exerciseId));
     if (entryIds.length) {
       await tx.delete(trainingSets).where(inArray(trainingSets.entryId, entryIds));
       await tx.delete(exerciseEntries).where(inArray(exerciseEntries.id, entryIds));

@@ -27,6 +27,8 @@ import { WorkoutNote } from './WorkoutNote';
 import { ExerciseNoteBlock } from './ExerciseNoteBlock';
 import { ExerciseTimeGoals } from './ExerciseTimeGoals';
 import type { ExerciseGoalProgress } from '../dailyGoals/repository';
+import { clusterTargetDurationSec, clusterTargetReps, clusterTotalDurationSec, clusterTotalReps, type ClusterSetData } from '../../domain/clusterSet';
+import { ClusterSetInline } from './ClusterSetInline';
 import { LedgerActiveRow, LedgerDoneRow, LedgerHeader, LedgerUpcomingRow } from './LedgerSet';
 import { BandsStrip, DetailsToggle, MeasureBox, PreviousSetBox, RatingCells, WorkOutput, gaugeMax, type RatingCell } from './ActiveSetParts';
 import { FormRating, LastTimeStrip } from './LastTime';
@@ -55,7 +57,7 @@ const BANDS_FOLDED_KEY = 'workout.bandsFolded';
 const ADD_SLOP = { top: spacing.sm, bottom: spacing.sm, left: spacing.sm, right: 0 };
 const ADD_MORE_SLOP = { top: spacing.sm, bottom: spacing.sm, left: 0, right: spacing.md };
 
-export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCollapsed, previous, hold = null, holdModeFor, onHoldMode, onChange, onSetValue, onComplete, onStartHold, onFinishHold, onAddSet, onAddCopies, showRatings = readBooleanPreference(SET_RATINGS_KEY, true), onAddWarmup, onCopyAllLast, onSetOptions, onUncomplete, onRemoveSet, onSwiped, showRpe, onRpe, onOptions, onToggleWarmup, setRecords = NO_RECORDS, volumeRecords = [], sameLoadRecords = [], onEntryNote, timeGoals = null, supersetLabel = null, emomLabel: emomBadgeLabel, defaultRest = 0, onFormRating, onRomRating, onNote, focus = false, nowLabel = null, figure = null, editDone = false, typeDone = false, compare = true, apparatusLabel = null, firstTimeLabel, describeBands, compareBands, renderBandsEditor, fixedAction = false, onSetExpanded, liveLayout, onOpenExerciseNote, wrapSetEditor, exerciseNavigation, footerAction = false, progressionRule = null }: {
+export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCollapsed, previous, hold = null, holdModeFor, onHoldMode, onChange, onSetValue, onClusterChange, onComplete, onStartHold, onFinishHold, onAddSet, onAddCopies, showRatings = readBooleanPreference(SET_RATINGS_KEY, true), onAddWarmup, onCopyAllLast, onSetOptions, onUncomplete, onRemoveSet, onSwiped, showRpe, onRpe, onOptions, onToggleWarmup, setRecords = NO_RECORDS, volumeRecords = [], sameLoadRecords = [], onEntryNote, timeGoals = null, supersetLabel = null, emomLabel: emomBadgeLabel, defaultRest = 0, onFormRating, onRomRating, onNote, focus = false, nowLabel = null, figure = null, editDone = false, typeDone = false, compare = true, apparatusLabel = null, firstTimeLabel, describeBands, compareBands, renderBandsEditor, fixedAction = false, onSetExpanded, liveLayout, onOpenExerciseNote, wrapSetEditor, exerciseNavigation, footerAction = false, progressionRule = null }: {
   /** One-at-a-time mode: the screen's footer logs the set to do, so the editor drops its own button. */
   footerAction?: boolean;
   handle?: ReactNode;
@@ -77,6 +79,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
   onHoldMode?: (setId: string, mode: HoldMode) => void;
   onChange: (set: SessionSet, field: 'reps' | 'durationSec' | 'distanceM' | 'addedLoadKg', delta: number) => Promise<void>;
   onSetValue: (set: SessionSet, field: 'reps' | 'durationSec' | 'distanceM' | 'addedLoadKg', value: number) => void;
+  onClusterChange?: (set: SessionSet, cluster: ClusterSetData, completedAll: boolean) => void;
   onComplete: (set: SessionSet) => void;
   onStartHold?: (set: SessionSet) => void;
   onFinishHold?: () => void;
@@ -867,39 +870,63 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
               ? t('logger.holdingTarget', { time: formatClock(hold.targetSec) })
               : t('logger.holding')
           : null;
-        return <LedgerActiveRow
-          key={`${set.id}-${layoutScale}-${textIsLarge ? 1 : 0}`}
-          label={label} side={side} warmup={set.kind === 'warmup'} withLoad={withLoad && (exercise.metric.endsWith('_load') || set.addedLoadKg !== 0)}
-          onFold={() => toggleFold(set.id)}
-          onComplete={() => complete(set)} onMenu={openMenu}
-          valueField={valueField} valueDown={valueDown} valueUp={valueUp}
-          loadField={loadField} loadDown={loadDown} loadUp={loadUp}
-          note={{ text: set.note, onPress: () => onSetOptions(set, 'note') }}
-          bands={{ colors: described?.colors ?? [], assist, onPress: () => onSetOptions(set, 'bands') }}
-          bandsInUse={bandsInUse}
-          live={{
-            fieldLabel: t(timed ? 'liveWorkout.hold' : distance ? 'liveWorkout.distance' : 'liveWorkout.reps'),
-            unit: distance ? 'm' : undefined,
-            comparable, bandsText: described?.label ?? described?.text, done, holding, disabled: emomLocked,
-            action: done ? t('logger.swipeReopen') : timed && onStartHold
-              ? holding ? t('logger.doneHold') : t('logger.startHold') : t('liveWorkout.registerSet', { number }),
-            onAction: done ? () => uncomplete(set) : timed && onStartHold
-              ? () => { if (holding) onFinishHold?.(); else onStartHold(set); } : () => complete(set),
-            onManual: !done && timed && onStartHold ? () => complete(set) : undefined,
-            badge: liveSetBadge(set, number),
-            rest: restSec > 0 ? { value: formatClock(restSec), filled: set.restSec !== null, onPress: () => { onSetOptions(set, 'rest'); } } : undefined,
-            video: { clips: set.clipCount, onPress: () => { router.push({ pathname: '/form-check/[setId]', params: { setId: set.id } }); } },
-            inlineAction: !(footerAction && set.id === nextSetId),
-            hold: timed && onStartHold && !emomBadgeLabel ? {
-              mode: currentHoldMode,
-              onToggleMode: () => onHoldMode?.(set.id, currentHoldMode === 'target' ? 'free' : 'target'),
-              phaseLabel: holdPhaseLabel,
-              liveValue: holding && hold ? holdDisplay(hold) : null,
-              manualLabel: !done ? t('logger.logNoTimer', { time: formatClock(stored) }) : null,
-              onManual: () => complete(set),
-            } : undefined,
-          }}
-        />;
+        const clusterBlock = set.cluster ? (
+          <View style={{ marginTop: 8 }}>
+            <ClusterSetInline
+              cluster={set.cluster}
+              mode={timed ? 'time' : 'reps'}
+              onChange={(next, completedAll) => {
+                if (onClusterChange) {
+                  onClusterChange(set, next, completedAll);
+                } else {
+                  const total = timed
+                    ? (clusterTotalDurationSec(next) || clusterTargetDurationSec(next))
+                    : (clusterTotalReps(next) || clusterTargetReps(next));
+                  onSetValue(set, timed ? 'durationSec' : 'reps', total);
+                }
+                if (completedAll && !done) complete(set);
+              }}
+              onConfigure={() => onSetOptions(set)}
+            />
+          </View>
+        ) : null;
+        return (
+          <View key={`${set.id}-${layoutScale}-${textIsLarge ? 1 : 0}`}>
+            <LedgerActiveRow
+              label={label} side={side} warmup={set.kind === 'warmup'} withLoad={withLoad && (exercise.metric.endsWith('_load') || set.addedLoadKg !== 0)}
+              onFold={() => toggleFold(set.id)}
+              onComplete={() => complete(set)} onMenu={openMenu}
+              valueField={valueField} valueDown={valueDown} valueUp={valueUp}
+              loadField={loadField} loadDown={loadDown} loadUp={loadUp}
+              note={{ text: set.note, onPress: () => onSetOptions(set, 'note') }}
+              bands={{ colors: described?.colors ?? [], assist, onPress: () => onSetOptions(set, 'bands') }}
+              bandsInUse={bandsInUse}
+              live={{
+                fieldLabel: t(timed ? 'liveWorkout.hold' : distance ? 'liveWorkout.distance' : 'liveWorkout.reps'),
+                unit: distance ? 'm' : undefined,
+                comparable, bandsText: described?.label ?? described?.text, done, holding, disabled: emomLocked,
+                action: done ? t('logger.swipeReopen') : timed && onStartHold
+                  ? holding ? t('logger.doneHold') : t('logger.startHold') : t('liveWorkout.registerSet', { number }),
+                onAction: done ? () => uncomplete(set) : timed && onStartHold
+                  ? () => { if (holding) onFinishHold?.(); else onStartHold(set); } : () => complete(set),
+                onManual: !done && timed && onStartHold ? () => complete(set) : undefined,
+                badge: liveSetBadge(set, number),
+                rest: restSec > 0 ? { value: formatClock(restSec), filled: set.restSec !== null, onPress: () => { onSetOptions(set, 'rest'); } } : undefined,
+                video: { clips: set.clipCount, onPress: () => { router.push({ pathname: '/form-check/[setId]', params: { setId: set.id } }); } },
+                inlineAction: !(footerAction && set.id === nextSetId),
+                hold: timed && onStartHold && !emomBadgeLabel ? {
+                  mode: currentHoldMode,
+                  onToggleMode: () => onHoldMode?.(set.id, currentHoldMode === 'target' ? 'free' : 'target'),
+                  phaseLabel: holdPhaseLabel,
+                  liveValue: holding && hold ? holdDisplay(hold) : null,
+                  manualLabel: !done ? t('logger.logNoTimer', { time: formatClock(stored) }) : null,
+                  onManual: () => complete(set),
+                } : undefined,
+              }}
+            />
+            {clusterBlock}
+          </View>
+        );
       }
       const completeSlot = done ? (
         <Pressable accessibilityRole="button" accessibilityState={{ checked: true }} accessibilityLabel={t('workout.setCompleted')} accessibilityHint={t('logger.swipeReopen')} hitSlop={6} onPress={() => uncomplete(set)} onLongPress={openMenu} delayLongPress={450} style={({ pressed }) => [styles.ledgerCheck, { backgroundColor: palette.success }, pressed && styles.checkPressed]}>
@@ -933,7 +960,29 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
           rest={restSec > 0 ? { value: formatClock(restSec), filled: set.restSec !== null, onPress: () => { tapFeedback(); onSetOptions(set, 'rest'); } } : null}
           note={{ text: set.note || null, open: noteRow, onPress: () => { if (onNote) toggleOpen(set.id, 'note', noteRow); else { tapFeedback(); onSetOptions(set, 'note'); } } }}
           video={{ clips: set.clipCount, onPress: () => { tapFeedback(); router.push({ pathname: '/form-check/[setId]', params: { setId: set.id } }); } }}
-          panel={valuePanelNode}
+          panel={
+            set.cluster ? (
+              <View style={{ gap: 8 }}>
+                {valuePanelNode}
+                <ClusterSetInline
+                  cluster={set.cluster}
+                  mode={timed ? 'time' : 'reps'}
+                  onChange={(next, completedAll) => {
+                    if (onClusterChange) {
+                      onClusterChange(set, next, completedAll);
+                    } else {
+                      const total = timed
+                        ? (clusterTotalDurationSec(next) || clusterTargetDurationSec(next))
+                        : (clusterTotalReps(next) || clusterTargetReps(next));
+                      onSetValue(set, timed ? 'durationSec' : 'reps', total);
+                    }
+                    if (completedAll && !done) complete(set);
+                  }}
+                  onConfigure={() => onSetOptions(set)}
+                />
+              </View>
+            ) : valuePanelNode
+          }
           tone={done ? 'edit' : 'next'}
           bandsInUse={bandsInUse}
         />,

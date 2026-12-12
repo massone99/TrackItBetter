@@ -264,6 +264,7 @@ export default function ExerciseRoute() {
         {exercise.chainId ? (
           <ListRow icon="git-branch-outline" title={t('exercise.viewProgression')} onPress={() => router.push({ pathname: '/skill/[chainId]', params: { chainId: exercise.chainId! } })} />
         ) : null}
+        <ListRow icon="speedometer-outline" title={t('vbt.historyAction')} onPress={() => router.push({ pathname: '/vbt/exercise/[exerciseId]', params: { exerciseId: exercise.id } } as never)} />
       </ListGroup>
 
       {history.length > 0 ? (

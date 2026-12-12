@@ -1,0 +1,300 @@
+package expo.modules.vbtvision
+
+import android.content.Context
+import android.net.Uri
+import com.google.mediapipe.framework.image.BitmapImageBuilder
+import com.google.mediapipe.tasks.components.containers.NormalizedLandmark
+import com.google.mediapipe.tasks.core.BaseOptions
+import com.google.mediapipe.tasks.core.Delegate
+import com.google.mediapipe.tasks.vision.core.RunningMode
+import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarker
+import expo.modules.kotlin.Promise
+import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileWriter
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.hypot
+import kotlin.math.max
+
+class VbtVisionModule : Module() {
+  private val context: Context
+    get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+
+  private val scope = CoroutineScope(Dispatchers.Default)
+  private var activeJob: Job? = null
+  private val cancelled = AtomicBoolean(false)
+
+  override fun definition() = ModuleDefinition {
+    Name("VbtVision")
+
+    Events("onVbtProgress")
+
+    AsyncFunction("extractPreviewFrame") { videoUri: String, timeMs: Double, promise: Promise ->
+      scope.launch {
+        try {
+          val preview = VideoFrameDecoder.extractPreviewFrame(context, videoUri, timeMs.toLong())
+          promise.resolve(
+            mapOf(
+              "uri" to preview.uri,
+              "width" to preview.width,
+              "height" to preview.height,
+              "durationMs" to preview.durationMs.toDouble(),
+            )
+          )
+        } catch (t: Throwable) {
+          promise.reject("VBT_PREVIEW_ERROR", t.message ?: "Preview frame extraction failed", t)
+        }
+      }
+    }
+
+    Function("cancelAnalysis") {
+      cancelled.set(true)
+      activeJob?.cancel()
+      null
+    }
+
+    AsyncFunction("analyzeVideo") { videoUri: String, modelUri: String, options: Map<String, Any?>, promise: Promise ->
+      cancelled.set(false)
+      activeJob?.cancel()
+      activeJob = scope.launch {
+        var landmarker: PoseLandmarker? = null
+        try {
+          val maxFps = (options["maxFps"] as? Number)?.toInt() ?: 60
+          val trackEquipment = (options["trackEquipment"] as? Boolean) ?: false
+          val seedX = (options["seedXNorm"] as? Number)?.toDouble() ?: 0.5
+          val seedY = (options["seedYNorm"] as? Number)?.toDouble() ?: 0.5
+          val seedRadius = (options["seedRadiusNorm"] as? Number)?.toDouble() ?: 0.04
+          val equipmentSource = (options["equipmentSource"] as? String) ?: "equipment"
+
+          val modelBuffer = loadModelBuffer(modelUri)
+          landmarker = createLandmarker(modelBuffer)
+
+          val equipmentTracker = if (trackEquipment) EquipmentTracker(seedX, seedY, seedRadius, equipmentSource) else null
+          val cameraEstimator = CameraMotionEstimator()
+
+          var videoW = 0
+          var videoH = 0
+          var durationMs = 0L
+          var estimatedFrames = 0
+          val framesJson = JSONArray()
+
+          var prevTorsoCenter: Pair<Double, Double>? = null
+          var lastTsMs = -1L
+
+          VideoFrameDecoder.decodeFrames(
+            context = context,
+            videoUri = videoUri,
+            maxFps = maxFps,
+            shouldCancel = { cancelled.get() },
+            onMetadata = { w, h, durMs, est ->
+              videoW = w
+              videoH = h
+              durationMs = durMs
+              estimatedFrames = est
+              sendEvent("onVbtProgress", mapOf("stage" to "decoding", "doneFrames" to 0, "estimatedTotalFrames" to est))
+            },
+            onFrame = { frame ->
+              val mpImage = BitmapImageBuilder(frame.bitmap).build()
+              // MediaPipe RunningMode.VIDEO requires strictly increasing integer millisecond timestamps.
+              val monotonicMs = max(lastTsMs + 1L, frame.timestampMs.toLong())
+              lastTsMs = monotonicMs
+
+              val result = landmarker.detectForVideo(mpImage, monotonicMs)
+              val chosenPose = selectPrimaryAthlete(result.landmarks(), prevTorsoCenter)
+              if (chosenPose != null) {
+                prevTorsoCenter = torsoCenterOf(chosenPose)
+              }
+
+              val eqMatch = equipmentTracker?.update(frame.bitmap)
+              val camShift = cameraEstimator.estimate(frame.bitmap)
+              frame.bitmap.recycle()
+
+              val fObj = JSONObject()
+              fObj.put("frameIndex", frame.frameIndex)
+              fObj.put("timestampMs", frame.timestampMs)
+              fObj.put("width", videoW)
+              fObj.put("height", videoH)
+
+              val lmsArr = JSONArray()
+              if (chosenPose != null) {
+                for (lm in chosenPose) {
+                  val lmObj = JSONObject()
+                  lmObj.put("x", lm.x().toDouble())
+                  lmObj.put("y", lm.y().toDouble())
+                  lmObj.put("z", lm.z().toDouble())
+                  lmObj.put("visibility", lm.visibility().orElse(1f).toDouble())
+                  lmObj.put("presence", lm.presence().orElse(1f).toDouble())
+                  lmsArr.put(lmObj)
+                }
+              }
+              fObj.put("landmarks", lmsArr)
+
+              if (eqMatch != null) {
+                val eqObj = JSONObject()
+                eqObj.put("x", eqMatch.xNorm)
+                eqObj.put("y", eqMatch.yNorm)
+                eqObj.put("radiusNorm", eqMatch.radiusNorm)
+                eqObj.put("confidence", eqMatch.confidence)
+                eqObj.put("source", eqMatch.source)
+                fObj.put("equipment", eqObj)
+              }
+
+              val camObj = JSONObject()
+              camObj.put("dxPx", camShift.dxPx)
+              camObj.put("dyPx", camShift.dyPx)
+              camObj.put("confidence", camShift.confidence)
+              fObj.put("cameraShift", camObj)
+
+              framesJson.put(fObj)
+
+              if (frame.frameIndex % 10 == 0) {
+                sendEvent(
+                  "onVbtProgress",
+                  mapOf(
+                    "stage" to "analyzing",
+                    "doneFrames" to frame.frameIndex + 1,
+                    "estimatedTotalFrames" to estimatedFrames,
+                  ),
+                )
+              }
+            },
+          )
+
+          if (cancelled.get()) {
+            promise.reject("VBT_CANCELLED", "Analysis cancelled by user", null)
+            return@launch
+          }
+
+          val outObj = JSONObject()
+          outObj.put("version", 1)
+          outObj.put("width", videoW)
+          outObj.put("height", videoH)
+          outObj.put("durationMs", durationMs.toDouble())
+          outObj.put("frames", framesJson)
+
+          val outFile = File(context.cacheDir, "vbt-raw-${UUID.randomUUID()}.json")
+          FileWriter(outFile).use { it.write(outObj.toString()) }
+
+          promise.resolve(
+            mapOf(
+              "trackUri" to Uri.fromFile(outFile).toString(),
+              "width" to videoW,
+              "height" to videoH,
+              "durationMs" to durationMs.toDouble(),
+              "frameCount" to framesJson.length(),
+            )
+          )
+        } catch (t: Throwable) {
+          promise.reject("VBT_ANALYZE_ERROR", t.message ?: "VBT video analysis failed", t)
+        } finally {
+          try {
+            landmarker?.close()
+          } catch (_: Throwable) {
+          }
+        }
+      }
+    }
+
+    View(VbtLiveCameraView::class) {
+      Events("onLiveFrame", "onLiveError")
+
+      Prop("active") { view: VbtLiveCameraView, active: Boolean ->
+        view.active = active
+      }
+
+      Prop("modelUri") { view: VbtLiveCameraView, modelUri: String? ->
+        view.modelUri = modelUri
+      }
+
+      Prop("facingFront") { view: VbtLiveCameraView, facingFront: Boolean ->
+        view.facingFront = facingFront
+      }
+    }
+  }
+
+  private fun loadModelBuffer(modelUri: String): ByteBuffer {
+    val parsed = Uri.parse(modelUri)
+    val path = parsed.path ?: modelUri
+    val file = File(path)
+    if (!file.exists()) {
+      throw IllegalStateException("MediaPipe model file not found at $path")
+    }
+    FileInputStream(file).use { fis ->
+      val channel = fis.channel
+      return channel.map(FileChannel.MapMode.READ_ONLY, 0, channel.size())
+    }
+  }
+
+  private fun createLandmarker(modelBuffer: ByteBuffer): PoseLandmarker {
+    fun build(delegate: Delegate): PoseLandmarker {
+      val base = BaseOptions.builder()
+        .setModelAssetBuffer(modelBuffer)
+        .setDelegate(delegate)
+        .build()
+      val opts = PoseLandmarker.PoseLandmarkerOptions.builder()
+        .setBaseOptions(base)
+        .setRunningMode(RunningMode.VIDEO)
+        .setNumPoses(2)
+        .setMinPoseDetectionConfidence(0.45f)
+        .setMinPosePresenceConfidence(0.45f)
+        .setMinTrackingConfidence(0.45f)
+        .build()
+      return PoseLandmarker.createFromOptions(context, opts)
+    }
+    return try {
+      build(Delegate.GPU)
+    } catch (_: Throwable) {
+      modelBuffer.rewind()
+      build(Delegate.CPU)
+    }
+  }
+
+  /** Keeps consistent tracking of the primary athlete across frames via torso centroid proximity. */
+  private fun selectPrimaryAthlete(
+    poses: List<List<NormalizedLandmark>>,
+    prevCenter: Pair<Double, Double>?,
+  ): List<NormalizedLandmark>? {
+    if (poses.isEmpty()) return null
+    if (poses.size == 1 || prevCenter == null) {
+      // Initial frame: pick largest/most confident pose near frame center.
+      return poses.maxByOrNull { pose ->
+        val c = torsoCenterOf(pose)
+        val centerDist = hypot(c.first - 0.5, c.second - 0.5)
+        val span = torsoSpanOf(pose)
+        span - centerDist * 0.4
+      }
+    }
+    return poses.minByOrNull { pose ->
+      val c = torsoCenterOf(pose)
+      hypot(c.first - prevCenter.first, c.second - prevCenter.second)
+    }
+  }
+
+  private fun torsoCenterOf(pose: List<NormalizedLandmark>): Pair<Double, Double> {
+    if (pose.size <= 24) return Pair(0.5, 0.5)
+    val x = (pose[11].x() + pose[12].x() + pose[23].x() + pose[24].x()) / 4.0
+    val y = (pose[11].y() + pose[12].y() + pose[23].y() + pose[24].y()) / 4.0
+    return Pair(x, y)
+  }
+
+  private fun torsoSpanOf(pose: List<NormalizedLandmark>): Double {
+    if (pose.size <= 24) return 0.0
+    val sx = (pose[11].x() + pose[12].x()) / 2.0
+    val sy = (pose[11].y() + pose[12].y()) / 2.0
+    val hx = (pose[23].x() + pose[24].x()) / 2.0
+    val hy = (pose[23].y() + pose[24].y()) / 2.0
+    return hypot(sx - hx, sy - hy)
+  }
+}

@@ -1,4 +1,5 @@
 import type { SetBand } from '../../domain/equipment';
+import { buildClusterSet, clusterTargetDurationSec, clusterTargetReps } from '../../domain/clusterSet';
 import { isLoadMetric, isTimedMetric, plannedLoads, programSessionWorkoutName, targetRpeFor, type UserProgram, type UserProgramSession } from '../../domain/userProgram';
 import { getExerciseById } from '../exercises/repository';
 import { updateUserProgram } from './userPrograms';
@@ -129,6 +130,13 @@ async function fillWorkout(workoutId: string, known: readonly KnownPrescription[
         else if (metric === 'distance' && repeat.distanceM != null) values.distanceM = repeat.distanceM;
         else if (!isTimedMetric(metric) && metric !== 'distance' && repeat.reps != null) values.reps = repeat.reps;
       }
+      const plannedCluster = prescription.cluster
+        ? buildClusterSet(prescription.cluster, isTimedMetric(metric) ? 'time' : 'reps')
+        : null;
+      if (plannedCluster) {
+        if (isTimedMetric(metric)) values.durationSec = clusterTargetDurationSec(plannedCluster);
+        else if (metric !== 'distance') values.reps = clusterTargetReps(plannedCluster);
+      }
       const load = repeat && loads.length > 0 ? repeat.addedLoadKg : prescription.loadKg != null ? prescription.loadKg : (last?.addedLoadKg ?? (loads.length > 0 ? loads[setIndex] : undefined));
       return {
         side,
@@ -139,6 +147,7 @@ async function fillWorkout(workoutId: string, known: readonly KnownPrescription[
         targetRpe: targetRpeFor(prescription, setIndex),
         bands: repeat?.bands,
         assistKg: repeat?.assistKg,
+        cluster: plannedCluster,
       };
     }));
     // The warm-ups of last time come first, one per warm-up then (not with a total goal).

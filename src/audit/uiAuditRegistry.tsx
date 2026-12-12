@@ -61,6 +61,12 @@ import SettingsTrainingScreen from '../../app/settings/training';
 import StatsScreen from '../../app/stats';
 import StatusScreen from '../../app/status';
 import TrainingStatsScreen from '../../app/training-stats';
+import VbtAnalyzeScreen from '../../app/vbt/analyze';
+import VbtExerciseHistoryScreen from '../../app/vbt/exercise/[exerciseId]';
+import VbtHubScreen from '../../app/vbt/index';
+import VbtLiveScreen from '../../app/vbt/live';
+import VbtSessionDetailScreen from '../../app/vbt/session/[id]';
+import VbtSettingsScreen from '../../app/vbt/settings';
 import WeeklyGoalIdScreen from '../../app/weekly-goal/[id]';
 import WeeklyGoalsScreen from '../../app/weekly-goals';
 import WorkoutIdScreen from '../../app/workout/[id]';
@@ -76,6 +82,9 @@ import { listUserPrograms } from '../features/programs/userPrograms';
 import { saveBandSet, newBand } from '../features/equipment/repository';
 import { goalsOf } from '../features/dailyGoals/repository';
 import { newStep, saveMobilityRoutine } from '../features/mobility/routines';
+import { analyzeVbtTrack, defaultConfigForExercise } from '../domain/vbt';
+import { generateSyntheticTrack } from '../domain/vbt/eval/syntheticGenerator';
+import { saveVbtSession } from '../features/vbt/repository';
 
 type Real = { sqlite: { exec: (sql: string) => void; prepare: (sql: string) => { all: () => unknown[]; run: (...args: unknown[]) => void } }; db: never; expo: never };
 const real = (): Real => (jest.requireMock('../db/client') as { mockReal: Real }).mockReal;
@@ -115,7 +124,7 @@ async function prepare(workouts: number, active: boolean, long = false) {
 }
 
 /** Ids of the seeded rows, for screens that open one item. */
-type Ids = { finished: string; finishedSet: string; active: string; finishedEntry: string; program: string; session: string; chain: string; exercise: string; bandSet: string; dailyGoal: string; weeklyGoal: string; routine: string };
+type Ids = { finished: string; finishedSet: string; active: string; finishedEntry: string; program: string; session: string; chain: string; exercise: string; bandSet: string; dailyGoal: string; weeklyGoal: string; routine: string; vbtSession: string };
 let ids: Ids | null = null;
 
 async function collectIds(long: boolean): Promise<Ids> {
@@ -129,6 +138,25 @@ async function collectIds(long: boolean): Promise<Ids> {
   const weekly = await goalsOf('week').put({ scope: 'category', key: 'pull', measure: 'reps', target: 200 });
   const mobility = one("SELECT id FROM exercise WHERE metric = 'time' ORDER BY name LIMIT 3");
   const routine = await saveMobilityRoutine({ name: long ? LONG_NAME : 'Mobilità mattina', transitionSec: 10, prepSec: 5, steps: [newStep(mobility.id, 'hold'), newStep('pull-up', 'reps')] });
+  const { rawTrack, pixelsPerMeter } = generateSyntheticTrack({
+    id: 'audit',
+    archetype: 'pull_up',
+    fps: 30,
+    reps: [
+      { classification: 'strict_full_rom', displacementM: 0.55, concentricSec: 0.9, topPauseSec: 0.2, eccentricSec: 1.2, bottomPauseSec: 0.6, profile: 'sinusoid' },
+      { classification: 'strict_full_rom', displacementM: 0.55, concentricSec: 1.1, topPauseSec: 0.2, eccentricSec: 1.3, bottomPauseSec: 0.6, profile: 'sinusoid' },
+    ],
+  });
+  const vbtCfg = defaultConfigForExercise('pull-up');
+  const vbtAnalysis = analyzeVbtTrack(rawTrack, {
+    mode: 'two_point',
+    frameWidth: rawTrack.width,
+    frameHeight: rawTrack.height,
+    p1: { xNorm: 0.2, yNorm: 0.2 },
+    p2: { xNorm: 0.2, yNorm: 0.2 + pixelsPerMeter / rawTrack.height },
+    knownLengthMm: 1000,
+  }, vbtCfg);
+  const vbtSession = await saveVbtSession({ exerciseId: 'pull-up', netLoadKg: 80, rawTrack, analysis: vbtAnalysis });
   return {
     finished,
     finishedSet: one(`SELECT s.id FROM training_set s JOIN exercise_entry e ON e.id = s.entry_id WHERE e.workout_id = '${finished}' LIMIT 1`).id,
@@ -142,6 +170,7 @@ async function collectIds(long: boolean): Promise<Ids> {
     dailyGoal: daily.id,
     weeklyGoal: weekly.id,
     routine: routine.id,
+    vbtSession,
   };
 }
 
@@ -232,6 +261,12 @@ export const uiAuditRegistry: AuditScreenDefinition[] = [
   { id: 'stats', render: () => wrap(<StatsScreen />), states },
   { id: 'status', render: () => wrap(<StatusScreen />), states },
   { id: 'training-stats', render: () => wrap(<TrainingStatsScreen />), states },
+  { id: 'vbt', render: () => wrap(<VbtHubScreen />), states },
+  { id: 'vbt-analyze', render: () => wrap(<VbtAnalyzeScreen />), states },
+  { id: 'vbt-live', render: () => wrap(<VbtLiveScreen />), states },
+  { id: 'vbt-settings', render: () => wrap(<VbtSettingsScreen />), states },
+  { id: 'vbt-exercise-id', render: () => wrap(<VbtExerciseHistoryScreen />), states: withParams(() => ({ exerciseId: 'pull-up' })) },
+  { id: 'vbt-session-id', render: () => wrap(<VbtSessionDetailScreen />), states: withParams((ids) => ({ id: ids.vbtSession })) },
   { id: 'weekly-goal-id', render: () => wrap(<WeeklyGoalIdScreen />), states: withParams((ids) => ({ id: ids.weeklyGoal })) },
   { id: 'weekly-goals', render: () => wrap(<WeeklyGoalsScreen />), states },
   { id: 'workout-id', render: () => wrap(<WorkoutIdScreen />), states: withParams((ids) => ({ id: ids.active })) },

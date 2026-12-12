@@ -20,6 +20,10 @@ import {
   formCheckVideos,
   settings,
   trainingSets,
+  vbtCalibrationPresets,
+  vbtExerciseConfigs,
+  vbtReps,
+  vbtSessions,
   workouts,
 } from '../../db/schema';
 import { getProgressPhotoFile, preparePhotoDirectory } from '../photos/repository';
@@ -27,6 +31,7 @@ import { getExerciseImageFile, prepareExerciseImageDirectory } from '../exercise
 import { decodeBase64 } from '../../shared/utils/base64';
 import { getPoseCaptureFile, preparePoseCaptureDirectory } from '../pose/repository';
 import { getFormCheckVideoFile } from '../media/formVideos';
+import { getVbtTrackFile, getVbtVideoFile } from '../vbt/storage';
 import { MOVEMENT_GROUP_IDS, MOVEMENT_TAGS, canonicalizeMovementTag, normalizeExerciseClassification } from '../exercises/movementCatalog';
 
 const timestamp = z.string().datetime({ offset: true });
@@ -160,6 +165,8 @@ const setSchema = z.object({
   // Added in schema v17.
   bands: nullableString.default(null),
   assistKg: nullableNumber.default(null),
+  // Added in schema v27.
+  cluster: nullableString.default(null),
 }).strict();
 
 const measurementSchema = z.object({
@@ -382,6 +389,109 @@ const backupV2Schema = z.object({
   });
 });
 
+const vbtExerciseConfigSchema = z.object({
+  id: z.string().min(1),
+  exerciseId: z.string().min(1),
+  enabled: z.boolean(),
+  archetype: z.string().min(1),
+  trackingTarget: z.string().min(1),
+  preferredTrackedPoint: z.string().min(1),
+  startDirection: z.string().min(1),
+  minRomRatio: z.number().finite(),
+  minPhaseDurationMs: z.number().int(),
+  extensionAngleDeg: z.number().finite(),
+  flexionAngleDeg: z.number().finite(),
+  velocityLossThresholdPct: z.number().finite(),
+  filterMethod: z.string().min(1),
+  cutoffHz: z.number().finite(),
+  swingThresholdRatio: z.number().finite(),
+  updatedAt: timestamp,
+}).strict();
+
+const vbtCalibrationPresetSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1).max(120),
+  exerciseId: z.string().min(1).nullable(),
+  apparatusId: z.string().min(1).nullable(),
+  mode: z.string().min(1),
+  pixelsPerMeter: nullableNumber,
+  referenceLengthMm: nullableNumber,
+  p1X: nullableNumber,
+  p1Y: nullableNumber,
+  p2X: nullableNumber,
+  p2Y: nullableNumber,
+  plateDiameterMm: nullableNumber,
+  athleteHeightCm: nullableNumber,
+  cameraTiltDeg: nullableNumber,
+  validity: z.string().min(1),
+  createdAt: timestamp,
+}).strict();
+
+const vbtSessionBackupSchema = z.object({
+  id: z.string().min(1),
+  exerciseId: z.string().min(1),
+  setId: z.string().min(1).nullable(),
+  workoutId: z.string().min(1).nullable(),
+  apparatusId: z.string().min(1).nullable(),
+  archetype: z.string().min(1),
+  trackedPoint: z.string().min(1),
+  externalLoadKg: z.number().finite(),
+  bodyweightKg: nullableNumber,
+  netLoadKg: nullableNumber,
+  calibrationMode: z.string().min(1),
+  pixelsPerMeter: nullableNumber,
+  calibrationValidity: z.string().min(1),
+  filterMethod: z.string().min(1),
+  fpsMeasured: z.number().finite(),
+  isVariableFrameRate: z.boolean(),
+  qualityScore: z.number().int(),
+  qualityFlagsJson: z.string(),
+  strictRepCount: z.number().int().min(0),
+  partialRepCount: z.number().int().min(0),
+  failedRepCount: z.number().int().min(0),
+  uncertainRepCount: z.number().int().min(0),
+  fastestMeanVelocityMs: nullableNumber,
+  fastestMeanVelocityNorm: nullableNumber,
+  velocityLossPct: nullableNumber,
+  videoFileName: z.string().regex(/^[a-f0-9-]{36}\.[a-z0-9]+$/i).nullable(),
+  trackFileName: z.string().regex(/^[a-f0-9-]{36}\.json$/i),
+  durationMs: z.number().int().min(0),
+  note: z.string().max(2000),
+  recordedAt: timestamp,
+}).strict();
+
+const vbtRepBackupSchema = z.object({
+  id: z.string().min(1),
+  vbtSessionId: z.string().min(1),
+  repIndex: z.number().int().min(1),
+  classification: z.string().min(1),
+  startMs: z.number().int(),
+  concentricStartMs: z.number().int(),
+  concentricEndMs: z.number().int(),
+  eccentricStartMs: z.number().int(),
+  eccentricEndMs: z.number().int(),
+  endMs: z.number().int(),
+  concentricDurationSec: z.number().finite(),
+  eccentricDurationSec: z.number().finite(),
+  isometricPauseSec: z.number().finite(),
+  totalDurationSec: z.number().finite(),
+  verticalDisplacementM: nullableNumber,
+  romM: nullableNumber,
+  romNormalized: z.number().finite(),
+  meanConcentricVelocityMs: nullableNumber,
+  peakConcentricVelocityMs: nullableNumber,
+  meanEccentricVelocityMs: nullableNumber,
+  meanConcentricVelocityNorm: z.number().finite(),
+  peakConcentricVelocityNorm: z.number().finite(),
+  meanEccentricVelocityNorm: z.number().finite(),
+  velocityLossPct: z.number().finite(),
+  horizontalSwingM: nullableNumber,
+  horizontalSwingNorm: z.number().finite(),
+  jointMetricsJson: z.string(),
+  qualityFlagsJson: z.string(),
+  manualEdited: z.boolean(),
+}).strict();
+
 const backupV3Schema = z.object({
   format: z.literal('trackitbetter-backup'),
   version: z.literal(3),
@@ -397,6 +507,11 @@ const backupV3Schema = z.object({
     exerciseLinks: z.array(exerciseLinkSchema).optional(),
     // Added with physical status & recovery tracking (schema v25).
     physicalStatus: z.array(physicalStatusSchema).optional(),
+    // Added with VBT modality (schema v26).
+    vbtExerciseConfigs: z.array(vbtExerciseConfigSchema).optional(),
+    vbtCalibrationPresets: z.array(vbtCalibrationPresetSchema).optional(),
+    vbtSessions: z.array(vbtSessionBackupSchema).optional(),
+    vbtReps: z.array(vbtRepBackupSchema).optional(),
   }).strict().superRefine((data, ctx) => {
     validateBackupData(data, ctx);
   }),
@@ -479,10 +594,14 @@ export async function createBackup(scope: BackupScope = { kind: 'full' }): Promi
     db.select().from(poseCaptures),
     db.select().from(exerciseImages),
   ]);
-  const [stepRows, linkRows, statusRows] = await Promise.all([
+  const [stepRows, linkRows, statusRows, vbtConfigRows, vbtPresetRows, vbtSessionRows, vbtRepRows] = await Promise.all([
     db.select().from(chainSteps),
     db.select().from(exerciseLinks),
     db.select().from(physicalStatusLogs),
+    db.select().from(vbtExerciseConfigs),
+    db.select().from(vbtCalibrationPresets),
+    db.select().from(vbtSessions),
+    db.select().from(vbtReps),
   ]);
   const images = await Promise.all(imageRows.map(async (row) => ({
     ...row,
@@ -520,6 +639,10 @@ export async function createBackup(scope: BackupScope = { kind: 'full' }): Promi
       chainSteps: stepRows.map(stepOut),
       exerciseLinks: linkRows.map(linkOut),
       physicalStatus: statusRows.map((row) => ({ ...row, recordedAt: row.recordedAt.toISOString() })),
+      vbtExerciseConfigs: vbtConfigRows.map((row) => ({ ...row, updatedAt: row.updatedAt.toISOString() })),
+      vbtCalibrationPresets: vbtPresetRows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })),
+      vbtSessions: vbtSessionRows.map((row) => ({ ...row, recordedAt: row.recordedAt.toISOString() })),
+      vbtReps: vbtRepRows,
     },
   });
 }
@@ -691,6 +814,7 @@ async function replaceWithBackup(input: string): Promise<void> {
   const oldVideos = await db.select().from(formCheckVideos);
   const oldPoses = await db.select().from(poseCaptures);
   const oldImages = await db.select().from(exerciseImages);
+  const oldVbtSessions = await db.select().from(vbtSessions);
   const restoreDir = new Directory(Paths.cache, `tib-photo-restore-${Crypto.randomUUID()}`);
   const installedFiles: File[] = [];
   const stagedPhotos: { id: string; fileName: string; mimeType: string; width: number; height: number; note: string; takenAt: Date }[] = [];
@@ -757,6 +881,10 @@ async function replaceWithBackup(input: string): Promise<void> {
     await tx.delete(workouts);
     await tx.delete(bodyMeasurements);
     await tx.delete(physicalStatusLogs);
+    await tx.delete(vbtReps);
+    await tx.delete(vbtSessions);
+    await tx.delete(vbtCalibrationPresets);
+    await tx.delete(vbtExerciseConfigs);
     await tx.delete(progressPhotos);
     await tx.delete(poseCaptures);
     await tx.delete(exerciseImages);
@@ -805,6 +933,40 @@ async function replaceWithBackup(input: string): Promise<void> {
         await tx.insert(physicalStatusLogs).values(rows.map((row) => ({ ...row, recordedAt: date(row.recordedAt) })));
       });
     }
+    if ('vbtExerciseConfigs' in data && data.vbtExerciseConfigs?.length) {
+      const validConfigs = data.vbtExerciseConfigs.filter((c) => exerciseIds.has(c.exerciseId));
+      await insertInChunks(validConfigs, async (rows) => {
+        await tx.insert(vbtExerciseConfigs).values(rows.map((row) => ({ ...row, updatedAt: date(row.updatedAt) })));
+      });
+    }
+    if ('vbtCalibrationPresets' in data && data.vbtCalibrationPresets?.length) {
+      await insertInChunks(data.vbtCalibrationPresets, async (rows) => {
+        await tx.insert(vbtCalibrationPresets).values(rows.map((row) => ({
+          ...row,
+          exerciseId: row.exerciseId && exerciseIds.has(row.exerciseId) ? row.exerciseId : null,
+          createdAt: date(row.createdAt),
+        })));
+      });
+    }
+    if ('vbtSessions' in data && data.vbtSessions?.length) {
+      const workoutIds = new Set(data.workouts.map((w) => w.id));
+      const validSessions = data.vbtSessions.filter((s) => exerciseIds.has(s.exerciseId));
+      const validSessionIds = new Set(validSessions.map((s) => s.id));
+      await insertInChunks(validSessions, async (rows) => {
+        await tx.insert(vbtSessions).values(rows.map((row) => ({
+          ...row,
+          setId: row.setId && setIds.has(row.setId) ? row.setId : null,
+          workoutId: row.workoutId && workoutIds.has(row.workoutId) ? row.workoutId : null,
+          recordedAt: date(row.recordedAt),
+        })));
+      });
+      if ('vbtReps' in data && data.vbtReps?.length) {
+        const validReps = data.vbtReps.filter((r) => validSessionIds.has(r.vbtSessionId));
+        await insertInChunks(validReps, async (rows) => {
+          await tx.insert(vbtReps).values(rows);
+        });
+      }
+    }
     await insertInChunks(data.settings, async (rows) => {
       await tx.insert(settings).values(rows);
     });
@@ -840,5 +1002,13 @@ async function replaceWithBackup(input: string): Promise<void> {
   oldVideos.forEach((video) => {
     const file = getFormCheckVideoFile(video.fileName);
     if (file.exists) file.delete();
+  });
+  oldVbtSessions.forEach((session) => {
+    const track = getVbtTrackFile(session.trackFileName);
+    if (track.exists) track.delete();
+    if (session.videoFileName) {
+      const video = getVbtVideoFile(session.videoFileName);
+      if (video.exists) video.delete();
+    }
   });
 }

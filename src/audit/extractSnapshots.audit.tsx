@@ -28,6 +28,32 @@ jest.mock('../shared/settings/preferences', () => {
   };
 });
 jest.mock('../features/pose/detectPose', () => ({ poseDetectionAvailable: true, detectPose: jest.fn() }));
+jest.mock('../../modules/vbt-vision/src', () => {
+  const { View } = jest.requireActual('react-native');
+  return { VbtVision: null, VbtLiveCameraNativeView: View };
+});
+jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn(async () => ({ canceled: true, assets: [] })) }));
+jest.mock('expo-file-system', () => {
+  const contents = new Map<string, string>();
+  class MockFile {
+    name: string;
+    constructor(_parent: unknown, fileName?: string) {
+      this.name = fileName ?? String(_parent).split('/').pop() ?? '';
+    }
+    get uri() { return `file:///audit/${this.name}`; }
+    get exists() { return contents.has(this.name); }
+    create() { contents.set(this.name, contents.get(this.name) ?? ''); }
+    write(text: string) { contents.set(this.name, text); }
+    async text() { return contents.get(this.name) ?? ''; }
+    copy(dest: MockFile) { contents.set(dest.name, contents.get(this.name) ?? ''); }
+    delete() { contents.delete(this.name); }
+  }
+  class MockDirectory {
+    get exists() { return true; }
+    create() {}
+  }
+  return { Paths: { document: 'documents', cache: 'cache' }, File: MockFile, Directory: MockDirectory };
+});
 // Native modules without a JS fallback: drawn as plain views, so the layout around them is still audited.
 jest.mock('expo-video', () => {
   const { View } = jest.requireActual('react-native');

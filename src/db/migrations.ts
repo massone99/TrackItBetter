@@ -495,7 +495,131 @@ export async function migrateDatabase(database: SQLiteDatabase): Promise<void> {
       await database.execAsync(physicalStatusSchema);
     });
   }
+
+  if (version < 26) {
+    await database.withTransactionAsync(async () => {
+      await database.execAsync(vbtSchema);
+    });
+  }
+
+  if (version < 27) {
+    await database.withTransactionAsync(async () => {
+      await database.execAsync(clusterSetSchema);
+    });
+  }
 }
+
+/** Cluster set structure (mini-sets + intra-set rest) stored on a single training_set row. */
+export const clusterSetSchema = `
+ALTER TABLE training_set ADD COLUMN cluster TEXT;
+PRAGMA user_version = 27;
+`;
+
+export const vbtSchema = `
+CREATE TABLE IF NOT EXISTS vbt_exercise_config (
+  id TEXT PRIMARY KEY NOT NULL,
+  exercise_id TEXT NOT NULL UNIQUE REFERENCES exercise(id) ON DELETE CASCADE,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  archetype TEXT NOT NULL,
+  tracking_target TEXT NOT NULL DEFAULT 'anatomical',
+  preferred_tracked_point TEXT NOT NULL DEFAULT 'shoulder_midpoint',
+  start_direction TEXT NOT NULL DEFAULT 'concentric_first',
+  min_rom_ratio REAL NOT NULL DEFAULT 0.72,
+  min_phase_duration_ms INTEGER NOT NULL DEFAULT 180,
+  extension_angle_deg REAL NOT NULL DEFAULT 155,
+  flexion_angle_deg REAL NOT NULL DEFAULT 95,
+  velocity_loss_threshold_pct REAL NOT NULL DEFAULT 20,
+  filter_method TEXT NOT NULL DEFAULT 'butterworth',
+  cutoff_hz REAL NOT NULL DEFAULT 6,
+  swing_threshold_ratio REAL NOT NULL DEFAULT 0.35,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS vbt_calibration_preset (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL,
+  exercise_id TEXT REFERENCES exercise(id) ON DELETE SET NULL,
+  apparatus_id TEXT,
+  mode TEXT NOT NULL,
+  pixels_per_meter REAL,
+  reference_length_mm REAL,
+  p1_x REAL,
+  p1_y REAL,
+  p2_x REAL,
+  p2_y REAL,
+  plate_diameter_mm REAL,
+  athlete_height_cm REAL,
+  camera_tilt_deg REAL,
+  validity TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS vbt_session (
+  id TEXT PRIMARY KEY NOT NULL,
+  exercise_id TEXT NOT NULL REFERENCES exercise(id) ON DELETE CASCADE,
+  set_id TEXT REFERENCES training_set(id) ON DELETE SET NULL,
+  workout_id TEXT REFERENCES workout(id) ON DELETE CASCADE,
+  apparatus_id TEXT,
+  archetype TEXT NOT NULL,
+  tracked_point TEXT NOT NULL,
+  external_load_kg REAL NOT NULL DEFAULT 0,
+  bodyweight_kg REAL,
+  net_load_kg REAL,
+  calibration_mode TEXT NOT NULL,
+  pixels_per_meter REAL,
+  calibration_validity TEXT NOT NULL,
+  filter_method TEXT NOT NULL,
+  fps_measured REAL NOT NULL,
+  is_variable_frame_rate INTEGER NOT NULL DEFAULT 0,
+  quality_score INTEGER NOT NULL,
+  quality_flags_json TEXT NOT NULL DEFAULT '[]',
+  strict_rep_count INTEGER NOT NULL DEFAULT 0,
+  partial_rep_count INTEGER NOT NULL DEFAULT 0,
+  failed_rep_count INTEGER NOT NULL DEFAULT 0,
+  uncertain_rep_count INTEGER NOT NULL DEFAULT 0,
+  fastest_mean_velocity_ms REAL,
+  fastest_mean_velocity_norm REAL,
+  velocity_loss_pct REAL,
+  video_file_name TEXT,
+  track_file_name TEXT NOT NULL,
+  duration_ms INTEGER NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  recorded_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS vbt_session_exercise_idx ON vbt_session(exercise_id, recorded_at);
+CREATE INDEX IF NOT EXISTS vbt_session_set_idx ON vbt_session(set_id);
+CREATE TABLE IF NOT EXISTS vbt_rep (
+  id TEXT PRIMARY KEY NOT NULL,
+  vbt_session_id TEXT NOT NULL REFERENCES vbt_session(id) ON DELETE CASCADE,
+  rep_index INTEGER NOT NULL,
+  classification TEXT NOT NULL,
+  start_ms INTEGER NOT NULL,
+  concentric_start_ms INTEGER NOT NULL,
+  concentric_end_ms INTEGER NOT NULL,
+  eccentric_start_ms INTEGER NOT NULL,
+  eccentric_end_ms INTEGER NOT NULL,
+  end_ms INTEGER NOT NULL,
+  concentric_duration_sec REAL NOT NULL,
+  eccentric_duration_sec REAL NOT NULL,
+  isometric_pause_sec REAL NOT NULL DEFAULT 0,
+  total_duration_sec REAL NOT NULL,
+  vertical_displacement_m REAL,
+  rom_m REAL,
+  rom_normalized REAL NOT NULL,
+  mean_concentric_velocity_ms REAL,
+  peak_concentric_velocity_ms REAL,
+  mean_eccentric_velocity_ms REAL,
+  mean_concentric_velocity_norm REAL NOT NULL,
+  peak_concentric_velocity_norm REAL NOT NULL,
+  mean_eccentric_velocity_norm REAL NOT NULL,
+  velocity_loss_pct REAL NOT NULL DEFAULT 0,
+  horizontal_swing_m REAL,
+  horizontal_swing_norm REAL NOT NULL DEFAULT 0,
+  joint_metrics_json TEXT NOT NULL DEFAULT '{}',
+  quality_flags_json TEXT NOT NULL DEFAULT '[]',
+  manual_edited INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS vbt_rep_session_idx ON vbt_rep(vbt_session_id, rep_index);
+PRAGMA user_version = 26;
+`;
 
 export const physicalStatusSchema = `
 CREATE TABLE IF NOT EXISTS physical_status (

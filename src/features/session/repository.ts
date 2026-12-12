@@ -17,6 +17,15 @@ import { groupSets, completedSetCount, validatePairs } from '../../domain/setPai
 import { legacyWorkoutGroups, parseWorkoutGroupLayout, type WorkoutGroupLayout } from './workoutGroups';
 import { blockAfterMove, blockOf, sortByBlock, type Block } from '../../domain/blocks';
 import { effectiveApparatus, parseIdList, parseSetBands, setAssistKg, type Band, type SetBand } from '../../domain/equipment';
+import {
+  clusterTargetDurationSec,
+  clusterTargetReps,
+  clusterTotalDurationSec,
+  clusterTotalReps,
+  parseClusterSet,
+  serializeClusterSet,
+  type ClusterSetData,
+} from '../../domain/clusterSet';
 
 export interface SessionSet {
   pairId?: string | null;
@@ -43,6 +52,8 @@ export interface SessionSet {
   bands: SetBand[];
   /** Their assistance in kg; null without bands or when a band's kg are unknown. */
   assistKg: number | null;
+  /** Structured mini-sets + intra-set rest when modeled as a single cluster set; null for straight sets. */
+  cluster?: ClusterSetData | null;
   /** Number of form-check clips the user attached to this set. */
   clipCount: number;
   /** Number of pose analyses linked to this set. */
@@ -189,6 +200,38 @@ function validatePairValues(left: PairEditValues, right: PairEditValues) {
 /** Writes one value column of a set (already validated). */
 async function writeSetValue(setId: string, field: SetValueField | 'restSec', value: number): Promise<void> {
   await db.update(trainingSets).set({ [field]: value }).where(eq(trainingSets.id, setId));
+}
+
+/**
+ * Updates a set's cluster structure and keeps `reps` / `durationSec` equal to the total
+ * across mini-sets so volume, totals, and legacy queries remain backwards-compatible.
+ */
+export async function updateSetCluster(
+  setId: string,
+  cluster: ClusterSetData | null,
+  options?: { mode?: 'reps' | 'time'; complete?: boolean },
+): Promise<void> {
+  await initializeDatabase();
+  const mode = options?.mode ?? 'reps';
+  const patch: Partial<typeof trainingSets.$inferInsert> = {
+    cluster: serializeClusterSet(cluster),
+  };
+  if (cluster) {
+    if (mode === 'time') {
+      const total = clusterTotalDurationSec(cluster);
+      patch.durationSec = total > 0 ? total : clusterTargetDurationSec(cluster);
+    } else {
+      const total = clusterTotalReps(cluster);
+      patch.reps = total > 0 ? total : clusterTargetReps(cluster);
+    }
+  }
+  if (options?.complete === true) {
+    patch.completedAt = new Date();
+  } else if (options?.complete === false) {
+    patch.completedAt = null;
+  }
+  await db.update(trainingSets).set(patch).where(eq(trainingSets.id, setId));
+  await bumpIfFinished({ setId });
 }
 
 export async function addCompletedPair(workoutId: string, entryId: string, left: PairEditValues, right: PairEditValues): Promise<string> {
@@ -362,6 +405,7 @@ async function loadSessionExercises(workoutId: string): Promise<SessionExercise[
         note: set.note,
         bands: parseSetBands(set.bands),
         assistKg: set.assistKg,
+        cluster: parseClusterSet(set.cluster),
         clipCount: clipsBySet.get(set.id) ?? 0,
         poseCount: posesBySet.get(set.id) ?? 0,
         completedAt: set.completedAt,
@@ -1508,6 +1552,7 @@ export type PlannedSet = {
   kind?: SetKind;
   bands?: SetBand[];
   assistKg?: number | null;
+  cluster?: ClusterSetData | null;
 }[];
 
 export interface PlannedEntry {
@@ -1560,9 +1605,9 @@ export async function addPlannedEntries(workoutId: string, planned: readonly Pla
     if (!mobility) anyOther = true;
     for (const [position, set] of entry.sets.entries()) {
       const pairId = set.length === 2 ? id() : null;
-      for (const { bands, assistKg, kind, ...row } of set) {
+      for (const { bands, assistKg, kind, cluster, ...row } of set) {
         const hasBands = !!bands && bands.length > 0;
-        newSets.push({ ...row, id: id(), entryId, index: position + 1, kind: kind ?? 'working', pairId, band: null, bands: hasBands ? JSON.stringify(bands) : null, assistKg: hasBands ? assistKg ?? null : null, rpe: null, note: null, completedAt: null });
+        newSets.push({ ...row, id: id(), entryId, index: position + 1, kind: kind ?? 'working', pairId, band: null, bands: hasBands ? JSON.stringify(bands) : null, assistKg: hasBands ? assistKg ?? null : null, cluster: serializeClusterSet(cluster), rpe: null, note: null, completedAt: null });
       }
     }
   }

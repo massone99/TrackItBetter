@@ -22,7 +22,8 @@ are always added as new ones. Examples: `tom-merrick-full-body-mobility.json` (m
   "programs": [             // optional, not only mobility
     { "name": "Pull", "sessions": [ { "name": "A", "notes": null,
         "exercises": [ { "exercise": "pull-up", "sets": 3, "target": 6, "restSeconds": 120,
-                         "loadKg": null, "rpe": 8, "rpePerSet": null, "note": null, "totalTarget": null } ] } ] }
+                         "loadKg": null, "rpe": 8, "rpePerSet": null, "note": null, "totalTarget": null,
+                         "cluster": { "miniSets": [2, 2, 2], "intraRestSec": 10 } } ] } ] }
   ]
 }
 ```

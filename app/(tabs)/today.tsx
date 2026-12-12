@@ -190,6 +190,7 @@ export default function TodayScreen() {
     { key: "bodyweight", icon: "scale-outline", title: t("home.bodyweight"), subtitle: t("home.bodyweightBody"), onPress: () => router.push("/bodyweight") },
     { key: "mobility", icon: "body-outline", title: t("home.mobility"), subtitle: t("home.mobilityBody"), onPress: () => router.push("/mobility") },
     { key: "estimator", icon: "calculator-outline", title: t("home.estimator"), subtitle: t("home.estimatorBody"), onPress: () => router.push("/estimator") },
+    { key: "vbt", icon: "speedometer-outline", title: t("vbt.homeTitle"), subtitle: t("vbt.homeBody"), onPress: () => router.push("/vbt" as never) },
     ...(poseDetectionAvailable
       ? [{ key: "pose", icon: "scan-outline" as IconName, title: t("home.pose"), subtitle: t("home.poseBody"), onPress: () => router.push({ pathname: "/pose/new", params: { positionId: "free" } }) }]
       : []),

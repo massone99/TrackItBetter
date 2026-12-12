@@ -1,17 +1,20 @@
 import { ExerciseRestFields } from './ExerciseRestFields';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import type { HoldMode } from '../../domain/holdTimer';
 import { poseDetectionAvailable } from '../pose/detectPose';
+import { getVbtBadgesForSetIds, getVbtExerciseConfig, type SetVbtBadge } from '../vbt/repository';
 import { ActionButton, Body, Chip, IconButton, Label, MenuList, MenuRow, SegmentedControl, Sheet, TextField } from '../../shared/components/ui';
 import { formatClock, formatNumber } from '../../shared/utils/format';
 import { formatRpe } from '../../domain/rpe';
 import { SET_RATINGS_KEY, readBooleanPreference } from '../../shared/settings/preferences';
 import { ScaleRow } from './ScaleRow';
 import { describePreviousSet } from './ExerciseCard';
-import { removeSetWithUndo, setSetFormRating, setSetRomRating, updateSetNote, updateSetRpe, type PreviousSetValues, type RemovedRows, type SessionExercise, type SessionSet } from './repository';
+import { formatClusterNotation } from '../../domain/clusterSet';
+import { ClusterSetupSheet } from './ClusterSetupSheet';
+import { removeSetWithUndo, setSetFormRating, setSetRomRating, updateSetCluster, updateSetNote, updateSetRpe, type PreviousSetValues, type RemovedRows, type SessionExercise, type SessionSet } from './repository';
 import { WorkoutNote } from './WorkoutNote';
 import { SetBandsField } from '../equipment/SetBandsField';
 import { bandsById, describeSetBands, useEquipment } from '../equipment/useEquipment';
@@ -51,8 +54,36 @@ export function SetSheet({ initialView, exercise, set, holdMode, onHoldMode, onC
   // Bands open in their own view of the sheet, so the main view stays short.
   const [bandsOpen, setBandsOpen] = useState(initialView === 'bands');
   const [restOpen, setRestOpen] = useState(initialView === 'rest');
+  const [clusterOpen, setClusterOpen] = useState(false);
   // The ⋮ menu in the header: rare actions and removal.
   const [moreOpen, setMoreOpen] = useState(false);
+  const [vbtEnabled, setVbtEnabled] = useState(false);
+  const [vbtBadge, setVbtBadge] = useState<SetVbtBadge | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void Promise.all([
+      getVbtExerciseConfig(exercise.exerciseId),
+      getVbtBadgesForSetIds([set.id]),
+    ]).then(([cfg, badges]) => {
+      if (!alive) return;
+      setVbtEnabled(cfg.enabled);
+      setVbtBadge(badges.get(set.id) ?? null);
+    }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [exercise.exerciseId, set.id]);
+  const openVbt = () => {
+    close();
+    if (vbtBadge) {
+      router.push({ pathname: '/vbt/session/[id]', params: { id: vbtBadge.sessionId } } as never);
+    } else {
+      router.push({ pathname: '/vbt/analyze', params: { exerciseId: exercise.exerciseId, setId: set.id } } as never);
+    }
+  };
+  const vbtLabel = vbtBadge
+    ? vbtBadge.fastestMeanVelocityMs !== null
+      ? t('vbt.workoutViewResult', { mcv: vbtBadge.fastestMeanVelocityMs.toFixed(2), loss: Math.round(vbtBadge.velocityLossPct ?? 0) })
+      : t('vbt.workoutViewNorm', { count: vbtBadge.totalReps, loss: Math.round(vbtBadge.velocityLossPct ?? 0) })
+    : t('vbt.workoutAction');
   const { catalog } = useEquipment();
   const bandsText = catalog ? describeSetBands(set, bandsById(catalog), t)?.text ?? null : null;
   // Clips cannot be restored, so only a set with clips asks first; any other removal can be undone.
@@ -114,6 +145,7 @@ export function SetSheet({ initialView, exercise, set, holdMode, onHoldMode, onC
               {onPair ? <MenuRow icon="git-compare-outline" label={set.pairId ? t('history.editPair') : t('history.convertPair')} onPress={() => { close(); onPair(); }} /> : null}
               {(set.poseCount ?? 0) > 0 ? <MenuRow icon="scan-outline" label={t('poseLink.setActionCount', { count: set.poseCount })} onPress={() => { close(); router.push({ pathname: '/pose/[positionId]', params: { positionId: 'free', setId: set.id } }); }} /> : null}
               {poseDetectionAvailable ? <MenuRow icon="body-outline" label={t('poseLink.setAction')} onPress={() => { close(); router.push({ pathname: '/pose/new', params: { positionId: 'free', setId: set.id } }); }} /> : null}
+              <MenuRow icon="speedometer-outline" label={vbtLabel} onPress={openVbt} />
               <MenuRow icon="trash-outline" label={t('logger.removeSet')} tone="danger" onPress={() => void remove()} />
             </MenuList>
           ) : null}
@@ -185,7 +217,16 @@ export function SetSheet({ initialView, exercise, set, holdMode, onHoldMode, onC
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             <Chip icon="git-commit-outline" label={bandsText ?? t('bands.chipEmpty')} selected={Boolean(bandsText)} onPress={() => setBandsOpen(true)} />
             <Chip icon="timer-outline" label={set.restSec !== null ? t('logger.restChip', { value: formatClock(set.restSec) }) : t('logger.restGroup')} selected={set.restSec !== null} onPress={() => setRestOpen(true)} />
+            <Chip
+              icon="layers-outline"
+              label={set.cluster ? formatClusterNotation(set.cluster, timed ? 'time' : 'reps') : t('cluster.chipEmpty')}
+              selected={Boolean(set.cluster)}
+              onPress={() => setClusterOpen(true)}
+            />
             <Chip icon={set.clipCount > 0 ? 'play-circle-outline' : 'videocam-outline'} label={set.clipCount > 0 ? t('logger.clip', { count: set.clipCount }) : t('logger.videoChip')} selected={set.clipCount > 0} onPress={openVideo} />
+            {vbtEnabled || vbtBadge ? (
+              <Chip icon="speedometer-outline" label={vbtLabel} selected={Boolean(vbtBadge)} onPress={openVbt} />
+            ) : null}
           </View>
         </>
       ) : null}
@@ -193,6 +234,16 @@ export function SetSheet({ initialView, exercise, set, holdMode, onHoldMode, onC
       {bandsOpen || restOpen ? null : confirming
         ? <ActionButton label={t('common.cancel')} secondary onPress={() => setConfirming(false)} />
         : <ActionButton label={t('logger.done')} onPress={close} />}
+      <ClusterSetupSheet
+        visible={clusterOpen}
+        initial={set.cluster ?? null}
+        mode={timed ? 'time' : 'reps'}
+        onClose={() => setClusterOpen(false)}
+        onSave={(next) => {
+          setClusterOpen(false);
+          void updateSetCluster(set.id, next, { mode: timed ? 'time' : 'reps' }).then(onChanged);
+        }}
+      />
     </Sheet>
   );
 }
