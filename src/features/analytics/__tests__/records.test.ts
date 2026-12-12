@@ -133,7 +133,7 @@ describe('exerciseRecordSummary', () => {
     const summary = exerciseRecordSummary(rows, 'dip');
     expect(summary.repMaxes).toEqual([{ reps: 5, loadKg: 22.5 }, { reps: 8, loadKg: 10 }]); // 3 × 20 is beaten by 5 × 22.5
     expect(summary.bestAmount).toBe(8);
-    expect(summary.bestE1rm).toBeCloseTo(26.25);
+    expect(summary.bestE1rm).toBeCloseTo(22.5 / 0.875);
     expect(summary.bestVolume).toBe(180);
   });
 
@@ -147,7 +147,7 @@ describe('exerciseRecordSummary', () => {
     expect(detectVolumeRecords([...history, ...current], 'new')).toEqual([{ exerciseId: 'dip', value: 160, previous: 80, scope: 'average' }]);
     const summary = exerciseRecordSummary([...history, ...current], 'dip');
     expect(summary.bestVolume).toBe(160);
-    expect(summary.bestE1rm).toBeCloseTo(((20 * (1 + 10 / 30)) + (15 * (1 + 8 / 30))) / 2);
+    expect(summary.bestE1rm).toBeCloseTo(((20 / 0.75) + (15 / 0.8)) / 2);
   });
 
   it('keeps average, L/R, and legacy records in separate scopes', () => {

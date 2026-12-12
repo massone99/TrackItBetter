@@ -1,3 +1,4 @@
+import { setRmTable, type RmTable } from "../../domain/rmTable";
 import { Platform } from "react-native";
 import Storage from "expo-sqlite/kv-store";
 
@@ -57,3 +58,14 @@ export const LOG_BAREBONE_KEY = LIST_COMPRESSED_KEY;
 export const USAGE_TRACKING_KEY = "usage.tracking";
 export const USAGE_EVENTS_KEY = "usage.events";
 export const USAGE_ROLLUP_KEY = "usage.rollup";
+
+const RM_TABLE_KEY = "training.rmTable";
+
+export function initializeRmTable() {
+  setRmTable(readPreference(RM_TABLE_KEY) === "B" ? "B" : "A");
+}
+
+export function saveRmTable(table: RmTable) {
+  setRmTable(table);
+  writePreference(RM_TABLE_KEY, table);
+}

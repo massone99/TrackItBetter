@@ -20,7 +20,7 @@ it('uses real side contributions consistently in summaries, explorer and thresho
   expect(snapshot.volume.loadRepsKg).toBe(160);
   expect(snapshot.volume.reps).toBe(9);
   expect(computeMetric('loadReps', sides, [])).toBe(160);
-  expect(computeMetric('bestE1rm', sides, [])).toBeCloseTo((20 * (1 + 10 / 30) + 15 * (1 + 8 / 30)) / 2);
+  expect(computeMetric('bestE1rm', sides, [])).toBeCloseTo((20 / 0.75 + 15 / 0.8) / 2);
   const rows: StatsSetRow[] = sides.map((s) => ({ ...s, pairMembers: undefined, workoutName: 'Workout', movementGroup: 'squat', movementTag: null, rpe: s.rpe ?? null }));
   const options = { dimension: 'exercise' as const, period: 'session' as const, anchor: 'w', threshold: 8.5 };
   expect(buildTrainingStats(rows, options).summary).toMatchObject({ sets: 1, setsAtThreshold: 0, loadRepsKg: 160 });

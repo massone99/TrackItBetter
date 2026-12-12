@@ -183,6 +183,7 @@ export default function TodayScreen() {
   const todayIndex = (now.getDay() + 6) % 7;
 
   const quickTools: { key: string; icon: IconName; title: string; subtitle: string; onPress: () => void }[] = [
+    { key: "inol", icon: "stats-chart-outline", title: t("inol.hubTitle"), subtitle: t("inol.hubSubtitle"), onPress: () => router.push("/inol" as never) },
     { key: "micro", icon: "flash-outline", title: t("home.micro"), subtitle: t("home.microBody"), onPress: () => router.push("/micro-session") },
     ...(data && data.daily.length === 0 && data.weekly.length === 0
       ? [{ key: "goals", icon: "flag-outline" as IconName, title: t("dailyGoals.areaTitle"), subtitle: t("dailyGoals.homeBody"), onPress: () => router.push("/daily-goals") }]

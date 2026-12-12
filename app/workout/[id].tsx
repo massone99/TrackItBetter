@@ -957,6 +957,15 @@ export default function WorkoutScreen() {
       missingWorkingSets(exercise, prev) > 0;
     return (
       <View key={`${exercise.entryId}-${scaleKey}`}>
+      <ExerciseInolStrip
+        workoutId={workout.id}
+        exercise={exercise}
+        readiness={{
+          sleep: workout.sleep,
+          energy: workout.energy,
+          soreness: workout.soreness,
+        }}
+      />
       <ExerciseCard
         focus
         liveLayout={focusMode ? 'standalone' : 'inline'}
@@ -1012,15 +1021,6 @@ export default function WorkoutScreen() {
         progressionRule={exerciseRules.get(exercise.exerciseId) ?? null}
         onOptions={() => setOptionsFor(exercise)}
           />
-      <ExerciseInolStrip
-        workoutId={workout.id}
-        exercise={exercise}
-        readiness={{
-          sleep: workout.sleep,
-          energy: workout.energy,
-          soreness: workout.soreness,
-        }}
-      />
       </View>
     );
   };
@@ -1177,6 +1177,7 @@ export default function WorkoutScreen() {
             <WorkoutExerciseRow exercise={nextOther} next={nextOther.entryId === next?.entryId} onPress={() => openExercise(nextOther)} />
           </View> : null}
         </> : <>
+          <ActionButton compact secondary icon="stats-chart-outline" label={t('inol.hubTitle')} onPress={() => router.push('/inol' as never)} />
           {totalSets > 0 && completedCount === totalSets ? <Body>{t('liveWorkout.readyToFinish')}</Body> : null}
           <WorkoutOverview editing={editingOverview} onEditing={setEditingOverview}
             addRow={workout.exercises.length > 0 ? (
@@ -1198,6 +1199,7 @@ export default function WorkoutScreen() {
             onFoldAll={(keys) => { setFoldedGroups(new Set(keys)); if (keys.length) showOverview(); }}
             onGroupSheet={setGroupSheet}
             renderExercise={(exercise, marker, wrapDrag) => (
+              <View>
               <View style={styles.overviewExerciseRow}>
                 {(wrapDrag ?? ((content) => content))(<View collapsable={false} style={styles.flex}>
                   <WorkoutExerciseRow exercise={exercise} marker={marker} next={exercise.entryId === next?.entryId} onPress={() => openExercise(exercise)}
@@ -1207,6 +1209,10 @@ export default function WorkoutScreen() {
                 {editingOverview ? <IconButton icon="close" tone="plain" size={44} color={palette.textMuted}
                   label={t('liveWorkout.removeNamedExercise', { name: exercise.name })}
                   onPress={() => void removeExerciseOrConfirm(exercise)} /> : null}
+              </View>
+              {!editingOverview && exercise.sets.some((set) => set.completedAt && set.reps) && (
+                <ExerciseInolStrip workoutId={workout.id} exercise={exercise} readiness={workout} />
+              )}
               </View>
             )}
           />

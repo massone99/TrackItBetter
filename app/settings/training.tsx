@@ -1,3 +1,5 @@
+import { bumpFinishedVersion } from "../../src/db/cache";
+import { getRmTable } from "../../src/domain/rmTable";
 import { useFocusEffect } from "expo-router";
 import { useBooleanPreference } from "../../src/shared/settings/useBooleanPreference";
 import { useCallback, useState } from "react";
@@ -22,12 +24,13 @@ import {
   type NarrationSettings,
 } from "../../src/features/narration/settings";
 import { readDefaultRest, writeDefaultRest } from "../../src/features/session/restDefaults";
-import { SET_RATINGS_KEY, COMPARE_MODE_KEY, readBooleanPreference, readCompareMode, RPE_PROMPT_KEY, writePreference, type CompareMode } from "../../src/shared/settings/preferences";
+import { saveRmTable, SET_RATINGS_KEY, COMPARE_MODE_KEY, readBooleanPreference, readCompareMode, RPE_PROMPT_KEY, writePreference, type CompareMode } from "../../src/shared/settings/preferences";
 
 /** Workout defaults: rest, the RPE row, what "last time" compares with, and narrated mode cues. */
 export default function TrainingSettingsScreen() {
   const { t } = useTranslation();
   const styles = useScaledStyles(baseStyles);
+  const [rmTable, setTable] = useState(getRmTable);
   const [rpePrompt, setRpePrompt] = useState(() => readBooleanPreference(RPE_PROMPT_KEY, true));
   const [compareMode, setCompareMode] = useState<CompareMode>(readCompareMode);
   const [ratings, setRatings] = useBooleanPreference(SET_RATINGS_KEY, true);
@@ -63,6 +66,16 @@ export default function TrainingSettingsScreen() {
           onChange={(next) => { setRpePrompt(next); writePreference(RPE_PROMPT_KEY, String(next)); }}
         />
       </ListGroup>
+      <SectionTitle title={t("rmTable.title")} />
+      <Card>
+        <SegmentedControl
+          value={rmTable}
+          onChange={(next) => { saveRmTable(next); bumpFinishedVersion(); setTable(next); }}
+          options={[{ value: "A", label: t("rmTable.a") }, { value: "B", label: t("rmTable.b") }]}
+        />
+        <Body>{t(rmTable === "A" ? "rmTable.medium" : "rmTable.low")}</Body>
+        <Body>{t("rmTable.scope")}</Body>
+      </Card>
       <SectionTitle title={t("compare.profileTitle")} />
       <Card>
         <SegmentedControl

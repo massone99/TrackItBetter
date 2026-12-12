@@ -1,3 +1,4 @@
+import { rmIntensityPct } from '../../domain/rmTable';
 import { estimateMaxHold, estimateMaxReps, netLoadKg, oneRepMaxEstimate } from '../../domain';
 import { getEffectiveLoad, type CompletedSetRow } from './summary';
 import { aggregatePairs, realMean } from '../../domain/setPairs';
@@ -149,6 +150,6 @@ export function buildOneRepMaxEstimate(rows: readonly CompletedSetRow[], exercis
   }
   if (!latest) return null;
   const vsBodyKg = bodyRow && bodyRow.leverageFactor != null && bodyRow.bodyweightKg != null
-    ? Math.round((latest.value - bodyRow.bodyweightKg * bodyRow.leverageFactor) * 10) / 10 : null;
+    ? Math.round((latest.value * rmIntensityPct(1) / 100 - bodyRow.bodyweightKg * bodyRow.leverageFactor) * 10) / 10 : null;
   return { latest, recentBest, best, vsBodyKg };
 }

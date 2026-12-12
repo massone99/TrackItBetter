@@ -12,10 +12,10 @@ describe('netLoadKg', () => {
 });
 
 describe('oneRepMaxEstimate', () => {
-  it('counts the reps in reserve, and stops past 12 reps', () => {
-    expect(oneRepMaxEstimate(80, 5, 8)).toBeCloseTo(80 * (1 + 7 / 30), 5);
-    expect(oneRepMaxEstimate(80, 5, null)).toBeCloseTo(80 * (1 + 5 / 30), 5);
-    expect(oneRepMaxEstimate(80, 11, 8)).toBeNull();
+  it('counts the reps in reserve, and stops past 18 reps', () => {
+    expect(oneRepMaxEstimate(80, 5, 8)).toBeCloseTo(80 / 0.825, 5);
+    expect(oneRepMaxEstimate(80, 5, null)).toBeCloseTo(80 / 0.875, 5);
+    expect(oneRepMaxEstimate(80, 17, 8)).toBeNull();
     expect(oneRepMaxEstimate(0, 5, 8)).toBeNull();
   });
 });
@@ -25,22 +25,22 @@ describe('estimateStrength', () => {
     const result = estimateStrength({ ...base, addedLoadKg: 10 });
     expect(result.effectiveLoadKg).toBe(80);
     expect(result.maxReps).toBe(7);
-    expect(result.oneRepMaxKg).toBeCloseTo(98.67, 1);
-    expect(result.vsBodyKg).toBeCloseTo(28.7, 1);
+    expect(result.oneRepMaxKg).toBeCloseTo(96.97, 1);
+    expect(result.vsBodyKg).toBeCloseTo(27.0, 1);
     expect(result.table.map((row) => row.reps)).toEqual([1, 3, 5, 8, 10, 12]);
-    expect(result.table[0].loadKg).toBeCloseTo(98.7, 1);
-    // 5 reps: 98.67 / (1 + 5/30) = 84.6 kg, i.e. 14.6 kg on top of the body.
+    expect(result.table[0].loadKg).toBeCloseTo(97, 1);
+    // 5 reps: 96.97 × 0.875 = 84.8 kg, i.e. 14.8 kg on top of the body.
     expect(result.table[2]).toMatchObject({ reps: 5 });
-    expect(result.table[2].loadKg).toBeCloseTo(84.6, 1);
-    expect(result.table[2].vsBodyKg).toBeCloseTo(14.6, 1);
+    expect(result.table[2].loadKg).toBeCloseTo(84.8, 1);
+    expect(result.table[2].vsBodyKg).toBeCloseTo(14.8, 1);
   });
 
   it('works with help from bands: the 1RM can still be below the body', () => {
     const result = estimateStrength({ ...base, assistKg: 30, rpe: 10 });
     expect(result.netLoadKg).toBe(-30);
     expect(result.effectiveLoadKg).toBe(40);
-    expect(result.oneRepMaxKg).toBeCloseTo(46.67, 1);
-    expect(result.vsBodyKg).toBeCloseTo(-23.3, 1);
+    expect(result.oneRepMaxKg).toBeCloseTo(45.71, 1);
+    expect(result.vsBodyKg).toBeCloseTo(-24.3, 1);
   });
 
   it('has no 1RM when the load moved is not positive, or without a body share the barbell load alone counts', () => {

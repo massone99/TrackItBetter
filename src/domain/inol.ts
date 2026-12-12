@@ -1,4 +1,4 @@
-import { estimateOneRepMax } from './e1rm';
+import { rmIntensityPct } from './rmTable';
 
 export type InolPhase = 'accumulation' | 'intensification' | 'peaking';
 export type InolScaleStyle = 'standard' | 'evo2026';
@@ -88,25 +88,19 @@ export interface WeeklyBudgetEvaluation {
   bonusAppliedPct: number;
 }
 
-/**
- * Estimates %1RM from reps and RPE when external load / 1RM is unavailable
- * (e.g., pure bodyweight skills like Planche iso, Push-Up, Press).
- */
 export function estimateIntensityPctFromRpe(reps: number, rpe: number): number | null {
   if (!Number.isFinite(reps) || reps <= 0 || !Number.isFinite(rpe) || rpe < 5 || rpe > 10) return null;
   const rir = Math.max(0, 10 - rpe);
-  const repsToFailure = reps + rir;
-  // Standard Epley inverse: 1RM = load * (1 + rtf / 30) => I% = 100 / (1 + rtf / 30).
-  if (repsToFailure <= 1.01) return 100;
-  const pct = 100 / (1 + (repsToFailure - 1) / 30);
-  return Math.max(40, Math.min(100, Number(pct.toFixed(1))));
+  return rmIntensityPct(reps + rir);
 }
 
 export function estimateInolSetRm(loadKg: number, reps: number, rpe?: number | null) {
   if (!(loadKg > 0 && reps > 0)) return null;
-  const rir = rpe != null && rpe >= 5 && rpe <= 10 ? 10 - rpe : 0;
-  const effectiveReps = Math.max(1, Math.round(reps + rir));
-  return { loadKg, rir, effectiveReps, kg: estimateOneRepMax(loadKg, effectiveReps) };
+  const rated = rpe != null && rpe >= 5 && rpe <= 10;
+  const rir = rated ? 10 - rpe : 0;
+  const effectiveReps = rated ? reps + rir : Math.max(1, Math.round(reps));
+  const kg = loadKg * 100 / rmIntensityPct(effectiveReps);
+  return { loadKg, rir, effectiveReps, kg };
 }
 
 /**
@@ -274,7 +268,10 @@ export function evaluateSetDualInol(input: {
   cutoffPct?: number;
 }): DualSetInolResult {
   const cutoff = input.cutoffPct ?? 70;
-  const dailyInt = resolveSetIntensity({ ...input, oneRmKg: input.daily1RmKg });
+  const ratedPct = input.rpe == null ? null : estimateIntensityPctFromRpe(input.reps, input.rpe);
+  const dailyInt = ratedPct == null
+    ? resolveSetIntensity({ ...input, oneRmKg: input.daily1RmKg })
+    : { intensityPct: ratedPct, source: 'rpe_estimated' as const };
   const globalInt = resolveSetIntensity({ ...input, oneRmKg: input.global1RmKg });
   const daily = computeSetInol(input.reps, dailyInt.intensityPct, dailyInt.source, cutoff);
   const global = computeSetInol(input.reps, globalInt.intensityPct, globalInt.source, cutoff);

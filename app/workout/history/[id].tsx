@@ -45,6 +45,7 @@ import { ExerciseNoteField } from "../../../src/features/session/ExerciseNoteFie
 import { ExerciseAveragesField } from "../../../src/features/session/ExerciseAveragesField";
 import { PairEditor } from "../../../src/features/session/PairEditor";
 import { SetSheet } from "../../../src/features/session/SetSheet";
+import { ExerciseInolStrip } from "../../../src/features/session/ExerciseInolStrip";
 import { ExerciseCard } from "../../../src/features/session/ExerciseCard";
 import { readBooleanPreference, RPE_PROMPT_KEY } from "../../../src/shared/settings/preferences";
 import { getWorkoutMobilitySeconds } from "../../../src/features/analytics/repository";
@@ -396,6 +397,7 @@ export default function PastWorkoutScreen() {
           void edit(() => moveExerciseEntry(id, workout.exercises[from].entryId, to))
         }
         renderRow={(exercise, _index, row) => (
+          <View>
           <ExerciseCard
             handle={workout.exercises.length > 1 ? row.handle : undefined}
             wrapDrag={workout.exercises.length > 1 ? row.wrapDrag : undefined}
@@ -445,6 +447,8 @@ export default function PastWorkoutScreen() {
             }}
             onOptions={() => setExerciseFor(exercise)}
           />
+          <ExerciseInolStrip workoutId={workout.id} exercise={exercise} readiness={workout} />
+          </View>
         )}
       />
 

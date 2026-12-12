@@ -1,8 +1,8 @@
-import { estimateOneRepMax } from './e1rm';
+import { rmIntensityPct } from './rmTable';
 import { rpeToRir } from './rpe';
 
 /** Reps beyond this make a one-rep-max estimate unreliable, so no estimate is made. */
-export const ONE_RM_MAX_REPS = 12;
+export const ONE_RM_MAX_REPS = 18;
 
 /**
  * Net load of a set in kg: the load added minus the help from bands (negative: still helped).
@@ -16,14 +16,14 @@ export function netLoadKg(addedLoadKg: number, assistKg: number | null | undefin
 /**
  * One-rep max in kg of the effective load moved (bodyweight share, load added, minus band help).
  * With an RPE the reps in reserve count as reps done; without, the reps done. Null without a
- * positive load, with no reps, or beyond 12 reps.
+ * positive load, with no reps, or beyond 18 reps.
  */
 export function oneRepMaxEstimate(effectiveLoadKg: number | null | undefined, reps: number | null | undefined, rpe: number | null | undefined): number | null {
   if (effectiveLoadKg == null || !(effectiveLoadKg > 0) || reps == null || !(reps > 0)) return null;
   const reserve = rpe != null && rpe >= 6 && rpe <= 10 ? rpeToRir(rpe) : 0;
-  const total = Math.round(reps + reserve);
+  const total = reps + reserve;
   if (total < 1 || total > ONE_RM_MAX_REPS) return null;
-  return estimateOneRepMax(effectiveLoadKg, total);
+  return effectiveLoadKg * 100 / rmIntensityPct(total);
 }
 
 export interface StrengthInput {
@@ -84,9 +84,9 @@ export function estimateStrength(input: StrengthInput): StrengthEstimate {
     }
   }
   const hasBody = bodyLoadKg > 0;
-  const vsBodyKg = oneRepMaxKg !== null && hasBody ? Math.round((oneRepMaxKg - bodyLoadKg) * 10) / 10 : null;
+  const vsBodyKg = oneRepMaxKg !== null && hasBody ? Math.round((oneRepMaxKg * rmIntensityPct(1) / 100 - bodyLoadKg) * 10) / 10 : null;
   const table = oneRepMaxKg === null ? [] : ESTIMATE_TABLE_REPS.map((reps) => {
-    const loadKg = reps === 1 ? oneRepMaxKg : oneRepMaxKg / (1 + reps / 30);
+    const loadKg = oneRepMaxKg * rmIntensityPct(reps) / 100;
     return { reps, loadKg: Math.round(loadKg * 10) / 10, vsBodyKg: hasBody ? Math.round((loadKg - bodyLoadKg) * 10) / 10 : null };
   });
   return { effectiveLoadKg, bodyLoadKg, netLoadKg, maxReps, maxHoldSec, oneRepMaxKg, vsBodyKg, table };

@@ -1,3 +1,4 @@
+import { initializeRmTable } from "../src/shared/settings/preferences";
 import "../src/shared/i18n";
 import "../src/features/reminders/notifications";
 import { Stack, usePathname } from "expo-router";
@@ -23,6 +24,7 @@ import { PhoneFrame, shouldHostPhoneFrame } from "../src/shared/web/PhoneFrame";
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 if (__DEV__ && process.env.EXPO_OS === "web") require("../src/dev/webSeed");
 
+initializeRmTable();
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 /** Desktop browser: this page only shows the app inside a phone-sized frame (see PhoneFrame). */

@@ -106,18 +106,18 @@ describe('buildOneRepMaxEstimate', () => {
   it('uses bodyweight, load, reps in reserve and help from bands', () => {
     const rows = [weighted({ addedLoadKg: 10, reps: 5, rpe: 8, completedAt: at(9, 20) })];
     const estimate = buildOneRepMaxEstimate(rows, 'pull-up', now)!;
-    // 80 kg moved, 5 + 2 reps: 80 × (1 + 7/30).
-    expect(estimate.latest?.value).toBeCloseTo(98.67, 1);
-    expect(estimate.vsBodyKg).toBeCloseTo(28.7, 1);
+    // 80 kg moved, 5 + 2 reps: 80 ÷ 0.825.
+    expect(estimate.latest?.value).toBeCloseTo(96.97, 1);
+    expect(estimate.vsBodyKg).toBeCloseTo(27.0, 1);
     const helped = buildOneRepMaxEstimate([row({ leverageFactor: 1, reps: 5, rpe: 10, bandCount: 1, assistKg: 30, completedAt: at(9, 20) })], 'pull-up', now)!;
     // 40 kg moved, 5 reps.
-    expect(helped.latest?.value).toBeCloseTo(46.67, 1);
-    expect(helped.vsBodyKg).toBeCloseTo(-23.3, 1);
+    expect(helped.latest?.value).toBeCloseTo(45.71, 1);
+    expect(helped.vsBodyKg).toBeCloseTo(-24.3, 1);
   });
 
-  it('has no estimate without a positive load, over 12 reps, or with bands of unknown kg', () => {
+  it('has no estimate without a positive load, over 18 reps, or with bands of unknown kg', () => {
     expect(buildOneRepMaxEstimate([row({ reps: 8, rpe: 8 })], 'pull-up', now)).toBeNull();
-    expect(buildOneRepMaxEstimate([weighted({ reps: 12, rpe: 8, completedAt: at(9, 20) })], 'pull-up', now)).toBeNull();
+    expect(buildOneRepMaxEstimate([weighted({ reps: 18, rpe: 8, completedAt: at(9, 20) })], 'pull-up', now)).toBeNull();
     expect(buildOneRepMaxEstimate([row({ leverageFactor: 1, bandCount: 1, assistKg: null })], 'pull-up', now)).toBeNull();
   });
 });

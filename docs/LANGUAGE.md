@@ -18,7 +18,7 @@ strings, code, tests and conversations use these words with these meanings.
 | Tension | Tensione | How far a band is stretched on a set: 1 (little, the minimum kg), 2 (halfway), 3 (a lot, the maximum kg). | `SetBand.tension` |
 | Strength order | Ordine di resistenza | All bands, across band sets, from the lightest to the strongest; compares assistance when kg are unknown. | `EquipmentCatalog.bandOrder`, `compareBandHelp` |
 | Net load | Carico netto | Load added minus help from bands (negative: still helped). Estimated max reps/hold compare only sets at the same net load. | `netLoadKg` |
-| Estimated 1RM | 1RM stimato | One-rep max of the effective load moved (bodyweight share + load − help), with reps in reserve from RPE as reps done; up to 12 reps. | `oneRepMaxEstimate` |
+| Estimated 1RM | 1RM stimato | One-rep max of the effective load moved (bodyweight share + load − help), with reps in reserve from RPE as reps done; up to 18 reps using the selected RM table. | `oneRepMaxEstimate` |
 | Assistance | Assistenza | Kg of help from a set's bands, worked out when logged and saved with the set; unknown when a band has no kg. Less assistance is progress. | `training_set.assist_kg` |
 | Notes | Note | Free text. Prescribed-workout notes are planned; workout notes are about this performance. | `UserProgramSession.notes`, `workout.notes` |
 

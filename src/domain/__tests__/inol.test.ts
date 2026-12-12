@@ -160,12 +160,12 @@ describe('INOL domain engine', () => {
   });
 });
 
-it('shows the same rounded RIR-adjusted estimate used for daily INOL', () => {
+it('shows the same fractional RIR-adjusted estimate used for daily INOL', () => {
   const set = estimateInolSetRm(90, 4, 8.5);
-  expect(set).toEqual({ loadKg: 90, rir: 1.5, effectiveReps: 6, kg: 108 });
+  expect(set).toEqual({ loadKg: 90, rir: 1.5, effectiveReps: 5.5, kg: 9000 / 86.25 });
   expect(estimateDailyCondition1Rm(null, {
     topSetLoadKg: 90, topSetReps: 4, topSetRpe: 8.5,
-  }).oneRmKg).toBe(set?.kg);
+  }).oneRmKg).toBe(104.3);
   expect(estimateInolSetRm(90, 4)?.effectiveReps).toBe(4);
   expect(estimateInolSetRm(0, 4, 8)).toBeNull();
 });
@@ -191,4 +191,16 @@ it('distinguishes intensity tiers, transitions and phase-specific residuals', ()
   });
   expect(budget.effectiveCap).toBe(2.16);
   expect(budget.accessoryResidual).toBe(0.31);
+});
+
+it('uses RPE for daily intensity regardless of load and keeps global load-based', () => {
+  for (const addedLoadKg of [0, 60]) {
+    const result = evaluateSetDualInol({
+      reps: 8, rpe: 10, addedLoadKg, daily1RmKg: 90, global1RmKg: 100,
+    });
+    expect(result.daily.intensityPct).toBe(80);
+    expect(result.daily.inol).toBeCloseTo(8 / 20);
+    expect(result.global.intensityPct).toBe(addedLoadKg ? 60 : 80);
+  }
+  expect(estimateInolSetRm(60, 8, 10)?.kg).toBeCloseTo(75);
 });

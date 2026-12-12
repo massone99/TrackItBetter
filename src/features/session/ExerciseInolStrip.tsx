@@ -128,7 +128,21 @@ export function ExerciseInolStrip({
   const referenceKg = mode === 'daily' ? dailyEst.oneRmKg : global1Rm;
   const modeLabel = t(mode === 'daily' ? 'inol.modeDailyShort' : 'inol.modeGlobalShort');
   const activeSummary = mode === 'daily' ? summaryDaily : summaryGlobal;
-  if (completedSets.length === 0) return null;
+  if (completedSets.length === 0) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => router.push('/inol' as never)}
+        style={[styles.strip, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}
+      >
+        <View style={styles.stripTop}>
+          <Text style={[styles.monoTitle, { color: palette.text }]}>{t('inol.hubTitle')}</Text>
+          <Icon name="chevron-forward" size={16} color={palette.textMuted} />
+        </View>
+        <Body>{t('inol.waitForReps')}</Body>
+      </Pressable>
+    );
+  }
 
   const limits = sessionPmlLimits(activeSummary.meanIntensityPct, settings.scaleStyle);
   const scores = currentList.filter((item) => item.counted).map((item) => item.inol);
