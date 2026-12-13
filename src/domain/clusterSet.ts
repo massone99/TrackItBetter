@@ -193,3 +193,40 @@ export function formatClusterWithTotal(
   const unit = mode === 'time' ? 's' : '';
   return `${displayTotal}${unit} (${formatClusterNotation(cluster, mode)})`;
 }
+
+/** Extracts per-mini-set numeric values (preferring logged values when present, else planned targets). */
+export function clusterMiniSetValues(
+  cluster: ClusterSetData,
+  mode: 'reps' | 'time' = 'reps',
+  prefer: 'logged' | 'target' = 'logged',
+): number[] {
+  return cluster.miniSets.map((m) => {
+    if (mode === 'time') {
+      const val = prefer === 'target' ? (m.targetDurationSec ?? m.durationSec ?? 0) : (m.durationSec ?? m.targetDurationSec ?? 0);
+      return Math.max(0, Math.round(val));
+    }
+    const val = prefer === 'target' ? (m.targetReps ?? m.reps ?? 0) : (m.reps ?? m.targetReps ?? 0);
+    return Math.max(0, Math.round(val));
+  });
+}
+
+/**
+ * Clones a cluster set as a fresh, pending prescription (clears completedAtMs and logged values,
+ * keeps targets and intraRestSec). Useful when repeating a workout or applying a progression.
+ */
+export function resetClusterForNextSet(
+  cluster: ClusterSetData,
+  mode: 'reps' | 'time' = 'reps',
+): ClusterSetData {
+  return {
+    intraRestSec: Math.max(0, Math.round(cluster.intraRestSec)),
+    miniSets: cluster.miniSets.map((m) => {
+      if (mode === 'time') {
+        const target = Math.max(1, Math.round(m.targetDurationSec ?? m.durationSec ?? 10));
+        return { targetReps: null, reps: null, targetDurationSec: target, durationSec: null, completedAtMs: null };
+      }
+      const target = Math.max(1, Math.round(m.targetReps ?? m.reps ?? 2));
+      return { targetReps: target, reps: null, targetDurationSec: null, durationSec: null, completedAtMs: null };
+    }),
+  };
+}

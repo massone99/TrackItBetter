@@ -7,6 +7,7 @@ import { compareWithLast } from '../../domain/lastTime';
 import { formatRpe } from '../../domain/rpe';
 import { aggregatePairs, completedSetCount, groupSets } from '../../domain/setPairs';
 import { evaluateExerciseRule, type ExerciseProgressionRule } from '../../domain/progressionMethods';
+import { extractActionableClusterPlan, type ActionableClusterPlan } from '../../domain/clusterProgression';
 import { formatRuleSuggestion } from '../progressions/ruleText';
 import type { RecordKind, SameLoadRecord, VolumeRecord } from '../analytics/records';
 import { openExercisePage } from '../exercises/openExercise';
@@ -27,7 +28,7 @@ import { WorkoutNote } from './WorkoutNote';
 import { ExerciseNoteBlock } from './ExerciseNoteBlock';
 import { ExerciseTimeGoals } from './ExerciseTimeGoals';
 import type { ExerciseGoalProgress } from '../dailyGoals/repository';
-import { clusterTargetDurationSec, clusterTargetReps, clusterTotalDurationSec, clusterTotalReps, type ClusterSetData } from '../../domain/clusterSet';
+import { clusterTargetDurationSec, clusterTargetReps, clusterTotalDurationSec, clusterTotalReps, formatClusterWithTotal, type ClusterSetData } from '../../domain/clusterSet';
 import { ClusterSetInline } from './ClusterSetInline';
 import { LedgerActiveRow, LedgerDoneRow, LedgerHeader, LedgerUpcomingRow } from './LedgerSet';
 import { BandsStrip, DetailsToggle, MeasureBox, PreviousSetBox, RatingCells, WorkOutput, gaugeMax, type RatingCell } from './ActiveSetParts';
@@ -57,7 +58,7 @@ const BANDS_FOLDED_KEY = 'workout.bandsFolded';
 const ADD_SLOP = { top: spacing.sm, bottom: spacing.sm, left: spacing.sm, right: 0 };
 const ADD_MORE_SLOP = { top: spacing.sm, bottom: spacing.sm, left: 0, right: spacing.md };
 
-export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCollapsed, previous, hold = null, holdModeFor, onHoldMode, onChange, onSetValue, onClusterChange, onComplete, onStartHold, onFinishHold, onAddSet, onAddCopies, showRatings = readBooleanPreference(SET_RATINGS_KEY, true), onAddWarmup, onCopyAllLast, onSetOptions, onUncomplete, onRemoveSet, onSwiped, showRpe, onRpe, onOptions, onToggleWarmup, setRecords = NO_RECORDS, volumeRecords = [], sameLoadRecords = [], onEntryNote, timeGoals = null, supersetLabel = null, emomLabel: emomBadgeLabel, defaultRest = 0, onFormRating, onRomRating, onNote, focus = false, nowLabel = null, figure = null, editDone = false, typeDone = false, compare = true, apparatusLabel = null, firstTimeLabel, describeBands, compareBands, renderBandsEditor, fixedAction = false, onSetExpanded, liveLayout, onOpenExerciseNote, wrapSetEditor, exerciseNavigation, footerAction = false, progressionRule = null }: {
+export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCollapsed, previous, hold = null, holdModeFor, onHoldMode, onChange, onSetValue, onClusterChange, onApplyClusterSuggestion, onComplete, onStartHold, onFinishHold, onAddSet, onAddCopies, showRatings = readBooleanPreference(SET_RATINGS_KEY, true), onAddWarmup, onCopyAllLast, onSetOptions, onUncomplete, onRemoveSet, onSwiped, showRpe, onRpe, onOptions, onToggleWarmup, setRecords = NO_RECORDS, volumeRecords = [], sameLoadRecords = [], onEntryNote, timeGoals = null, supersetLabel = null, emomLabel: emomBadgeLabel, defaultRest = 0, onFormRating, onRomRating, onNote, focus = false, nowLabel = null, figure = null, editDone = false, typeDone = false, compare = true, apparatusLabel = null, firstTimeLabel, describeBands, compareBands, renderBandsEditor, fixedAction = false, onSetExpanded, liveLayout, onOpenExerciseNote, wrapSetEditor, exerciseNavigation, footerAction = false, progressionRule = null }: {
   /** One-at-a-time mode: the screen's footer logs the set to do, so the editor drops its own button. */
   footerAction?: boolean;
   handle?: ReactNode;
@@ -80,6 +81,8 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
   onChange: (set: SessionSet, field: 'reps' | 'durationSec' | 'distanceM' | 'addedLoadKg', delta: number) => Promise<void>;
   onSetValue: (set: SessionSet, field: 'reps' | 'durationSec' | 'distanceM' | 'addedLoadKg', value: number) => void;
   onClusterChange?: (set: SessionSet, cluster: ClusterSetData, completedAll: boolean) => void;
+  /** Applies an actionable cluster progression suggestion to open working sets. */
+  onApplyClusterSuggestion?: (plan: ActionableClusterPlan) => void;
   onComplete: (set: SessionSet) => void;
   onStartHold?: (set: SessionSet) => void;
   onFinishHold?: () => void;
@@ -203,9 +206,12 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
           rpe: set.rpe ?? null,
           restSec: set.restSec ?? null,
           assisted: (set.bands?.length ?? 0) > 0,
+          cluster: set.cluster ?? null,
         })),
       })
     : null;
+  const hasOpenWorkingSet = exercise.sets.some((set) => set.kind === 'working' && !set.completedAt);
+  const actionableCluster = hasOpenWorkingSet ? extractActionableClusterPlan(nextStep) : null;
   const previousAmounts = previousRuleSets.flatMap((set) => {
     const amount = timed ? set.durationSec : set.reps;
     return amount != null && Number.isFinite(amount) && amount > 0
@@ -1276,6 +1282,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
           date={previous.workoutStartedAt.toLocaleDateString(i18n.language, { weekday: 'short', day: 'numeric', month: 'short' })}
           detail={previousText ?? ''}
           nextStep={liveLayout === 'standalone' ? null : nextStep}
+          onApplyClusterSuggestion={hasOpenWorkingSet ? onApplyClusterSuggestion : undefined}
         />
       ) : null}
 
@@ -1374,9 +1381,20 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
               </View>
               {previousText ? <Text style={[styles.liveLastValue, { color: palette.text }]}>{previousText}</Text> : null}
               {formattedStep ? (
-                <Text style={[styles.liveLastProgression, { color: formattedStep.tone === 'warning' ? palette.warning : palette.accentStrong }]}>
-                  {formattedStep.text}
-                </Text>
+                <View style={styles.liveStepRow}>
+                  <Text style={[styles.liveLastProgression, styles.liveStepText, { color: formattedStep.tone === 'warning' ? palette.warning : palette.accentStrong }]}>
+                    {formattedStep.text}
+                  </Text>
+                  {actionableCluster && onApplyClusterSuggestion ? (
+                    <ActionButton
+                      compact
+                      secondary
+                      icon="sparkles-outline"
+                      label={t('cluster.applySuggestion')}
+                      onPress={() => onApplyClusterSuggestion(actionableCluster)}
+                    />
+                  ) : null}
+                </View>
               ) : null}
               {progression ? <Text style={[styles.liveLastProgression, { color: palette.accentStrong }]}>{progression}</Text> : null}
             </View>
@@ -1567,7 +1585,7 @@ export function describePrevious(sets: PreviousPerformance['sets'], metric: stri
   const summarize = (rows: PreviousPerformance['sets']) => {
     const runs: { value: string; count: number }[] = [];
     for (const set of rows) {
-      const value = compact && (metric === 'reps' || metric === 'reps_load')
+      const value = compact && !set.cluster && (metric === 'reps' || metric === 'reps_load')
         ? String(set.reps ?? 0)
         : describePreviousSet(set, metric);
       const last = runs.at(-1);
@@ -1591,11 +1609,14 @@ export function describePrevious(sets: PreviousPerformance['sets'], metric: stri
 
 
 export function describePreviousSet(set: PreviousPerformance['sets'][number], metric: string): string {
-  const base = metric === 'time' || metric === 'time_load'
-    ? `${set.durationSec ?? 0}s`
-    : metric === 'distance'
-      ? `${formatNumber(set.distanceM ?? 0)}m`
-      : String(set.reps ?? 0);
+  const timed = metric === 'time' || metric === 'time_load';
+  const base = set.cluster
+    ? formatClusterWithTotal(set.cluster, timed ? 'time' : 'reps')
+    : timed
+      ? `${set.durationSec ?? 0}s`
+      : metric === 'distance'
+        ? `${formatNumber(set.distanceM ?? 0)}m`
+        : String(set.reps ?? 0);
   const loaded = metric === 'reps_load' || metric === 'time_load';
   const withLoad = !loaded || set.addedLoadKg === 0 ? base : `${base} ${formatLoad(set.addedLoadKg)}`;
   return set.rpe !== null ? `${withLoad} (RPE ${formatRpe(set.rpe)})` : withLoad;
@@ -1650,6 +1671,8 @@ const baseStyles = StyleSheet.create({
   liveLastLabel: { flexShrink: 1 },
   liveLastValue: { fontFamily: fonts.body, fontSize: 15, lineHeight: 22 },
   liveLastProgression: { fontFamily: fonts.semibold, fontSize: 13 },
+  liveStepRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  liveStepText: { flexGrow: 1, flexShrink: 1, flexBasis: 160 },
   liveCopy: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 12 },
   liveCopyText: { fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 0.7, textTransform: 'uppercase' },
   liveAddRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, borderTopWidth: 1 },

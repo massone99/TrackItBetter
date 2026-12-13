@@ -1,9 +1,16 @@
+import {
+  CLUSTER_RULE_DEFAULTS,
+  evaluateClusterStrategy,
+  suggestClusterNextStep,
+  type ClusterSuggestion,
+} from './clusterProgression';
+import type { ClusterSetData } from './clusterSet';
 import { suggestNextStep, type NextStepInput, type NextStepSuggestion, type ProgressionSet } from './progression';
 
-export type ProgressionFamily = 'intra' | 'inter' | 'complex';
-export const PROGRESSION_FAMILIES: readonly ProgressionFamily[] = ['intra', 'inter', 'complex'];
+export type ProgressionFamily = 'intra' | 'inter' | 'cluster' | 'complex';
+export const PROGRESSION_FAMILIES: readonly ProgressionFamily[] = ['intra', 'inter', 'cluster', 'complex'];
 
-/** All 21 bodyweight progression methods organized across intra-exercise, inter-exercise, and periodization families. */
+/** All 25 bodyweight & cluster progression methods organized across intra-exercise, inter-exercise, cluster, and periodization families. */
 export type ProgressionMethodId =
   // Simple Intra-Exercise (9)
   | 'linear_load'
@@ -24,6 +31,11 @@ export type ProgressionMethodId =
   | 'sets_and_density'
   | 'hybrid_sets'
   | 'simple_hybrid'
+  // Cluster Strategies (4)
+  | 'cluster_reps'
+  | 'cluster_density'
+  | 'cluster_mini_sets'
+  | 'cluster_load'
   // Complex / Periodization (4)
   | 'accumulation_intensification'
   | 'light_heavy'
@@ -40,7 +52,10 @@ export type RuleParamKey =
   | 'minRestSec'
   | 'restPauseSec'
   | 'eccentricSec'
-  | 'hybridReps';
+  | 'hybridReps'
+  | 'intraRestStepSec'
+  | 'minIntraRestSec'
+  | 'maxMiniSets';
 
 export interface ProgressionMethodMeta {
   id: ProgressionMethodId;
@@ -69,6 +84,11 @@ export const PROGRESSION_METHODS: readonly ProgressionMethodMeta[] = [
   { id: 'sets_and_density', family: 'inter', params: ['maxSets', 'restStepSec', 'minRestSec'] },
   { id: 'hybrid_sets', family: 'inter', params: ['hybridReps'] },
   { id: 'simple_hybrid', family: 'inter', params: ['hybridReps'] },
+  // Cluster strategies
+  { id: 'cluster_reps', family: 'cluster', params: ['repStep', 'secStep'] },
+  { id: 'cluster_density', family: 'cluster', params: ['intraRestStepSec', 'minIntraRestSec'] },
+  { id: 'cluster_mini_sets', family: 'cluster', params: ['maxMiniSets'] },
+  { id: 'cluster_load', family: 'cluster', params: ['loadStepKg'] },
   // Complex / Periodization
   { id: 'accumulation_intensification', family: 'complex', params: [] },
   { id: 'light_heavy', family: 'complex', params: [] },
@@ -93,6 +113,9 @@ export interface ExerciseProgressionRule {
   restPauseSec?: number;
   eccentricSec?: number;
   hybridReps?: number;
+  intraRestStepSec?: number;
+  minIntraRestSec?: number;
+  maxMiniSets?: number;
   /** Minimum average form rating (1–5) required before progressing; null/undefined uses default guard. */
   minForm?: number | null;
   /** Maximum average RPE (6–10) allowed before progressing; null/undefined uses default guard. */
@@ -114,6 +137,9 @@ export const RULE_DEFAULTS = {
   restPauseSec: 15,
   eccentricSec: 7,
   hybridReps: 1,
+  intraRestStepSec: CLUSTER_RULE_DEFAULTS.intraRestStepSec,
+  minIntraRestSec: CLUSTER_RULE_DEFAULTS.minIntraRestSec,
+  maxMiniSets: CLUSTER_RULE_DEFAULTS.maxMiniSets,
 } as const;
 
 const NOTE_MAX = 200;
@@ -153,6 +179,12 @@ export function sanitizeExerciseRule(raw: unknown): ExerciseProgressionRule | nu
   if (eccentricSec !== undefined) rule.eccentricSec = eccentricSec;
   const hybridReps = clampNum(obj.hybridReps, 1, 5, 1);
   if (hybridReps !== undefined) rule.hybridReps = hybridReps;
+  const intraRestStepSec = clampNum(obj.intraRestStepSec, 1, 30, 1);
+  if (intraRestStepSec !== undefined) rule.intraRestStepSec = intraRestStepSec;
+  const minIntraRestSec = clampNum(obj.minIntraRestSec, 3, 60, 1);
+  if (minIntraRestSec !== undefined) rule.minIntraRestSec = minIntraRestSec;
+  const maxMiniSets = clampNum(obj.maxMiniSets, 2, 10, 1);
+  if (maxMiniSets !== undefined) rule.maxMiniSets = maxMiniSets;
   const minForm = obj.minForm === null ? null : clampNum(obj.minForm, 1, 5, 0.5);
   if (minForm !== undefined && minForm !== null) rule.minForm = minForm;
   const maxRpe = obj.maxRpe === null ? null : clampNum(obj.maxRpe, 6, 10, 0.5);
@@ -173,6 +205,7 @@ export function isCustomRule(rule: ExerciseProgressionRule | null | undefined): 
 export interface ExerciseRuleSet extends ProgressionSet {
   restSec?: number | null;
   tempo?: string | null;
+  cluster?: ClusterSetData | null;
 }
 
 export interface ExerciseRuleInput extends Omit<NextStepInput, 'sets'> {
@@ -183,6 +216,7 @@ export interface ExerciseRuleInput extends Omit<NextStepInput, 'sets'> {
 
 export type ExerciseRuleSuggestion =
   | NextStepSuggestion
+  | ClusterSuggestion
   | { kind: 'add_load'; nextLoadKg: number; stepKg: number; bridge: boolean }
   | { kind: 'last_set_ready'; scheme: number[]; unit: 'reps' | 'seconds'; margin: number }
   | { kind: 'last_set_aim'; targetLast: number; unit: 'reps' | 'seconds'; margin: number }
@@ -234,6 +268,17 @@ export function evaluateExerciseRule(
   }
 
   if (!rule || rule.method === 'auto') {
+    const hasCluster = input.sets.some((set) => Boolean(set.cluster && set.cluster.miniSets.length > 0));
+    if (hasCluster) {
+      if (input.eligible && input.nextExerciseName) {
+        return { kind: 'advance_hybrid', nextExerciseName: input.nextExerciseName };
+      }
+      if (input.sets.some((set) => set.assisted) && (input.eligible || avgRpe === null || avgRpe <= 8)) {
+        return { kind: 'less_assistance' };
+      }
+      const clusterSuggestion = suggestClusterNextStep({ metric: input.metric, sets: input.sets });
+      if (clusterSuggestion) return clusterSuggestion;
+    }
     return suggestNextStep(input);
   }
 
@@ -323,6 +368,11 @@ export function evaluateExerciseRule(
       return { kind: 'hybrid_bridge', reps: rule.hybridReps ?? RULE_DEFAULTS.hybridReps, simple: false, nextExerciseName: input.nextExerciseName ?? null };
     case 'simple_hybrid':
       return { kind: 'hybrid_bridge', reps: rule.hybridReps ?? RULE_DEFAULTS.hybridReps, simple: true, nextExerciseName: input.nextExerciseName ?? null };
+    case 'cluster_reps':
+    case 'cluster_density':
+    case 'cluster_mini_sets':
+    case 'cluster_load':
+      return evaluateClusterStrategy(rule.method, rule, { metric: input.metric, sets: input.sets });
     case 'frequency':
     case 'momentum_rom':
     case 'variation':

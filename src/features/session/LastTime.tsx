@@ -4,8 +4,9 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import type { LastTimeComparison, Pairing } from '../../domain/lastTime';
 import type { ExerciseRuleSuggestion } from '../../domain/progressionMethods';
+import { extractActionableClusterPlan, type ActionableClusterPlan } from '../../domain/clusterProgression';
 import { formatRuleSuggestion } from '../progressions/ruleText';
-import { Icon, Label, tapFeedback, Text } from '../../shared/components/ui';
+import { ActionButton, Icon, Label, tapFeedback, Text } from '../../shared/components/ui';
 import { readBooleanPreference, writePreference } from '../../shared/settings/preferences';
 import { useTheme } from '../../shared/theme/ThemeProvider';
 import { fonts } from '../../shared/theme/typography';
@@ -21,7 +22,7 @@ import { radii } from '../../shared/theme/tokens';
  */
 const LAST_TIME_OPEN_KEY = 'workout.lastTime.open';
 
-export function LastTimeStrip({ comparison, metric, date, detail, nextStep }: {
+export function LastTimeStrip({ comparison, metric, date, detail, nextStep, onApplyClusterSuggestion }: {
   comparison: LastTimeComparison;
   /** The exercise's metric, which names the total (reps, time or metres). */
   metric: string;
@@ -31,6 +32,8 @@ export function LastTimeStrip({ comparison, metric, date, detail, nextStep }: {
   detail: string;
   /** Optional next-session progression cue derived from the exercise's rule and last time's sets. */
   nextStep?: ExerciseRuleSuggestion | null;
+  /** Applies an actionable cluster progression suggestion to open working sets. */
+  onApplyClusterSuggestion?: (plan: ActionableClusterPlan) => void;
 }) {
   const { t } = useTranslation();
   const { palette } = useTheme();
@@ -40,6 +43,7 @@ export function LastTimeStrip({ comparison, metric, date, detail, nextStep }: {
   const [body, setBody] = useState(() => readBooleanPreference(LAST_TIME_OPEN_KEY, false));
   const toggleBody = (value: boolean) => { setBody(value); writePreference(LAST_TIME_OPEN_KEY, String(value)); };
   const formattedStep = formatRuleSuggestion(nextStep, t);
+  const actionableCluster = extractActionableClusterPlan(nextStep);
   const { total, rest, form, rom, rpe, assist, assistUnknown, assistOrder, improved, worse } = comparison;
   const totalLabel = metric === 'time' || metric === 'time_load' ? t('lastTime.totalTime') : metric === 'distance' ? t('lastTime.totalMeters') : t('lastTime.totalReps');
   const cells: { key: string; label: string; pairing: Pairing; trend: 'up' | 'down' | null; delta: string | null; format: (value: number) => string }[] = [];
@@ -114,9 +118,20 @@ export function LastTimeStrip({ comparison, metric, date, detail, nextStep }: {
       {assistUnknown ? <Label style={styles.detail}>{t('lastTime.assistUnknown')}</Label> : null}
       {open ? <Label style={styles.detail}>{detail}</Label> : null}
       {formattedStep ? (
-        <Label style={[styles.detail, { color: formattedStep.tone === 'warning' ? palette.warning : palette.accentStrong }]}>
-          {formattedStep.text}
-        </Label>
+        <View style={styles.stepRow}>
+          <Label style={[styles.detail, styles.stepLabel, { color: formattedStep.tone === 'warning' ? palette.warning : palette.accentStrong }]}>
+            {formattedStep.text}
+          </Label>
+          {actionableCluster && onApplyClusterSuggestion ? (
+            <ActionButton
+              compact
+              secondary
+              icon="sparkles-outline"
+              label={t('cluster.applySuggestion')}
+              onPress={() => onApplyClusterSuggestion(actionableCluster)}
+            />
+          ) : null}
+        </View>
       ) : null}
         </>
       ) : null}
@@ -192,6 +207,8 @@ const baseStyles = StyleSheet.create({
   delta: { fontFamily: fonts.semibold, fontSize: 12, fontVariant: ['tabular-nums'] },
   last: { fontFamily: fonts.medium, fontSize: 12, fontVariant: ['tabular-nums'] },
   detail: { marginTop: 2 },
+  stepRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 4 },
+  stepLabel: { flexGrow: 1, flexShrink: 1, flexBasis: 160 },
   formRow: { flexDirection: 'row', alignItems: 'flex-start' },
   formLabel: { minWidth: 40, minHeight: 36, paddingRight: 4, alignItems: 'center', justifyContent: 'center' },
   formLabelText: { fontFamily: fonts.semibold, fontSize: 12 },

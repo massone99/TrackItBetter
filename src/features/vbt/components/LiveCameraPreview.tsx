@@ -39,6 +39,10 @@ export interface LiveCameraPreviewProps {
   statusLabel?: string | null;
   statusReady?: boolean;
   phaseLabel?: string | null;
+  gestureHint?: string | null;
+  gestureActiveLabel?: string | null;
+  gestureProgress?: number;
+  countdownSec?: number | null;
   calibOverlayMode?: 'none' | 'line' | 'plate';
   p1?: CalibrationPoint;
   p2?: CalibrationPoint;
@@ -58,6 +62,10 @@ export function LiveCameraPreview({
   statusLabel = null,
   statusReady = false,
   phaseLabel = null,
+  gestureHint = null,
+  gestureActiveLabel = null,
+  gestureProgress = 0,
+  countdownSec = null,
   calibOverlayMode = 'none',
   p1,
   p2,
@@ -207,6 +215,36 @@ export function LiveCameraPreview({
           ) : null}
         </View>
       ) : null}
+      {countdownSec !== null && countdownSec > 0 ? (
+        <View style={[styles.countdownBadge, { backgroundColor: palette.mediaScrim, borderColor: palette.accent }]} pointerEvents="none">
+          <Text style={[styles.countdownText, { color: palette.onMedia }]}>{countdownSec}</Text>
+        </View>
+      ) : null}
+
+      {gestureActiveLabel || gestureHint ? (
+        <View style={styles.hudBottom} pointerEvents="none">
+          {gestureActiveLabel && gestureProgress > 0 ? (
+            <View style={[styles.gestureCard, { backgroundColor: palette.surface, borderColor: palette.accent }]}>
+              <Text style={[styles.badgeText, { color: palette.accentStrong }]}>{gestureActiveLabel}</Text>
+              <View style={[styles.gestureTrack, { backgroundColor: palette.surfaceMuted }]}>
+                <View
+                  style={[
+                    styles.gestureFill,
+                    {
+                      width: `${Math.min(100, Math.max(4, Math.round(gestureProgress * 100)))}%`,
+                      backgroundColor: palette.accent,
+                    },
+                  ]}
+                />
+              </View>
+            </View>
+          ) : gestureHint ? (
+            <View style={[styles.badge, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+              <Text style={[styles.badgeText, { color: palette.textMuted }]}>{gestureHint}</Text>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -244,5 +282,45 @@ const styles = StyleSheet.create({
   },
   transparentCanvas: {
     backgroundColor: 'transparent',
+  },
+  hudBottom: {
+    position: 'absolute',
+    bottom: 10,
+    left: 10,
+    right: 10,
+    alignItems: 'center',
+  },
+  gestureCard: {
+    width: '100%',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radii.control,
+    borderWidth: 1,
+    gap: 6,
+  },
+  gestureTrack: {
+    width: '100%',
+    height: 6,
+    borderRadius: radii.control,
+    overflow: 'hidden',
+  },
+  gestureFill: {
+    height: '100%',
+  },
+  countdownBadge: {
+    position: 'absolute',
+    minWidth: 88,
+    minHeight: 88,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: radii.control,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  countdownText: {
+    fontFamily: fonts.display,
+    fontSize: 48,
+    fontVariant: ['tabular-nums'],
   },
 });

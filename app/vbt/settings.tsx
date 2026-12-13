@@ -8,10 +8,17 @@ import {
   type FilterMethod,
   type TrackingTarget,
   type VbtArchetype,
+  type VbtGesturePreset,
+  type VbtHandGestureConfig,
 } from '../../src/domain/vbt';
 import type { Exercise } from '../../src/db/schema';
 import { listExercises } from '../../src/features/exercises/repository';
-import { readVbtFastMode, writeVbtFastMode } from '../../src/features/vbt/preferences';
+import {
+  readVbtFastMode,
+  readVbtGestureConfig,
+  writeVbtFastMode,
+  writeVbtGestureConfig,
+} from '../../src/features/vbt/preferences';
 import {
   deleteCalibrationPreset,
   getVbtExerciseConfig,
@@ -44,6 +51,9 @@ import { MIN_TOUCH_TARGET } from '../../src/shared/theme/tokens';
 import { useScaledStyles } from '../../src/shared/theme/useScaledStyles';
 
 const ARCHETYPES: VbtArchetype[] = ['pull_up', 'dip', 'push_up', 'squat', 'bench_press', 'deadlift', 'custom_vertical'];
+const GESTURE_PRESETS: readonly VbtGesturePreset[] = ['one_hand_toggle', 'raise_and_cross', 'wave_toggle'];
+const HOLD_DURATION_CHOICES = [800, 1200, 1800] as const;
+const START_DELAY_CHOICES = [0, 2, 3, 5] as const;
 
 export default function VbtSettingsScreen() {
   const styles = useScaledStyles(baseStyles);
@@ -53,8 +63,17 @@ export default function VbtSettingsScreen() {
   const [presets, setPresets] = useState<VbtCalibrationPreset[]>([]);
   const [search, setSearch] = useState('');
   const [fastMode, setFastMode] = useState(readVbtFastMode);
+  const [gestureConfig, setGestureConfig] = useState<VbtHandGestureConfig>(readVbtGestureConfig);
   const [editing, setEditing] = useState<{ exercise: Exercise; config: StoredVbtExerciseConfig } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+
+  const updateGestureConfig = (patch: Partial<VbtHandGestureConfig>) => {
+    setGestureConfig((current) => {
+      const next = { ...current, ...patch };
+      writeVbtGestureConfig(next);
+      return next;
+    });
+  };
 
   const load = useCallback(async () => {
     const [allEx, allCfg, allPresets] = await Promise.all([
@@ -115,6 +134,59 @@ export default function VbtSettingsScreen() {
             writeVbtFastMode(val);
           }}
         />
+      </Card>
+
+      <Card style={styles.cardGap}>
+        <SwitchRow
+          title={t('vbt.gestures.title')}
+          subtitle={t('vbt.gestures.sheetBody')}
+          value={gestureConfig.enabled}
+          onChange={(enabled) => updateGestureConfig({ enabled })}
+        />
+        {gestureConfig.enabled ? (
+          <>
+            <Label>{t('vbt.gestures.presetLabel')}</Label>
+            <View style={styles.chipWrap}>
+              {GESTURE_PRESETS.map((preset) => (
+                <Chip
+                  key={preset}
+                  label={t(`vbt.gestures.presets.${preset}.name`)}
+                  selected={gestureConfig.preset === preset}
+                  onPress={() => updateGestureConfig({ preset })}
+                />
+              ))}
+            </View>
+            <Body>{t(`vbt.gestures.presets.${gestureConfig.preset}.desc`)}</Body>
+
+            {gestureConfig.preset !== 'wave_toggle' ? (
+              <>
+                <Label>{t('vbt.gestures.holdDurationLabel')}</Label>
+                <View style={styles.chipWrap}>
+                  {HOLD_DURATION_CHOICES.map((ms) => (
+                    <Chip
+                      key={ms}
+                      label={`${(ms / 1000).toFixed(1)} s`}
+                      selected={gestureConfig.holdDurationMs === ms}
+                      onPress={() => updateGestureConfig({ holdDurationMs: ms })}
+                    />
+                  ))}
+                </View>
+              </>
+            ) : null}
+
+            <Label>{t('vbt.gestures.startDelayLabel')}</Label>
+            <View style={styles.chipWrap}>
+              {START_DELAY_CHOICES.map((sec) => (
+                <Chip
+                  key={sec}
+                  label={sec === 0 ? t('vbt.gestures.instant') : `${sec} s`}
+                  selected={gestureConfig.startDelaySec === sec}
+                  onPress={() => updateGestureConfig({ startDelaySec: sec })}
+                />
+              ))}
+            </View>
+          </>
+        ) : null}
       </Card>
 
       {presets.length > 0 ? (
@@ -308,6 +380,7 @@ export default function VbtSettingsScreen() {
 }
 
 const baseStyles = StyleSheet.create({
+  cardGap: { gap: 12 },
   searchField: { minHeight: MIN_TOUCH_TARGET },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   numGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

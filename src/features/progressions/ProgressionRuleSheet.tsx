@@ -269,6 +269,43 @@ export function ProgressionRuleSheet({ visible, exerciseName, metric, initialRul
               onChange={(value) => patch({ hybridReps: Math.max(1, Math.round(value)) })}
             />
           ) : null}
+          {hasParam('intraRestStepSec') ? (
+            <Stepper
+              layout="row"
+              label={t('progRules.params.intraRestStepSec')}
+              value={draft.intraRestStepSec ?? RULE_DEFAULTS.intraRestStepSec}
+              display={`−${draft.intraRestStepSec ?? RULE_DEFAULTS.intraRestStepSec} s`}
+              step={5}
+              min={1}
+              max={30}
+              editable
+              onChange={(value) => patch({ intraRestStepSec: Math.max(1, Math.min(30, Math.round(value))) })}
+            />
+          ) : null}
+          {hasParam('minIntraRestSec') ? (
+            <Stepper
+              layout="row"
+              label={t('progRules.params.minIntraRestSec')}
+              value={draft.minIntraRestSec ?? RULE_DEFAULTS.minIntraRestSec}
+              display={`${draft.minIntraRestSec ?? RULE_DEFAULTS.minIntraRestSec} s`}
+              step={5}
+              min={3}
+              max={60}
+              editable
+              onChange={(value) => patch({ minIntraRestSec: Math.max(3, Math.min(60, Math.round(value))) })}
+            />
+          ) : null}
+          {hasParam('maxMiniSets') ? (
+            <Stepper
+              layout="row"
+              label={t('progRules.params.maxMiniSets')}
+              value={draft.maxMiniSets ?? RULE_DEFAULTS.maxMiniSets}
+              min={2}
+              max={10}
+              editable
+              onChange={(value) => patch({ maxMiniSets: Math.max(2, Math.min(10, Math.round(value))) })}
+            />
+          ) : null}
         </View>
       ) : null}
 

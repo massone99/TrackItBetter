@@ -13,7 +13,7 @@ import { SET_RATINGS_KEY, readBooleanPreference } from '../../shared/settings/pr
 import { ScaleRow } from './ScaleRow';
 import { describePreviousSet } from './ExerciseCard';
 import { formatClusterNotation } from '../../domain/clusterSet';
-import { ClusterSetupSheet } from './ClusterSetupSheet';
+import { ClusterSetupSheet, type ClusterSuggestionOption } from './ClusterSetupSheet';
 import { removeSetWithUndo, setSetFormRating, setSetRomRating, updateSetCluster, updateSetNote, updateSetRpe, type PreviousSetValues, type RemovedRows, type SessionExercise, type SessionSet } from './repository';
 import { WorkoutNote } from './WorkoutNote';
 import { SetBandsField } from '../equipment/SetBandsField';
@@ -24,7 +24,7 @@ import { bandsById, describeSetBands, useEquipment } from '../equipment/useEquip
  * note, video, pose analysis, L/R pair and removal. The live-only parts (hold timer mode, done
  * without the timer, copy last time) show when their handlers are given.
  */
-export function SetSheet({ initialView, exercise, set, holdMode, onHoldMode, onClose, onChanged, onRemoved, onCompleteManually, lastTime, onCopyLast, onPair, onOpenNote, onToggleWarmup }: {
+export function SetSheet({ initialView, exercise, set, holdMode, onHoldMode, onClose, onChanged, onRemoved, onCompleteManually, lastTime, onCopyLast, onPair, onOpenNote, onToggleWarmup, clusterSuggestion }: {
   /** Opens straight on the set's bands or its note. */
   initialView?: 'bands' | 'note' | 'rest';
   exercise: SessionExercise;
@@ -44,6 +44,8 @@ export function SetSheet({ initialView, exercise, set, holdMode, onHoldMode, onC
   onCopyLast?: (values: PreviousSetValues) => void;
   /** Splits the set into left and right, or edits its pair (a finished workout). */
   onPair?: () => void;
+  /** Optional auto-suggested cluster progression from the exercise's previous session. */
+  clusterSuggestion?: ClusterSuggestionOption | null;
 }) {
   const { t } = useTranslation();
   const [note, setNote] = useState(set.note ?? '');
@@ -235,9 +237,11 @@ export function SetSheet({ initialView, exercise, set, holdMode, onHoldMode, onC
         ? <ActionButton label={t('common.cancel')} secondary onPress={() => setConfirming(false)} />
         : <ActionButton label={t('logger.done')} onPress={close} />}
       <ClusterSetupSheet
+        key={`${set.id}-${clusterOpen ? 'open' : 'closed'}`}
         visible={clusterOpen}
         initial={set.cluster ?? null}
         mode={timed ? 'time' : 'reps'}
+        suggestion={clusterSuggestion ?? null}
         onClose={() => setClusterOpen(false)}
         onSave={(next) => {
           setClusterOpen(false);

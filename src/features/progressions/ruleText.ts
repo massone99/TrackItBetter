@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next';
+import { formatClusterNotation } from '../../domain/clusterSet';
 import { formatNextStepScheme } from '../../domain/progression';
 import {
   isCustomRule,
@@ -18,12 +19,18 @@ export function ruleSummary(rule: ExerciseProgressionRule | null | undefined, me
     switch (rule.method) {
       case 'linear_load':
       case 'weight_bridge':
+      case 'cluster_load':
         return `+${formatNumber(rule.loadStepKg ?? RULE_DEFAULTS.loadStepKg)} kg`;
       case 'linear_reps':
       case 'rep_addition':
+      case 'cluster_reps':
         return isTimed(metric)
           ? `+${rule.secStep ?? RULE_DEFAULTS.secStep} s`
           : `+${rule.repStep ?? RULE_DEFAULTS.repStep}`;
+      case 'cluster_density':
+        return `−${rule.intraRestStepSec ?? RULE_DEFAULTS.intraRestStepSec} s`;
+      case 'cluster_mini_sets':
+        return `≤ ${rule.maxMiniSets ?? RULE_DEFAULTS.maxMiniSets}`;
       case 'last_set_failure':
         return `+${rule.lastSetMargin ?? (isTimed(metric) ? RULE_DEFAULTS.lastSetMargin * 2 : RULE_DEFAULTS.lastSetMargin)}`;
       case 'additional_set':
@@ -126,6 +133,66 @@ export function formatRuleSuggestion(suggestion: ExerciseRuleSuggestion | null |
           : t(suggestion.simple ? 'progRules.cues.simpleHybrid' : 'progRules.cues.hybrid', { reps: suggestion.reps }),
         tone: 'accent',
       };
+    case 'cluster_consolidate': {
+      const notation = formatClusterNotation(suggestion.nextCluster, suggestion.unit === 'seconds' ? 'time' : 'reps');
+      return {
+        text: t(
+          suggestion.reason === 'incomplete_mini_sets'
+            ? 'progRules.cues.clusterConsolidateIncomplete'
+            : 'progRules.cues.clusterConsolidateUneven',
+          { cluster: notation },
+        ),
+        tone: 'warning',
+      };
+    }
+    case 'cluster_reps': {
+      const notation = formatClusterNotation(suggestion.nextCluster, suggestion.unit === 'seconds' ? 'time' : 'reps');
+      return {
+        text: t(
+          suggestion.allMiniSets ? 'progRules.cues.clusterRepsAll' : 'progRules.cues.clusterRepsStep',
+          { cluster: notation },
+        ),
+        tone: 'accent',
+      };
+    }
+    case 'cluster_density': {
+      const notation = formatClusterNotation(suggestion.nextCluster, suggestion.unit === 'seconds' ? 'time' : 'reps');
+      return {
+        text: t('progRules.cues.clusterDensity', { cluster: notation, step: suggestion.stepSec }),
+        tone: 'accent',
+      };
+    }
+    case 'cluster_merge':
+      return {
+        text: t(
+          suggestion.unit === 'seconds' ? 'progRules.cues.clusterMergeSec' : 'progRules.cues.clusterMergeReps',
+          { target: suggestion.straightTarget },
+        ),
+        tone: 'accent',
+      };
+    case 'cluster_mini_sets': {
+      const notation = formatClusterNotation(suggestion.nextCluster, suggestion.unit === 'seconds' ? 'time' : 'reps');
+      return {
+        text: t('progRules.cues.clusterMiniSets', { cluster: notation }),
+        tone: 'accent',
+      };
+    }
+    case 'cluster_mini_sets_cap':
+      return {
+        text: t('progRules.cues.clusterMiniSetsCap', { max: suggestion.maxMiniSets }),
+        tone: 'accent',
+      };
+    case 'cluster_load': {
+      const notation = formatClusterNotation(suggestion.nextCluster, suggestion.unit === 'seconds' ? 'time' : 'reps');
+      return {
+        text: t('progRules.cues.clusterLoad', {
+          cluster: notation,
+          load: formatNumber(suggestion.nextLoadKg),
+          step: formatNumber(suggestion.stepKg),
+        }),
+        tone: 'accent',
+      };
+    }
     case 'method_cue':
       return {
         text: suggestion.note

@@ -7,10 +7,11 @@ import {
 } from '../progressionMethods';
 
 describe('PROGRESSION_METHODS catalog', () => {
-  it('includes all 21 methods across intra (9), inter (8) and complex (4)', () => {
-    expect(PROGRESSION_METHODS).toHaveLength(21);
+  it('includes all 25 methods across intra (9), inter (8), cluster (4) and complex (4)', () => {
+    expect(PROGRESSION_METHODS).toHaveLength(25);
     expect(PROGRESSION_METHODS.filter((m) => m.family === 'intra')).toHaveLength(9);
     expect(PROGRESSION_METHODS.filter((m) => m.family === 'inter')).toHaveLength(8);
+    expect(PROGRESSION_METHODS.filter((m) => m.family === 'cluster')).toHaveLength(4);
     expect(PROGRESSION_METHODS.filter((m) => m.family === 'complex')).toHaveLength(4);
   });
 

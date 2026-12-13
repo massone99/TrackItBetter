@@ -2,6 +2,11 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.87.0 - 2026-12-13
+
+- Added hands-free **hand gestures for Live VBT** (`app/vbt/live.tsx`, `app/vbt/settings.tsx`, `src/domain/vbt/handGestures.ts`): start and stop live VBT recording from across the room using one-hand raise (`one_hand_toggle`), raise-to-start + crossed-arms "X"-to-stop (`raise_and_cross`), or overhead wave (`wave_toggle`), with configurable hold time, get-ready countdown with audio cues, live camera progress HUD, bilateral pull-up false-trigger immunity, and automatic trimming of trailing stop-gesture frames on save.
+- Added **cluster set progression strategies and auto-progression** (`src/domain/clusterProgression.ts`, `ProgressionRuleSheet`, `ClusterSetupSheet`, `ExerciseCard`): four dedicated cluster strategies (`cluster_reps`, `cluster_density`, `cluster_mini_sets`, `cluster_load`), smart automatic cluster progression when `method === 'auto'`, 1-tap apply to open working sets (and inside `ClusterSetupSheet`), cluster display in previous-set summaries, and automatic mini-set reset when repeating or copying cluster sets.
+
 ## 0.86.5 - 2026-12-12
 
 - View daily and global INOL and per-set calculations in past workout recaps and exercise analysis.

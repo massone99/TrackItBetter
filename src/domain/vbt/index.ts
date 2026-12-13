@@ -10,3 +10,4 @@ export * from './analyze';
 export * from './export';
 export * from './liveTracker';
 export * from './interpretation';
+export * from './handGestures';

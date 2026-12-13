@@ -417,15 +417,19 @@ export class LiveVbtTracker {
     };
   }
 
-  toRawTrack(): VbtRawTrack {
-    const first = this.frames[0];
-    const last = this.frames.at(-1);
+  toRawTrack(trimAfterMs?: number | null): VbtRawTrack {
+    const frames =
+      typeof trimAfterMs === 'number' && Number.isFinite(trimAfterMs)
+        ? this.frames.filter((f) => f.timestampMs <= trimAfterMs)
+        : [...this.frames];
+    const first = frames[0];
+    const last = frames.at(-1);
     return {
       version: 1,
-      width: first?.width ?? 720,
-      height: first?.height ?? 1280,
+      width: first?.width ?? this.frames[0]?.width ?? 720,
+      height: first?.height ?? this.frames[0]?.height ?? 1280,
       durationMs: first && last ? Math.max(0, last.timestampMs - first.timestampMs) : 0,
-      frames: [...this.frames],
+      frames,
     };
   }
 }

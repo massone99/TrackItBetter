@@ -17,12 +17,14 @@ import { groupSets, completedSetCount, validatePairs } from '../../domain/setPai
 import { legacyWorkoutGroups, parseWorkoutGroupLayout, type WorkoutGroupLayout } from './workoutGroups';
 import { blockAfterMove, blockOf, sortByBlock, type Block } from '../../domain/blocks';
 import { effectiveApparatus, parseIdList, parseSetBands, setAssistKg, type Band, type SetBand } from '../../domain/equipment';
+import type { ActionableClusterPlan } from '../../domain/clusterProgression';
 import {
   clusterTargetDurationSec,
   clusterTargetReps,
   clusterTotalDurationSec,
   clusterTotalReps,
   parseClusterSet,
+  resetClusterForNextSet,
   serializeClusterSet,
   type ClusterSetData,
 } from '../../domain/clusterSet';
@@ -232,6 +234,55 @@ export async function updateSetCluster(
   }
   await db.update(trainingSets).set(patch).where(eq(trainingSets.id, setId));
   await bumpIfFinished({ setId });
+}
+
+/**
+ * Applies a cluster progression suggestion (or merge-to-straight-set plan) to every
+ * uncompleted working set of an exercise entry in a single transaction.
+ * Returns the number of updated sets.
+ */
+export async function applyClusterSuggestionToEntry(
+  entryId: string,
+  plan: ActionableClusterPlan,
+): Promise<number> {
+  await initializeDatabase();
+  const openWorking = await db
+    .select({ id: trainingSets.id })
+    .from(trainingSets)
+    .where(and(eq(trainingSets.entryId, entryId), eq(trainingSets.kind, 'working'), isNull(trainingSets.completedAt)));
+  if (openWorking.length === 0) return 0;
+
+  const patch: Partial<typeof trainingSets.$inferInsert> = {};
+  if (plan.cluster) {
+    const fresh = resetClusterForNextSet(plan.cluster, plan.mode);
+    patch.cluster = serializeClusterSet(fresh);
+    if (plan.mode === 'time') {
+      patch.durationSec = clusterTargetDurationSec(fresh);
+    } else {
+      patch.reps = clusterTargetReps(fresh);
+    }
+  } else {
+    patch.cluster = null;
+    if (plan.straightTarget !== null && plan.straightTarget > 0) {
+      if (plan.mode === 'time') {
+        patch.durationSec = Math.round(plan.straightTarget);
+      } else {
+        patch.reps = Math.round(plan.straightTarget);
+      }
+    }
+  }
+  if (plan.addedLoadKg !== null && Number.isFinite(plan.addedLoadKg)) {
+    patch.addedLoadKg = plan.addedLoadKg;
+  }
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(trainingSets)
+      .set(patch)
+      .where(inArray(trainingSets.id, openWorking.map((row) => row.id)));
+  });
+  await bumpIfFinished({ entryId });
+  return openWorking.length;
 }
 
 export async function addCompletedPair(workoutId: string, entryId: string, left: PairEditValues, right: PairEditValues): Promise<string> {
@@ -1476,14 +1527,16 @@ export interface PreviousPerformance {
   warmups: PreviousSetValues[];
 }
 
-export type PreviousSetValues = Pick<SessionSet, 'reps' | 'durationSec' | 'distanceM' | 'addedLoadKg' | 'rpe' | 'note' | 'side' | 'pairId'> & { kind?: SetKind; restSec?: number | null; formRating?: number | null; romRating?: number | null; bands?: SetBand[]; assistKg?: number | null };
+export type PreviousSetValues = Pick<SessionSet, 'reps' | 'durationSec' | 'distanceM' | 'addedLoadKg' | 'rpe' | 'note' | 'side' | 'pairId'> & { kind?: SetKind; restSec?: number | null; formRating?: number | null; romRating?: number | null; bands?: SetBand[]; assistKg?: number | null; cluster?: ClusterSetData | null };
 
-/** Fills an open set with the values of a set from last time, note and bands included, but not RPE, form or ROM. */
+/** Fills an open set with the values of a set from last time, note, bands and cluster structure included, but not RPE, form or ROM. */
 export async function copyValuesToSet(setId: string, values: PreviousSetValues): Promise<void> {
   await initializeDatabase();
   const { reps, durationSec, distanceM, addedLoadKg, note } = values;
   const bands = values.bands && values.bands.length > 0 ? { bands: JSON.stringify(values.bands), assistKg: values.assistKg ?? null } : {};
-  await db.update(trainingSets).set({ reps, durationSec, distanceM, addedLoadKg, note, ...bands }).where(eq(trainingSets.id, setId));
+  const clusterMode: 'reps' | 'time' = values.durationSec != null && values.reps == null ? 'time' : 'reps';
+  const cluster = values.cluster ? { cluster: serializeClusterSet(resetClusterForNextSet(values.cluster, clusterMode)) } : {};
+  await db.update(trainingSets).set({ reps, durationSec, distanceM, addedLoadKg, note, ...bands, ...cluster }).where(eq(trainingSets.id, setId));
   await bumpIfFinished({ setId });
 }
 
@@ -1521,10 +1574,22 @@ export async function repeatWorkout(sourceId: string): Promise<string> {
     const entryId = id();
     newEntries.push({ id: entryId, workoutId, exerciseId: entry.exerciseId, order: newEntries.length + 1, notes: entry.notes, groupId: entry.groupId ? supersetIds.get(entry.groupId) : null, groupType: entry.groupType, workoutGroupId: entry.workoutGroupId, unilateralRestMode: entry.unilateralRestMode, block: entry.block, apparatusId: entry.apparatusId, totalTarget: entry.totalTarget });
     const pairIds = new Map(sets.filter((s) => s.pairId).map((s) => [s.pairId, id()]));
-    newSets.push(...sets.map((set) => ({
-      // How hard and how clean it was belong to that day: the copy starts without them.
-      ...set, id: id(), pairId: set.pairId ? pairIds.get(set.pairId)! : null, entryId, completedAt: null, rpe: null, formRating: null, romRating: null,
-    })));
+    newSets.push(...sets.map((set) => {
+      const parsedCluster = parseClusterSet(set.cluster);
+      const clusterMode: 'reps' | 'time' = set.durationSec != null && set.reps == null ? 'time' : 'reps';
+      return {
+        // How hard and how clean it was belong to that day: the copy starts without them.
+        ...set,
+        id: id(),
+        pairId: set.pairId ? pairIds.get(set.pairId)! : null,
+        entryId,
+        cluster: parsedCluster ? serializeClusterSet(resetClusterForNextSet(parsedCluster, clusterMode)) : null,
+        completedAt: null,
+        rpe: null,
+        formRating: null,
+        romRating: null,
+      };
+    }));
   }
   const bodyweightKg = await latestBodyweightKg();
   // One transaction: a failure part-way leaves no half-copied workout open.
@@ -1644,7 +1709,7 @@ export async function getLastSameWorkoutSets(name: string, excludeWorkoutId: str
   if (!last) return result;
   const rows = await db
     .select({
-      exerciseId: exerciseEntries.exerciseId, kind: trainingSets.kind, bands: trainingSets.bands, assistKg: trainingSets.assistKg, side: trainingSets.side, pairId: trainingSets.pairId, reps: trainingSets.reps,
+      exerciseId: exerciseEntries.exerciseId, kind: trainingSets.kind, bands: trainingSets.bands, assistKg: trainingSets.assistKg, cluster: trainingSets.cluster, side: trainingSets.side, pairId: trainingSets.pairId, reps: trainingSets.reps,
       durationSec: trainingSets.durationSec, distanceM: trainingSets.distanceM, addedLoadKg: trainingSets.addedLoadKg,
       rpe: trainingSets.rpe, note: trainingSets.note, restSec: trainingSets.restSec,
     })
@@ -1654,7 +1719,7 @@ export async function getLastSameWorkoutSets(name: string, excludeWorkoutId: str
     .orderBy(asc(exerciseEntries.order), asc(trainingSets.index));
   for (const row of rows) {
     const sets = result.get(row.exerciseId) ?? [];
-    sets.push({ kind: row.kind as SetKind, side: row.side, pairId: row.pairId, reps: row.reps, durationSec: row.durationSec, distanceM: row.distanceM, addedLoadKg: row.addedLoadKg, rpe: row.rpe, note: row.note, restSec: row.restSec, bands: parseSetBands(row.bands), assistKg: row.assistKg });
+    sets.push({ kind: row.kind as SetKind, side: row.side, pairId: row.pairId, reps: row.reps, durationSec: row.durationSec, distanceM: row.distanceM, addedLoadKg: row.addedLoadKg, rpe: row.rpe, note: row.note, restSec: row.restSec, bands: parseSetBands(row.bands), assistKg: row.assistKg, cluster: parseClusterSet(row.cluster) });
     result.set(row.exerciseId, sets);
   }
   return result;
@@ -1728,6 +1793,7 @@ export async function getPreviousPerformance(exerciseIds: string[], excludeWorko
       romRating: trainingSets.romRating,
       bands: trainingSets.bands,
       assistKg: trainingSets.assistKg,
+      cluster: trainingSets.cluster,
     })
     .from(trainingSets)
     .innerJoin(exerciseEntries, eq(trainingSets.entryId, exerciseEntries.id))
@@ -1737,7 +1803,7 @@ export async function getPreviousPerformance(exerciseIds: string[], excludeWorko
   for (const row of rows) {
     if (latestWorkout.get(row.exerciseId) !== row.workoutId) continue;
     const entry: PreviousPerformance = result.get(row.exerciseId) ?? { workoutStartedAt: row.startedAt, sets: [], warmups: [] };
-    (row.kind === 'warmup' ? entry.warmups : entry.sets).push({ side: row.side, pairId: row.pairId, reps: row.reps, durationSec: row.durationSec, distanceM: row.distanceM, addedLoadKg: row.addedLoadKg, rpe: row.rpe, note: row.note, restSec: row.restSec, formRating: row.formRating, romRating: row.romRating, bands: parseSetBands(row.bands), assistKg: row.assistKg });
+    (row.kind === 'warmup' ? entry.warmups : entry.sets).push({ side: row.side, pairId: row.pairId, reps: row.reps, durationSec: row.durationSec, distanceM: row.distanceM, addedLoadKg: row.addedLoadKg, rpe: row.rpe, note: row.note, restSec: row.restSec, formRating: row.formRating, romRating: row.romRating, bands: parseSetBands(row.bands), assistKg: row.assistKg, cluster: parseClusterSet(row.cluster) });
     result.set(row.exerciseId, entry);
   }
   return result;

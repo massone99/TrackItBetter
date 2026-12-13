@@ -21,8 +21,10 @@ import { ExerciseCompareField } from '../../src/features/session/ExerciseCompare
 import { SwitchSection } from '../../src/features/progressions/SwitchSection';
 import { ProgressionRuleSheet } from '../../src/features/progressions/ProgressionRuleSheet';
 import { getAllExerciseRules, saveExerciseRule, type ExerciseRuleMap } from '../../src/features/progressions/exerciseRules';
-import { ruleSummary } from '../../src/features/progressions/ruleText';
-import { DEFAULT_EXERCISE_RULE } from '../../src/domain/progressionMethods';
+import { formatRuleSuggestion, ruleSummary } from '../../src/features/progressions/ruleText';
+import { DEFAULT_EXERCISE_RULE, evaluateExerciseRule } from '../../src/domain/progressionMethods';
+import { extractActionableClusterPlan, type ActionableClusterPlan } from '../../src/domain/clusterProgression';
+import { formatClusterNotation } from '../../src/domain/clusterSet';
 import { ExerciseAveragesField } from '../../src/features/session/ExerciseAveragesField';
 import { ExerciseRestFields } from '../../src/features/session/ExerciseRestFields';
 import {
@@ -60,6 +62,7 @@ import {
   updateWorkoutReadiness,
   updateSet,
   updateSetCluster,
+  applyClusterSuggestionToEntry,
   setEntryTotalTarget,
   removeSet,
   planTimedRepsSets,
@@ -879,6 +882,45 @@ export default function WorkoutScreen() {
 
   const sheetExercise = setSheet ? workout?.exercises.find((item) => item.entryId === setSheet.exercise.entryId) : undefined;
   const sheetSet = sheetExercise?.sets.find((item) => item.id === setSheet?.setId);
+  const sheetPrevPerf = sheetExercise ? previous.get(sheetExercise.exerciseId) : undefined;
+  const sheetClusterSuggestion = (() => {
+    if (!sheetExercise || !sheetPrevPerf) return null;
+    const sheetRule = exerciseRules.get(sheetExercise.exerciseId) ?? null;
+    const suggestion = evaluateExerciseRule(sheetRule, {
+      metric: sheetExercise.metric,
+      defaultRestSec: restForSet(sheetExercise.exerciseId, { kind: 'working', restSec: null }) || undefined,
+      sets: sheetPrevPerf.sets.map((s) => ({
+        reps: s.reps ?? undefined,
+        durationSec: s.durationSec ?? undefined,
+        addedLoadKg: s.addedLoadKg ?? 0,
+        formRating: s.formRating ?? null,
+        rpe: s.rpe ?? null,
+        restSec: s.restSec ?? null,
+        assisted: (s.bands?.length ?? 0) > 0,
+        cluster: s.cluster ?? null,
+      })),
+    });
+    const plan = extractActionableClusterPlan(suggestion);
+    const formatted = formatRuleSuggestion(suggestion, t);
+    return plan?.cluster && formatted ? { label: formatted.text, cluster: plan.cluster } : null;
+  })();
+
+  const applyClusterSuggestion = async (exercise: SessionExercise, plan: ActionableClusterPlan) => {
+    if (!workout) return;
+    if (plan.addedLoadKg != null && plan.addedLoadKg !== 0) {
+      await allowLoad(exercise);
+    }
+    const updated = await applyClusterSuggestionToEntry(exercise.entryId, plan);
+    if (updated > 0) {
+      await refresh(workout.id);
+      const value = plan.cluster
+        ? formatClusterNotation(plan.cluster, plan.mode)
+        : plan.mode === 'time'
+          ? `${plan.straightTarget ?? 0} s`
+          : String(plan.straightTarget ?? 0);
+      setLoadNotice(t('cluster.appliedSuggestion', { count: updated, value }));
+    }
+  };
 
   if (loading) return <Screen><ActivityIndicator color={palette.accentStrong} /></Screen>;
   if (loadFailed) return <Screen><LoadError onRetry={() => { setLoading(true); setLoadAttempt((count) => count + 1); }} /></Screen>;
@@ -987,6 +1029,7 @@ export default function WorkoutScreen() {
         onChange={changeSet}
         onSetValue={(set, field, value) => void (field === 'addedLoadKg' && value !== 0 ? allowLoad(exercise) : Promise.resolve()).then(() => updateSet(set.id, field, value)).then(() => refresh(workout.id))}
         onClusterChange={(set, cluster, completedAll) => void updateSetCluster(set.id, cluster, { mode: exercise.metric === 'time' || exercise.metric === 'time_load' ? 'time' : 'reps', complete: completedAll ? true : undefined }).then(() => refresh(workout.id))}
+        onApplyClusterSuggestion={(plan: ActionableClusterPlan) => void applyClusterSuggestion(exercise, plan)}
         onComplete={(set) => void completeHoldManually(set.id)}
         onStartHold={startHoldFor}
         onFinishHold={() => void finishCurrentHold()}
@@ -1658,8 +1701,9 @@ export default function WorkoutScreen() {
           onChanged={() => refresh(workout.id)}
           onRemoved={(removed) => offerUndo(t('logger.removedSet', { number: sheetSet.index }), removed)}
           onCompleteManually={() => void completeHoldManually(sheetSet.id)}
-          lastTime={lastTimeFor(sheetExercise, sheetSet, previous.get(sheetExercise.exerciseId))}
+          lastTime={lastTimeFor(sheetExercise, sheetSet, sheetPrevPerf)}
           onCopyLast={(values) => { tapFeedback(); setSetSheet(null); void copyValuesToSet(sheetSet.id, values).then(() => refresh(workout.id)); }}
+          clusterSuggestion={sheetClusterSuggestion}
         />
       ) : null}
 
