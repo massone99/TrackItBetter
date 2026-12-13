@@ -38,6 +38,7 @@ import {
 import { LIST_COMPRESSED_KEY } from '../../src/shared/settings/preferences';
 import { useBooleanPreference } from '../../src/shared/settings/useBooleanPreference';
 import { useTheme } from '../../src/shared/theme/ThemeProvider';
+import { radii } from '../../src/shared/theme/tokens';
 import { useScaledStyles } from '../../src/shared/theme/useScaledStyles';
 
 type MediaFilter = 'all' | 'with_video' | 'skeleton_only' | 'missing' | 'workout' | 'calibrated';
@@ -167,13 +168,26 @@ export default function VbtVideosScreen() {
       <PageHeading title={t('vbt.videosTitle')} subtitle={t('vbt.videosSubtitle')} />
 
       {storage ? (
-        <Card>
+        <Card style={styles.storageCard}>
           <View style={styles.storageHeader}>
             <Heading>{t('vbt.storageTitle')}</Heading>
             <Tag color={palette.accent}>
               {formatStorageBytes(storage.videoBytes + storage.trackBytes)}
             </Tag>
           </View>
+          {storage.videoBytes + storage.trackBytes > 0 ? (
+            <View style={[styles.storageBar, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}>
+              {storage.videoBytes > 0 ? (
+                <View style={{ flex: storage.videoBytes, backgroundColor: palette.accent, height: '100%' }} />
+              ) : null}
+              {storage.trackBytes > 0 ? (
+                <View style={{ flex: storage.trackBytes, backgroundColor: palette.success, height: '100%' }} />
+              ) : null}
+              {storage.orphanBytes > 0 ? (
+                <View style={{ flex: storage.orphanBytes, backgroundColor: palette.warning, height: '100%' }} />
+              ) : null}
+            </View>
+          ) : null}
           <View style={styles.tagRow}>
             <Tag color={palette.textMuted}>
               {t('vbt.storageVideos', { count: storage.videoCount, size: formatStorageBytes(storage.videoBytes) })}
@@ -399,6 +413,15 @@ export default function VbtVideosScreen() {
 }
 
 const baseStyles = StyleSheet.create({
+  storageCard: { gap: 12 },
+  storageBar: {
+    width: '100%',
+    height: 8,
+    borderRadius: radii.control,
+    borderWidth: 1,
+    overflow: 'hidden',
+    flexDirection: 'row',
+  },
   storageHeader: {
     flexDirection: 'row',
     flexWrap: 'wrap',

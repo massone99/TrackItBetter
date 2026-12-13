@@ -70,6 +70,7 @@ import { LIST_COMPRESSED_KEY } from '../../../src/shared/settings/preferences';
 import { useBooleanPreference } from '../../../src/shared/settings/useBooleanPreference';
 import { useTheme } from '../../../src/shared/theme/ThemeProvider';
 import { fonts } from '../../../src/shared/theme/typography';
+import { radii } from '../../../src/shared/theme/tokens';
 import { useScaledStyles } from '../../../src/shared/theme/useScaledStyles';
 
 type SessionSection = 'summary' | 'charts' | 'reps';
@@ -467,6 +468,66 @@ export default function VbtSessionDetailScreen() {
         }
       />
 
+      {/* Headline KPI strip — instant set overview above the replayer */}
+      <Card style={styles.kpiCard}>
+        <View style={[styles.kpiGrid, largeText && styles.metricStacked]}>
+          <View style={[styles.kpiTile, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}>
+            <Text style={[styles.kpiValue, { color: palette.text }]}>
+              {String(interpretation?.strictRepCount ?? session.strictRepCount)}
+            </Text>
+            <Text style={[styles.kpiLabel, { color: palette.textMuted }]}>{t('vbt.strictReps')}</Text>
+          </View>
+          <View style={[styles.kpiTile, { backgroundColor: palette.accentSoft, borderColor: palette.accent }]}>
+            <Text style={[styles.kpiValue, { color: palette.accentStrong }]}>
+              {interpretation?.meanVelocityMs !== null && interpretation?.meanVelocityMs !== undefined
+                ? `${interpretation.meanVelocityMs.toFixed(2)}`
+                : interpretation?.meanVelocityNorm !== null && interpretation?.meanVelocityNorm !== undefined
+                  ? `${interpretation.meanVelocityNorm.toFixed(2)}`
+                  : '—'}
+            </Text>
+            <Text style={[styles.kpiLabel, { color: palette.accentStrong }]}>
+              {isMetric ? 'm/s' : '/s'}
+            </Text>
+          </View>
+          <View style={[styles.kpiTile, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}>
+            <Text
+              style={[
+                styles.kpiValue,
+                {
+                  color:
+                    (interpretation?.velocityLossPct ?? session.velocityLossPct ?? 0) >= lossThreshold
+                      ? palette.warning
+                      : palette.text,
+                },
+              ]}
+            >
+              {`${Math.round(interpretation?.velocityLossPct ?? session.velocityLossPct ?? 0)}%`}
+            </Text>
+            <Text style={[styles.kpiLabel, { color: palette.textMuted }]}>{t('vbt.velocityLoss')}</Text>
+          </View>
+        </View>
+      </Card>
+
+      {/* Upgraded Synchronized Video & Skeleton Replayer */}
+      {rawTrack ? (
+        <Card style={styles.cardGap}>
+          <SectionTitle title={t('vbt.playbackTitle')} />
+          <VbtVideoOverlay
+            videoUri={session.videoUri}
+            videoMissing={Boolean(session.videoFileName) && !videoExists}
+            rawTrack={rawTrack}
+            reps={reps}
+            series={analysis?.series}
+            trackedPoint={session.trackedPoint}
+            trackingTarget={trackingTargetForOverlay}
+            archetype={session.archetype}
+            currentTimeMs={currentTimeMs}
+            onTimeChange={setCurrentTimeMs}
+            maxWidth={Math.max(200, windowWidth - 64)}
+          />
+        </Card>
+      ) : null}
+
       {/* Compact metadata & pinpoint target bar */}
       <Card style={styles.cardGap}>
         <View style={styles.rowBetween}>
@@ -511,26 +572,6 @@ export default function VbtSessionDetailScreen() {
           </View>
         ) : null}
       </Card>
-
-      {/* Upgraded Synchronized Video & Skeleton Replayer */}
-      {rawTrack ? (
-        <Card style={styles.cardGap}>
-          <SectionTitle title={t('vbt.playbackTitle')} />
-          <VbtVideoOverlay
-            videoUri={session.videoUri}
-            videoMissing={Boolean(session.videoFileName) && !videoExists}
-            rawTrack={rawTrack}
-            reps={reps}
-            series={analysis?.series}
-            trackedPoint={session.trackedPoint}
-            trackingTarget={trackingTargetForOverlay}
-            archetype={session.archetype}
-            currentTimeMs={currentTimeMs}
-            onTimeChange={setCurrentTimeMs}
-            maxWidth={Math.max(200, windowWidth - 64)}
-          />
-        </Card>
-      ) : null}
 
       {/* Progressive disclosure section switcher */}
       <SegmentedControl<SessionSection>
@@ -902,6 +943,21 @@ export default function VbtSessionDetailScreen() {
 
 const baseStyles = StyleSheet.create({
   cardGap: { gap: 12 },
+  kpiCard: { padding: 12 },
+  kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  kpiTile: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 88,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderRadius: radii.control,
+    borderWidth: 1,
+    alignItems: 'center',
+    gap: 2,
+  },
+  kpiValue: { fontFamily: fonts.display, fontSize: 24, fontVariant: ['tabular-nums'] },
+  kpiLabel: { fontFamily: fonts.mono, fontSize: 12 },
   rowBetween: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   targetMetaCol: { flexGrow: 1, flexShrink: 1, flexBasis: 160 },
   tagRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },

@@ -88,7 +88,7 @@ jest.mock('expo-video-thumbnails', () => ({ getThumbnailAsync: jest.fn() }));
 jest.mock('@shopify/react-native-skia', () => {
   const { View } = jest.requireActual('react-native');
   const node = () => null;
-  return { Canvas: View, Image: node, Circle: node, Group: node, Line: node, Path: node, Rect: node, useImage: () => null, vec: (x: number, y: number) => ({ x, y }), Skia: { Path: { Make: () => ({ moveTo: jest.fn(), lineTo: jest.fn(), close: jest.fn() }) } }, AlphaType: {}, ColorType: {} };
+  return { Canvas: View, Image: node, Circle: node, Group: node, Line: node, Path: node, Rect: node, useImage: () => null, vec: (x: number, y: number) => ({ x, y }), Skia: { Path: { Make: () => ({ moveTo: jest.fn(), lineTo: jest.fn(), addCircle: jest.fn(), close: jest.fn() }) } }, AlphaType: {}, ColorType: {} };
 });
 jest.mock('expo-keep-awake', () => ({ useKeepAwake: () => undefined, activateKeepAwakeAsync: jest.fn(), deactivateKeepAwake: jest.fn() }));
 jest.mock('react-native-keyboard-controller', () => jest.requireActual('react-native-keyboard-controller/jest'));

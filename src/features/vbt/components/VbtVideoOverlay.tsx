@@ -1,10 +1,10 @@
-import { Canvas, Circle, Line, Path, Skia, vec } from '@shopify/react-native-skia';
+import { Canvas, Path, Skia } from '@shopify/react-native-skia';
 import { VideoView, useVideoPlayer } from 'expo-video';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
-import { useSharedValue } from 'react-native-reanimated';
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import {
   MP,
   resolveTrackedPointOnFrame,
@@ -22,7 +22,7 @@ import { fonts } from '../../../shared/theme/typography';
 import { MIN_TOUCH_TARGET, radii } from '../../../shared/theme/tokens';
 import { useScaledStyles } from '../../../shared/theme/useScaledStyles';
 
-const SKELETON_EDGES: [number, number][] = [
+const SKELETON_EDGES: readonly [number, number][] = [
   [MP.leftShoulder, MP.rightShoulder],
   [MP.leftHip, MP.rightHip],
   [MP.leftShoulder, MP.leftHip],
@@ -51,7 +51,7 @@ const KEY_JOINTS = [
   MP.rightKnee,
   MP.leftAnkle,
   MP.rightAnkle,
-];
+] as const;
 
 const PLAYBACK_SPEEDS = [0.25, 0.5, 0.75, 1] as const;
 type PlaybackSpeed = (typeof PLAYBACK_SPEEDS)[number];
@@ -108,8 +108,197 @@ function setPlayerMuted(p: { muted: boolean }, muted: boolean): void {
 }
 
 function setSharedNumber(sv: { value: number }, next: number): void {
+  'worklet';
   sv.value = next;
 }
+
+/**
+ * Batched Skia overlay: compiles all skeleton bones, joints, trajectory trail, and target crosshair
+ * into at most 5 Skia Path nodes (instead of ~28 individual React/Skia elements per frame).
+ */
+const SkiaStageOverlay = memo(function SkiaStageOverlay({
+  frame,
+  frameIndex,
+  precomputedTargets,
+  viewWidth,
+  viewHeight,
+  showSkeleton,
+  showPath,
+  showTarget,
+  accentStrong,
+  accentText,
+  warning,
+  record,
+  success,
+}: {
+  frame: VbtRawFrame | null;
+  frameIndex: number;
+  precomputedTargets: readonly ({ x: number; y: number } | null)[];
+  viewWidth: number;
+  viewHeight: number;
+  showSkeleton: boolean;
+  showPath: boolean;
+  showTarget: boolean;
+  accentStrong: string;
+  accentText: string;
+  warning: string;
+  record: string;
+  success: string;
+}) {
+  const { trailPath, bonesPath, jointsPath, lowJointsPath, targetPath } = useMemo(() => {
+    let trail: ReturnType<typeof Skia.Path.Make> | null = null;
+    if (showPath && precomputedTargets.length >= 2) {
+      const p = Skia.Path.Make();
+      const startIdx = Math.max(0, frameIndex - 60);
+      let started = false;
+      for (let i = startIdx; i <= frameIndex; i += 1) {
+        const pt = precomputedTargets[i];
+        if (!pt) continue;
+        if (!started) {
+          p.moveTo(pt.x * viewWidth, pt.y * viewHeight);
+          started = true;
+        } else {
+          p.lineTo(pt.x * viewWidth, pt.y * viewHeight);
+        }
+      }
+      if (started) trail = p;
+    }
+
+    let bones: ReturnType<typeof Skia.Path.Make> | null = null;
+    let joints: ReturnType<typeof Skia.Path.Make> | null = null;
+    let lowJoints: ReturnType<typeof Skia.Path.Make> | null = null;
+    if (showSkeleton && frame && frame.landmarks.length >= 29) {
+      const bp = Skia.Path.Make();
+      let hasBone = false;
+      for (let i = 0; i < SKELETON_EDGES.length; i += 1) {
+        const [a, b] = SKELETON_EDGES[i];
+        const pa = frame.landmarks[a];
+        const pb = frame.landmarks[b];
+        if (!pa || !pb || pa.visibility < 0.3 || pb.visibility < 0.3) continue;
+        bp.moveTo(pa.x * viewWidth, pa.y * viewHeight);
+        bp.lineTo(pb.x * viewWidth, pb.y * viewHeight);
+        hasBone = true;
+      }
+      if (hasBone) bones = bp;
+
+      const jp = Skia.Path.Make();
+      const ljp = Skia.Path.Make();
+      let hasJ = false;
+      let hasLj = false;
+      for (let i = 0; i < KEY_JOINTS.length; i += 1) {
+        const lm = frame.landmarks[KEY_JOINTS[i]];
+        if (!lm || lm.visibility < 0.25) continue;
+        const cx = lm.x * viewWidth;
+        const cy = lm.y * viewHeight;
+        if (lm.visibility < 0.45) {
+          ljp.addCircle(cx, cy, 3.8);
+          hasLj = true;
+        } else {
+          jp.addCircle(cx, cy, 3.8);
+          hasJ = true;
+        }
+      }
+      if (hasJ) joints = jp;
+      if (hasLj) lowJoints = ljp;
+    }
+
+    let target: ReturnType<typeof Skia.Path.Make> | null = null;
+    const curTarget = precomputedTargets[frameIndex] ?? null;
+    if (showTarget && curTarget) {
+      const tp = Skia.Path.Make();
+      const tx = curTarget.x * viewWidth;
+      const ty = curTarget.y * viewHeight;
+      tp.addCircle(tx, ty, 11);
+      tp.moveTo(tx - 8, ty);
+      tp.lineTo(tx + 8, ty);
+      tp.moveTo(tx, ty - 8);
+      tp.lineTo(tx, ty + 8);
+      target = tp;
+    }
+
+    return {
+      trailPath: trail,
+      bonesPath: bones,
+      jointsPath: joints,
+      lowJointsPath: lowJoints,
+      targetPath: target,
+    };
+  }, [frame, frameIndex, precomputedTargets, viewWidth, viewHeight, showSkeleton, showPath, showTarget]);
+
+  if (!trailPath && !bonesPath && !jointsPath && !lowJointsPath && !targetPath) return null;
+
+  return (
+    <Canvas pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {trailPath ? <Path path={trailPath} color={record} style="stroke" strokeWidth={2.5} /> : null}
+      {bonesPath ? <Path path={bonesPath} color={accentStrong} style="stroke" strokeWidth={2} /> : null}
+      {jointsPath ? <Path path={jointsPath} color={accentText} style="fill" /> : null}
+      {lowJointsPath ? <Path path={lowJointsPath} color={warning} style="stroke" strokeWidth={1.5} /> : null}
+      {targetPath ? <Path path={targetPath} color={success} style="stroke" strokeWidth={2.2} /> : null}
+    </Canvas>
+  );
+});
+
+/** Static rep-band layer inside the scrub bar — memoized so only the playhead moves during playback. */
+const TimelineRepBands = memo(function TimelineRepBands({
+  reps,
+  durationMs,
+  loopRep,
+  activeRepIndex,
+  accent,
+  accentStrong,
+  success,
+  record,
+}: {
+  reps: readonly VbtRep[];
+  durationMs: number;
+  loopRep: boolean;
+  activeRepIndex: number | null;
+  accent: string;
+  accentStrong: string;
+  success: string;
+  record: string;
+}) {
+  const safeDur = Math.max(1, durationMs);
+  return (
+    <>
+      {reps.map((rep) => {
+        const repLeft = Math.max(0, Math.min(100, (rep.startMs / safeDur) * 100));
+        const repWidth = Math.max(1.5, ((rep.endMs - rep.startMs) / safeDur) * 100);
+        const conLeft = Math.max(0, Math.min(100, (rep.concentricStartMs / safeDur) * 100));
+        const conWidth = Math.max(1, ((rep.concentricEndMs - rep.concentricStartMs) / safeDur) * 100);
+        const isLooped = loopRep && activeRepIndex === rep.repIndex;
+        return (
+          <View key={rep.repIndex} style={StyleSheet.absoluteFill} pointerEvents="none">
+            <View
+              style={{
+                position: 'absolute',
+                top: 0,
+                bottom: 0,
+                left: `${repLeft}%`,
+                width: `${repWidth}%`,
+                backgroundColor: accent,
+                opacity: isLooped ? 0.34 : 0.18,
+                borderColor: isLooped ? accentStrong : 'transparent',
+                borderWidth: isLooped ? 1.5 : 0,
+              }}
+            />
+            <View
+              style={{
+                position: 'absolute',
+                top: 0,
+                bottom: 0,
+                left: `${conLeft}%`,
+                width: `${conWidth}%`,
+                backgroundColor: rep.classification === 'strict_full_rom' ? success : record,
+                opacity: 0.72,
+              }}
+            />
+          </View>
+        );
+      })}
+    </>
+  );
+});
 
 export interface VbtVideoOverlayProps {
   videoUri: string | null;
@@ -126,9 +315,12 @@ export interface VbtVideoOverlayProps {
 }
 
 /**
- * Synchronized video + Skia skeleton/trajectory replayer with drift-free seeking,
- * variable speeds (0.25x..1x), ±1 frame stepping, 48dp drag scrubber, rep jump & loop,
- * per-layer overlay toggles, live velocity HUD, skeleton-only playback, pinch-zoom, and expand modal.
+ * High-performance synchronized video + batched-Skia skeleton/trajectory replayer:
+ * - UI-thread pinch-zoom & pan via Reanimated SharedValues (zero JS lag)
+ * - O(1) precomputed tracked-point path + 5-node batched Skia overlay
+ * - Zero parent-screen re-renders during continuous playback
+ * - Variable speeds (0.25x..1x), ±1 frame stepping, 48dp drag scrubber, rep jump & loop,
+ *   collapsible overlay layers, live velocity HUD, skeleton-only playback, and fullscreen modal.
  */
 export function VbtVideoOverlay({
   videoUri,
@@ -155,22 +347,25 @@ export function VbtVideoOverlay({
   const [loopRep, setLoopRep] = useState(false);
   const [muted, setMuted] = useState(true);
   const [expanded, setExpanded] = useState(false);
+  const [layersOpen, setLayersOpen] = useState(false);
 
   const [showSkeleton, setShowSkeleton] = useState(true);
   const [showPath, setShowPath] = useState(true);
   const [showTarget, setShowTarget] = useState(true);
   const [showHud, setShowHud] = useState(true);
 
-  const [containerW, setContainerW] = useState(Math.min(maxWidth, 320));
-  const [zoom, setZoom] = useState(1);
-  const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
+  const [containerW, setContainerW] = useState(Math.max(200, maxWidth));
+  const [zoomDisplay, setZoomDisplay] = useState(1);
+
+  // Reanimated shared values for 60-120fps UI-thread zoom & pan.
+  const zoomSv = useSharedValue(1);
+  const panXSv = useSharedValue(0);
+  const panYSv = useSharedValue(0);
   const zoomStartSv = useSharedValue(1);
   const panStartXSv = useSharedValue(0);
   const panStartYSv = useSharedValue(0);
 
-  // Track last time pushed to parent so external seeks (rep/chart taps) are distinguished cleanly.
   const lastReportedMsSv = useSharedValue(currentTimeMs);
-  const lastParentPushWallRef = useRef(0);
   const loopRepRef = useRef(loopRep);
   const activeRepRef = useRef<VbtRep | null>(null);
   const speedRef = useRef<PlaybackSpeed>(speed);
@@ -182,14 +377,18 @@ export function VbtVideoOverlay({
   const frame = frames[frameIndex] ?? null;
   const activeRep = useMemo(() => findActiveRep(reps, displayTimeMs) ?? reps[0] ?? null, [reps, displayTimeMs]);
 
+  // Precompute all tracked target positions ONCE per track/target so playback never runs landmark math.
+  const precomputedTargets = useMemo(
+    () => frames.map((f) => resolveTrackedPointOnFrame(f, trackedPoint, trackingTarget, archetype).point),
+    [frames, trackedPoint, trackingTarget, archetype],
+  );
+
   useEffect(() => {
     loopRepRef.current = loopRep;
   }, [loopRep]);
-
   useEffect(() => {
     activeRepRef.current = activeRep;
   }, [activeRep]);
-
   useEffect(() => {
     speedRef.current = speed;
   }, [speed]);
@@ -197,10 +396,10 @@ export function VbtVideoOverlay({
   const player = useVideoPlayer(effectiveVideoUri ?? '', (instance) => {
     instance.loop = false;
     instance.muted = true;
-    instance.timeUpdateEventInterval = 0.03;
+    instance.timeUpdateEventInterval = 0.04;
   });
 
-  // Sync external seeks (rep list / chart clicks) directly into the native video player.
+  // Sync external seeks (rep list / chart taps) directly into native video player.
   useEffect(() => {
     if (!effectiveVideoUri) return;
     if (Math.abs(currentTimeMs - lastReportedMsSv.value) > 40) {
@@ -209,7 +408,7 @@ export function VbtVideoOverlay({
     }
   }, [currentTimeMs, effectiveVideoUri, player, lastReportedMsSv]);
 
-  // Native video playback listener with active-rep looping & throttled parent sync (prevents 33 Hz full-screen re-renders).
+  // Native playback listener: updates ONLY local playTimeMs during playback (zero parent re-renders!).
   useEffect(() => {
     if (!effectiveVideoUri) return;
     const subTime = player.addListener('timeUpdate', (payload) => {
@@ -220,12 +419,6 @@ export function VbtVideoOverlay({
         setPlayerTimeSec(player, rep.startMs / 1000);
       }
       setPlayTimeMs(nextMs);
-      const now = Date.now();
-      if (now - lastParentPushWallRef.current >= 220) {
-        lastParentPushWallRef.current = now;
-        setSharedNumber(lastReportedMsSv, nextMs);
-        onTimeChange(nextMs);
-      }
     });
     const subPlay = player.addListener('playingChange', (payload) => {
       setPlaying(payload.isPlaying);
@@ -242,11 +435,12 @@ export function VbtVideoOverlay({
     };
   }, [player, effectiveVideoUri, onTimeChange, lastReportedMsSv]);
 
-  // Skeleton-only animation loop when playing without a video file (live/imported/video-stripped sessions).
+  // Skeleton-only animation loop when playing without a video file (live/imported/video-stripped).
   useEffect(() => {
     if (effectiveVideoUri || !playing || frames.length < 2) return;
     let rafId = 0;
     let lastWall = performance.now();
+    let lastPaint = lastWall;
     let cursorMs = lastReportedMsSv.value;
 
     const tick = (now: number) => {
@@ -255,9 +449,7 @@ export function VbtVideoOverlay({
       cursorMs += dt;
       const rep = activeRepRef.current;
       if (loopRepRef.current && rep) {
-        if (cursorMs >= rep.endMs || cursorMs < rep.startMs) {
-          cursorMs = rep.startMs;
-        }
+        if (cursorMs >= rep.endMs || cursorMs < rep.startMs) cursorMs = rep.startMs;
       } else if (cursorMs >= durationMs) {
         cursorMs = durationMs;
         setSharedNumber(lastReportedMsSv, cursorMs);
@@ -266,11 +458,9 @@ export function VbtVideoOverlay({
         onTimeChange(cursorMs);
         return;
       }
-      setPlayTimeMs(cursorMs);
-      if (now - lastParentPushWallRef.current >= 220) {
-        lastParentPushWallRef.current = now;
-        setSharedNumber(lastReportedMsSv, cursorMs);
-        onTimeChange(cursorMs);
+      if (now - lastPaint >= 33) {
+        lastPaint = now;
+        setPlayTimeMs(cursorMs);
       }
       rafId = requestAnimationFrame(tick);
     };
@@ -278,73 +468,84 @@ export function VbtVideoOverlay({
     return () => cancelAnimationFrame(rafId);
   }, [effectiveVideoUri, playing, frames.length, durationMs, onTimeChange, lastReportedMsSv]);
 
-  // Exact aspect-ratio fit so VideoView (contentFit="fill") and Skia Canvas match pixel-for-pixel.
+  // Exact aspect-ratio fit using full card width so video & Skia align 1:1.
   const aspect = rawTrack && rawTrack.width > 0 && rawTrack.height > 0 ? rawTrack.width / rawTrack.height : 9 / 16;
-  const maxStageW = expanded ? Math.max(200, screenW - 32) : Math.max(120, Math.min(containerW, 360));
-  const maxStageH = expanded ? Math.max(240, Math.round(screenH * 0.56)) : 440;
+  const maxStageW = expanded ? Math.max(200, screenW - 24) : Math.max(160, containerW);
+  const maxStageH = expanded ? Math.max(260, Math.round(screenH * 0.6)) : 460;
   let viewWidth = maxStageW;
   let viewHeight = Math.round(viewWidth / aspect);
   if (viewHeight > maxStageH) {
     viewHeight = maxStageH;
-    viewWidth = Math.max(120, Math.round(viewHeight * aspect));
+    viewWidth = Math.max(140, Math.round(viewHeight * aspect));
   }
 
-  const clampPan = (nx: number, ny: number, z: number) => {
-    const maxX = ((z - 1) * viewWidth) / 2;
-    const maxY = ((z - 1) * viewHeight) / 2;
-    return {
-      x: Math.max(-maxX, Math.min(maxX, nx)),
-      y: Math.max(-maxY, Math.min(maxY, ny)),
-    };
-  };
-
-  const applyZoom = (nextZoom: number) => {
-    const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(nextZoom * 2) / 2));
-    setZoom(clamped);
-    if (clamped <= 1) setPanOffset({ x: 0, y: 0 });
-    else setPanOffset((p) => clampPan(p.x, p.y, clamped));
-  };
-
-  const seekToMs = (targetMs: number, pauseIfPlaying = true) => {
-    const clampedMs = Math.max(0, Math.min(durationMs, targetMs));
-    if (pauseIfPlaying) {
-      if (effectiveVideoUri) player.pause();
-      setPlaying(false);
-    }
-    if (effectiveVideoUri) {
-      setPlayerTimeSec(player, clampedMs / 1000);
-    }
-    setSharedNumber(lastReportedMsSv, clampedMs);
-    setPlayTimeMs(clampedMs);
-    onTimeChange(clampedMs);
-  };
-
-  const seekToFrame = (nextIdx: number) => {
-    if (frames.length === 0) return;
-    const clamped = Math.max(0, Math.min(frames.length - 1, nextIdx));
-    seekToMs(frames[clamped].timestampMs, true);
-  };
-
-  const jumpToRep = (delta: -1 | 1) => {
-    if (reps.length === 0) return;
-    let targetIdx = 0;
-    if (delta > 0) {
-      const next = reps.findIndex((r) => r.startMs > displayTimeMs + 60);
-      targetIdx = next >= 0 ? next : 0;
-    } else {
-      let prev = -1;
-      for (let i = reps.length - 1; i >= 0; i -= 1) {
-        if (reps[i].startMs < displayTimeMs - 120) {
-          prev = i;
-          break;
-        }
+  const applyZoom = useCallback(
+    (nextZoom: number) => {
+      const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(nextZoom * 2) / 2));
+      setSharedNumber(zoomSv, clamped);
+      if (clamped <= 1) {
+        setSharedNumber(panXSv, 0);
+        setSharedNumber(panYSv, 0);
+      } else {
+        const maxX = ((clamped - 1) * viewWidth) / 2;
+        const maxY = ((clamped - 1) * viewHeight) / 2;
+        setSharedNumber(panXSv, Math.max(-maxX, Math.min(maxX, panXSv.value)));
+        setSharedNumber(panYSv, Math.max(-maxY, Math.min(maxY, panYSv.value)));
       }
-      targetIdx = prev >= 0 ? prev : reps.length - 1;
-    }
-    seekToMs(reps[targetIdx].startMs, true);
-  };
+      setZoomDisplay(clamped);
+    },
+    [zoomSv, panXSv, panYSv, viewWidth, viewHeight],
+  );
 
-  const togglePlay = () => {
+  const seekToMs = useCallback(
+    (targetMs: number, pauseIfPlaying = true) => {
+      const clampedMs = Math.max(0, Math.min(durationMs, targetMs));
+      if (pauseIfPlaying) {
+        if (effectiveVideoUri) player.pause();
+        setPlaying(false);
+      }
+      if (effectiveVideoUri) {
+        setPlayerTimeSec(player, clampedMs / 1000);
+      }
+      setSharedNumber(lastReportedMsSv, clampedMs);
+      setPlayTimeMs(clampedMs);
+      onTimeChange(clampedMs);
+    },
+    [durationMs, effectiveVideoUri, player, lastReportedMsSv, onTimeChange],
+  );
+
+  const seekToFrame = useCallback(
+    (nextIdx: number) => {
+      if (frames.length === 0) return;
+      const clamped = Math.max(0, Math.min(frames.length - 1, nextIdx));
+      seekToMs(frames[clamped].timestampMs, true);
+    },
+    [frames, seekToMs],
+  );
+
+  const jumpToRep = useCallback(
+    (delta: -1 | 1) => {
+      if (reps.length === 0) return;
+      let targetIdx = 0;
+      if (delta > 0) {
+        const next = reps.findIndex((r) => r.startMs > displayTimeMs + 60);
+        targetIdx = next >= 0 ? next : 0;
+      } else {
+        let prev = -1;
+        for (let i = reps.length - 1; i >= 0; i -= 1) {
+          if (reps[i].startMs < displayTimeMs - 120) {
+            prev = i;
+            break;
+          }
+        }
+        targetIdx = prev >= 0 ? prev : reps.length - 1;
+      }
+      seekToMs(reps[targetIdx].startMs, true);
+    },
+    [reps, displayTimeMs, seekToMs],
+  );
+
+  const togglePlay = useCallback(() => {
     if (frames.length < 2 && !effectiveVideoUri) return;
     if (playing) {
       if (effectiveVideoUri) player.pause();
@@ -369,46 +570,23 @@ export function VbtVideoOverlay({
       player.play();
     }
     setPlaying(true);
-  };
+  }, [frames.length, effectiveVideoUri, playing, player, lastReportedMsSv, playTimeMs, onTimeChange, displayTimeMs, loopRep, activeRep, durationMs, speed]);
 
-  const selectSpeed = (next: PlaybackSpeed) => {
-    setSpeed(next);
-    if (effectiveVideoUri) {
-      setPlayerPlaybackRate(player, next);
-    }
-  };
+  const selectSpeed = useCallback(
+    (next: PlaybackSpeed) => {
+      setSpeed(next);
+      if (effectiveVideoUri) setPlayerPlaybackRate(player, next);
+    },
+    [effectiveVideoUri, player],
+  );
 
-  const toggleMute = () => {
-    const next = !muted;
-    setMuted(next);
-    if (effectiveVideoUri) {
-      setPlayerMuted(player, next);
-    }
-  };
-
-  // Trail path & live tracked target resolved through single domain source of truth.
-  const trailPath = useMemo(() => {
-    if (!showPath || frames.length < 2) return null;
-    const p = Skia.Path.Make();
-    const startIdx = Math.max(0, frameIndex - 60);
-    let started = false;
-    for (let i = startIdx; i <= frameIndex; i += 1) {
-      const res = resolveTrackedPointOnFrame(frames[i], trackedPoint, trackingTarget, archetype);
-      if (!res.point) continue;
-      if (!started) {
-        p.moveTo(res.point.x * viewWidth, res.point.y * viewHeight);
-        started = true;
-      } else {
-        p.lineTo(res.point.x * viewWidth, res.point.y * viewHeight);
-      }
-    }
-    return started ? p : null;
-  }, [showPath, frames, frameIndex, trackedPoint, trackingTarget, archetype, viewWidth, viewHeight]);
-
-  const currentTargetPoint = useMemo(() => {
-    if (!frame) return null;
-    return resolveTrackedPointOnFrame(frame, trackedPoint, trackingTarget, archetype).point;
-  }, [frame, trackedPoint, trackingTarget, archetype]);
+  const toggleMute = useCallback(() => {
+    setMuted((prev) => {
+      const next = !prev;
+      if (effectiveVideoUri) setPlayerMuted(player, next);
+      return next;
+    });
+  }, [effectiveVideoUri, player]);
 
   const liveSample = useMemo(() => {
     if (!series || series.length === 0) return null;
@@ -416,78 +594,109 @@ export function VbtVideoOverlay({
     return idx >= 0 ? series[idx] : null;
   }, [series, displayTimeMs]);
 
-  const currentPhaseLabel = useMemo(() => {
+  const phaseInfo = useMemo(() => {
     if (!activeRep) return null;
     if (displayTimeMs >= activeRep.concentricStartMs && displayTimeMs <= activeRep.concentricEndMs) {
-      return t('vbt.phases.concentric');
+      return { label: t('vbt.phases.concentric'), color: palette.success };
     }
     if (displayTimeMs >= activeRep.eccentricStartMs && displayTimeMs <= activeRep.eccentricEndMs) {
-      return t('vbt.phases.eccentric');
+      return { label: t('vbt.phases.eccentric'), color: palette.record };
     }
     if (displayTimeMs >= activeRep.startMs && displayTimeMs <= activeRep.endMs) {
-      return t('vbt.phases.pause');
+      return { label: t('vbt.phases.pause'), color: palette.textMuted };
     }
     return null;
-  }, [activeRep, displayTimeMs, t]);
+  }, [activeRep, displayTimeMs, t, palette.success, palette.record, palette.textMuted]);
 
-  // Stage pinch-zoom & pan gesture.
-  const stagePan = Gesture.Pan()
-    .minDistance(4)
-    .runOnJS(true)
-    .onStart(() => {
-      panStartXSv.value = panOffset.x;
-      panStartYSv.value = panOffset.y;
-    })
-    .onUpdate((e) => {
-      if (zoom <= 1) return;
-      setPanOffset(clampPan(panStartXSv.value + e.translationX, panStartYSv.value + e.translationY, zoom));
-    });
+  const animatedStageStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: panXSv.value },
+      { translateY: panYSv.value },
+      { scale: zoomSv.value },
+    ],
+  }));
 
-  const stagePinch = Gesture.Pinch
-    ? Gesture.Pinch()
-        .runOnJS(true)
-        .onStart(() => {
-          zoomStartSv.value = zoom;
-        })
-        .onUpdate((e) => {
-          const next = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoomStartSv.value * e.scale));
-          setZoom(next);
-          if (next <= 1) setPanOffset({ x: 0, y: 0 });
-          else setPanOffset((p) => clampPan(p.x, p.y, next));
-        })
-    : null;
+  // Memoized UI-thread pinch & pan gestures — never recreated during playback!
+  const stageGesture = useMemo(() => {
+    const pan = Gesture.Pan()
+      .minDistance(4)
+      .onStart(() => {
+        'worklet';
+        setSharedNumber(panStartXSv, panXSv.value);
+        setSharedNumber(panStartYSv, panYSv.value);
+      })
+      .onUpdate((e) => {
+        'worklet';
+        if (zoomSv.value <= 1) return;
+        const maxX = ((zoomSv.value - 1) * viewWidth) / 2;
+        const maxY = ((zoomSv.value - 1) * viewHeight) / 2;
+        setSharedNumber(panXSv, Math.max(-maxX, Math.min(maxX, panStartXSv.value + e.translationX)));
+        setSharedNumber(panYSv, Math.max(-maxY, Math.min(maxY, panStartYSv.value + e.translationY)));
+      });
 
-  const stageGesture = stagePinch ? Gesture.Simultaneous(stagePinch, stagePan) : stagePan;
+    if (!Gesture.Pinch) return pan;
 
-  // 48dp Pan + Tap precision scrubber.
-  const scrubAtX = (x: number) => {
-    if (durationMs <= 0) return;
-    const ratio = Math.max(0, Math.min(1, x / Math.max(1, viewWidth)));
-    const targetMs = ratio * durationMs;
-    if (frames.length > 0) {
-      seekToFrame(findFrameIndexAtTime(frames, targetMs));
-    } else {
-      seekToMs(targetMs, true);
-    }
-  };
+    const pinch = Gesture.Pinch()
+      .onStart(() => {
+        'worklet';
+        setSharedNumber(zoomStartSv, zoomSv.value);
+      })
+      .onUpdate((e) => {
+        'worklet';
+        const next = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoomStartSv.value * e.scale));
+        setSharedNumber(zoomSv, next);
+        if (next <= 1) {
+          setSharedNumber(panXSv, 0);
+          setSharedNumber(panYSv, 0);
+        } else {
+          const maxX = ((next - 1) * viewWidth) / 2;
+          const maxY = ((next - 1) * viewHeight) / 2;
+          setSharedNumber(panXSv, Math.max(-maxX, Math.min(maxX, panXSv.value)));
+          setSharedNumber(panYSv, Math.max(-maxY, Math.min(maxY, panYSv.value)));
+        }
+      })
+      .onEnd(() => {
+        'worklet';
+        runOnJS(setZoomDisplay)(Math.round(zoomSv.value * 10) / 10);
+      });
 
-  const scrubPan = Gesture.Pan()
-    .minDistance(0)
-    .runOnJS(true)
-    .onStart((e) => scrubAtX(e.x))
-    .onUpdate((e) => scrubAtX(e.x));
+    return Gesture.Simultaneous(pinch, pan);
+  }, [zoomSv, panXSv, panYSv, zoomStartSv, panStartXSv, panStartYSv, viewWidth, viewHeight]);
 
-  const scrubTap = Gesture.Tap()
-    .runOnJS(true)
-    .onEnd((e) => scrubAtX(e.x));
+  // Memoized 48dp drag/tap precision scrubber — never recreated during playback!
+  const scrubAtX = useCallback(
+    (x: number) => {
+      if (durationMs <= 0) return;
+      const ratio = Math.max(0, Math.min(1, x / Math.max(1, viewWidth)));
+      const targetMs = ratio * durationMs;
+      if (frames.length > 0) {
+        seekToFrame(findFrameIndexAtTime(frames, targetMs));
+      } else {
+        seekToMs(targetMs, true);
+      }
+    },
+    [durationMs, viewWidth, frames, seekToFrame, seekToMs],
+  );
 
-  const scrubGesture = Gesture.Race(scrubPan, scrubTap);
+  const scrubGesture = useMemo(() => {
+    const pan = Gesture.Pan()
+      .minDistance(0)
+      .runOnJS(true)
+      .onStart((e) => scrubAtX(e.x))
+      .onUpdate((e) => scrubAtX(e.x));
+    const tap = Gesture.Tap()
+      .runOnJS(true)
+      .onEnd((e) => scrubAtX(e.x));
+    return Gesture.Race(pan, tap);
+  }, [scrubAtX]);
 
   const hudVelText = liveSample
     ? liveSample.velocityMs !== null
       ? `${liveSample.velocityMs >= 0 ? '+' : ''}${liveSample.velocityMs.toFixed(2)} m/s`
       : `${liveSample.velocityNorm >= 0 ? '+' : ''}${liveSample.velocityNorm.toFixed(2)} /s`
     : null;
+
+  const progressPct = Math.max(0, Math.min(100, (displayTimeMs / Math.max(1, durationMs)) * 100));
 
   const renderPlayerBody = (isModal: boolean) => (
     <View style={styles.container}>
@@ -497,6 +706,7 @@ export function VbtVideoOverlay({
         </View>
       ) : null}
 
+      {/* Full-width precision stage */}
       <View
         style={[
           styles.stage,
@@ -504,77 +714,26 @@ export function VbtVideoOverlay({
         ]}
       >
         <GestureDetector gesture={stageGesture}>
-          <View
-            style={[
-              StyleSheet.absoluteFill,
-              { transform: [{ translateX: panOffset.x }, { translateY: panOffset.y }, { scale: zoom }] },
-            ]}
-          >
+          <Animated.View style={[StyleSheet.absoluteFill, animatedStageStyle]}>
             {effectiveVideoUri ? (
               <VideoView player={player} nativeControls={false} contentFit="fill" style={StyleSheet.absoluteFill} />
             ) : null}
-            <Canvas pointerEvents="none" style={StyleSheet.absoluteFill}>
-              {trailPath ? <Path path={trailPath} color={palette.record} style="stroke" strokeWidth={2.5} /> : null}
-              {showSkeleton && frame && frame.landmarks.length >= 29
-                ? SKELETON_EDGES.map(([a, b]) => {
-                    const pa = frame.landmarks[a];
-                    const pb = frame.landmarks[b];
-                    if (!pa || !pb || pa.visibility < 0.3 || pb.visibility < 0.3) return null;
-                    return (
-                      <Line
-                        key={`${a}-${b}`}
-                        p1={vec(pa.x * viewWidth, pa.y * viewHeight)}
-                        p2={vec(pb.x * viewWidth, pb.y * viewHeight)}
-                        color={palette.accentStrong}
-                        strokeWidth={2}
-                      />
-                    );
-                  })
-                : null}
-              {showSkeleton && frame && frame.landmarks.length >= 29
-                ? KEY_JOINTS.map((idx) => {
-                    const lm = frame.landmarks[idx];
-                    if (!lm || lm.visibility < 0.25) return null;
-                    const low = lm.visibility < 0.45;
-                    return (
-                      <Circle
-                        key={idx}
-                        cx={lm.x * viewWidth}
-                        cy={lm.y * viewHeight}
-                        r={4}
-                        color={low ? palette.warning : palette.accentText}
-                        style={low ? 'stroke' : 'fill'}
-                        strokeWidth={1.5}
-                      />
-                    );
-                  })
-                : null}
-              {showTarget && currentTargetPoint ? (
-                <>
-                  <Circle
-                    cx={currentTargetPoint.x * viewWidth}
-                    cy={currentTargetPoint.y * viewHeight}
-                    r={11}
-                    color={palette.success}
-                    style="stroke"
-                    strokeWidth={2.5}
-                  />
-                  <Line
-                    p1={vec(currentTargetPoint.x * viewWidth - 8, currentTargetPoint.y * viewHeight)}
-                    p2={vec(currentTargetPoint.x * viewWidth + 8, currentTargetPoint.y * viewHeight)}
-                    color={palette.success}
-                    strokeWidth={2}
-                  />
-                  <Line
-                    p1={vec(currentTargetPoint.x * viewWidth, currentTargetPoint.y * viewHeight - 8)}
-                    p2={vec(currentTargetPoint.x * viewWidth, currentTargetPoint.y * viewHeight + 8)}
-                    color={palette.success}
-                    strokeWidth={2}
-                  />
-                </>
-              ) : null}
-            </Canvas>
-          </View>
+            <SkiaStageOverlay
+              frame={frame}
+              frameIndex={frameIndex}
+              precomputedTargets={precomputedTargets}
+              viewWidth={viewWidth}
+              viewHeight={viewHeight}
+              showSkeleton={showSkeleton}
+              showPath={showPath}
+              showTarget={showTarget}
+              accentStrong={palette.accentStrong}
+              accentText={palette.accentText}
+              warning={palette.warning}
+              record={palette.record}
+              success={palette.success}
+            />
+          </Animated.View>
         </GestureDetector>
 
         {showHud && (hudVelText || activeRep) ? (
@@ -582,91 +741,74 @@ export function VbtVideoOverlay({
             pointerEvents="none"
             style={[styles.hudPill, { backgroundColor: palette.surface, borderColor: palette.border }]}
           >
+            {phaseInfo ? <View style={[styles.phaseDot, { backgroundColor: phaseInfo.color }]} /> : null}
             <Text style={[styles.hudText, { color: palette.text }]}>
-              {[
-                activeRep ? `#${activeRep.repIndex}` : null,
-                currentPhaseLabel,
-                hudVelText,
-              ]
+              {[activeRep ? `#${activeRep.repIndex}` : null, phaseInfo?.label ?? null, hudVelText]
                 .filter(Boolean)
                 .join(' · ')}
             </Text>
           </View>
         ) : null}
 
-        {zoom > 1 ? (
+        {zoomDisplay > 1.05 ? (
           <View
             pointerEvents="none"
             style={[styles.zoomBadge, { backgroundColor: palette.surface, borderColor: palette.border }]}
           >
-            <Text style={[styles.hudText, { color: palette.accentStrong }]}>{`${zoom.toFixed(1)}×`}</Text>
+            <Text style={[styles.hudText, { color: palette.accentStrong }]}>{`${zoomDisplay.toFixed(1)}×`}</Text>
           </View>
         ) : null}
       </View>
 
-      {/* 48dp Pan + Tap precision timeline with full rep spans & concentric highlights */}
-      <GestureDetector gesture={scrubGesture}>
-        <View
-          accessibilityRole="adjustable"
-          accessibilityLabel={t('vbt.playbackTitle')}
-          style={[styles.timelineHitBox, { width: viewWidth }]}
-        >
-          <View style={[styles.timelineTrack, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}>
-            {reps.map((rep) => {
-              const repLeft = Math.max(0, Math.min(100, (rep.startMs / Math.max(1, durationMs)) * 100));
-              const repWidth = Math.max(1.5, ((rep.endMs - rep.startMs) / Math.max(1, durationMs)) * 100);
-              const conLeft = Math.max(0, Math.min(100, (rep.concentricStartMs / Math.max(1, durationMs)) * 100));
-              const conWidth = Math.max(1, ((rep.concentricEndMs - rep.concentricStartMs) / Math.max(1, durationMs)) * 100);
-              const isLooped = loopRep && activeRep?.repIndex === rep.repIndex;
-              return (
-                <View key={rep.repIndex} style={StyleSheet.absoluteFill} pointerEvents="none">
-                  <View
-                    style={[
-                      styles.repSpan,
-                      {
-                        left: `${repLeft}%`,
-                        width: `${repWidth}%`,
-                        backgroundColor: palette.accent,
-                        borderColor: isLooped ? palette.accentStrong : 'transparent',
-                        borderWidth: isLooped ? 1.5 : 0,
-                      },
-                    ]}
-                  />
-                  <View
-                    style={[
-                      styles.repBand,
-                      {
-                        left: `${conLeft}%`,
-                        width: `${conWidth}%`,
-                        backgroundColor: rep.classification === 'strict_full_rom' ? palette.success : palette.record,
-                      },
-                    ]}
-                  />
-                </View>
-              );
-            })}
-            <View
-              pointerEvents="none"
-              style={[
-                styles.cursor,
-                {
-                  left: `${Math.max(0, Math.min(99, (displayTimeMs / Math.max(1, durationMs)) * 100))}%`,
-                  backgroundColor: palette.accentStrong,
-                },
-              ]}
-            />
-          </View>
+      {/* Flanking time / frame readout + 48dp precision drag scrubber */}
+      <View style={[styles.timelineSection, { width: viewWidth }]}>
+        <View style={styles.timeReadoutRow}>
+          <Text style={[styles.monoStrong, { color: palette.text }]}>{`${(displayTimeMs / 1000).toFixed(2)}s`}</Text>
+          <Text style={[styles.monoMuted, { color: palette.textMuted }]}>
+            {`${frames.length > 0 ? `${frameIndex + 1}/${frames.length} · ` : ''}${(durationMs / 1000).toFixed(2)}s`}
+          </Text>
         </View>
-      </GestureDetector>
+        <GestureDetector gesture={scrubGesture}>
+          <View
+            accessibilityRole="adjustable"
+            accessibilityLabel={t('vbt.playbackTitle')}
+            style={styles.timelineHitBox}
+          >
+            <View style={[styles.timelineTrack, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}>
+              <TimelineRepBands
+                reps={reps}
+                durationMs={durationMs}
+                loopRep={loopRep}
+                activeRepIndex={activeRep?.repIndex ?? null}
+                accent={palette.accent}
+                accentStrong={palette.accentStrong}
+                success={palette.success}
+                record={palette.record}
+              />
+              <View
+                pointerEvents="none"
+                style={[styles.progressFill, { width: `${progressPct}%`, backgroundColor: palette.accentStrong }]}
+              />
+              <View
+                pointerEvents="none"
+                style={[
+                  styles.cursor,
+                  { left: `${Math.max(0, Math.min(98, progressPct))}%`, backgroundColor: palette.accentStrong },
+                ]}
+              />
+            </View>
+          </View>
+        </GestureDetector>
+      </View>
 
-      {/* Primary transport controls */}
-      <View style={styles.controlsRow}>
+      {/* Tier 1: Framed Primary Transport Deck */}
+      <View style={[styles.transportDeck, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}>
         {reps.length > 0 ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t('vbt.prevRep')}
             onPress={() => jumpToRep(-1)}
-            style={[styles.ctrlBtn, { backgroundColor: palette.surfaceMuted }]}
+            style={styles.deckBtn}
           >
             <Icon name="chevron-back" size={20} color={palette.text} />
           </Pressable>
@@ -675,7 +817,7 @@ export function VbtVideoOverlay({
           accessibilityRole="button"
           accessibilityLabel={t('vbt.prevFrame')}
           onPress={() => seekToFrame(frameIndex - 1)}
-          style={[styles.ctrlBtn, { backgroundColor: palette.surfaceMuted }]}
+          style={styles.deckBtn}
         >
           <Icon name="play-skip-back" size={18} color={palette.text} />
         </Pressable>
@@ -683,15 +825,15 @@ export function VbtVideoOverlay({
           accessibilityRole="button"
           accessibilityLabel={playing ? t('vbt.pause') : t('vbt.play')}
           onPress={togglePlay}
-          style={[styles.ctrlBtn, { backgroundColor: palette.accent }]}
+          style={[styles.playBtn, { backgroundColor: palette.accent }]}
         >
-          <Icon name={playing ? 'pause' : 'play'} size={20} color={palette.accentText} />
+          <Icon name={playing ? 'pause' : 'play'} size={22} color={palette.accentText} />
         </Pressable>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('vbt.nextFrame')}
           onPress={() => seekToFrame(frameIndex + 1)}
-          style={[styles.ctrlBtn, { backgroundColor: palette.surfaceMuted }]}
+          style={styles.deckBtn}
         >
           <Icon name="play-skip-forward" size={18} color={palette.text} />
         </Pressable>
@@ -700,51 +842,15 @@ export function VbtVideoOverlay({
             accessibilityRole="button"
             accessibilityLabel={t('vbt.nextRep')}
             onPress={() => jumpToRep(1)}
-            style={[styles.ctrlBtn, { backgroundColor: palette.surfaceMuted }]}
+            style={styles.deckBtn}
           >
             <Icon name="chevron-forward" size={20} color={palette.text} />
           </Pressable>
         ) : null}
-        {reps.length > 0 ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('vbt.loopActiveRep')}
-            accessibilityState={{ selected: loopRep }}
-            onPress={() => setLoopRep((v) => !v)}
-            style={[
-              styles.ctrlBtn,
-              {
-                backgroundColor: loopRep ? palette.accentSoft : palette.surfaceMuted,
-                borderColor: loopRep ? palette.accent : 'transparent',
-                borderWidth: loopRep ? 1 : 0,
-              },
-            ]}
-          >
-            <Icon name="repeat" size={18} color={loopRep ? palette.accentStrong : palette.text} />
-          </Pressable>
-        ) : null}
-        {effectiveVideoUri ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={muted ? t('vbt.unmute') : t('vbt.mute')}
-            onPress={toggleMute}
-            style={[styles.ctrlBtn, { backgroundColor: palette.surfaceMuted }]}
-          >
-            <Icon name={muted ? 'volume-mute-outline' : 'volume-high-outline'} size={18} color={palette.text} />
-          </Pressable>
-        ) : null}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={isModal ? t('vbt.collapsePlayer') : t('vbt.expandPlayer')}
-          onPress={() => setExpanded((v) => !v)}
-          style={[styles.ctrlBtn, { backgroundColor: palette.surfaceMuted }]}
-        >
-          <Icon name={isModal ? 'contract-outline' : 'expand-outline'} size={18} color={palette.text} />
-        </Pressable>
       </View>
 
-      {/* Speed presets + time / frame counter + zoom controls */}
-      <View style={styles.metaRow}>
+      {/* Tier 2: Speed pills + Quick action buttons */}
+      <View style={styles.secondaryRow}>
         <View style={styles.speedRow}>
           {PLAYBACK_SPEEDS.map((s) => (
             <Pressable
@@ -765,28 +871,82 @@ export function VbtVideoOverlay({
             </Pressable>
           ))}
         </View>
-        <Text style={[styles.mono, { color: palette.textMuted }]}>
-          {`${(displayTimeMs / 1000).toFixed(2)}s${frames.length > 0 ? ` · ${frameIndex + 1}/${frames.length}` : ''}`}
-        </Text>
+
+        <View style={styles.utilityRow}>
+          {reps.length > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('vbt.loopActiveRep')}
+              accessibilityState={{ selected: loopRep }}
+              onPress={() => setLoopRep((v) => !v)}
+              style={[
+                styles.ctrlBtn,
+                {
+                  backgroundColor: loopRep ? palette.accentSoft : palette.surfaceMuted,
+                  borderColor: loopRep ? palette.accent : palette.border,
+                },
+              ]}
+            >
+              <Icon name="repeat" size={18} color={loopRep ? palette.accentStrong : palette.text} />
+            </Pressable>
+          ) : null}
+          {effectiveVideoUri ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={muted ? t('vbt.unmute') : t('vbt.mute')}
+              onPress={toggleMute}
+              style={[styles.ctrlBtn, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}
+            >
+              <Icon name={muted ? 'volume-mute-outline' : 'volume-high-outline'} size={18} color={palette.text} />
+            </Pressable>
+          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('vbt.showAdvanced')}
+            accessibilityState={{ selected: layersOpen }}
+            onPress={() => setLayersOpen((v) => !v)}
+            style={[
+              styles.ctrlBtn,
+              {
+                backgroundColor: layersOpen ? palette.accentSoft : palette.surfaceMuted,
+                borderColor: layersOpen ? palette.accent : palette.border,
+              },
+            ]}
+          >
+            <Icon name="layers-outline" size={18} color={layersOpen ? palette.accentStrong : palette.text} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={isModal ? t('vbt.collapsePlayer') : t('vbt.expandPlayer')}
+            onPress={() => setExpanded((v) => !v)}
+            style={[styles.ctrlBtn, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}
+          >
+            <Icon name={isModal ? 'contract-outline' : 'expand-outline'} size={18} color={palette.text} />
+          </Pressable>
+        </View>
       </View>
 
-      {/* Overlay layers + zoom quick buttons */}
-      <View style={styles.chipsRow}>
-        <Chip label={t('vbt.showSkeleton')} selected={showSkeleton} onPress={() => setShowSkeleton((v) => !v)} />
-        <Chip label={t('vbt.showPath')} selected={showPath} onPress={() => setShowPath((v) => !v)} />
-        <Chip label={t('vbt.showTarget')} selected={showTarget} onPress={() => setShowTarget((v) => !v)} />
-        <Chip label={t('vbt.showHud')} selected={showHud} onPress={() => setShowHud((v) => !v)} />
-        <IconButton icon="remove" label={t('vbt.zoomOut')} onPress={() => applyZoom(zoom - 0.5)} />
-        <IconButton icon="add" label={t('vbt.zoomIn')} onPress={() => applyZoom(zoom + 0.5)} />
-        {zoom > 1 ? <ActionButton compact secondary label={t('vbt.resetZoom')} onPress={() => applyZoom(1)} /> : null}
-      </View>
+      {/* Collapsible Overlay Layers & Zoom Tray */}
+      {layersOpen ? (
+        <View style={[styles.layersTray, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}>
+          <Chip label={t('vbt.showSkeleton')} selected={showSkeleton} onPress={() => setShowSkeleton((v) => !v)} />
+          <Chip label={t('vbt.showPath')} selected={showPath} onPress={() => setShowPath((v) => !v)} />
+          <Chip label={t('vbt.showTarget')} selected={showTarget} onPress={() => setShowTarget((v) => !v)} />
+          <Chip label={t('vbt.showHud')} selected={showHud} onPress={() => setShowHud((v) => !v)} />
+          <IconButton icon="remove" label={t('vbt.zoomOut')} onPress={() => applyZoom(zoomDisplay - 0.5)} />
+          <IconButton icon="add" label={t('vbt.zoomIn')} onPress={() => applyZoom(zoomDisplay + 0.5)} />
+          {zoomDisplay > 1.05 ? (
+            <ActionButton compact secondary label={t('vbt.resetZoom')} onPress={() => applyZoom(1)} />
+          ) : null}
+        </View>
+      ) : null}
     </View>
   );
 
   return (
     <View
       style={styles.root}
-      onLayout={(e) => setContainerW(Math.max(120, Math.floor(e.nativeEvent.layout.width)))}
+      onLayout={(e) => setContainerW(Math.max(160, Math.floor(e.nativeEvent.layout.width)))}
     >
       {!expanded ? renderPlayerBody(false) : null}
 
@@ -798,7 +958,7 @@ export function VbtVideoOverlay({
               accessibilityRole="button"
               accessibilityLabel={t('vbt.collapsePlayer')}
               onPress={() => setExpanded(false)}
-              style={[styles.ctrlBtn, { backgroundColor: palette.surfaceMuted }]}
+              style={[styles.ctrlBtn, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}
             >
               <Icon name="close" size={20} color={palette.text} />
             </Pressable>
@@ -819,12 +979,16 @@ const baseStyles = StyleSheet.create({
     position: 'absolute',
     top: 8,
     left: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: radii.control,
     borderWidth: 1,
-    opacity: 0.92,
+    opacity: 0.94,
   },
+  phaseDot: { width: 8, height: 8, borderRadius: 4 },
   zoomBadge: {
     position: 'absolute',
     top: 8,
@@ -835,29 +999,43 @@ const baseStyles = StyleSheet.create({
     borderWidth: 1,
   },
   hudText: { fontFamily: fonts.mono, fontSize: 12, fontWeight: '700' },
-  timelineHitBox: {
-    minHeight: MIN_TOUCH_TARGET,
-    justifyContent: 'center',
-  },
+  timelineSection: { gap: 4 },
+  timeReadoutRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  timelineHitBox: { minHeight: MIN_TOUCH_TARGET, justifyContent: 'center' },
   timelineTrack: {
-    height: 18,
+    height: 16,
     borderRadius: radii.small,
     borderWidth: 1,
     overflow: 'hidden',
     position: 'relative',
   },
-  repSpan: { position: 'absolute', top: 0, bottom: 0, opacity: 0.2 },
-  repBand: { position: 'absolute', top: 0, bottom: 0, opacity: 0.65 },
+  progressFill: { position: 'absolute', left: 0, top: 0, bottom: 0, opacity: 0.16 },
   cursor: { position: 'absolute', top: 0, bottom: 0, width: 3 },
-  controlsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  ctrlBtn: {
+  transportDeck: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    padding: 4,
+    borderRadius: radii.control,
+    borderWidth: 1,
+  },
+  deckBtn: {
     minWidth: MIN_TOUCH_TARGET,
     minHeight: MIN_TOUCH_TARGET,
     borderRadius: radii.control,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  metaRow: {
+  playBtn: {
+    minWidth: 56,
+    minHeight: MIN_TOUCH_TARGET,
+    borderRadius: radii.control,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryRow: {
     width: '100%',
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -866,17 +1044,38 @@ const baseStyles = StyleSheet.create({
     gap: 8,
   },
   speedRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  speedBtn: {
+  utilityRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  ctrlBtn: {
     minWidth: MIN_TOUCH_TARGET,
     minHeight: MIN_TOUCH_TARGET,
-    paddingHorizontal: 10,
     borderRadius: radii.control,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
+  speedBtn: {
+    minWidth: MIN_TOUCH_TARGET,
+    minHeight: MIN_TOUCH_TARGET,
+    paddingHorizontal: 8,
+    borderRadius: radii.control,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  layersTray: {
+    width: '100%',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    padding: 12,
+    borderRadius: radii.control,
+    borderWidth: 1,
+  },
   mono: { fontFamily: fonts.mono, fontSize: 13 },
+  monoStrong: { fontFamily: fonts.mono, fontSize: 12, fontWeight: '700' },
+  monoMuted: { fontFamily: fonts.mono, fontSize: 12 },
   modalRoot: { flex: 1, padding: 16, justifyContent: 'center', gap: 12 },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   modalTitle: { fontFamily: fonts.semibold, fontSize: 17, fontWeight: '600' },

@@ -97,6 +97,7 @@ export default function VbtHubScreen() {
             icon="film-outline"
             title={t('vbt.videosTitle')}
             subtitle={videosSubtitle}
+            value={storage && storage.videoCount > 0 ? String(storage.videoCount) : undefined}
             onPress={() => router.push('/vbt/videos' as never)}
           />
           <ListRow
