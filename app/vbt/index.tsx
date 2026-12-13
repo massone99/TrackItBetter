@@ -4,6 +4,14 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { listExercises } from '../../src/features/exercises/repository';
 import {
+  cancelVbtJob,
+  clearFinishedVbtJobs,
+  dismissVbtJob,
+  isVbtJobActive,
+  retryVbtJob,
+  useVbtBackgroundQueue,
+} from '../../src/features/vbt/backgroundQueue';
+import {
   getVbtStorageOverview,
   listVbtExerciseConfigs,
   listVbtSessions,
@@ -17,11 +25,13 @@ import {
   Card,
   Chip,
   EmptyState,
+  IconButton,
   ListGroup,
   ListRow,
   PageHeading,
   Screen,
   SectionTitle,
+  Tag,
 } from '../../src/shared/components/ui';
 import { LIST_COMPRESSED_KEY } from '../../src/shared/settings/preferences';
 import { useBooleanPreference } from '../../src/shared/settings/useBooleanPreference';
@@ -36,6 +46,7 @@ export default function VbtHubScreen() {
   const [sessions, setSessions] = useState<VbtSessionSummary[] | null>(null);
   const [configs, setConfigs] = useState<{ config: StoredVbtExerciseConfig; name: string }[]>([]);
   const [storage, setStorage] = useState<VbtStorageSummary | null>(null);
+  const bgJobs = useVbtBackgroundQueue();
 
   useFocusEffect(
     useCallback(() => {
@@ -108,6 +119,73 @@ export default function VbtHubScreen() {
           />
         </ListGroup>
       </Card>
+
+      {bgJobs.length > 0 ? (
+        <Card style={styles.actionsCard}>
+          <View style={styles.sectionRow}>
+            <SectionTitle title={t('vbt.bgQueueTitle')} />
+            {bgJobs.some((j) => !isVbtJobActive(j)) ? (
+              <ActionButton compact secondary label={t('vbt.bgClearFinished')} onPress={clearFinishedVbtJobs} />
+            ) : null}
+          </View>
+          <ListGroup>
+            {bgJobs.map((job) => {
+              const statusText =
+                job.status === 'done'
+                  ? t('vbt.bgTapToOpen')
+                  : job.status === 'error'
+                    ? job.errorMessage ?? t('vbt.bgFailedGeneric')
+                    : job.status === 'queued'
+                      ? t('vbt.bgQueuedStage')
+                      : job.status === 'saving'
+                        ? t('vbt.bgSavingStage')
+                        : job.status === 'analyzing'
+                          ? t('vbt.analyzingStage', {
+                              done: job.doneFrames,
+                              total: job.estimatedTotalFrames || '?',
+                            })
+                          : t('vbt.decodingStage');
+              return (
+                <ListRow
+                  key={job.id}
+                  icon={
+                    job.status === 'done'
+                      ? 'checkmark-circle'
+                      : job.status === 'error'
+                        ? 'alert-circle-outline'
+                        : 'hourglass-outline'
+                  }
+                  title={job.exerciseName}
+                  subtitle={statusText}
+                  onPress={
+                    job.status === 'done' && job.sessionId
+                      ? () => {
+                          const sid = job.sessionId!;
+                          dismissVbtJob(job.id);
+                          router.push({ pathname: '/vbt/session/[id]', params: { id: sid } } as never);
+                        }
+                      : undefined
+                  }
+                  trailing={
+                    job.status === 'error' ? (
+                      <ActionButton compact secondary label={t('vbt.bgRetryAction')} onPress={() => retryVbtJob(job.id)} />
+                    ) : isVbtJobActive(job) ? (
+                      <IconButton icon="close" tone="plain" label={t('vbt.cancel')} onPress={() => cancelVbtJob(job.id)} />
+                    ) : (
+                      <IconButton icon="close" tone="plain" label={t('vbt.bgDismissAction')} onPress={() => dismissVbtJob(job.id)} />
+                    )
+                  }
+                />
+              );
+            })}
+          </ListGroup>
+          {bgJobs.some(isVbtJobActive) ? (
+            <View style={styles.actionsRow}>
+              <Tag color={palette.accent}>{t('vbt.bgSafeToLeaveHint')}</Tag>
+            </View>
+          ) : null}
+        </Card>
+      ) : null}
 
       <View style={styles.sectionRow}>
         <SectionTitle title={t('vbt.recentSessions')} />

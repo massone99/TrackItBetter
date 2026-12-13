@@ -1,14 +1,12 @@
-import * as Crypto from 'expo-crypto';
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Alert, StyleSheet, useWindowDimensions, View } from 'react-native';
 import {
   ARCHETYPE_DEFAULTS,
-  analyzeVbtTrack,
   formatTrackedPointLabel,
   resolveCalibration,
   type CalibrationInput,
@@ -21,6 +19,13 @@ import {
 } from '../../src/domain/vbt';
 import type { Exercise } from '../../src/db/schema';
 import { listExercises } from '../../src/features/exercises/repository';
+import {
+  cancelVbtJob,
+  dismissVbtJob,
+  enqueueVbtJob,
+  isVbtJobActive,
+  useVbtBackgroundQueue,
+} from '../../src/features/vbt/backgroundQueue';
 import { BodyPartSelector } from '../../src/features/vbt/components/BodyPartSelector';
 import { CalibrationCanvas } from '../../src/features/vbt/components/CalibrationCanvas';
 import { GuidedCalibrationPanel } from '../../src/features/vbt/components/GuidedCalibrationPanel';
@@ -30,20 +35,16 @@ import {
   getVbtExerciseConfig,
   getVbtSession,
   listCalibrationPresets,
-  replaceVbtSessionTrackAndRecompute,
   saveCalibrationPreset,
-  saveVbtExerciseConfig,
-  saveVbtSession,
   type StoredVbtExerciseConfig,
   type VbtCalibrationPreset,
 } from '../../src/features/vbt/repository';
-import { cleanVbtPreviewCache, copyVbtVideo, vbtVideoExists } from '../../src/features/vbt/storage';
+import { cleanVbtPreviewCache, vbtVideoExists } from '../../src/features/vbt/storage';
 import {
-  cancelVbtVideoInference,
   extractVbtPreviewFrame,
-  runVbtVideoInference,
   vbtVisionAvailable,
 } from '../../src/features/vbt/videoRunner';
+import { goBack } from '../../src/shared/navigation/goBack';
 import { ShowMore, usePaged } from '../../src/shared/components/paging';
 import {
   ActionButton,
@@ -135,8 +136,27 @@ export default function VbtAnalyzeScreen() {
   const [presetName, setPresetName] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [exerciseSearch, setExerciseSearch] = useState('');
-  const [progress, setProgress] = useState<{ stage: string; doneFrames: number; estimatedTotalFrames: number } | null>(null);
+  const [watchedJobId, setWatchedJobId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const bgJobs = useVbtBackgroundQueue();
+  const watchedJob = useMemo(
+    () => (watchedJobId ? bgJobs.find((j) => j.id === watchedJobId) ?? null : null),
+    [bgJobs, watchedJobId],
+  );
+  const activeBgCount = useMemo(() => bgJobs.filter(isVbtJobActive).length, [bgJobs]);
+
+  // If the user stayed on this screen watching their job, auto-open the session when it finishes.
+  useEffect(() => {
+    if (!watchedJob) return;
+    if (watchedJob.status === 'done' && watchedJob.sessionId) {
+      const sid = watchedJob.sessionId;
+      dismissVbtJob(watchedJob.id);
+      router.replace({ pathname: '/vbt/session/[id]', params: { id: sid } } as never);
+    } else if (watchedJob.status === 'error') {
+      Alert.alert(t('vbt.analyzeVideo'), watchedJob.errorMessage ?? t('vbt.bgFailedGeneric'));
+      dismissVbtJob(watchedJob.id);
+    }
+  }, [watchedJob, t]);
 
   const loadPreviewAt = useCallback(async (uri: string, timeMs: number) => {
     if (!vbtVisionAvailable) return;
@@ -337,93 +357,64 @@ export default function VbtAnalyzeScreen() {
     setToast(t('vbt.presetSaved'));
   };
 
-  const runAnalysis = async () => {
+  const submitAnalysis = (inBackground: boolean) => {
     if (!config) return;
-    try {
-      let track = importedTrack;
-      let storedVideoFileName: string | null = null;
+    if (!importedTrack && !videoUri) {
+      Alert.alert(t('vbt.analyzeVideo'), t('vbt.selectVideoFirst'));
+      return;
+    }
+    const activeConfig: StoredVbtExerciseConfig = {
+      ...config,
+      trackingTarget,
+      preferredTrackedPoint:
+        trackingTarget === 'equipment'
+          ? 'barbell_plate'
+          : trackingTarget === 'marker'
+            ? 'visual_marker'
+            : trackedPoint,
+      filterMethod,
+    };
+    const extLoad = Number(externalLoadText) || 0;
+    const bw = Number(bodyweightText);
+    const validBw = Number.isFinite(bw) && bw > 20 ? bw : null;
+    const netLoad = validBw !== null || extLoad > 0 ? (validBw ?? 0) + extLoad : null;
 
-      if (!track) {
-        if (!videoUri) {
-          Alert.alert(t('vbt.analyzeVideo'), t('vbt.selectVideoFirst'));
-          return;
-        }
-        setProgress({ stage: 'decoding', doneFrames: 0, estimatedTotalFrames: 0 });
-        track = await runVbtVideoInference(
-          videoUri,
-          {
-            maxFps: fastMode ? 30 : 60,
-            trackEquipment: trackingTarget !== 'anatomical',
-            seedXNorm: seed.xNorm,
-            seedYNorm: seed.yNorm,
-            seedRadiusNorm,
-            equipmentSource: trackingTarget === 'marker' ? 'marker' : 'equipment',
-          },
-          (p) => setProgress(p),
-        );
-        if (!reanalyzeSessionId) {
-          storedVideoFileName = `${Crypto.randomUUID()}.mp4`;
-          await copyVbtVideo(videoUri, storedVideoFileName).catch(() => {
-            storedVideoFileName = null;
-          });
-        }
-      }
+    const jobId = enqueueVbtJob({
+      exerciseId: selectedExerciseId,
+      exerciseName: currentExerciseName,
+      reanalyzeSessionId: reanalyzeSessionId ?? null,
+      setId: paramSetId ?? null,
+      workoutId,
+      apparatusId,
+      sourceVideoUri: videoUri,
+      importedTrack,
+      calibrationInput,
+      config: activeConfig,
+      inferenceOptions: {
+        maxFps: fastMode ? 30 : 60,
+        trackEquipment: trackingTarget !== 'anatomical',
+        seedXNorm: seed.xNorm,
+        seedYNorm: seed.yNorm,
+        seedRadiusNorm,
+        equipmentSource: trackingTarget === 'marker' ? 'marker' : 'equipment',
+      },
+      externalLoadKg: extLoad,
+      bodyweightKg: validBw,
+      netLoadKg: netLoad,
+      saveTargetAsDefault,
+    });
 
-      const activeConfig: StoredVbtExerciseConfig = {
-        ...config,
-        trackingTarget,
-        preferredTrackedPoint:
-          trackingTarget === 'equipment'
-            ? 'barbell_plate'
-            : trackingTarget === 'marker'
-              ? 'visual_marker'
-              : trackedPoint,
-        filterMethod,
-      };
-
-      if (saveTargetAsDefault) {
-        await saveVbtExerciseConfig(selectedExerciseId, activeConfig);
-      }
-
-      if (reanalyzeSessionId) {
-        await replaceVbtSessionTrackAndRecompute(reanalyzeSessionId, track, calibrationInput, activeConfig);
-        setProgress(null);
-        cleanVbtPreviewCache();
-        router.replace({ pathname: '/vbt/session/[id]', params: { id: reanalyzeSessionId } } as never);
-        return;
-      }
-
-      const analysis = analyzeVbtTrack(track, calibrationInput, activeConfig);
-      const extLoad = Number(externalLoadText) || 0;
-      const bw = Number(bodyweightText);
-      const validBw = Number.isFinite(bw) && bw > 20 ? bw : null;
-      const netLoad = validBw !== null || extLoad > 0 ? (validBw ?? 0) + extLoad : null;
-
-      const sessionId = await saveVbtSession({
-        exerciseId: selectedExerciseId,
-        setId: paramSetId ?? null,
-        workoutId,
-        apparatusId,
-        externalLoadKg: extLoad,
-        bodyweightKg: validBw,
-        netLoadKg: netLoad,
-        videoFileName: storedVideoFileName,
-        rawTrack: track,
-        analysis,
-      });
-
-      setProgress(null);
-      cleanVbtPreviewCache();
-      router.replace({ pathname: '/vbt/session/[id]', params: { id: sessionId } } as never);
-    } catch (err) {
-      setProgress(null);
-      Alert.alert(t('vbt.analyzeVideo'), err instanceof Error ? err.message : String(err));
+    if (inBackground) {
+      goBack();
+    } else {
+      setWatchedJobId(jobId);
     }
   };
 
   const currentExerciseName = exercises.find((e) => e.id === selectedExerciseId)?.name ?? selectedExerciseId;
   const hasMedia = Boolean(importedTrack || videoUri);
-  const canRun = Boolean(importedTrack || (videoUri && vbtVisionAvailable)) && !progress;
+  const isWatchingActive = Boolean(watchedJob && isVbtJobActive(watchedJob));
+  const canRun = Boolean(importedTrack || (videoUri && vbtVisionAvailable)) && !isWatchingActive;
   const maxCanvasW = Math.max(200, windowWidth - 64);
 
   const needsCalibCanvas = calibMode !== 'none' && calibMode !== 'anatomical_fallback';
@@ -440,22 +431,41 @@ export default function VbtAnalyzeScreen() {
     <Screen
       overlay={<Toast message={toast} onHide={() => setToast(null)} />}
       footer={
-        progress ? (
-          <FooterAction
-            secondary
-            label={t('vbt.cancel')}
-            onPress={() => {
-              cancelVbtVideoInference();
-              setProgress(null);
-            }}
-          />
+        isWatchingActive && watchedJob ? (
+          <>
+            <FooterAction
+              icon="arrow-back"
+              label={t('vbt.bgContinueInBackground')}
+              onPress={() => {
+                setWatchedJobId(null);
+                goBack();
+              }}
+            />
+            <FooterAction
+              secondary
+              label={t('vbt.cancel')}
+              onPress={() => {
+                cancelVbtJob(watchedJob.id);
+                setWatchedJobId(null);
+              }}
+            />
+          </>
         ) : (
-          <FooterAction
-            icon="speedometer-outline"
-            label={reanalyzeSessionId ? t('vbt.reanalyzeVideo') : t('vbt.runAnalysis')}
-            disabled={!canRun}
-            onPress={() => void runAnalysis()}
-          />
+          <>
+            <FooterAction
+              icon="speedometer-outline"
+              label={reanalyzeSessionId ? t('vbt.reanalyzeVideo') : t('vbt.runAnalysis')}
+              disabled={!canRun}
+              onPress={() => submitAnalysis(true)}
+            />
+            <FooterAction
+              icon="hourglass-outline"
+              secondary
+              label={t('vbt.bgStayAndWait')}
+              disabled={!canRun}
+              onPress={() => submitAnalysis(false)}
+            />
+          </>
         )
       }
     >
@@ -464,14 +474,29 @@ export default function VbtAnalyzeScreen() {
         subtitle={currentExerciseName}
       />
 
-      {progress ? (
+      {isWatchingActive && watchedJob ? (
         <Card style={[styles.progressCard, { borderColor: palette.accent }]}>
           <ActivityIndicator color={palette.accentStrong} />
-          <Body>
-            {progress.stage === 'decoding'
-              ? t('vbt.decodingStage')
-              : t('vbt.analyzingStage', { done: progress.doneFrames, total: progress.estimatedTotalFrames || '?' })}
-          </Body>
+          <View style={styles.sectionBlock}>
+            <Body>
+              {watchedJob.status === 'queued'
+                ? t('vbt.bgQueuedStage')
+                : watchedJob.status === 'saving'
+                  ? t('vbt.bgSavingStage')
+                  : watchedJob.status === 'decoding'
+                    ? t('vbt.decodingStage')
+                    : t('vbt.analyzingStage', {
+                        done: watchedJob.doneFrames,
+                        total: watchedJob.estimatedTotalFrames || '?',
+                      })}
+            </Body>
+            <Body>{t('vbt.bgSafeToLeaveHint')}</Body>
+          </View>
+        </Card>
+      ) : activeBgCount > 0 ? (
+        <Card style={[styles.progressCard, { borderColor: palette.accent }]}>
+          <ActivityIndicator color={palette.accentStrong} />
+          <Body>{t('vbt.bgActiveQueueNote', { count: activeBgCount })}</Body>
         </Card>
       ) : null}
 

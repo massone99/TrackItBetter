@@ -19,6 +19,7 @@ import { fontAssets } from "../src/shared/theme/typography";
 import { useTranslation } from "react-i18next";
 import { AnimationProvider, useAnimationSettings } from "../src/shared/settings/AnimationProvider";
 import { setCurrentUsageScreen, trackAppStateChange } from "../src/features/usage/tracker";
+import { VbtProcessingBanner } from "../src/features/vbt/components/VbtProcessingBanner";
 import { PhoneFrame, shouldHostPhoneFrame } from "../src/shared/web/PhoneFrame";
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -154,6 +155,7 @@ function AppNavigator() {
         <Stack.Screen name="band-set/[id]" />
         <Stack.Screen name="band-order" />
       </Stack>
+      <VbtProcessingBanner />
     </>
   );
 }
