@@ -5,6 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import {
   ARCHETYPE_DEFAULTS,
   defaultConfigForExercise,
+  formatTrackedPointLabel,
   type FilterMethod,
   type TrackingTarget,
   type VbtArchetype,
@@ -13,6 +14,7 @@ import {
 } from '../../src/domain/vbt';
 import type { Exercise } from '../../src/db/schema';
 import { listExercises } from '../../src/features/exercises/repository';
+import { BodyPartSelector } from '../../src/features/vbt/components/BodyPartSelector';
 import {
   readVbtFastMode,
   readVbtGestureConfig,
@@ -28,6 +30,7 @@ import {
   type StoredVbtExerciseConfig,
   type VbtCalibrationPreset,
 } from '../../src/features/vbt/repository';
+import { ShowMore, usePaged } from '../../src/shared/components/paging';
 import {
   ActionButton,
   Body,
@@ -46,7 +49,8 @@ import {
   TextField,
   Toast,
 } from '../../src/shared/components/ui';
-import { ShowMore, usePaged } from '../../src/shared/components/paging';
+import { LIST_COMPRESSED_KEY } from '../../src/shared/settings/preferences';
+import { useBooleanPreference } from '../../src/shared/settings/useBooleanPreference';
 import { MIN_TOUCH_TARGET } from '../../src/shared/theme/tokens';
 import { useScaledStyles } from '../../src/shared/theme/useScaledStyles';
 
@@ -55,16 +59,30 @@ const GESTURE_PRESETS: readonly VbtGesturePreset[] = ['one_hand_toggle', 'raise_
 const HOLD_DURATION_CHOICES = [800, 1200, 1800] as const;
 const START_DELAY_CHOICES = [0, 2, 3, 5] as const;
 
+interface EditingDraft {
+  exercise: Exercise;
+  config: StoredVbtExerciseConfig;
+  minRomText: string;
+  lockoutText: string;
+  lossText: string;
+  cutoffText: string;
+  swingText: string;
+}
+
 export default function VbtSettingsScreen() {
   const styles = useScaledStyles(baseStyles);
   const { t } = useTranslation();
+  const [barebone, toggleBarebone] = useBooleanPreference(LIST_COMPRESSED_KEY, true);
+
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [configs, setConfigs] = useState<Map<string, StoredVbtExerciseConfig>>(new Map());
   const [presets, setPresets] = useState<VbtCalibrationPreset[]>([]);
   const [search, setSearch] = useState('');
+  const [enabledOnly, setEnabledOnly] = useState(false);
   const [fastMode, setFastMode] = useState(readVbtFastMode);
   const [gestureConfig, setGestureConfig] = useState<VbtHandGestureConfig>(readVbtGestureConfig);
-  const [editing, setEditing] = useState<{ exercise: Exercise; config: StoredVbtExerciseConfig } | null>(null);
+  const [editing, setEditing] = useState<EditingDraft | null>(null);
+  const [deletingPreset, setDeletingPreset] = useState<VbtCalibrationPreset | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const updateGestureConfig = (patch: Partial<VbtHandGestureConfig>) => {
@@ -94,27 +112,51 @@ export default function VbtSettingsScreen() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const list = q
-      ? exercises.filter((e) => e.name.toLowerCase().includes(q))
-      : exercises;
+    const list = exercises.filter((e) => {
+      if (enabledOnly && !configs.get(e.id)?.enabled) return false;
+      if (q && !e.name.toLowerCase().includes(q)) return false;
+      return true;
+    });
     return [...list].sort((a, b) => {
       const ae = configs.get(a.id)?.enabled ? 0 : 1;
       const be = configs.get(b.id)?.enabled ? 0 : 1;
       if (ae !== be) return ae - be;
       return a.name.localeCompare(b.name);
     });
-  }, [exercises, configs, search]);
+  }, [exercises, configs, search, enabledOnly]);
 
   const paged = usePaged(filtered, 20);
 
   const openEditor = async (exercise: Exercise) => {
     const cfg = configs.get(exercise.id) ?? (await getVbtExerciseConfig(exercise.id));
-    setEditing({ exercise, config: { ...cfg } });
+    setEditing({
+      exercise,
+      config: { ...cfg },
+      minRomText: String(Math.round(cfg.minRomRatio * 100)),
+      lockoutText: String(Math.round(cfg.extensionAngleDeg)),
+      lossText: String(Math.round(cfg.velocityLossThresholdPct)),
+      cutoffText: String(cfg.cutoffHz),
+      swingText: cfg.swingThresholdRatio.toFixed(2),
+    });
   };
 
   const saveEditing = async () => {
     if (!editing) return;
-    await saveVbtExerciseConfig(editing.exercise.id, editing.config);
+    const minRom = Number(editing.minRomText);
+    const lockout = Number(editing.lockoutText);
+    const loss = Number(editing.lossText);
+    const cutoff = Number(editing.cutoffText);
+    const swing = Number(editing.swingText);
+
+    const validated: StoredVbtExerciseConfig = {
+      ...editing.config,
+      minRomRatio: Number.isFinite(minRom) ? Math.max(0.3, Math.min(1, minRom / 100)) : editing.config.minRomRatio,
+      extensionAngleDeg: Number.isFinite(lockout) ? Math.max(90, Math.min(180, lockout)) : editing.config.extensionAngleDeg,
+      velocityLossThresholdPct: Number.isFinite(loss) ? Math.max(5, Math.min(60, loss)) : editing.config.velocityLossThresholdPct,
+      cutoffHz: Number.isFinite(cutoff) ? Math.max(2, Math.min(15, cutoff)) : editing.config.cutoffHz,
+      swingThresholdRatio: Number.isFinite(swing) ? Math.max(0.1, Math.min(1.0, swing)) : editing.config.swingThresholdRatio,
+    };
+    await saveVbtExerciseConfig(editing.exercise.id, validated);
     setEditing(null);
     setToast(t('vbt.savedConfig'));
     await load();
@@ -203,10 +245,8 @@ export default function VbtSettingsScreen() {
                   <IconButton
                     icon="trash-outline"
                     tone="plain"
-                    label={t('vbt.deleteSession')}
-                    onPress={() => {
-                      void deleteCalibrationPreset(p.id).then(load);
-                    }}
+                    label={t('vbt.deletePreset')}
+                    onPress={() => setDeletingPreset(p)}
                   />
                 }
               />
@@ -223,17 +263,26 @@ export default function VbtSettingsScreen() {
         style={styles.searchField}
         clearable
       />
+      <View style={styles.chipWrap}>
+        <Chip label={t('vbt.enabledOnly')} selected={enabledOnly} onPress={() => setEnabledOnly((v) => !v)} />
+        <Chip icon="list-outline" label={t('programsList.barebone')} selected={barebone} onPress={() => toggleBarebone()} />
+      </View>
 
       <ListGroup>
         {paged.shown.map((ex) => {
           const cfg = configs.get(ex.id);
           const enabled = Boolean(cfg?.enabled);
+          const subtitle = barebone
+            ? undefined
+            : cfg
+              ? `${t(`vbt.archetypes.${cfg.archetype}`)} · ${formatTrackedPointLabel(cfg.preferredTrackedPoint, t)}`
+              : t('vbt.archetypes.custom_vertical');
           return (
             <ListRow
               key={ex.id}
-              icon={enabled ? 'checkmark-circle' : 'ellipse-outline'}
+              icon={barebone ? undefined : enabled ? 'checkmark-circle' : 'ellipse-outline'}
               title={ex.name}
-              subtitle={cfg ? t(`vbt.archetypes.${cfg.archetype}`) : t('vbt.archetypes.custom_vertical')}
+              subtitle={subtitle}
               value={enabled ? `${cfg?.velocityLossThresholdPct ?? 20}%` : undefined}
               onPress={() => void openEditor(ex)}
             />
@@ -262,6 +311,11 @@ export default function VbtSettingsScreen() {
                   setEditing({
                     ...editing,
                     config: { ...editing.config, ...base, enabled: editing.config.enabled },
+                    minRomText: String(Math.round(base.minRomRatio * 100)),
+                    lockoutText: String(Math.round(base.extensionAngleDeg)),
+                    lossText: String(Math.round(base.velocityLossThresholdPct)),
+                    cutoffText: String(base.cutoffHz),
+                    swingText: base.swingThresholdRatio.toFixed(2),
                   });
                 }}
               />
@@ -282,7 +336,9 @@ export default function VbtSettingsScreen() {
                       ? 'barbell_plate'
                       : trackingTarget === 'marker'
                         ? 'visual_marker'
-                        : ARCHETYPE_DEFAULTS[editing.config.archetype].preferredTrackedPoint,
+                        : editing.config.trackingTarget === 'anatomical'
+                          ? editing.config.preferredTrackedPoint
+                          : ARCHETYPE_DEFAULTS[editing.config.archetype].preferredTrackedPoint,
                 },
               })
             }
@@ -293,15 +349,29 @@ export default function VbtSettingsScreen() {
             ]}
           />
 
+          {editing.config.trackingTarget === 'anatomical' ? (
+            <BodyPartSelector
+              value={editing.config.preferredTrackedPoint}
+              onChange={(preferredTrackedPoint) =>
+                setEditing({
+                  ...editing,
+                  config: { ...editing.config, preferredTrackedPoint },
+                })
+              }
+            />
+          ) : null}
+
           <Label>{t('vbt.filterMethod')}</Label>
-          <SegmentedControl<FilterMethod>
-            value={editing.config.filterMethod}
-            onChange={(filterMethod) => setEditing({ ...editing, config: { ...editing.config, filterMethod } })}
-            options={[
-              { value: 'butterworth', label: t('vbt.filters.butterworth') },
-              { value: 'savitzky_golay', label: t('vbt.filters.savitzky_golay') },
-            ]}
-          />
+          <View style={styles.chipWrap}>
+            {(['butterworth', 'savitzky_golay', 'one_euro'] as FilterMethod[]).map((fm) => (
+              <Chip
+                key={fm}
+                label={t(`vbt.filters.${fm}`)}
+                selected={editing.config.filterMethod === fm}
+                onPress={() => setEditing({ ...editing, config: { ...editing.config, filterMethod: fm } })}
+              />
+            ))}
+          </View>
 
           <Label>{t('vbt.repRulesTitle')}</Label>
           <Body>{t('vbt.repRulesBody')}</Body>
@@ -310,8 +380,8 @@ export default function VbtSettingsScreen() {
               <Chip
                 key={pct}
                 label={`${pct}%`}
-                selected={Math.round(editing.config.minRomRatio * 100) === pct}
-                onPress={() => setEditing({ ...editing, config: { ...editing.config, minRomRatio: pct / 100 } })}
+                selected={editing.minRomText === String(pct)}
+                onPress={() => setEditing({ ...editing, minRomText: String(pct) })}
               />
             ))}
           </View>
@@ -321,60 +391,70 @@ export default function VbtSettingsScreen() {
               <TextField
                 label={t('vbt.configMinRom')}
                 keyboardType="numeric"
-                value={String(Math.round(editing.config.minRomRatio * 100))}
-                onChangeText={(txt) => {
-                  const n = Number(txt);
-                  if (Number.isFinite(n) && n >= 30 && n <= 100) {
-                    setEditing({ ...editing, config: { ...editing.config, minRomRatio: n / 100 } });
-                  }
-                }}
+                value={editing.minRomText}
+                onChangeText={(minRomText) => setEditing({ ...editing, minRomText })}
               />
             </View>
             <View style={styles.numCell}>
               <TextField
                 label={t('vbt.configLockoutDeg')}
                 keyboardType="numeric"
-                value={String(Math.round(editing.config.extensionAngleDeg))}
-                onChangeText={(txt) => {
-                  const n = Number(txt);
-                  if (Number.isFinite(n) && n >= 90 && n <= 180) {
-                    setEditing({ ...editing, config: { ...editing.config, extensionAngleDeg: n } });
-                  }
-                }}
+                value={editing.lockoutText}
+                onChangeText={(lockoutText) => setEditing({ ...editing, lockoutText })}
               />
             </View>
             <View style={styles.numCell}>
               <TextField
                 label={t('vbt.configLossThreshold')}
                 keyboardType="numeric"
-                value={String(Math.round(editing.config.velocityLossThresholdPct))}
-                onChangeText={(txt) => {
-                  const n = Number(txt);
-                  if (Number.isFinite(n) && n >= 5 && n <= 60) {
-                    setEditing({ ...editing, config: { ...editing.config, velocityLossThresholdPct: n } });
-                  }
-                }}
+                value={editing.lossText}
+                onChangeText={(lossText) => setEditing({ ...editing, lossText })}
               />
             </View>
             <View style={styles.numCell}>
               <TextField
                 label={t('vbt.configCutoffHz')}
                 keyboardType="numeric"
-                value={String(editing.config.cutoffHz)}
-                onChangeText={(txt) => {
-                  const n = Number(txt);
-                  if (Number.isFinite(n) && n >= 2 && n <= 15) {
-                    setEditing({ ...editing, config: { ...editing.config, cutoffHz: n } });
-                  }
-                }}
+                value={editing.cutoffText}
+                onChangeText={(cutoffText) => setEditing({ ...editing, cutoffText })}
+              />
+            </View>
+            <View style={styles.numCell}>
+              <TextField
+                label={t('vbt.configSwingRatio')}
+                keyboardType="numeric"
+                value={editing.swingText}
+                onChangeText={(swingText) => setEditing({ ...editing, swingText })}
               />
             </View>
           </View>
 
-          <Body>{`${t('vbt.configSwingRatio')}: ${editing.config.swingThresholdRatio.toFixed(2)}`}</Body>
           <ActionButton label={t('vbt.saveConfig')} onPress={() => void saveEditing()} />
         </Sheet>
       ) : null}
+
+      <Sheet
+        visible={deletingPreset !== null}
+        title={t('vbt.deletePreset')}
+        body={t('vbt.deletePresetConfirm', { name: deletingPreset?.name ?? '' })}
+        onClose={() => setDeletingPreset(null)}
+      >
+        <ActionButton
+          variant="danger"
+          icon="trash-outline"
+          label={t('vbt.deletePreset')}
+          onPress={() => {
+            if (!deletingPreset) return;
+            const id = deletingPreset.id;
+            setDeletingPreset(null);
+            void deleteCalibrationPreset(id).then(() => {
+              setToast(t('vbt.presetDeleted'));
+              return load();
+            });
+          }}
+        />
+        <ActionButton secondary label={t('common.cancel')} onPress={() => setDeletingPreset(null)} />
+      </Sheet>
     </Screen>
   );
 }

@@ -67,6 +67,7 @@ import VbtHubScreen from '../../app/vbt/index';
 import VbtLiveScreen from '../../app/vbt/live';
 import VbtSessionDetailScreen from '../../app/vbt/session/[id]';
 import VbtSettingsScreen from '../../app/vbt/settings';
+import VbtVideosScreen from '../../app/vbt/videos';
 import WeeklyGoalIdScreen from '../../app/weekly-goal/[id]';
 import WeeklyGoalsScreen from '../../app/weekly-goals';
 import WorkoutIdScreen from '../../app/workout/[id]';
@@ -265,6 +266,7 @@ export const uiAuditRegistry: AuditScreenDefinition[] = [
   { id: 'vbt-analyze', render: () => wrap(<VbtAnalyzeScreen />), states },
   { id: 'vbt-live', render: () => wrap(<VbtLiveScreen />), states },
   { id: 'vbt-settings', render: () => wrap(<VbtSettingsScreen />), states },
+  { id: 'vbt-videos', render: () => wrap(<VbtVideosScreen />), states },
   { id: 'vbt-exercise-id', render: () => wrap(<VbtExerciseHistoryScreen />), states: withParams(() => ({ exerciseId: 'pull-up' })) },
   { id: 'vbt-session-id', render: () => wrap(<VbtSessionDetailScreen />), states: withParams((ids) => ({ id: ids.vbtSession })) },
   { id: 'weekly-goal-id', render: () => wrap(<WeeklyGoalIdScreen />), states: withParams((ids) => ({ id: ids.weeklyGoal })) },

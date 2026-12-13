@@ -148,6 +148,14 @@ export function SetSheet({ initialView, exercise, set, holdMode, onHoldMode, onC
               {(set.poseCount ?? 0) > 0 ? <MenuRow icon="scan-outline" label={t('poseLink.setActionCount', { count: set.poseCount })} onPress={() => { close(); router.push({ pathname: '/pose/[positionId]', params: { positionId: 'free', setId: set.id } }); }} /> : null}
               {poseDetectionAvailable ? <MenuRow icon="body-outline" label={t('poseLink.setAction')} onPress={() => { close(); router.push({ pathname: '/pose/new', params: { positionId: 'free', setId: set.id } }); }} /> : null}
               <MenuRow icon="speedometer-outline" label={vbtLabel} onPress={openVbt} />
+              <MenuRow
+                icon="radio"
+                label={t('vbt.liveCamera')}
+                onPress={() => {
+                  close();
+                  router.push({ pathname: '/vbt/live', params: { exerciseId: exercise.exerciseId, setId: set.id } } as never);
+                }}
+              />
               <MenuRow icon="trash-outline" label={t('logger.removeSet')} tone="danger" onPress={() => void remove()} />
             </MenuList>
           ) : null}

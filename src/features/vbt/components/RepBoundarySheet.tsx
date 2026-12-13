@@ -9,17 +9,13 @@ import { useScaledStyles } from '../../../shared/theme/useScaledStyles';
 
 const STEP_MS = 50;
 
-/**
- * Allows manual adjustment of repetition phase boundaries (concentric/eccentric start/end)
- * and classification override, triggering deterministic recomputation of all rep kinematics.
- */
-export function RepBoundarySheet({
+function RepBoundarySheetInner({
   rep,
   durationMs,
   onClose,
   onSave,
 }: {
-  rep: VbtRep | null;
+  rep: VbtRep;
   durationMs: number;
   onClose: () => void;
   onSave: (boundary: ManualRepBoundary) => void;
@@ -27,13 +23,11 @@ export function RepBoundarySheet({
   const styles = useScaledStyles(baseStyles);
   const { t } = useTranslation();
   const { palette } = useTheme();
-  const [conStart, setConStart] = useState(rep?.concentricStartMs ?? 0);
-  const [conEnd, setConEnd] = useState(rep?.concentricEndMs ?? 0);
-  const [eccStart, setEccStart] = useState(rep?.eccentricStartMs ?? 0);
-  const [eccEnd, setEccEnd] = useState(rep?.eccentricEndMs ?? 0);
-  const [classification, setClassification] = useState<VbtRepClassification>(rep?.classification ?? 'strict_full_rom');
-
-  if (!rep) return null;
+  const [conStart, setConStart] = useState(rep.concentricStartMs);
+  const [conEnd, setConEnd] = useState(rep.concentricEndMs);
+  const [eccStart, setEccStart] = useState(rep.eccentricStartMs);
+  const [eccEnd, setEccEnd] = useState(rep.eccentricEndMs);
+  const [classification, setClassification] = useState<VbtRepClassification>(rep.classification);
 
   const clampMs = (v: number) => Math.max(0, Math.min(durationMs, Math.round(v)));
 
@@ -51,16 +45,16 @@ export function RepBoundarySheet({
   );
 
   return (
-    <Sheet visible onClose={onClose} title={t('vbt.editBoundaries')} subtitle={`Rep #${rep.repIndex}`}>
+    <Sheet visible onClose={onClose} title={t('vbt.editBoundaries')} subtitle={t('vbt.repNumber', { index: rep.repIndex })}>
       <View style={styles.metaRow}>
         {rep.romPctOfReference !== undefined ? (
           <Tag>{`ROM ${rep.romPctOfReference}%`}</Tag>
         ) : null}
         {rep.jointMetrics.maxElbowDeg !== undefined ? (
-          <Tag>{`Elbow ${Math.round(rep.jointMetrics.maxElbowDeg)}°`}</Tag>
+          <Tag>{t('vbt.elbowAngleTag', { deg: Math.round(rep.jointMetrics.maxElbowDeg) })}</Tag>
         ) : null}
         {rep.jointMetrics.maxKneeDeg !== undefined ? (
-          <Tag>{`Knee ${Math.round(rep.jointMetrics.maxKneeDeg)}°`}</Tag>
+          <Tag>{t('vbt.kneeAngleTag', { deg: Math.round(rep.jointMetrics.maxKneeDeg) })}</Tag>
         ) : null}
       </View>
       {rep.partialReasons && rep.partialReasons.length > 0 ? (
@@ -99,6 +93,33 @@ export function RepBoundarySheet({
       />
       <ActionButton secondary label={t('common.cancel')} onPress={onClose} />
     </Sheet>
+  );
+}
+
+/**
+ * Allows manual adjustment of repetition phase boundaries (concentric/eccentric start/end)
+ * and classification override, remounting state cleanly whenever a different rep is opened.
+ */
+export function RepBoundarySheet({
+  rep,
+  durationMs,
+  onClose,
+  onSave,
+}: {
+  rep: VbtRep | null;
+  durationMs: number;
+  onClose: () => void;
+  onSave: (boundary: ManualRepBoundary) => void;
+}) {
+  if (!rep) return null;
+  return (
+    <RepBoundarySheetInner
+      key={`${rep.repIndex}-${rep.concentricStartMs}-${rep.eccentricEndMs}`}
+      rep={rep}
+      durationMs={durationMs}
+      onClose={onClose}
+      onSave={onSave}
+    />
   );
 }
 

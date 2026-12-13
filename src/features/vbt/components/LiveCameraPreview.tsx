@@ -2,12 +2,14 @@ import { Canvas, Circle, Line, vec } from '@shopify/react-native-skia';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { useSharedValue } from 'react-native-reanimated';
 import { VbtLiveCameraNativeView, type VbtLiveFrameEvent } from '../../../../modules/vbt-vision/src';
 import { MP, type CalibrationPoint, type NormalizedLandmark } from '../../../domain/vbt';
 import { Body, Text } from '../../../shared/components/ui';
 import { useTheme } from '../../../shared/theme/ThemeProvider';
 import { fonts } from '../../../shared/theme/typography';
 import { radii } from '../../../shared/theme/tokens';
+import { useScaledStyles } from '../../../shared/theme/useScaledStyles';
 
 const SKELETON_EDGES: [number, number][] = [
   [MP.leftShoulder, MP.rightShoulder],
@@ -23,8 +25,6 @@ const SKELETON_EDGES: [number, number][] = [
   [MP.rightHip, MP.rightKnee],
   [MP.rightKnee, MP.rightAnkle],
 ];
-
-const HANDLE_TOUCH_RADIUS = 44;
 
 export interface LiveCameraPreviewProps {
   active: boolean;
@@ -71,9 +71,11 @@ export function LiveCameraPreview({
   p2,
   onChangePoints,
 }: LiveCameraPreviewProps) {
+  const styles = useScaledStyles(baseStyles);
   const { palette } = useTheme();
   const [size, setSize] = useState({ width: 300, height: 380 });
   const [dragging, setDragging] = useState<'p1' | 'p2' | null>(null);
+  const draggingSv = useSharedValue<'p1' | 'p2' | null>(null);
 
   if (!VbtLiveCameraNativeView) {
     return (
@@ -92,21 +94,26 @@ export function LiveCameraPreview({
 
   const pan = Gesture.Pan()
     .enabled(showCalib)
+    .minDistance(0)
     .runOnJS(true)
     .onStart((event) => {
       if (!p1 || !p2) return;
       const d1 = Math.hypot(p1.xNorm * size.width - event.x, p1.yNorm * size.height - event.y);
       const d2 = Math.hypot(p2.xNorm * size.width - event.x, p2.yNorm * size.height - event.y);
-      if (d1 <= HANDLE_TOUCH_RADIUS || d1 <= d2) setDragging('p1');
-      else setDragging('p2');
+      const chosen: 'p1' | 'p2' = d1 <= d2 ? 'p1' : 'p2';
+      draggingSv.value = chosen;
+      setDragging(chosen);
     })
     .onUpdate((event) => {
       if (!p1 || !p2) return;
+      const target = draggingSv.value;
+      if (!target) return;
       const pt = clampNorm(event.x, event.y);
-      if (dragging === 'p1') onChangePoints?.(pt, p2);
-      else if (dragging === 'p2') onChangePoints?.(p1, pt);
+      if (target === 'p1') onChangePoints?.(pt, p2);
+      else onChangePoints?.(p1, pt);
     })
     .onFinalize(() => {
+      draggingSv.value = null;
       setDragging(null);
     });
 
@@ -203,7 +210,7 @@ export function LiveCameraPreview({
         <View style={styles.hudTop} pointerEvents="none">
           {statusLabel ? (
             <View style={[styles.badge, { backgroundColor: statusReady ? palette.success : palette.surfaceMuted, borderColor: palette.border }]}>
-              <Text style={[styles.badgeText, { color: statusReady ? palette.accentText : palette.text }]}>
+              <Text style={[styles.badgeText, { color: statusReady ? palette.successText : palette.text }]}>
                 {statusLabel}
               </Text>
             </View>
@@ -249,7 +256,7 @@ export function LiveCameraPreview({
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   box: {
     width: '100%',
     minHeight: 340,

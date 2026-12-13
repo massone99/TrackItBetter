@@ -24,6 +24,166 @@ export function getVbtVideoFile(fileName: string): File {
   return new File(vbtVideoDirectory(), fileName);
 }
 
+export function vbtVideoExists(fileName: string | null | undefined): boolean {
+  if (!fileName) return false;
+  try {
+    return getVbtVideoFile(fileName).exists;
+  } catch {
+    return false;
+  }
+}
+
+export function getVbtFileSizeBytes(kind: 'track' | 'video', fileName: string | null | undefined): number {
+  if (!fileName) return 0;
+  try {
+    const file = kind === 'video' ? getVbtVideoFile(fileName) : getVbtTrackFile(fileName);
+    if (!file.exists) return 0;
+    const rawSize = (file as { size?: number }).size;
+    return typeof rawSize === 'number' && Number.isFinite(rawSize) && rawSize > 0 ? rawSize : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function formatStorageBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb.toFixed(kb < 10 ? 1 : 0)} KB`;
+  const mb = kb / 1024;
+  if (mb < 1024) return `${mb.toFixed(mb < 10 ? 1 : 0)} MB`;
+  return `${(mb / 1024).toFixed(2)} GB`;
+}
+
+export interface VbtStorageSummary {
+  videoCount: number;
+  videoBytes: number;
+  trackCount: number;
+  trackBytes: number;
+  orphanVideoFiles: string[];
+  orphanTrackFiles: string[];
+  orphanBytes: number;
+}
+
+function listFilesInDirectory(dir: Directory): { name: string; size: number; file: File }[] {
+  try {
+    if (!dir.exists) return [];
+    const entries = typeof (dir as { list?: () => unknown[] }).list === 'function' ? dir.list() : [];
+    const results: { name: string; size: number; file: File }[] = [];
+    for (const entry of entries) {
+      if (entry instanceof File || (entry && typeof entry === 'object' && 'name' in entry && 'delete' in entry)) {
+        const f = entry as File & { size?: number };
+        const name = f.name ?? '';
+        if (!name) continue;
+        const size = typeof f.size === 'number' && Number.isFinite(f.size) && f.size > 0 ? f.size : 0;
+        results.push({ name, size, file: f });
+      }
+    }
+    return results;
+  } catch {
+    return [];
+  }
+}
+
+export function getVbtStorageSummary(
+  referencedTrackFiles: ReadonlySet<string>,
+  referencedVideoFiles: ReadonlySet<string>,
+): VbtStorageSummary {
+  const videos = listFilesInDirectory(vbtVideoDirectory());
+  const tracks = listFilesInDirectory(vbtTrackDirectory());
+
+  let videoBytes = 0;
+  let trackBytes = 0;
+  let orphanBytes = 0;
+  const orphanVideoFiles: string[] = [];
+  const orphanTrackFiles: string[] = [];
+
+  for (const item of videos) {
+    videoBytes += item.size;
+    if (!referencedVideoFiles.has(item.name)) {
+      orphanVideoFiles.push(item.name);
+      orphanBytes += item.size;
+    }
+  }
+  for (const item of tracks) {
+    trackBytes += item.size;
+    if (!referencedTrackFiles.has(item.name)) {
+      orphanTrackFiles.push(item.name);
+      orphanBytes += item.size;
+    }
+  }
+
+  return {
+    videoCount: videos.length,
+    videoBytes,
+    trackCount: tracks.length,
+    trackBytes,
+    orphanVideoFiles,
+    orphanTrackFiles,
+    orphanBytes,
+  };
+}
+
+export function cleanOrphanVbtFiles(
+  referencedTrackFiles: ReadonlySet<string>,
+  referencedVideoFiles: ReadonlySet<string>,
+): { removedCount: number; freedBytes: number } {
+  const summary = getVbtStorageSummary(referencedTrackFiles, referencedVideoFiles);
+  let removedCount = 0;
+  let freedBytes = 0;
+
+  for (const name of summary.orphanVideoFiles) {
+    try {
+      const f = getVbtVideoFile(name);
+      const sz = getVbtFileSizeBytes('video', name);
+      if (f.exists) {
+        f.delete();
+        removedCount += 1;
+        freedBytes += sz;
+      }
+    } catch {
+      // Ignore deletion errors on transient files.
+    }
+  }
+  for (const name of summary.orphanTrackFiles) {
+    try {
+      const f = getVbtTrackFile(name);
+      const sz = getVbtFileSizeBytes('track', name);
+      if (f.exists) {
+        f.delete();
+        removedCount += 1;
+        freedBytes += sz;
+      }
+    } catch {
+      // Ignore deletion errors on transient files.
+    }
+  }
+
+  return { removedCount, freedBytes };
+}
+
+/** Removes stale native preview-frame JPEGs (`vbt-preview-*.jpg`) from app cache. */
+export function cleanVbtPreviewCache(keepUri?: string | null): number {
+  try {
+    const cacheDir = new Directory(Paths.cache);
+    const items = listFilesInDirectory(cacheDir);
+    let removed = 0;
+    for (const item of items) {
+      if (!item.name.startsWith('vbt-preview-') || !item.name.endsWith('.jpg')) continue;
+      if (keepUri && keepUri.endsWith(item.name)) continue;
+      try {
+        item.file.delete();
+        removed += 1;
+      } catch {
+        // Ignore locked cache file.
+      }
+    }
+    return removed;
+  } catch {
+    return 0;
+  }
+}
+
 export async function writeVbtTrackJson(fileName: string, track: VbtRawTrack): Promise<void> {
   prepareVbtStorage();
   const file = getVbtTrackFile(fileName);

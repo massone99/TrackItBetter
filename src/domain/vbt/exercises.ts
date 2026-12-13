@@ -1,4 +1,10 @@
 import {
+  bilateralPoint,
+  isLandmarkUsable,
+  landmarkScore,
+  resolveTrackedPointOnFrame,
+} from './trackedPoint';
+import {
   MP,
   type NormalizedLandmark,
   type StartDirection,
@@ -7,10 +13,6 @@ import {
   type VbtExerciseConfig,
   type VbtRawFrame,
 } from './types';
-
-export const MIN_LANDMARK_VISIBILITY = 0.45;
-export const MIN_LANDMARK_PRESENCE = 0.45;
-export const MIN_EQUIPMENT_CONFIDENCE = 0.45;
 
 export const ARCHETYPE_DEFAULTS: Record<VbtArchetype, VbtExerciseConfig> = {
   pull_up: {
@@ -158,21 +160,6 @@ export function defaultStartDirection(archetype: VbtArchetype): StartDirection {
   return ARCHETYPE_DEFAULTS[archetype].startDirection;
 }
 
-export function landmarkScore(lm: NormalizedLandmark | undefined): number {
-  if (!lm) return 0;
-  return Math.min(lm.visibility ?? 1, lm.presence ?? 1);
-}
-
-export function isLandmarkUsable(lm: NormalizedLandmark | undefined): lm is NormalizedLandmark {
-  return Boolean(
-    lm &&
-      Number.isFinite(lm.x) &&
-      Number.isFinite(lm.y) &&
-      lm.visibility >= MIN_LANDMARK_VISIBILITY &&
-      lm.presence >= MIN_LANDMARK_PRESENCE,
-  );
-}
-
 /** Interior angle in degrees (0..180) at vertex `b` in pixel-aspect-corrected coordinates. */
 export function landmarkAngleDeg(
   a: NormalizedLandmark,
@@ -189,31 +176,6 @@ export function landmarkAngleDeg(
   if (denom < 1e-6) return 0;
   const cos = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / denom));
   return (Math.acos(cos) * 180) / Math.PI;
-}
-
-/** Weighted midpoint between left and right landmarks; uses the usable side when one side is occluded. */
-function bilateralPoint(
-  landmarks: readonly NormalizedLandmark[],
-  leftIdx: number,
-  rightIdx: number,
-): { x: number; y: number; confidence: number } | null {
-  const left = landmarks[leftIdx];
-  const right = landmarks[rightIdx];
-  const lOk = isLandmarkUsable(left);
-  const rOk = isLandmarkUsable(right);
-  if (lOk && rOk) {
-    const wl = landmarkScore(left);
-    const wr = landmarkScore(right);
-    const total = wl + wr || 1;
-    return {
-      x: (left.x * wl + right.x * wr) / total,
-      y: (left.y * wl + right.y * wr) / total,
-      confidence: (wl + wr) / 2,
-    };
-  }
-  if (lOk) return { x: left.x, y: left.y, confidence: landmarkScore(left) * 0.85 };
-  if (rOk) return { x: right.x, y: right.y, confidence: landmarkScore(right) * 0.85 };
-  return null;
 }
 
 function clearerSideAngle(
@@ -323,36 +285,22 @@ export function extractExerciseSignals(
     const chinNormY = mouth ? mouth.y + 0.018 : nose ? nose.y + 0.035 : null;
     const chinUpPx = chinNormY !== null ? (1 - chinNormY) * height : null;
 
-    // Select tracking point according to exercise target & availability.
-    let chosen: { x: number; y: number; confidence: number } | null = null;
-    let source: TrackedPointSource = config.preferredTrackedPoint;
-    let usedEquipmentFallback = false;
-
-    const wantsEquipment = config.trackingTarget === 'equipment' || config.trackingTarget === 'marker';
-    if (wantsEquipment && frame.equipment && frame.equipment.confidence >= MIN_EQUIPMENT_CONFIDENCE) {
-      chosen = { x: frame.equipment.x, y: frame.equipment.y, confidence: frame.equipment.confidence };
-      source = frame.equipment.source === 'marker' ? 'visual_marker' : 'barbell_plate';
+    // Select tracking point according to exercise target & availability (single source of truth).
+    const resolved = resolveTrackedPointOnFrame(
+      frame,
+      config.preferredTrackedPoint,
+      config.trackingTarget,
+      config.archetype,
+    );
+    const chosen = resolved.point;
+    const source = resolved.source;
+    const usedEquipmentFallback = resolved.usedEquipmentFallback;
+    if (
+      (config.trackingTarget === 'equipment' || config.trackingTarget === 'marker') &&
+      !usedEquipmentFallback &&
+      chosen
+    ) {
       equipmentFrames += 1;
-    } else {
-      if (wantsEquipment) usedEquipmentFallback = true;
-      if (config.preferredTrackedPoint === 'hip_midpoint' || config.archetype === 'squat') {
-        chosen = hip ?? shoulder;
-        source = hip ? 'hip_midpoint' : 'shoulder_midpoint';
-      } else if (config.preferredTrackedPoint === 'wrist_midpoint' || (wantsEquipment && (config.archetype === 'bench_press' || config.archetype === 'deadlift'))) {
-        chosen = wrist ?? shoulder;
-        source = wrist ? 'wrist_midpoint' : 'shoulder_midpoint';
-      } else if (config.preferredTrackedPoint === 'torso_centroid' && shoulder && hip) {
-        chosen = {
-          x: shoulder.x * 0.65 + hip.x * 0.35,
-          y: shoulder.y * 0.65 + hip.y * 0.35,
-          confidence: Math.min(shoulder.confidence, hip.confidence),
-        };
-        source = 'torso_centroid';
-      } else {
-        // Pull-up, dip, push-up, or fallback: primary upper-body signal = shoulder midpoint (never hanging weights).
-        chosen = shoulder;
-        source = 'shoulder_midpoint';
-      }
     }
 
     if (!chosen) {

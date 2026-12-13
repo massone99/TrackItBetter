@@ -1,4 +1,4 @@
-import { isLandmarkUsable } from './exercises';
+import { isLandmarkUsable } from './trackedPoint';
 import { MP, type NormalizedLandmark } from './types';
 
 export type VbtGesturePreset = 'one_hand_toggle' | 'raise_and_cross' | 'wave_toggle';

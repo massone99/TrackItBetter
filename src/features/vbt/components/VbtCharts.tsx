@@ -26,6 +26,7 @@ export function PositionVelocityCurve({
   onSelectTime?: (ms: number) => void;
 }) {
   const styles = useScaledStyles(baseStyles);
+  const { t } = useTranslation();
   const { palette } = useTheme();
   const [width, setWidth] = useState(280);
 
@@ -86,11 +87,11 @@ export function PositionVelocityCurve({
       <View style={styles.legendRow}>
         <View style={styles.legendItem}>
           <View style={[styles.swatch, { backgroundColor: palette.accentStrong }]} />
-          <Text style={[styles.legendText, { color: palette.textMuted }]}>{isMetric ? 'Pos (m)' : 'Pos (norm)'}</Text>
+          <Text style={[styles.legendText, { color: palette.textMuted }]}>{isMetric ? t('vbt.chartPosMetric') : t('vbt.chartPosNorm')}</Text>
         </View>
         <View style={styles.legendItem}>
           <View style={[styles.swatch, { backgroundColor: palette.record }]} />
-          <Text style={[styles.legendText, { color: palette.textMuted }]}>{isMetric ? 'Vel (m/s)' : 'Vel (norm/s)'}</Text>
+          <Text style={[styles.legendText, { color: palette.textMuted }]}>{isMetric ? t('vbt.chartVelMetric') : t('vbt.chartVelNorm')}</Text>
         </View>
         <Text style={[styles.monoMuted, { color: palette.textMuted }]}>
           {isMetric ? `±${maxAbsV.toFixed(2)} m/s` : `±${maxAbsV.toFixed(2)} /s`}
@@ -98,6 +99,7 @@ export function PositionVelocityCurve({
       </View>
       <Pressable
         accessibilityRole="adjustable"
+        accessibilityLabel={t('vbt.chartsTitle')}
         onLayout={(e) => setWidth(Math.max(120, e.nativeEvent.layout.width))}
         onPress={(e) => {
           if (!onSelectTime) return;
@@ -161,6 +163,7 @@ export function RepVelocityAndLossCharts({
               <Pressable
                 key={rep.repIndex}
                 accessibilityRole="button"
+                accessibilityLabel={t('vbt.repNumber', { index: rep.repIndex })}
                 onPress={() => onSelectRep?.(rep)}
                 style={styles.barCol}
               >
@@ -189,7 +192,13 @@ export function RepVelocityAndLossCharts({
             const lossH = Math.max(2, Math.min(lossTrackH, (rep.velocityLossPct / maxLoss) * lossTrackH));
             const over = rep.velocityLossPct >= lossThresholdPct;
             return (
-              <Pressable key={`loss-${rep.repIndex}`} accessibilityRole="button" onPress={() => onSelectRep?.(rep)} style={styles.barCol}>
+              <Pressable
+                key={`loss-${rep.repIndex}`}
+                accessibilityRole="button"
+                accessibilityLabel={t('vbt.repNumber', { index: rep.repIndex })}
+                onPress={() => onSelectRep?.(rep)}
+                style={styles.barCol}
+              >
                 <Text style={[styles.barValue, { color: over ? palette.warning : palette.textMuted }]}>{`${Math.round(rep.velocityLossPct)}%`}</Text>
                 <View style={[styles.barTrack, { height: lossTrackH }]}>
                   <View style={[styles.barFill, { height: lossH, backgroundColor: over ? palette.warning : palette.accent }]} />
@@ -266,7 +275,13 @@ export function RomAndDurationChart({
 }
 
 /** Scatter + linear regression chart for individual Load-Velocity profiles. */
-export function LoadVelocityChart({ regression }: { regression: LoadVelocityRegression }) {
+export function LoadVelocityChart({
+  regression,
+  onSelectSession,
+}: {
+  regression: LoadVelocityRegression;
+  onSelectSession?: (sessionId: string) => void;
+}) {
   const styles = useScaledStyles(baseStyles);
   const { t } = useTranslation();
   const { palette } = useTheme();
@@ -284,8 +299,8 @@ export function LoadVelocityChart({ regression }: { regression: LoadVelocityRegr
   const minY = 0;
   const maxY = Math.max(0.8, ...vels) * 1.1;
 
-  const toX = (kg: number) => 10 + ((kg - minX) / spanX) * (width - 20);
-  const toY = (v: number) => PLOT_HEIGHT - 10 - ((v - minY) / (maxY - minY)) * (PLOT_HEIGHT - 20);
+  const toX = (kg: number) => 12 + ((kg - minX) / spanX) * (width - 24);
+  const toY = (v: number) => PLOT_HEIGHT - 12 - ((Math.max(minY, Math.min(maxY, v)) - minY) / (maxY - minY)) * (PLOT_HEIGHT - 24);
 
   const lineStart =
     regression.slope !== null && regression.intercept !== null
@@ -298,12 +313,17 @@ export function LoadVelocityChart({ regression }: { regression: LoadVelocityRegr
 
   return (
     <View style={styles.chartBlock}>
+      <View style={styles.legendRow}>
+        <Text style={[styles.monoMuted, { color: palette.textMuted }]}>{`${maxY.toFixed(2)} m/s`}</Text>
+        <Text style={[styles.monoMuted, { color: palette.textMuted }]}>{`0.00 m/s`}</Text>
+      </View>
       <View
         onLayout={(e) => setWidth(Math.max(140, e.nativeEvent.layout.width))}
         style={[styles.plotBox, { height: PLOT_HEIGHT, borderColor: palette.border, backgroundColor: palette.surfaceMuted }]}
       >
         {lineStart && lineEnd ? (
           <View
+            pointerEvents="none"
             style={[
               styles.segment,
               {
@@ -316,20 +336,39 @@ export function LoadVelocityChart({ regression }: { regression: LoadVelocityRegr
             ]}
           />
         ) : null}
-        {regression.points.map((pt) => (
-          <View
-            key={pt.sessionId}
-            style={[
-              styles.scatterDot,
-              {
-                left: toX(pt.netLoadKg) - 5,
-                top: toY(pt.fastestMeanVelocityMs) - 5,
-                backgroundColor: palette.accentStrong,
-                borderColor: palette.surface,
-              },
-            ]}
-          />
-        ))}
+        {regression.points.map((pt) =>
+          onSelectSession ? (
+            <Pressable
+              key={pt.sessionId}
+              accessibilityRole="button"
+              accessibilityLabel={`${pt.netLoadKg.toFixed(1)} kg · ${pt.fastestMeanVelocityMs.toFixed(2)} m/s`}
+              hitSlop={20}
+              onPress={() => onSelectSession(pt.sessionId)}
+              style={[
+                styles.scatterDot,
+                {
+                  left: toX(pt.netLoadKg) - 6,
+                  top: toY(pt.fastestMeanVelocityMs) - 6,
+                  backgroundColor: palette.accentStrong,
+                  borderColor: palette.surface,
+                },
+              ]}
+            />
+          ) : (
+            <View
+              key={pt.sessionId}
+              style={[
+                styles.scatterDot,
+                {
+                  left: toX(pt.netLoadKg) - 6,
+                  top: toY(pt.fastestMeanVelocityMs) - 6,
+                  backgroundColor: palette.accentStrong,
+                  borderColor: palette.surface,
+                },
+              ]}
+            />
+          ),
+        )}
       </View>
       <View style={styles.legendRow}>
         <Text style={[styles.monoMuted, { color: palette.textMuted }]}>{`${Math.round(minX + 2)} kg`}</Text>
@@ -366,7 +405,7 @@ const baseStyles = StyleSheet.create({
   barTrack: { width: 22, justifyContent: 'flex-end', position: 'relative', alignItems: 'center' },
   barFill: { width: 16, borderTopLeftRadius: 2, borderTopRightRadius: 2 },
   peakTick: { position: 'absolute', width: 22, height: 3, borderRadius: 1 },
-  barValue: { fontFamily: fonts.mono, fontSize: 11 },
+  barValue: { fontFamily: fonts.mono, fontSize: 12 },
   barLabel: { fontFamily: fonts.mono, fontSize: 12 },
   thresholdLine: { position: 'absolute', left: 0, right: 0, height: 1.5, opacity: 0.85 },
   durRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
@@ -376,5 +415,5 @@ const baseStyles = StyleSheet.create({
   phaseSeg: { height: 8, borderRadius: 2 },
   romBarTrack: { height: 4, borderRadius: 2, overflow: 'hidden' },
   romBarFill: { height: 4, borderRadius: 2 },
-  scatterDot: { position: 'absolute', width: 10, height: 10, borderRadius: 5, borderWidth: 1.5 },
+  scatterDot: { position: 'absolute', width: 12, height: 12, borderRadius: 6, borderWidth: 1.5 },
 });

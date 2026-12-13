@@ -3,19 +3,26 @@ import { seedCatalogIfEmpty } from '../../../db/seed/import';
 import { analyzeVbtTrack, defaultConfigForExercise } from '../../../domain/vbt';
 import { generateSyntheticTrack } from '../../../domain/vbt/eval/syntheticGenerator';
 import {
+  cleanOrphanVbtStorage,
   deleteCalibrationPreset,
   deleteVbtSession,
+  deleteVbtSessionVideoOnly,
+  deleteVbtVideosOlderThan,
   getVbtBadgesForSetIds,
   getVbtExerciseConfig,
   getVbtLoadVelocityPoints,
   getVbtSession,
+  getVbtStorageOverview,
   listCalibrationPresets,
+  listVbtMediaSessions,
   listVbtSessions,
   recomputeStoredVbtSession,
+  replaceVbtSessionTrackAndRecompute,
   saveCalibrationPreset,
   saveVbtExerciseConfig,
   saveVbtSession,
 } from '../repository';
+import { getVbtVideoFile, vbtVideoExists } from '../storage';
 import { addExerciseToWorkout, getActiveWorkout, startWorkout } from '../../session/repository';
 
 jest.mock('../../../db/client', () => {
@@ -33,6 +40,7 @@ jest.mock('expo-file-system', () => {
     }
     get uri() { return `file:///vbt/${this.name}`; }
     get exists() { return contents.has(this.name); }
+    get size() { return (contents.get(this.name) ?? '').length; }
     create() { contents.set(this.name, contents.get(this.name) ?? ''); }
     write(text: string) { contents.set(this.name, text); }
     async text() { return contents.get(this.name) ?? ''; }
@@ -40,10 +48,26 @@ jest.mock('expo-file-system', () => {
     delete() { contents.delete(this.name); }
   }
   class MockDirectory {
+    name: string;
+    constructor(_parent?: unknown, name?: string) {
+      this.name = name ?? '';
+    }
     get exists() { return true; }
     create() {}
+    list() {
+      const files: MockFile[] = [];
+      for (const key of contents.keys()) {
+        if (
+          (this.name === 'vbt-tracks' && key.endsWith('.json')) ||
+          (this.name === 'vbt-videos' && key.endsWith('.mp4'))
+        ) {
+          files.push(new MockFile(this, key));
+        }
+      }
+      return files;
+    }
   }
-  return { Paths: { document: 'documents' }, File: MockFile, Directory: MockDirectory };
+  return { Paths: { document: 'documents', cache: 'cache' }, File: MockFile, Directory: MockDirectory };
 });
 
 const { mockReal: real } = jest.requireMock('../../../db/client');
@@ -53,15 +77,21 @@ beforeAll(async () => {
   await seedCatalogIfEmpty(real.db);
 });
 
-describe('VBT repository & schema v26', () => {
-  it('provides seeded defaults and saves user-tuned exercise config overrides', async () => {
+describe('VBT repository & storage lifecycle', () => {
+  it('provides seeded defaults and saves user-tuned exercise config overrides including pinpoint targets', async () => {
     const pullUp = await getVbtExerciseConfig('pull-up');
     expect(pullUp.enabled).toBe(true);
     expect(pullUp.archetype).toBe('pull_up');
 
-    await saveVbtExerciseConfig('pull-up', { ...pullUp, enabled: true, velocityLossThresholdPct: 15 });
+    await saveVbtExerciseConfig('pull-up', {
+      ...pullUp,
+      enabled: true,
+      velocityLossThresholdPct: 15,
+      preferredTrackedPoint: 'seg:11:23:0.350:0.050',
+    });
     const updated = await getVbtExerciseConfig('pull-up');
     expect(updated.velocityLossThresholdPct).toBe(15);
+    expect(updated.preferredTrackedPoint).toBe('seg:11:23:0.350:0.050');
   });
 
   it('saves, lists, and deletes calibration presets', async () => {
@@ -83,7 +113,7 @@ describe('VBT repository & schema v26', () => {
     expect((await listCalibrationPresets('pull-up')).some((p) => p.id === id)).toBe(false);
   });
 
-  it('persists sessions + reps, computes set badges & load-velocity points, recomputes manual boundaries, and deletes cleanly', async () => {
+  it('persists sessions + reps, manages videos, cleans orphans, strips old videos, and deletes cleanly', async () => {
     const workoutId = await startWorkout('VBT Test');
     const entryId = await addExerciseToWorkout(workoutId, 'weighted-pull-up');
     const active = await getActiveWorkout();
@@ -113,6 +143,14 @@ describe('VBT repository & schema v26', () => {
     const config = defaultConfigForExercise('weighted-pull-up');
     const analysis = analyzeVbtTrack(rawTrack, calib, config);
 
+    // Write a simulated recorded video file alongside the session.
+    const videoFileName = '11111111-1111-1111-1111-111111111111.mp4';
+    getVbtVideoFile(videoFileName).write('simulated-mp4-bytes-for-testing');
+
+    // Also create an unreferenced orphan video file to test storage overview & cleanup.
+    const orphanVideoName = '99999999-9999-9999-9999-999999999999.mp4';
+    getVbtVideoFile(orphanVideoName).write('orphan-mp4-bytes');
+
     const sessionId = await saveVbtSession({
       exerciseId: 'weighted-pull-up',
       setId,
@@ -120,6 +158,7 @@ describe('VBT repository & schema v26', () => {
       externalLoadKg: 15,
       bodyweightKg: 75,
       netLoadKg: 90,
+      videoFileName,
       rawTrack,
       analysis,
     });
@@ -128,6 +167,52 @@ describe('VBT repository & schema v26', () => {
     expect(loaded).not.toBeNull();
     expect(loaded!.reps.length).toBe(2);
     expect(loaded!.strictRepCount).toBe(2);
+    expect(vbtVideoExists(videoFileName)).toBe(true);
+
+    // Media listing reports video presence and sizes.
+    const mediaList = await listVbtMediaSessions();
+    const mediaItem = mediaList.find((m) => m.id === sessionId);
+    expect(mediaItem?.videoExists).toBe(true);
+    expect(mediaItem!.videoSizeBytes).toBeGreaterThan(0);
+
+    // Storage overview detects the orphan file and cleans it safely.
+    const overview = await getVbtStorageOverview();
+    expect(overview.orphanVideoFiles).toContain(orphanVideoName);
+    const cleaned = await cleanOrphanVbtStorage();
+    expect(cleaned.removedCount).toBe(1);
+    expect(vbtVideoExists(orphanVideoName)).toBe(false);
+    expect(vbtVideoExists(videoFileName)).toBe(true);
+
+    // Video-only deletion removes the .mp4 file while preserving all DB metrics and track JSON.
+    const freed = await deleteVbtSessionVideoOnly(sessionId);
+    expect(freed).toBeGreaterThan(0);
+    expect(vbtVideoExists(videoFileName)).toBe(false);
+    const afterStrip = await getVbtSession(sessionId);
+    expect(afterStrip?.videoFileName).toBeNull();
+    expect(afterStrip?.reps.length).toBe(2);
+
+    // Replacing track + recomputing updates trackedPoint cleanly in place.
+    const reanalyzed = await replaceVbtSessionTrackAndRecompute(sessionId, rawTrack, calib, {
+      ...config,
+      preferredTrackedPoint: 'left_shoulder',
+    });
+    expect(reanalyzed?.trackedPoint).toBe('left_shoulder');
+    expect((await getVbtSession(sessionId))?.trackedPoint).toBe('left_shoulder');
+
+    // Old-video stripping works cleanly with age threshold.
+    const oldVideoName = '22222222-2222-2222-2222-222222222222.mp4';
+    getVbtVideoFile(oldVideoName).write('old-video-payload');
+    const oldSessionId = await saveVbtSession({
+      exerciseId: 'weighted-pull-up',
+      videoFileName: oldVideoName,
+      recordedAt: new Date(Date.now() - 45 * 86_400_000),
+      rawTrack,
+      analysis,
+    });
+    const stripped = await deleteVbtVideosOlderThan(30);
+    expect(stripped.strippedCount).toBe(1);
+    expect(vbtVideoExists(oldVideoName)).toBe(false);
+    expect((await getVbtSession(oldSessionId))?.reps.length).toBe(2);
 
     const badges = await getVbtBadgesForSetIds([setId]);
     expect(badges.get(setId)?.strictReps).toBe(2);
@@ -149,6 +234,7 @@ describe('VBT repository & schema v26', () => {
     expect((await getVbtSession(sessionId))?.reps).toHaveLength(1);
 
     await deleteVbtSession(sessionId);
+    await deleteVbtSession(oldSessionId);
     expect(await listVbtSessions({ exerciseId: 'weighted-pull-up' })).toHaveLength(0);
   });
 });

@@ -1,10 +1,12 @@
 import * as ImagePicker from 'expo-image-picker';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
+import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 import {
   analyzeVbtTrack,
+  formatTrackedPointLabel,
   LiveVbtTracker,
   resolveCalibration,
   VbtHandGestureDetector,
@@ -13,22 +15,28 @@ import {
   type CalibrationPoint,
   type LiveVbtSnapshot,
   type NormalizedLandmark,
+  type TrackedPointSource,
   type VbtGesturePreset,
   type VbtHandGestureConfig,
 } from '../../src/domain/vbt';
-import { getExerciseById } from '../../src/features/exercises/repository';
+import type { Exercise } from '../../src/db/schema';
+import { listExercises } from '../../src/features/exercises/repository';
+import { BodyPartSelector } from '../../src/features/vbt/components/BodyPartSelector';
 import { GuidedCalibrationPanel } from '../../src/features/vbt/components/GuidedCalibrationPanel';
 import { LiveCameraPreview } from '../../src/features/vbt/components/LiveCameraPreview';
 import { readVbtGestureConfig, writeVbtGestureConfig } from '../../src/features/vbt/preferences';
 import {
+  getSetVbtContext,
   getVbtExerciseConfig,
   listCalibrationPresets,
+  saveVbtExerciseConfig,
   saveVbtSession,
   type StoredVbtExerciseConfig,
   type VbtCalibrationPreset,
 } from '../../src/features/vbt/repository';
 import { getVbtModelUri, vbtVisionAvailable } from '../../src/features/vbt/videoRunner';
 import { playBeep } from '../../src/shared/audio/beeps';
+import { ShowMore, usePaged } from '../../src/shared/components/paging';
 import {
   ActionButton,
   Body,
@@ -47,6 +55,7 @@ import {
   SwitchRow,
   Tag,
   Text,
+  TextField,
   Toast,
 } from '../../src/shared/components/ui';
 import { alertPermissionDenied } from '../../src/shared/media/permissionDenied';
@@ -60,6 +69,7 @@ const DEFAULT_P2: CalibrationPoint = { xNorm: 0.8, yNorm: 0.25 };
 const GESTURE_PRESETS: readonly VbtGesturePreset[] = ['one_hand_toggle', 'raise_and_cross', 'wave_toggle'];
 const HOLD_DURATION_CHOICES = [800, 1200, 1800] as const;
 const START_DELAY_CHOICES = [0, 2, 3, 5] as const;
+const LIVE_KEEP_AWAKE_TAG = 'vbt-live-session';
 
 export default function VbtLiveScreen() {
   const styles = useScaledStyles(baseStyles);
@@ -68,11 +78,23 @@ export default function VbtLiveScreen() {
     setId?: string;
     workoutId?: string;
   }>();
+  const navigation = useNavigation();
   const { t } = useTranslation();
   const { palette, largeText } = useTheme();
-  const exerciseId = paramExerciseId ?? 'pull-up';
 
-  const [exerciseName, setExerciseName] = useState(exerciseId);
+  const [exercises, setExercises] = useState<Exercise[]>([]);
+  const [selectedExerciseId, setSelectedExerciseId] = useState(paramExerciseId ?? 'pull-up');
+  const [exercisePickerOpen, setExercisePickerOpen] = useState(false);
+  const [exerciseSearch, setExerciseSearch] = useState('');
+  const [targetSheetOpen, setTargetSheetOpen] = useState(false);
+  const [setupExpanded, setSetupExpanded] = useState(false);
+  const [pendingLeaveAction, setPendingLeaveAction] = useState<unknown>(null);
+
+  const [workoutId, setWorkoutId] = useState<string | null>(paramWorkoutId ?? null);
+  const [apparatusId, setApparatusId] = useState<string | null>(null);
+  const [externalLoadText, setExternalLoadText] = useState('0');
+  const [bodyweightText, setBodyweightText] = useState('');
+
   const [config, setConfig] = useState<StoredVbtExerciseConfig | null>(null);
   const [presets, setPresets] = useState<VbtCalibrationPreset[]>([]);
   const [modelUri, setModelUri] = useState<string | null>(null);
@@ -134,22 +156,52 @@ export default function VbtLiveScreen() {
     });
   }, [ensureDetector]);
 
+  // Keep screen awake during live recording / countdown.
+  useEffect(() => {
+    if (!recording && countdownSec === null) return;
+    void activateKeepAwakeAsync(LIVE_KEEP_AWAKE_TAG).catch(() => undefined);
+    return () => {
+      void deactivateKeepAwake(LIVE_KEEP_AWAKE_TAG).catch(() => undefined);
+    };
+  }, [recording, countdownSec]);
+
+  // Confirm via Sheet before discarding an active recording on hardware/header back.
+  useEffect(() => {
+    const sub = navigation.addListener('beforeRemove', (e) => {
+      if (!recordingRef.current || savingRef.current) return;
+      e.preventDefault();
+      setPendingLeaveAction(e.data.action);
+    });
+    return sub;
+  }, [navigation]);
+
   useFocusEffect(
     useCallback(() => {
       let alive = true;
       const freshGestures = readVbtGestureConfig();
       setGestureConfig(freshGestures);
       ensureDetector(freshGestures);
-      void Promise.all([
-        getExerciseById(exerciseId),
-        getVbtExerciseConfig(exerciseId),
-        listCalibrationPresets(),
-      ]).then(([ex, cfg, allPresets]) => {
+      void (async () => {
+        const [allEx, allPresets] = await Promise.all([listExercises(), listCalibrationPresets()]);
         if (!alive) return;
-        setExerciseName(ex?.name ?? exerciseId);
-        setConfig(cfg);
+        setExercises(allEx.filter((e) => !e.archived));
         setPresets(allPresets);
-      });
+
+        let exId = paramExerciseId ?? selectedExerciseId;
+        if (paramSetId) {
+          const ctx = await getSetVbtContext(paramSetId);
+          if (ctx && alive) {
+            exId = ctx.exerciseId;
+            setWorkoutId(ctx.workoutId);
+            setApparatusId(ctx.apparatusId);
+            setExternalLoadText(String(ctx.addedLoadKg));
+            if (ctx.bodyweightKg !== null) setBodyweightText(String(ctx.bodyweightKg));
+          }
+        }
+        setSelectedExerciseId(exId);
+        const cfg = await getVbtExerciseConfig(exId);
+        if (alive) setConfig(cfg);
+      })();
       if (vbtVisionAvailable) {
         void getVbtModelUri().then((uri) => { if (alive) setModelUri(uri); }).catch(() => undefined);
         void ImagePicker.getCameraPermissionsAsync().then((perm) => {
@@ -159,8 +211,32 @@ export default function VbtLiveScreen() {
       return () => {
         alive = false;
       };
-    }, [exerciseId, ensureDetector]),
+    }, [paramExerciseId, paramSetId, selectedExerciseId, ensureDetector]),
   );
+
+  const selectExercise = async (id: string) => {
+    setSelectedExerciseId(id);
+    setExercisePickerOpen(false);
+    setExerciseSearch('');
+    const cfg = await getVbtExerciseConfig(id);
+    setConfig(cfg);
+  };
+
+  const updateLiveTargetPoint = async (pt: TrackedPointSource) => {
+    if (!config) return;
+    const next: StoredVbtExerciseConfig = { ...config, trackingTarget: 'anatomical', preferredTrackedPoint: pt };
+    setConfig(next);
+    await saveVbtExerciseConfig(selectedExerciseId, next);
+  };
+
+  const filteredExercises = useMemo(() => {
+    const q = exerciseSearch.trim().toLowerCase();
+    const list = q ? exercises.filter((e) => e.name.toLowerCase().includes(q)) : exercises;
+    return [...list].sort((a, b) => a.name.localeCompare(b.name));
+  }, [exercises, exerciseSearch]);
+  const exercisePage = usePaged(filteredExercises, 20);
+
+  const exerciseName = exercises.find((e) => e.id === selectedExerciseId)?.name ?? selectedExerciseId;
 
   const calibrationInput = useMemo<CalibrationInput>(() => ({
     mode: calibMode,
@@ -246,21 +322,27 @@ export default function VbtLiveScreen() {
         return;
       }
 
-      if (options?.fromGesture) {
-        playBeep('done');
-      }
+      if (options?.fromGesture) playBeep('done');
 
       const finalCalib: CalibrationInput = {
         ...calibrationInput,
         frameWidth: rawTrack.width,
         frameHeight: rawTrack.height,
       };
-      // Run zero-phase verification over the recorded live frames when saving.
       const analysis = analyzeVbtTrack(rawTrack, finalCalib, { ...config, filterMethod: 'butterworth' });
+      const extLoad = Number(externalLoadText) || 0;
+      const bw = Number(bodyweightText);
+      const validBw = Number.isFinite(bw) && bw > 20 ? bw : null;
+      const netLoad = validBw !== null || extLoad > 0 ? (validBw ?? 0) + extLoad : null;
+
       const sessionId = await saveVbtSession({
-        exerciseId,
+        exerciseId: selectedExerciseId,
         setId: paramSetId ?? null,
-        workoutId: paramWorkoutId ?? null,
+        workoutId,
+        apparatusId,
+        externalLoadKg: extLoad,
+        bodyweightKg: validBw,
+        netLoadKg: netLoad,
         rawTrack,
         analysis,
       });
@@ -268,7 +350,7 @@ export default function VbtLiveScreen() {
     } finally {
       savingRef.current = false;
     }
-  }, [calibrationInput, config, exerciseId, paramSetId, paramWorkoutId, t]);
+  }, [calibrationInput, config, selectedExerciseId, paramSetId, workoutId, apparatusId, externalLoadText, bodyweightText, t]);
 
   useEffect(() => {
     if (countdownSec === null) return;
@@ -392,11 +474,7 @@ export default function VbtLiveScreen() {
 
   const gestureHint =
     cameraGranted && gestureConfig.enabled && !calibratingOverlay && countdownSec === null
-      ? t(
-          recording
-            ? `vbt.gestures.hintStop.${gestureConfig.preset}`
-            : `vbt.gestures.hintStart.${gestureConfig.preset}`,
-        )
+      ? t(recording ? `vbt.gestures.hintStop.${gestureConfig.preset}` : `vbt.gestures.hintStart.${gestureConfig.preset}`)
       : null;
 
   const gestureActiveLabel =
@@ -407,9 +485,7 @@ export default function VbtLiveScreen() {
         : null;
 
   const gestureSummary = gestureConfig.enabled
-    ? `${t(`vbt.gestures.presets.${gestureConfig.preset}.name`)}${
-        gestureConfig.startDelaySec > 0 ? ` · ${gestureConfig.startDelaySec}s` : ''
-      }`
+    ? `${t(`vbt.gestures.presets.${gestureConfig.preset}.name`)}${gestureConfig.startDelaySec > 0 ? ` · ${gestureConfig.startDelaySec}s` : ''}`
     : t('vbt.gestures.offSummary');
 
   return (
@@ -432,6 +508,29 @@ export default function VbtLiveScreen() {
     >
       <PageHeading title={t('vbt.liveTitle')} subtitle={`${exerciseName} · ${t('vbt.liveSubtitle')}`} />
 
+      {/* Quick exercise & pinpoint target strip before recording */}
+      {!recording ? (
+        <View style={styles.chipWrap}>
+          {!paramSetId ? (
+            <Chip icon="barbell-outline" label={exerciseName} selected onPress={() => setExercisePickerOpen(true)} />
+          ) : null}
+          {config ? (
+            <Chip
+              icon="scan-outline"
+              label={formatTrackedPointLabel(config.preferredTrackedPoint, t)}
+              onPress={() => setTargetSheetOpen(true)}
+            />
+          ) : null}
+          <Chip
+            icon="options-outline"
+            label={setupExpanded ? t('vbt.hideSetup') : t('vbt.showSetup')}
+            selected={setupExpanded}
+            onPress={() => setSetupExpanded((v) => !v)}
+          />
+        </View>
+      ) : null}
+
+      {/* Camera Preview */}
       <Card style={styles.cardGap}>
         <LiveCameraPreview
           active={cameraGranted}
@@ -479,60 +578,9 @@ export default function VbtLiveScreen() {
             onChange={setFacingFront}
           />
         </View>
-        <View style={[styles.gestureControlBlock, { borderTopColor: palette.border }]}>
-          <SwitchRow
-            title={t('vbt.gestures.title')}
-            subtitle={gestureSummary}
-            value={gestureConfig.enabled}
-            onChange={(enabled) => updateGestureConfig({ enabled })}
-          />
-          {gestureConfig.enabled && !recording ? (
-            <ActionButton
-              compact
-              secondary
-              icon="hand-left-outline"
-              label={t('vbt.gestures.configure')}
-              onPress={() => setGestureSheetOpen(true)}
-            />
-          ) : null}
-        </View>
       </Card>
 
-      {!recording ? (
-        <Card style={styles.cardGap}>
-          <View style={styles.rowBetween}>
-            <Heading>{t('vbt.calibrationSection')}</Heading>
-            {calibMode === 'two_point' || calibMode === 'reference_object' || calibMode === 'weight_plate' ? (
-              <ActionButton
-                compact
-                secondary={!calibratingOverlay}
-                label={calibratingOverlay ? t('vbt.calibDoneMarkers') : t('vbt.calibPlaceMarkers')}
-                onPress={() => setCalibratingOverlay((v) => !v)}
-              />
-            ) : null}
-          </View>
-          <GuidedCalibrationPanel
-            calibMode={calibMode}
-            onChangeMode={(m) => {
-              setCalibMode(m);
-              if (m === 'two_point' || m === 'weight_plate') setCalibratingOverlay(true);
-              else setCalibratingOverlay(false);
-            }}
-            knownLengthMm={knownLengthMm}
-            onChangeKnownLengthMm={setKnownLengthMm}
-            plateDiameterMm={plateDiameterMm}
-            onChangePlateDiameterMm={setPlateDiameterMm}
-            athleteHeightCm={athleteHeightCm}
-            onChangeAthleteHeightCm={setAthleteHeightCm}
-            anatomicalSegment={anatomicalSegment}
-            onChangeAnatomicalSegment={setAnatomicalSegment}
-            calibrationPreview={calibrationPreview}
-            onOpenPresets={() => setPresetSheetOpen(true)}
-            compact
-          />
-        </Card>
-      ) : null}
-
+      {/* Live Velocity HUD promoted directly below camera preview */}
       <Card style={styles.cardGap}>
         <View style={styles.rowBetween}>
           <SectionTitle title={t('vbt.liveHudTitle')} />
@@ -578,20 +626,93 @@ export default function VbtLiveScreen() {
         ) : null}
       </Card>
 
+      {/* Collapsible Setup: Calibration, Load & Hands-Free Gestures */}
+      {!recording && setupExpanded ? (
+        <>
+          <Card style={styles.cardGap}>
+            <Heading>{t('vbt.loadSection')}</Heading>
+            <View style={styles.chipWrap}>
+              <View style={styles.halfField}>
+                <TextField label={t('vbt.externalLoad')} keyboardType="numeric" value={externalLoadText} onChangeText={setExternalLoadText} />
+              </View>
+              <View style={styles.halfField}>
+                <TextField
+                  label={t('vbt.bodyweight')}
+                  keyboardType="numeric"
+                  value={bodyweightText}
+                  onChangeText={setBodyweightText}
+                  placeholder={t('vbt.optionalPlaceholder')}
+                />
+              </View>
+            </View>
+          </Card>
+
+          <Card style={styles.cardGap}>
+            <SwitchRow
+              title={t('vbt.gestures.title')}
+              subtitle={gestureSummary}
+              value={gestureConfig.enabled}
+              onChange={(enabled) => updateGestureConfig({ enabled })}
+            />
+            {gestureConfig.enabled ? (
+              <ActionButton
+                compact
+                secondary
+                icon="hand-left-outline"
+                label={t('vbt.gestures.configure')}
+                onPress={() => setGestureSheetOpen(true)}
+              />
+            ) : null}
+          </Card>
+
+          <Card style={styles.cardGap}>
+            <View style={styles.rowBetween}>
+              <Heading>{t('vbt.calibrationSection')}</Heading>
+              {calibMode === 'two_point' || calibMode === 'reference_object' || calibMode === 'weight_plate' ? (
+                <ActionButton
+                  compact
+                  secondary={!calibratingOverlay}
+                  label={calibratingOverlay ? t('vbt.calibDoneMarkers') : t('vbt.calibPlaceMarkers')}
+                  onPress={() => setCalibratingOverlay((v) => !v)}
+                />
+              ) : null}
+            </View>
+            <GuidedCalibrationPanel
+              calibMode={calibMode}
+              onChangeMode={(m) => {
+                setCalibMode(m);
+                if (m === 'two_point' || m === 'reference_object' || m === 'weight_plate') setCalibratingOverlay(true);
+                else setCalibratingOverlay(false);
+              }}
+              knownLengthMm={knownLengthMm}
+              onChangeKnownLengthMm={setKnownLengthMm}
+              plateDiameterMm={plateDiameterMm}
+              onChangePlateDiameterMm={setPlateDiameterMm}
+              athleteHeightCm={athleteHeightCm}
+              onChangeAthleteHeightCm={setAthleteHeightCm}
+              anatomicalSegment={anatomicalSegment}
+              onChangeAnatomicalSegment={setAnatomicalSegment}
+              calibrationPreview={calibrationPreview}
+              onOpenPresets={() => setPresetSheetOpen(true)}
+              compact
+            />
+          </Card>
+        </>
+      ) : null}
+
       {snapshot && snapshot.reps.length > 0 ? (
         <Card style={styles.cardGap}>
           <SectionTitle title={t('vbt.repsTitle')} />
           {[...snapshot.reps].reverse().map((rep) => {
-            const vel = rep.meanConcentricVelocityMs !== null
-              ? `${rep.meanConcentricVelocityMs.toFixed(2)} m/s`
-              : `${rep.meanConcentricVelocityNorm.toFixed(2)} /s`;
+            const vel =
+              rep.meanConcentricVelocityMs !== null
+                ? `${rep.meanConcentricVelocityMs.toFixed(2)} m/s`
+                : `${rep.meanConcentricVelocityNorm.toFixed(2)} /s`;
             const isPartial = rep.classification === 'partial_rom';
             return (
               <View key={rep.repIndex} style={[styles.repRow, { borderTopColor: palette.border }]}>
                 <View style={styles.repMain}>
-                  <Text style={[styles.repTitle, { color: palette.text }]}>
-                    {`#${rep.repIndex} · ${vel}`}
-                  </Text>
+                  <Text style={[styles.repTitle, { color: palette.text }]}>{`#${rep.repIndex} · ${vel}`}</Text>
                   <Text style={[styles.monoSub, { color: palette.textMuted }]}>
                     {`ROM ${rep.romPctOfReference}% · -${Math.round(rep.velocityLossPct)}%${rep.clusterIndex > 1 ? ` · C${rep.clusterIndex}` : ''}`}
                   </Text>
@@ -609,9 +730,38 @@ export default function VbtLiveScreen() {
         <ActionButton
           secondary
           label={t('vbt.analyzeVideo')}
-          onPress={() => router.replace({ pathname: '/vbt/analyze', params: { exerciseId } } as never)}
+          onPress={() => router.replace({ pathname: '/vbt/analyze', params: { exerciseId: selectedExerciseId } } as never)}
         />
       ) : null}
+
+      {/* Searchable Exercise Picker Sheet */}
+      <Sheet visible={exercisePickerOpen} onClose={() => setExercisePickerOpen(false)} title={t('vbt.selectExercise')}>
+        <TextField value={exerciseSearch} onChangeText={setExerciseSearch} placeholder={t('stats.search')} clearable />
+        <ListGroup>
+          {exercisePage.shown.map((ex) => (
+            <ListRow
+              key={ex.id}
+              title={ex.name}
+              icon={ex.id === selectedExerciseId ? 'checkmark-circle' : undefined}
+              onPress={() => void selectExercise(ex.id)}
+            />
+          ))}
+          <ShowMore remaining={exercisePage.remaining} onPress={exercisePage.more} />
+        </ListGroup>
+      </Sheet>
+
+      {/* Body Part Target Sheet */}
+      <Sheet visible={targetSheetOpen} onClose={() => setTargetSheetOpen(false)} title={t('vbt.targetSection')}>
+        {config ? (
+          <BodyPartSelector
+            value={config.preferredTrackedPoint}
+            onChange={(pt) => {
+              void updateLiveTargetPoint(pt);
+              setTargetSheetOpen(false);
+            }}
+          />
+        ) : null}
+      </Sheet>
 
       <Sheet visible={presetSheetOpen} onClose={() => setPresetSheetOpen(false)} title={t('vbt.calibApplyPreset')}>
         {presets.length === 0 ? (
@@ -642,7 +792,6 @@ export default function VbtLiveScreen() {
           value={gestureConfig.enabled}
           onChange={(enabled) => updateGestureConfig({ enabled })}
         />
-
         <Label>{t('vbt.gestures.presetLabel')}</Label>
         <View style={styles.chipWrap}>
           {GESTURE_PRESETS.map((preset) => (
@@ -687,6 +836,26 @@ export default function VbtLiveScreen() {
         <Body>{t('vbt.gestures.safetyNote')}</Body>
         <ActionButton label={t('logger.done')} onPress={() => setGestureSheetOpen(false)} />
       </Sheet>
+
+      <Sheet
+        visible={pendingLeaveAction !== null}
+        onClose={() => setPendingLeaveAction(null)}
+        title={t('vbt.liveDiscardTitle')}
+        body={t('vbt.liveDiscardBody')}
+      >
+        <ActionButton
+          variant="danger"
+          label={t('vbt.liveDiscardAction')}
+          onPress={() => {
+            const action = pendingLeaveAction;
+            setPendingLeaveAction(null);
+            recordingRef.current = false;
+            setRecording(false);
+            if (action) navigation.dispatch(action as never);
+          }}
+        />
+        <ActionButton secondary label={t('common.cancel')} onPress={() => setPendingLeaveAction(null)} />
+      </Sheet>
     </Screen>
   );
 }
@@ -694,8 +863,8 @@ export default function VbtLiveScreen() {
 const baseStyles = StyleSheet.create({
   cardGap: { gap: spacing.md },
   rowBetween: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
-  gestureControlBlock: { borderTopWidth: 1, paddingTop: spacing.sm, gap: spacing.sm },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  halfField: { flexGrow: 1, flexShrink: 1, flexBasis: 140 },
   metricRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.lg },
   metricStacked: { flexDirection: 'column' },
   lossBarTrack: { width: '100%', height: 8, borderRadius: radii.control, borderWidth: 1, overflow: 'hidden' },

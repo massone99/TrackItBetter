@@ -1,27 +1,33 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { buildClusterSet } from '../../../src/domain/clusterSet';
 import {
   analyzeVbtTrack,
+  formatTrackedPointLabel,
   interpretVbtSet,
+  isEquipmentTrackedPoint,
   type CalibrationInput,
   type ManualRepBoundary,
+  type TrackedPointSource,
   type VbtRawTrack,
   type VbtRep,
   type VbtSessionAnalysis,
 } from '../../../src/domain/vbt';
+import { BodyPartSelector } from '../../../src/features/vbt/components/BodyPartSelector';
+import { PinpointTargetCanvas } from '../../../src/features/vbt/components/PinpointTargetCanvas';
+import { RepBoundarySheet } from '../../../src/features/vbt/components/RepBoundarySheet';
 import {
   PositionVelocityCurve,
   RepVelocityAndLossCharts,
   RomAndDurationChart,
 } from '../../../src/features/vbt/components/VbtCharts';
-import { RepBoundarySheet } from '../../../src/features/vbt/components/RepBoundarySheet';
 import { VbtVideoOverlay } from '../../../src/features/vbt/components/VbtVideoOverlay';
 import {
   applyVbtResultToSet,
   deleteVbtSession,
+  deleteVbtSessionVideoOnly,
   getVbtExerciseConfig,
   getVbtSession,
   recomputeStoredVbtSession,
@@ -29,8 +35,15 @@ import {
   type StoredVbtExerciseConfig,
   type VbtSessionDetail,
 } from '../../../src/features/vbt/repository';
-import { shareVbtExport } from '../../../src/features/vbt/shareVbt';
-import { readVbtTrackJson } from '../../../src/features/vbt/storage';
+import { shareVbtExport, shareVbtVideo } from '../../../src/features/vbt/shareVbt';
+import {
+  cleanVbtPreviewCache,
+  formatStorageBytes,
+  getVbtFileSizeBytes,
+  readVbtTrackJson,
+  vbtVideoExists,
+} from '../../../src/features/vbt/storage';
+import { extractVbtPreviewFrame, vbtVisionAvailable } from '../../../src/features/vbt/videoRunner';
 import {
   ActionButton,
   Body,
@@ -38,10 +51,13 @@ import {
   Chip,
   IconButton,
   Label,
+  MenuList,
+  MenuRow,
   Metric,
   PageHeading,
   Screen,
   SectionTitle,
+  SegmentedControl,
   Sheet,
   SwitchRow,
   Tag,
@@ -50,31 +66,82 @@ import {
   Toast,
 } from '../../../src/shared/components/ui';
 import { goBack } from '../../../src/shared/navigation/goBack';
+import { LIST_COMPRESSED_KEY } from '../../../src/shared/settings/preferences';
+import { useBooleanPreference } from '../../../src/shared/settings/useBooleanPreference';
 import { useTheme } from '../../../src/shared/theme/ThemeProvider';
 import { fonts } from '../../../src/shared/theme/typography';
 import { useScaledStyles } from '../../../src/shared/theme/useScaledStyles';
 
+type SessionSection = 'summary' | 'charts' | 'reps';
+
+function buildSessionCalib(s: VbtSessionDetail, track: VbtRawTrack): CalibrationInput {
+  if (
+    s.pixelsPerMeter !== null &&
+    s.calibrationValidity !== 'invalid' &&
+    s.calibrationValidity !== 'uncalibrated'
+  ) {
+    return {
+      mode: s.calibrationMode === 'none' ? 'two_point' : s.calibrationMode,
+      frameWidth: track.width,
+      frameHeight: track.height,
+      p1: { xNorm: 0.2, yNorm: 0.2 },
+      p2: { xNorm: 0.2, yNorm: 0.2 + s.pixelsPerMeter / Math.max(1, track.height) },
+      knownLengthMm: 1000,
+      plateDiameterMm: 1000,
+      athleteHeightCm: 175,
+      anatomicalSpanPx: Math.round(s.pixelsPerMeter * 0.525),
+      anatomicalSegment: 'torso',
+    };
+  }
+  return { mode: 'none', frameWidth: track.width, frameHeight: track.height };
+}
+
+function getManualBoundaries(s: VbtSessionDetail): ManualRepBoundary[] | undefined {
+  if (!s.reps.some((r) => r.manualEdited)) return undefined;
+  return s.reps.map((r) => ({
+    repIndex: r.repIndex,
+    concentricStartMs: r.concentricStartMs,
+    concentricEndMs: r.concentricEndMs,
+    eccentricStartMs: r.eccentricStartMs,
+    eccentricEndMs: r.eccentricEndMs,
+    classification: r.classification,
+  }));
+}
+
 export default function VbtSessionDetailScreen() {
   const styles = useScaledStyles(baseStyles);
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { palette, largeText } = useTheme();
   const { width: windowWidth } = useWindowDimensions();
+  const [barebone, toggleBarebone] = useBooleanPreference(LIST_COMPRESSED_KEY, true);
 
   const [session, setSession] = useState<VbtSessionDetail | null>(null);
   const [rawTrack, setRawTrack] = useState<VbtRawTrack | null>(null);
   const [config, setConfig] = useState<StoredVbtExerciseConfig | null>(null);
   const [analysis, setAnalysis] = useState<VbtSessionAnalysis | null>(null);
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<SessionSection>('summary');
+
   const [currentTimeMs, setCurrentTimeMs] = useState(0);
   const [editingRep, setEditingRep] = useState<VbtRep | null>(null);
-  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [actionsSheetOpen, setActionsSheetOpen] = useState(false);
+  const [deleteKind, setDeleteKind] = useState<'video_only' | 'full_session' | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [includePartials, setIncludePartials] = useState(false);
   const [referenceRepIndex, setReferenceRepIndex] = useState<number | null>(null);
+
+  // Rules sheet
   const [rulesOpen, setRulesOpen] = useState(false);
   const [draftMinRomPct, setDraftMinRomPct] = useState('85');
   const [draftLockoutDeg, setDraftLockoutDeg] = useState('155');
+
+  // Pinpoint target sheet
+  const [targetSheetOpen, setTargetSheetOpen] = useState(false);
+  const [draftTargetPoint, setDraftTargetPoint] = useState<TrackedPointSource>('shoulder_midpoint');
+  const [targetFrameIndex, setTargetFrameIndex] = useState(0);
+  const [targetPreviewUri, setTargetPreviewUri] = useState<string | null>(null);
+  const [saveTargetDefault, setSaveTargetDefault] = useState(false);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -91,28 +158,24 @@ export default function VbtSessionDetailScreen() {
     setRawTrack(track);
     setConfig(cfg);
     if (track) {
-      const calib: CalibrationInput =
-        loaded.pixelsPerMeter !== null && loaded.calibrationValidity !== 'invalid' && loaded.calibrationValidity !== 'uncalibrated'
-          ? {
-              mode: 'two_point',
-              frameWidth: track.width,
-              frameHeight: track.height,
-              p1: { xNorm: 0.2, yNorm: 0.2 },
-              p2: { xNorm: 0.2, yNorm: 0.2 + loaded.pixelsPerMeter / Math.max(1, track.height) },
-              knownLengthMm: 1000,
-            }
-          : { mode: 'none', frameWidth: track.width, frameHeight: track.height };
-      const manual: ManualRepBoundary[] = loaded.reps.some((r) => r.manualEdited)
-        ? loaded.reps.map((r) => ({
-            repIndex: r.repIndex,
-            concentricStartMs: r.concentricStartMs,
-            concentricEndMs: r.concentricEndMs,
-            eccentricStartMs: r.eccentricStartMs,
-            eccentricEndMs: r.eccentricEndMs,
-            classification: r.classification,
-          }))
-        : [];
-      setAnalysis(analyzeVbtTrack(track, calib, { ...cfg, filterMethod: loaded.filterMethod }, manual.length ? manual : undefined));
+      const calib = buildSessionCalib(loaded, track);
+      const manual = getManualBoundaries(loaded);
+      const sessionCfg: StoredVbtExerciseConfig = {
+        ...cfg,
+        filterMethod: loaded.filterMethod,
+        trackingTarget: isEquipmentTrackedPoint(loaded.trackedPoint)
+          ? loaded.trackedPoint === 'visual_marker'
+            ? 'marker'
+            : 'equipment'
+          : 'anatomical',
+        preferredTrackedPoint: loaded.trackedPoint,
+      };
+      const computed = analyzeVbtTrack(track, calib, sessionCfg, manual);
+      // Preserve stored calibrationMode metadata so CSV/JSON export never clobbers original calibration mode.
+      setAnalysis({
+        ...computed,
+        calibration: { ...computed.calibration, mode: loaded.calibrationMode },
+      });
     }
     setLoading(false);
   }, [id]);
@@ -123,6 +186,10 @@ export default function VbtSessionDetailScreen() {
     }, [load]),
   );
 
+  const videoExists = vbtVideoExists(session?.videoFileName);
+  const videoSizeBytes = getVbtFileSizeBytes('video', session?.videoFileName);
+  const locale = i18n.language === 'it' ? 'it-IT' : 'en-US';
+
   const isMetric = Boolean(
     session &&
       session.pixelsPerMeter !== null &&
@@ -132,10 +199,7 @@ export default function VbtSessionDetailScreen() {
   const reps = useMemo(() => analysis?.reps ?? session?.reps ?? [], [analysis, session]);
   const lossThreshold = config?.velocityLossThresholdPct ?? 20;
   const interpretation = useMemo(
-    () =>
-      config
-        ? interpretVbtSet(reps, config, { includePartials, isMetric })
-        : null,
+    () => (config ? interpretVbtSet(reps, config, { includePartials, isMetric }) : null),
     [reps, config, includePartials, isMetric],
   );
   const fastestRep = useMemo(
@@ -147,30 +211,28 @@ export default function VbtSessionDetailScreen() {
     [interpretation, reps],
   );
 
-  const buildSessionCalib = (s: VbtSessionDetail, track: VbtRawTrack): CalibrationInput =>
-    s.pixelsPerMeter !== null && s.calibrationValidity !== 'invalid' && s.calibrationValidity !== 'uncalibrated'
-      ? {
-          mode: 'two_point',
-          frameWidth: track.width,
-          frameHeight: track.height,
-          p1: { xNorm: 0.2, yNorm: 0.2 },
-          p2: { xNorm: 0.2, yNorm: 0.2 + s.pixelsPerMeter / Math.max(1, track.height) },
-          knownLengthMm: 1000,
-        }
-      : { mode: 'none', frameWidth: track.width, frameHeight: track.height };
-
   const applyReferenceRep = (repIdx: number | null) => {
     setReferenceRepIndex(repIdx);
     if (!session || !rawTrack || !config) return;
     const calib = buildSessionCalib(session, rawTrack);
+    const manual = getManualBoundaries(session);
     const nextAnalysis = analyzeVbtTrack(
       rawTrack,
       calib,
-      { ...config, filterMethod: session.filterMethod },
-      undefined,
+      {
+        ...config,
+        filterMethod: session.filterMethod,
+        trackingTarget: isEquipmentTrackedPoint(session.trackedPoint)
+          ? session.trackedPoint === 'visual_marker'
+            ? 'marker'
+            : 'equipment'
+          : 'anatomical',
+        preferredTrackedPoint: session.trackedPoint,
+      },
+      manual,
       { referenceRepIndex: repIdx },
     );
-    setAnalysis(nextAnalysis);
+    setAnalysis({ ...nextAnalysis, calibration: { ...nextAnalysis.calibration, mode: session.calibrationMode } });
     setToast(repIdx ? t('vbt.refRepApplied', { index: repIdx }) : t('vbt.refRepReset'));
   };
 
@@ -193,14 +255,85 @@ export default function VbtSessionDetailScreen() {
     await saveVbtExerciseConfig(session.exerciseId, updatedCfg);
     setConfig(updatedCfg);
     const calib = buildSessionCalib(session, rawTrack);
-    const recomputed = await recomputeStoredVbtSession(
-      session.id,
-      calib,
-      { ...updatedCfg, filterMethod: session.filterMethod },
-    );
+    const recomputed = await recomputeStoredVbtSession(session.id, calib, {
+      ...updatedCfg,
+      filterMethod: session.filterMethod,
+      preferredTrackedPoint: session.trackedPoint,
+    });
     if (recomputed) setAnalysis(recomputed);
     setRulesOpen(false);
     setToast(t('vbt.savedConfig'));
+    await load();
+  };
+
+  const openPinpointTargetSheet = async () => {
+    if (!session || !rawTrack || rawTrack.frames.length === 0) return;
+    const initialPoint: TrackedPointSource = isEquipmentTrackedPoint(session.trackedPoint)
+      ? 'shoulder_midpoint'
+      : session.trackedPoint;
+    setDraftTargetPoint(initialPoint);
+    // Find frame closest to current playback time with landmarks.
+    let bestIdx = 0;
+    let bestDiff = Infinity;
+    for (let i = 0; i < rawTrack.frames.length; i += 1) {
+      const f = rawTrack.frames[i];
+      if (f.landmarks.length < 29) continue;
+      const d = Math.abs(f.timestampMs - currentTimeMs);
+      if (d < bestDiff) {
+        bestDiff = d;
+        bestIdx = i;
+      }
+    }
+    setTargetFrameIndex(bestIdx);
+    setTargetPreviewUri(null);
+    setSaveTargetDefault(false);
+    setTargetSheetOpen(true);
+
+    if (session.videoUri && videoExists && vbtVisionAvailable) {
+      try {
+        const prev = await extractVbtPreviewFrame(session.videoUri, Math.round(rawTrack.frames[bestIdx].timestampMs));
+        cleanVbtPreviewCache(prev.uri);
+        setTargetPreviewUri(prev.uri);
+      } catch {
+        setTargetPreviewUri(null);
+      }
+    }
+  };
+
+  const stepTargetFrame = async (delta: number) => {
+    if (!rawTrack || rawTrack.frames.length === 0) return;
+    const nextIdx = Math.max(0, Math.min(rawTrack.frames.length - 1, targetFrameIndex + delta));
+    setTargetFrameIndex(nextIdx);
+    if (session?.videoUri && videoExists && vbtVisionAvailable) {
+      try {
+        const prev = await extractVbtPreviewFrame(session.videoUri, Math.round(rawTrack.frames[nextIdx].timestampMs));
+        cleanVbtPreviewCache(prev.uri);
+        setTargetPreviewUri(prev.uri);
+      } catch {
+        // Keep previous preview image.
+      }
+    }
+  };
+
+  const applyPinpointTarget = async () => {
+    if (!session || !rawTrack || !config) return;
+    const nextCfg: StoredVbtExerciseConfig = {
+      ...config,
+      trackingTarget: 'anatomical',
+      preferredTrackedPoint: draftTargetPoint,
+      filterMethod: session.filterMethod,
+    };
+    if (saveTargetDefault) {
+      await saveVbtExerciseConfig(session.exerciseId, nextCfg);
+      setConfig(nextCfg);
+    }
+    const calib = buildSessionCalib(session, rawTrack);
+    const manual = getManualBoundaries(session);
+    const recomputed = await recomputeStoredVbtSession(session.id, calib, nextCfg, manual);
+    if (recomputed) setAnalysis(recomputed);
+    setTargetSheetOpen(false);
+    cleanVbtPreviewCache();
+    setToast(t('vbt.pinpointRecomputed'));
     await load();
   };
 
@@ -218,19 +351,22 @@ export default function VbtSessionDetailScreen() {
             classification: r.classification,
           },
     );
-    const calib: CalibrationInput =
-      session.pixelsPerMeter !== null && session.calibrationValidity !== 'invalid' && session.calibrationValidity !== 'uncalibrated'
-        ? {
-            mode: 'two_point',
-            frameWidth: rawTrack.width,
-            frameHeight: rawTrack.height,
-            p1: { xNorm: 0.2, yNorm: 0.2 },
-            p2: { xNorm: 0.2, yNorm: 0.2 + session.pixelsPerMeter / Math.max(1, rawTrack.height) },
-            knownLengthMm: 1000,
-          }
-        : { mode: 'none', frameWidth: rawTrack.width, frameHeight: rawTrack.height };
-
-    const recomputed = await recomputeStoredVbtSession(session.id, calib, { ...config, filterMethod: session.filterMethod }, allBoundaries);
+    const calib = buildSessionCalib(session, rawTrack);
+    const recomputed = await recomputeStoredVbtSession(
+      session.id,
+      calib,
+      {
+        ...config,
+        filterMethod: session.filterMethod,
+        trackingTarget: isEquipmentTrackedPoint(session.trackedPoint)
+          ? session.trackedPoint === 'visual_marker'
+            ? 'marker'
+            : 'equipment'
+          : 'anatomical',
+        preferredTrackedPoint: session.trackedPoint,
+      },
+      allBoundaries,
+    );
     if (recomputed) setAnalysis(recomputed);
     setEditingRep(null);
     await load();
@@ -238,11 +374,13 @@ export default function VbtSessionDetailScreen() {
 
   const applyToWorkoutSet = async () => {
     if (!session?.setId) return;
-    const count = session.strictRepCount + session.partialRepCount;
+    const strict = interpretation?.strictRepCount ?? session.strictRepCount;
+    const partial = interpretation?.partialRepCount ?? session.partialRepCount;
+    const count = includePartials ? strict + partial : strict;
     const mcv =
       session.fastestMeanVelocityMs !== null
         ? `${session.fastestMeanVelocityMs.toFixed(2)} m/s`
-        : `${(session.fastestMeanVelocityNorm ?? 0).toFixed(2)} norm/s`;
+        : `${(session.fastestMeanVelocityNorm ?? 0).toFixed(2)} /s`;
     const loss = session.velocityLossPct !== null ? `${Math.round(session.velocityLossPct)}%` : '0%';
     let clusterData = undefined;
     if (interpretation && interpretation.clusters.length > 1) {
@@ -258,8 +396,38 @@ export default function VbtSessionDetailScreen() {
         })),
       };
     }
-    await applyVbtResultToSet(session.setId, count, `VBT: ${count} reps · ${mcv} · ${loss} loss`, clusterData);
+    await applyVbtResultToSet(
+      session.setId,
+      count,
+      `VBT: ${t('vbt.repsSummaryShort', { count })} · ${mcv} · ${t('vbt.lossShort', { pct: Number(loss.replace('%', '')) || 0 })}`,
+      clusterData,
+    );
     setToast(t('vbt.appliedToSet'));
+  };
+
+  const handleShareVideo = async () => {
+    setActionsSheetOpen(false);
+    if (!session?.videoUri || !videoExists) {
+      Alert.alert(t('vbt.sessionTitle'), t('vbt.videoMissingSkeletonOnly'));
+      return;
+    }
+    const res = await shareVbtVideo(session.videoUri, session.exerciseName);
+    if (res === 'unavailable') Alert.alert(t('vbt.sessionTitle'), t('vbt.exportUnavailable'));
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!session || !deleteKind) return;
+    const kind = deleteKind;
+    setDeleteKind(null);
+    setActionsSheetOpen(false);
+    if (kind === 'video_only') {
+      const freed = await deleteVbtSessionVideoOnly(session.id);
+      setToast(t('vbt.videoDeletedMetricsKept', { size: formatStorageBytes(freed) }));
+      await load();
+    } else {
+      await deleteVbtSession(session.id);
+      goBack();
+    }
   };
 
   if (loading) {
@@ -278,16 +446,45 @@ export default function VbtSessionDetailScreen() {
     );
   }
 
+  const trackingTargetForOverlay = isEquipmentTrackedPoint(session.trackedPoint)
+    ? session.trackedPoint === 'visual_marker'
+      ? 'marker'
+      : 'equipment'
+    : 'anatomical';
+
   return (
     <Screen overlay={<Toast message={toast} onHide={() => setToast(null)} />}>
       <PageHeading
         title={session.exerciseName}
-        subtitle={`${t(`vbt.archetypes.${session.archetype}`)} · ${session.recordedAt.toLocaleDateString()}`}
-        action={<IconButton icon="trash-outline" label={t('vbt.deleteSession')} tone="plain" onPress={() => setDeleteOpen(true)} />}
+        subtitle={`${t(`vbt.archetypes.${session.archetype}`)} · ${session.recordedAt.toLocaleDateString(locale)}`}
+        action={
+          <IconButton
+            icon="ellipsis-vertical"
+            label={t('vbt.videoActions')}
+            tone="plain"
+            onPress={() => setActionsSheetOpen(true)}
+          />
+        }
       />
 
+      {/* Compact metadata & pinpoint target bar */}
       <Card style={styles.cardGap}>
-        <Body>{t('vbt.trackedPointNote', { point: t(`vbt.trackedPoints.${session.trackedPoint}`) })}</Body>
+        <View style={styles.rowBetween}>
+          <View style={styles.targetMetaCol}>
+            <Body>
+              {t('vbt.trackedPointNote', { point: formatTrackedPointLabel(session.trackedPoint, t) })}
+            </Body>
+          </View>
+          {rawTrack && rawTrack.frames.length > 0 ? (
+            <ActionButton
+              compact
+              secondary
+              icon="scan-outline"
+              label={t('vbt.pinpointButton')}
+              onPress={() => void openPinpointTargetSheet()}
+            />
+          ) : null}
+        </View>
         <View style={styles.tagRow}>
           <Tag color={isMetric ? palette.success : palette.record}>
             {session.calibrationValidity === 'valid_metric'
@@ -298,6 +495,11 @@ export default function VbtSessionDetailScreen() {
           </Tag>
           <Tag>{t('vbt.qualityScore', { score: session.qualityScore, fps: Math.round(session.fpsMeasured) })}</Tag>
           <Tag>{session.isVariableFrameRate ? t('vbt.vfrTag') : t('vbt.cfrTag')}</Tag>
+          {videoExists ? (
+            <Tag color={palette.accent}>
+              {videoSizeBytes > 0 ? `${t('vbt.videoAttached')} · ${formatStorageBytes(videoSizeBytes)}` : t('vbt.videoAttached')}
+            </Tag>
+          ) : null}
         </View>
         {session.qualityFlags.length > 0 ? (
           <View style={styles.flagsList}>
@@ -310,13 +512,19 @@ export default function VbtSessionDetailScreen() {
         ) : null}
       </Card>
 
+      {/* Upgraded Synchronized Video & Skeleton Replayer */}
       {rawTrack ? (
         <Card style={styles.cardGap}>
           <SectionTitle title={t('vbt.playbackTitle')} />
           <VbtVideoOverlay
             videoUri={session.videoUri}
+            videoMissing={Boolean(session.videoFileName) && !videoExists}
             rawTrack={rawTrack}
             reps={reps}
+            series={analysis?.series}
+            trackedPoint={session.trackedPoint}
+            trackingTarget={trackingTargetForOverlay}
+            archetype={session.archetype}
             currentTimeMs={currentTimeMs}
             onTimeChange={setCurrentTimeMs}
             maxWidth={Math.max(200, windowWidth - 64)}
@@ -324,77 +532,99 @@ export default function VbtSessionDetailScreen() {
         </Card>
       ) : null}
 
-      <Card style={styles.cardGap}>
-        <View style={styles.rowBetween}>
-          <SectionTitle title={t('vbt.summaryTitle')} />
-          <ActionButton compact secondary label={t('vbt.repRulesButton')} onPress={openRulesSheet} />
-        </View>
-        <View style={[styles.metricRow, largeText && styles.metricStacked]}>
-          <Metric label={t('vbt.strictReps')} value={interpretation?.strictRepCount ?? session.strictRepCount} />
-          <Metric label={t('vbt.partialReps')} value={interpretation?.partialRepCount ?? session.partialRepCount} />
-          <Metric
-            label={t('vbt.meanMcv')}
-            value={
-              interpretation?.meanVelocityMs !== null && interpretation?.meanVelocityMs !== undefined
-                ? `${interpretation.meanVelocityMs.toFixed(2)} m/s`
-                : interpretation?.meanVelocityNorm !== null && interpretation?.meanVelocityNorm !== undefined
-                  ? `${interpretation.meanVelocityNorm.toFixed(2)} /s`
-                  : '—'
-            }
-          />
-          <Metric
-            label={t('vbt.velocityLoss')}
-            value={`${Math.round(interpretation?.velocityLossPct ?? session.velocityLossPct ?? 0)}%`}
-          />
-        </View>
-        {interpretation ? (
-          <View style={styles.interpBox}>
-            <View style={styles.tagRow}>
-              <Tag color={interpretation.effortZone === 'high_fatigue' ? palette.warning : palette.accent}>
-                {t(`vbt.effortZones.${interpretation.effortZone}`)}
-              </Tag>
-              {interpretation.minRomPct !== null && interpretation.maxRomPct !== null ? (
-                <Tag>{`ROM ${interpretation.minRomPct}–${interpretation.maxRomPct}%`}</Tag>
+      {/* Progressive disclosure section switcher */}
+      <SegmentedControl<SessionSection>
+        value={activeTab}
+        onChange={setActiveTab}
+        options={[
+          { value: 'summary', label: t('vbt.tabSummary') },
+          { value: 'charts', label: t('vbt.tabCharts') },
+          { value: 'reps', label: t('vbt.tabReps', { count: reps.length }) },
+        ]}
+      />
+
+      {activeTab === 'summary' ? (
+        <Card style={styles.cardGap}>
+          <View style={styles.rowBetween}>
+            <SectionTitle title={t('vbt.summaryTitle')} />
+            <ActionButton compact secondary label={t('vbt.repRulesButton')} onPress={openRulesSheet} />
+          </View>
+          <View style={[styles.metricRow, largeText && styles.metricStacked]}>
+            <Metric label={t('vbt.strictReps')} value={interpretation?.strictRepCount ?? session.strictRepCount} />
+            <Metric label={t('vbt.partialReps')} value={interpretation?.partialRepCount ?? session.partialRepCount} />
+            <Metric
+              label={t('vbt.meanMcv')}
+              value={
+                interpretation?.meanVelocityMs !== null && interpretation?.meanVelocityMs !== undefined
+                  ? `${interpretation.meanVelocityMs.toFixed(2)} m/s`
+                  : interpretation?.meanVelocityNorm !== null && interpretation?.meanVelocityNorm !== undefined
+                    ? `${interpretation.meanVelocityNorm.toFixed(2)} /s`
+                    : '—'
+              }
+            />
+            <Metric
+              label={t('vbt.velocityLoss')}
+              value={`${Math.round(interpretation?.velocityLossPct ?? session.velocityLossPct ?? 0)}%`}
+            />
+          </View>
+          {interpretation ? (
+            <View style={styles.interpBox}>
+              <View style={styles.tagRow}>
+                <Tag color={interpretation.effortZone === 'high_fatigue' ? palette.warning : palette.accent}>
+                  {t(`vbt.effortZones.${interpretation.effortZone}`)}
+                </Tag>
+                {interpretation.minRomPct !== null && interpretation.maxRomPct !== null ? (
+                  <Tag>{`ROM ${interpretation.minRomPct}–${interpretation.maxRomPct}%`}</Tag>
+                ) : null}
+              </View>
+              {interpretation.insightKeys.map((k) => (
+                <Body key={k}>{`• ${t(`vbt.insights.${k}`)}`}</Body>
+              ))}
+              {interpretation.clusters.length > 1 ? (
+                <View style={styles.clusterWrap}>
+                  <Label>{t('vbt.clusterBreakdownTitle')}</Label>
+                  {interpretation.clusters.map((c) => {
+                    const vel =
+                      c.meanVelocityMs !== null
+                        ? `${c.meanVelocityMs.toFixed(2)} m/s`
+                        : `${c.meanVelocityNorm.toFixed(2)} /s`;
+                    return (
+                      <Text key={c.clusterIndex} style={[styles.monoSub, { color: palette.textMuted }]}>
+                        {t('vbt.clusterLine', {
+                          index: c.clusterIndex,
+                          reps: c.repIndices.join(','),
+                          vel,
+                          loss: Math.round(c.velocityLossPct),
+                        })}
+                        {c.restBeforeSec !== null
+                          ? ` · ${t('vbt.clusterRestShort', { sec: Math.round(c.restBeforeSec) })}`
+                          : ''}
+                      </Text>
+                    );
+                  })}
+                </View>
+              ) : null}
+              {interpretation.partialRepCount > 0 ? (
+                <SwitchRow
+                  title={t('vbt.includePartialsToggle')}
+                  value={includePartials}
+                  onChange={setIncludePartials}
+                />
               ) : null}
             </View>
-            {interpretation.insightKeys.map((k) => (
-              <Body key={k}>{`• ${t(`vbt.insights.${k}`)}`}</Body>
-            ))}
-            {interpretation.clusters.length > 1 ? (
-              <View style={styles.clusterWrap}>
-                <Label>{t('vbt.clusterBreakdownTitle')}</Label>
-                {interpretation.clusters.map((c) => {
-                  const vel = c.meanVelocityMs !== null
-                    ? `${c.meanVelocityMs.toFixed(2)} m/s`
-                    : `${c.meanVelocityNorm.toFixed(2)} /s`;
-                  return (
-                    <Text key={c.clusterIndex} style={[styles.monoSub, { color: palette.textMuted }]}>
-                      {`C${c.clusterIndex} (Reps ${c.repIndices.join(',')}): ${vel} · -${Math.round(c.velocityLossPct)}%${c.restBeforeSec !== null ? ` · ${Math.round(c.restBeforeSec)}s rest` : ''}`}
-                    </Text>
-                  );
-                })}
-              </View>
-            ) : null}
-            {interpretation.partialRepCount > 0 ? (
-              <SwitchRow
-                title={t('vbt.includePartialsToggle')}
-                value={includePartials}
-                onChange={setIncludePartials}
-              />
-            ) : null}
-          </View>
-        ) : null}
-        {fastestRep && slowestRep ? (
-          <Body>
-            {`${t('vbt.fastestRep', { index: fastestRep.repIndex })} · ${t('vbt.slowestRep', { index: slowestRep.repIndex })}`}
-          </Body>
-        ) : null}
-        {session.setId ? (
-          <ActionButton icon="checkmark-done" label={t('vbt.applyToSet')} onPress={() => void applyToWorkoutSet()} />
-        ) : null}
-      </Card>
+          ) : null}
+          {fastestRep && slowestRep ? (
+            <Body>
+              {`${t('vbt.fastestRep', { index: fastestRep.repIndex })} · ${t('vbt.slowestRep', { index: slowestRep.repIndex })}`}
+            </Body>
+          ) : null}
+          {session.setId ? (
+            <ActionButton icon="checkmark-done" label={t('vbt.applyToSet')} onPress={() => void applyToWorkoutSet()} />
+          ) : null}
+        </Card>
+      ) : null}
 
-      {analysis ? (
+      {activeTab === 'charts' && analysis ? (
         <Card style={styles.cardGap}>
           <SectionTitle title={t('vbt.chartsTitle')} />
           <PositionVelocityCurve
@@ -415,118 +645,133 @@ export default function VbtSessionDetailScreen() {
         </Card>
       ) : null}
 
-      <Card style={styles.cardGap}>
-        <View style={styles.rowBetween}>
-          <SectionTitle title={t('vbt.repsTitle')} />
-          {referenceRepIndex ? (
-            <ActionButton compact secondary label={t('vbt.resetRefRep')} onPress={() => applyReferenceRep(null)} />
-          ) : null}
-        </View>
-        {reps.map((rep) => {
-          const vel =
-            isMetric && rep.meanConcentricVelocityMs !== null
-              ? `${rep.meanConcentricVelocityMs.toFixed(2)} m/s (peak ${rep.peakConcentricVelocityMs?.toFixed(2) ?? '—'})`
-              : `${rep.meanConcentricVelocityNorm.toFixed(2)} norm/s`;
-          const romCm = isMetric && rep.verticalDisplacementM !== null ? `${(rep.verticalDisplacementM * 100).toFixed(0)} cm` : null;
-          const romPct = rep.romPctOfReference ?? Math.round(rep.romNormalized * 100);
-          const romLabel = romCm ? `${romCm} (${romPct}%)` : `${romPct}%`;
-          const isActive = currentTimeMs >= rep.startMs && currentTimeMs <= rep.endMs;
-          const statusColor =
-            rep.classification === 'strict_full_rom'
-              ? palette.success
-              : rep.classification === 'partial_rom'
-                ? palette.warning
-                : palette.record;
+      {activeTab === 'reps' ? (
+        <>
+          <Card style={styles.cardGap}>
+            <View style={styles.rowBetween}>
+              <SectionTitle title={t('vbt.repsTitle')} />
+              <View style={styles.tagRow}>
+                <Chip icon="list-outline" label={t('programsList.barebone')} selected={barebone} onPress={() => toggleBarebone()} />
+                {referenceRepIndex ? (
+                  <ActionButton compact secondary label={t('vbt.resetRefRep')} onPress={() => applyReferenceRep(null)} />
+                ) : null}
+              </View>
+            </View>
+            {reps.map((rep) => {
+              const vel =
+                isMetric && rep.meanConcentricVelocityMs !== null
+                  ? t('vbt.repVelocityMetric', {
+                      mcv: rep.meanConcentricVelocityMs.toFixed(2),
+                      peak: rep.peakConcentricVelocityMs?.toFixed(2) ?? '—',
+                    })
+                  : `${rep.meanConcentricVelocityNorm.toFixed(2)} /s`;
+              const romCm = isMetric && rep.verticalDisplacementM !== null ? `${(rep.verticalDisplacementM * 100).toFixed(0)} cm` : null;
+              const romPct = rep.romPctOfReference ?? Math.round(rep.romNormalized * 100);
+              const romLabel = romCm ? `${romCm} (${romPct}%)` : `${romPct}%`;
+              const isActive = currentTimeMs >= rep.startMs && currentTimeMs <= rep.endMs;
+              const statusColor =
+                rep.classification === 'strict_full_rom'
+                  ? palette.success
+                  : rep.classification === 'partial_rom'
+                    ? palette.warning
+                    : palette.record;
 
-          return (
-            <Pressable
-              key={rep.repIndex}
-              accessibilityRole="button"
-              accessibilityLabel={t('vbt.repRowTitle', { index: rep.repIndex, classification: t(`vbt.classifications.${rep.classification}`) })}
-              onPress={() => setCurrentTimeMs(rep.concentricStartMs)}
-              style={[
-                styles.repRow,
-                { borderTopColor: palette.border, backgroundColor: isActive ? palette.surfaceMuted : 'transparent' },
-              ]}
-            >
-              <View style={styles.repInfo}>
-                <View style={styles.tagRow}>
-                  <Text style={[styles.repTitle, { color: palette.text }]}>
-                    {`#${rep.repIndex}${rep.clusterIndex && rep.clusterIndex > 1 ? ` · C${rep.clusterIndex}` : ''}`}
-                  </Text>
-                  <Tag color={statusColor}>{t(`vbt.classifications.${rep.classification}`)}</Tag>
-                  {referenceRepIndex === rep.repIndex ? <Tag color={palette.accent}>{t('vbt.refRepTag')}</Tag> : null}
+              // Trailing action buttons live beside (NOT nested inside) the row Pressable per DESIGN.md.
+              return (
+                <View
+                  key={rep.repIndex}
+                  style={[
+                    styles.repRow,
+                    { borderTopColor: palette.border, backgroundColor: isActive ? palette.surfaceMuted : 'transparent' },
+                  ]}
+                >
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t('vbt.repRowTitle', {
+                      index: rep.repIndex,
+                      classification: t(`vbt.classifications.${rep.classification}`),
+                    })}
+                    onPress={() => setCurrentTimeMs(rep.concentricStartMs)}
+                    style={styles.repInfo}
+                  >
+                    <View style={styles.tagRow}>
+                      <Text style={[styles.repTitle, { color: palette.text }]}>
+                        {`#${rep.repIndex}${rep.clusterIndex && rep.clusterIndex > 1 ? ` · C${rep.clusterIndex}` : ''}`}
+                      </Text>
+                      <Tag color={statusColor}>{t(`vbt.classifications.${rep.classification}`)}</Tag>
+                      {referenceRepIndex === rep.repIndex ? <Tag color={palette.accent}>{t('vbt.refRepTag')}</Tag> : null}
+                    </View>
+                    <Text style={[styles.monoSub, { color: palette.text }]}>{vel}</Text>
+                    {!barebone ? (
+                      <>
+                        <Text style={[styles.monoSub, { color: palette.textMuted }]}>
+                          {`ROM ${romLabel} · ${rep.concentricDurationSec.toFixed(2)}s/${rep.eccentricDurationSec.toFixed(2)}s · -${Math.round(rep.velocityLossPct)}%`}
+                        </Text>
+                        {rep.partialReasons && rep.partialReasons.length > 0 ? (
+                          <Text style={[styles.flagText, { color: palette.warning }]}>
+                            {rep.partialReasons.map((reason) => t(`vbt.partialReasons.${reason}`)).join(' · ')}
+                          </Text>
+                        ) : null}
+                        {rep.jointMetrics.chinOverBarConfirmed !== undefined && rep.jointMetrics.chinOverBarConfirmed !== null ? (
+                          <Body>{t(rep.jointMetrics.chinOverBarConfirmed ? 'vbt.chinOverBarYes' : 'vbt.chinOverBarNo')}</Body>
+                        ) : rep.qualityFlags.includes('chin_clearance_uncertain') ? (
+                          <Body>{t('vbt.chinOverBarUncertain')}</Body>
+                        ) : null}
+                      </>
+                    ) : null}
+                  </Pressable>
+                  <View style={styles.repActions}>
+                    <ActionButton compact secondary label={t('vbt.useAsRefRep')} onPress={() => applyReferenceRep(rep.repIndex)} />
+                    <ActionButton compact secondary label={t('simple.edit')} onPress={() => setEditingRep(rep)} />
+                  </View>
                 </View>
-                <Text style={[styles.monoSub, { color: palette.text }]}>{vel}</Text>
-                <Text style={[styles.monoSub, { color: palette.textMuted }]}>
-                  {`ROM ${romLabel} · ${rep.concentricDurationSec.toFixed(2)}s/${rep.eccentricDurationSec.toFixed(2)}s · -${Math.round(rep.velocityLossPct)}%`}
-                </Text>
-                {rep.partialReasons && rep.partialReasons.length > 0 ? (
-                  <Text style={[styles.flagText, { color: palette.warning }]}>
-                    {rep.partialReasons.map((reason) => t(`vbt.partialReasons.${reason}`)).join(' · ')}
-                  </Text>
-                ) : null}
-                {rep.jointMetrics.chinOverBarConfirmed !== undefined && rep.jointMetrics.chinOverBarConfirmed !== null ? (
-                  <Body>{t(rep.jointMetrics.chinOverBarConfirmed ? 'vbt.chinOverBarYes' : 'vbt.chinOverBarNo')}</Body>
-                ) : rep.qualityFlags.includes('chin_clearance_uncertain') ? (
-                  <Body>{t('vbt.chinOverBarUncertain')}</Body>
-                ) : null}
-              </View>
-              <View style={styles.repActions}>
-                <ActionButton
-                  compact
-                  secondary
-                  label={t('vbt.useAsRefRep')}
-                  onPress={() => applyReferenceRep(rep.repIndex)}
-                />
-                <ActionButton compact secondary label={t('simple.edit')} onPress={() => setEditingRep(rep)} />
-              </View>
-            </Pressable>
-          );
-        })}
-      </Card>
+              );
+            })}
+          </Card>
 
-      <Card style={styles.cardGap}>
-        <View style={styles.btnRow}>
-          {analysis ? (
-            <>
+          <Card style={styles.cardGap}>
+            <View style={styles.btnRow}>
+              {analysis ? (
+                <>
+                  <ActionButton
+                    compact
+                    secondary
+                    icon="download-outline"
+                    label={t('vbt.exportCsv')}
+                    onPress={() =>
+                      void shareVbtExport('csv', analysis, {
+                        exerciseName: session.exerciseName,
+                        recordedAt: session.recordedAt,
+                        netLoadKg: session.netLoadKg,
+                      })
+                    }
+                  />
+                  <ActionButton
+                    compact
+                    secondary
+                    icon="document-text-outline"
+                    label={t('vbt.exportJson')}
+                    onPress={() =>
+                      void shareVbtExport('json', analysis, {
+                        exerciseName: session.exerciseName,
+                        recordedAt: session.recordedAt,
+                        netLoadKg: session.netLoadKg,
+                      })
+                    }
+                  />
+                </>
+              ) : null}
               <ActionButton
                 compact
                 secondary
-                icon="download-outline"
-                label={t('vbt.exportCsv')}
-                onPress={() =>
-                  void shareVbtExport('csv', analysis, {
-                    exerciseName: session.exerciseName,
-                    recordedAt: session.recordedAt,
-                    netLoadKg: session.netLoadKg,
-                  })
-                }
+                icon="stats-chart-outline"
+                label={t('vbt.historyAction')}
+                onPress={() => router.push({ pathname: '/vbt/exercise/[exerciseId]', params: { exerciseId: session.exerciseId } } as never)}
               />
-              <ActionButton
-                compact
-                secondary
-                icon="document-text-outline"
-                label={t('vbt.exportJson')}
-                onPress={() =>
-                  void shareVbtExport('json', analysis, {
-                    exerciseName: session.exerciseName,
-                    recordedAt: session.recordedAt,
-                    netLoadKg: session.netLoadKg,
-                  })
-                }
-              />
-            </>
-          ) : null}
-          <ActionButton
-            compact
-            secondary
-            icon="stats-chart-outline"
-            label={t('vbt.historyAction')}
-            onPress={() => router.push({ pathname: '/vbt/exercise/[exerciseId]', params: { exerciseId: session.exerciseId } } as never)}
-          />
-        </View>
-      </Card>
+            </View>
+          </Card>
+        </>
+      ) : null}
 
       <RepBoundarySheet
         rep={editingRep}
@@ -535,6 +780,58 @@ export default function VbtSessionDetailScreen() {
         onSave={(b) => void handleSaveBoundary(b)}
       />
 
+      {/* Pinpoint Target Selection & Instant Recompute Sheet */}
+      <Sheet
+        visible={targetSheetOpen}
+        onClose={() => setTargetSheetOpen(false)}
+        title={t('vbt.pinpointSheetTitle')}
+        body={t('vbt.pinpointSheetBody')}
+      >
+        {rawTrack && rawTrack.frames[targetFrameIndex] ? (
+          <View style={styles.cardGap}>
+            <View style={styles.frameRow}>
+              <ActionButton compact secondary label="-5" disabled={targetFrameIndex <= 0} onPress={() => void stepTargetFrame(-5)} />
+              <ActionButton compact secondary label="-1" disabled={targetFrameIndex <= 0} onPress={() => void stepTargetFrame(-1)} />
+              <Text style={[styles.monoSub, { color: palette.textMuted }]}>
+                {`${(rawTrack.frames[targetFrameIndex].timestampMs / 1000).toFixed(2)}s · ${targetFrameIndex + 1}/${rawTrack.frames.length}`}
+              </Text>
+              <ActionButton compact secondary label="+1" disabled={targetFrameIndex >= rawTrack.frames.length - 1} onPress={() => void stepTargetFrame(1)} />
+              <ActionButton compact secondary label="+5" disabled={targetFrameIndex >= rawTrack.frames.length - 1} onPress={() => void stepTargetFrame(5)} />
+            </View>
+            <PinpointTargetCanvas
+              frameImageUri={targetPreviewUri}
+              frame={rawTrack.frames[targetFrameIndex]}
+              archetype={session.archetype}
+              value={draftTargetPoint}
+              onChange={setDraftTargetPoint}
+              maxWidth={Math.max(200, windowWidth - 72)}
+            />
+            <BodyPartSelector value={draftTargetPoint} onChange={setDraftTargetPoint} compact />
+            <SwitchRow
+              title={t('vbt.saveTargetAsDefault')}
+              value={saveTargetDefault}
+              onChange={setSaveTargetDefault}
+            />
+            <ActionButton label={t('vbt.applyPinpointTarget')} onPress={() => void applyPinpointTarget()} />
+            {videoExists ? (
+              <ActionButton
+                secondary
+                icon="refresh-outline"
+                label={t('vbt.reanalyzeEquipmentRoi')}
+                onPress={() => {
+                  setTargetSheetOpen(false);
+                  router.push({
+                    pathname: '/vbt/analyze',
+                    params: { reanalyzeSessionId: session.id, exerciseId: session.exerciseId },
+                  } as never);
+                }}
+              />
+            ) : null}
+          </View>
+        ) : null}
+      </Sheet>
+
+      {/* Rep rules sheet */}
       <Sheet visible={rulesOpen} onClose={() => setRulesOpen(false)} title={t('vbt.repRulesTitle')} body={t('vbt.repRulesBody')}>
         <Label>{t('vbt.configMinRom')}</Label>
         <View style={styles.tagRow}>
@@ -548,17 +845,56 @@ export default function VbtSessionDetailScreen() {
         <ActionButton secondary label={t('common.cancel')} onPress={() => setRulesOpen(false)} />
       </Sheet>
 
-      <Sheet visible={deleteOpen} onClose={() => setDeleteOpen(false)} title={t('vbt.deleteSession')} body={t('vbt.deleteConfirm')}>
+      {/* Session & Video Actions Sheet */}
+      <Sheet visible={actionsSheetOpen && deleteKind === null} onClose={() => setActionsSheetOpen(false)} title={session.exerciseName}>
+        <MenuList>
+          {rawTrack && rawTrack.frames.length > 0 ? (
+            <MenuRow
+              icon="scan-outline"
+              label={t('vbt.pinpointSheetTitle')}
+              onPress={() => {
+                setActionsSheetOpen(false);
+                void openPinpointTargetSheet();
+              }}
+            />
+          ) : null}
+          {videoExists ? (
+            <MenuRow
+              icon="refresh-outline"
+              label={t('vbt.reanalyzeVideo')}
+              onPress={() => {
+                setActionsSheetOpen(false);
+                router.push({
+                  pathname: '/vbt/analyze',
+                  params: { reanalyzeSessionId: session.id, exerciseId: session.exerciseId },
+                } as never);
+              }}
+            />
+          ) : null}
+          {videoExists ? (
+            <MenuRow icon="share-outline" label={t('vbt.shareVideo')} onPress={() => void handleShareVideo()} />
+          ) : null}
+          {session.videoFileName ? (
+            <MenuRow icon="cut-outline" label={t('vbt.deleteVideoOnly')} onPress={() => setDeleteKind('video_only')} />
+          ) : null}
+          <MenuRow icon="trash-outline" label={t('vbt.deleteSession')} tone="danger" onPress={() => setDeleteKind('full_session')} />
+        </MenuList>
+      </Sheet>
+
+      {/* Delete confirmation sheet */}
+      <Sheet
+        visible={deleteKind !== null}
+        onClose={() => setDeleteKind(null)}
+        title={deleteKind === 'video_only' ? t('vbt.deleteVideoOnly') : t('vbt.deleteSession')}
+        body={deleteKind === 'video_only' ? t('vbt.deleteVideoOnlyConfirm') : t('vbt.deleteConfirm')}
+      >
         <ActionButton
           variant="danger"
           icon="trash-outline"
-          label={t('vbt.deleteSession')}
-          onPress={() => {
-            setDeleteOpen(false);
-            void deleteVbtSession(session.id).then(() => goBack());
-          }}
+          label={deleteKind === 'video_only' ? t('vbt.deleteVideoOnly') : t('vbt.deleteSession')}
+          onPress={() => void handleConfirmDelete()}
         />
-        <ActionButton secondary label={t('common.cancel')} onPress={() => setDeleteOpen(false)} />
+        <ActionButton secondary label={t('common.cancel')} onPress={() => setDeleteKind(null)} />
       </Sheet>
     </Screen>
   );
@@ -567,7 +903,9 @@ export default function VbtSessionDetailScreen() {
 const baseStyles = StyleSheet.create({
   cardGap: { gap: 12 },
   rowBetween: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  targetMetaCol: { flexGrow: 1, flexShrink: 1, flexBasis: 160 },
   tagRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  frameRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8 },
   interpBox: { gap: 8 },
   clusterWrap: { gap: 4 },
   flagsList: { gap: 4 },

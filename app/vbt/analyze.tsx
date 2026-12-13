@@ -7,35 +7,44 @@ import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Alert, StyleSheet, useWindowDimensions, View } from 'react-native';
 import {
+  ARCHETYPE_DEFAULTS,
   analyzeVbtTrack,
+  formatTrackedPointLabel,
   resolveCalibration,
   type CalibrationInput,
   type CalibrationMode,
   type CalibrationPoint,
   type FilterMethod,
+  type TrackedPointSource,
+  type TrackingTarget,
   type VbtRawTrack,
 } from '../../src/domain/vbt';
 import type { Exercise } from '../../src/db/schema';
 import { listExercises } from '../../src/features/exercises/repository';
+import { BodyPartSelector } from '../../src/features/vbt/components/BodyPartSelector';
 import { CalibrationCanvas } from '../../src/features/vbt/components/CalibrationCanvas';
 import { GuidedCalibrationPanel } from '../../src/features/vbt/components/GuidedCalibrationPanel';
 import { readVbtFastMode, writeVbtFastMode } from '../../src/features/vbt/preferences';
 import {
   getSetVbtContext,
   getVbtExerciseConfig,
+  getVbtSession,
   listCalibrationPresets,
+  replaceVbtSessionTrackAndRecompute,
   saveCalibrationPreset,
+  saveVbtExerciseConfig,
   saveVbtSession,
   type StoredVbtExerciseConfig,
   type VbtCalibrationPreset,
 } from '../../src/features/vbt/repository';
-import { copyVbtVideo } from '../../src/features/vbt/storage';
+import { cleanVbtPreviewCache, copyVbtVideo, vbtVideoExists } from '../../src/features/vbt/storage';
 import {
   cancelVbtVideoInference,
   extractVbtPreviewFrame,
   runVbtVideoInference,
   vbtVisionAvailable,
 } from '../../src/features/vbt/videoRunner';
+import { ShowMore, usePaged } from '../../src/shared/components/paging';
 import {
   ActionButton,
   Body,
@@ -44,12 +53,17 @@ import {
   FooterAction,
   Heading,
   Label,
+  ListGroup,
+  ListRow,
   PageHeading,
   Screen,
+  SegmentedControl,
   Sheet,
   SwitchRow,
+  Tag,
   Text,
   TextField,
+  Toast,
 } from '../../src/shared/components/ui';
 import { alertPermissionDenied } from '../../src/shared/media/permissionDenied';
 import { isPickerUnavailableError } from '../../src/shared/media/pickerErrors';
@@ -60,13 +74,20 @@ import { useScaledStyles } from '../../src/shared/theme/useScaledStyles';
 const DEFAULT_P1: CalibrationPoint = { xNorm: 0.28, yNorm: 0.25 };
 const DEFAULT_P2: CalibrationPoint = { xNorm: 0.28, yNorm: 0.55 };
 const DEFAULT_SEED: CalibrationPoint = { xNorm: 0.5, yNorm: 0.5 };
+const ROI_RADIUS_CHOICES = [0.025, 0.045, 0.07, 0.1] as const;
 
 export default function VbtAnalyzeScreen() {
   const styles = useScaledStyles(baseStyles);
-  const { exerciseId: paramExerciseId, setId: paramSetId, workoutId: paramWorkoutId } = useLocalSearchParams<{
+  const {
+    exerciseId: paramExerciseId,
+    setId: paramSetId,
+    workoutId: paramWorkoutId,
+    reanalyzeSessionId,
+  } = useLocalSearchParams<{
     exerciseId?: string;
     setId?: string;
     workoutId?: string;
+    reanalyzeSessionId?: string;
   }>();
   const { t } = useTranslation();
   const { palette } = useTheme();
@@ -81,11 +102,24 @@ export default function VbtAnalyzeScreen() {
 
   const [videoUri, setVideoUri] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ uri: string; width: number; height: number; durationMs: number } | null>(null);
+  const [previewTimeMs, setPreviewTimeMs] = useState(0);
+  const [extractingPreview, setExtractingPreview] = useState(false);
   const [importedTrack, setImportedTrack] = useState<VbtRawTrack | null>(null);
 
+  // Target & canvas mode
+  const [trackingTarget, setTrackingTarget] = useState<TrackingTarget>('anatomical');
+  const [trackedPoint, setTrackedPoint] = useState<TrackedPointSource>('shoulder_midpoint');
+  const [seed, setSeed] = useState<CalibrationPoint>(DEFAULT_SEED);
+  const [seedRadiusNorm, setSeedRadiusNorm] = useState<number>(0.045);
+  const [canvasTab, setCanvasTab] = useState<'calibrate' | 'target'>('calibrate');
+  const [saveTargetAsDefault, setSaveTargetAsDefault] = useState(false);
+
+  // Load & advanced progressive disclosure
   const [externalLoadText, setExternalLoadText] = useState('0');
   const [bodyweightText, setBodyweightText] = useState('');
+  const [advancedOpen, setAdvancedOpen] = useState(false);
 
+  // Calibration
   const [calibMode, setCalibMode] = useState<CalibrationMode>('two_point');
   const [p1, setP1] = useState<CalibrationPoint>(DEFAULT_P1);
   const [p2, setP2] = useState<CalibrationPoint>(DEFAULT_P2);
@@ -95,14 +129,29 @@ export default function VbtAnalyzeScreen() {
   const [anatomicalSegment, setAnatomicalSegment] = useState<'torso' | 'upper_arm' | 'forearm'>('torso');
   const [cameraTiltText, setCameraTiltText] = useState('0');
 
-  const [seed, setSeed] = useState<CalibrationPoint>(DEFAULT_SEED);
   const [filterMethod, setFilterMethod] = useState<FilterMethod>('butterworth');
   const [fastMode, setFastMode] = useState(readVbtFastMode);
   const [presetSheetOpen, setPresetSheetOpen] = useState(false);
   const [presetName, setPresetName] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [exerciseSearch, setExerciseSearch] = useState('');
   const [progress, setProgress] = useState<{ stage: string; doneFrames: number; estimatedTotalFrames: number } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const loadPreviewAt = useCallback(async (uri: string, timeMs: number) => {
+    if (!vbtVisionAvailable) return;
+    setExtractingPreview(true);
+    try {
+      const frame = await extractVbtPreviewFrame(uri, Math.max(0, Math.round(timeMs)));
+      cleanVbtPreviewCache(frame.uri);
+      setPreview(frame);
+      setPreviewTimeMs(Math.max(0, Math.round(timeMs)));
+    } catch {
+      // Keep previous preview if seeking fails.
+    } finally {
+      setExtractingPreview(false);
+    }
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -114,7 +163,23 @@ export default function VbtAnalyzeScreen() {
         setPresets(allPresets);
 
         let exId = paramExerciseId ?? 'pull-up';
-        if (paramSetId) {
+
+        if (reanalyzeSessionId) {
+          const existing = await getVbtSession(reanalyzeSessionId);
+          if (existing && active) {
+            exId = existing.exerciseId;
+            setWorkoutId(existing.workoutId);
+            setApparatusId(existing.apparatusId);
+            setExternalLoadText(String(existing.externalLoadKg));
+            if (existing.bodyweightKg !== null) setBodyweightText(String(existing.bodyweightKg));
+            setCalibMode(existing.calibrationMode);
+            setFilterMethod(existing.filterMethod);
+            if (existing.videoUri && vbtVideoExists(existing.videoFileName)) {
+              setVideoUri(existing.videoUri);
+              void loadPreviewAt(existing.videoUri, 0);
+            }
+          }
+        } else if (paramSetId) {
           const ctx = await getSetVbtContext(paramSetId);
           if (ctx && active) {
             exId = ctx.exerciseId;
@@ -124,26 +189,42 @@ export default function VbtAnalyzeScreen() {
             if (ctx.bodyweightKg !== null) setBodyweightText(String(ctx.bodyweightKg));
           }
         }
+
         setSelectedExerciseId(exId);
         const cfg = await getVbtExerciseConfig(exId);
         if (active) {
           setConfig(cfg);
+          setTrackingTarget(cfg.trackingTarget);
+          setTrackedPoint(cfg.preferredTrackedPoint);
           setFilterMethod(cfg.filterMethod);
+          if (cfg.trackingTarget !== 'anatomical') {
+            setCanvasTab('target');
+          }
         }
       })();
       return () => {
         active = false;
       };
-    }, [paramExerciseId, paramSetId]),
+    }, [paramExerciseId, paramSetId, reanalyzeSessionId, loadPreviewAt]),
   );
 
   const selectExercise = async (id: string) => {
     setSelectedExerciseId(id);
     setPickerOpen(false);
+    setExerciseSearch('');
     const cfg = await getVbtExerciseConfig(id);
     setConfig(cfg);
+    setTrackingTarget(cfg.trackingTarget);
+    setTrackedPoint(cfg.preferredTrackedPoint);
     setFilterMethod(cfg.filterMethod);
   };
+
+  const filteredExercises = useMemo(() => {
+    const q = exerciseSearch.trim().toLowerCase();
+    const list = q ? exercises.filter((e) => e.name.toLowerCase().includes(q)) : exercises;
+    return [...list].sort((a, b) => a.name.localeCompare(b.name));
+  }, [exercises, exerciseSearch]);
+  const exercisePage = usePaged(filteredExercises, 20);
 
   const frameWidth = preview?.width ?? importedTrack?.width ?? 720;
   const frameHeight = preview?.height ?? importedTrack?.height ?? 1280;
@@ -168,7 +249,6 @@ export default function VbtAnalyzeScreen() {
   const calibrationPreview = useMemo(() => resolveCalibration(calibrationInput), [calibrationInput]);
 
   const pickVideo = async (source: 'camera' | 'library') => {
-    setError(null);
     try {
       if (source === 'camera') {
         const permission = await ImagePicker.requestCameraPermissionsAsync();
@@ -186,35 +266,35 @@ export default function VbtAnalyzeScreen() {
       setImportedTrack(null);
       setVideoUri(asset.uri);
       if (vbtVisionAvailable) {
-        const frame = await extractVbtPreviewFrame(asset.uri, 400);
-        setPreview(frame);
+        await loadPreviewAt(asset.uri, 0);
       } else {
         setPreview({ uri: '', width: asset.width || 720, height: asset.height || 1280, durationMs: asset.duration ?? 0 });
+        setPreviewTimeMs(0);
       }
     } catch (err) {
       if (isPickerUnavailableError(err)) {
         Alert.alert(t('common.pickerRestartTitle'), t('common.pickerRestart'));
       } else {
-        setError(err instanceof Error ? err.message : String(err));
+        Alert.alert(t('vbt.analyzeVideo'), err instanceof Error ? err.message : String(err));
       }
     }
   };
 
   const importTrack = async () => {
-    setError(null);
     try {
       const picked = await DocumentPicker.getDocumentAsync({ type: ['application/json', 'text/json', 'public.json'], copyToCacheDirectory: true });
       if (picked.canceled || !picked.assets[0]) return;
       const text = await new File(picked.assets[0].uri).text();
       const parsed = JSON.parse(text) as VbtRawTrack;
       if (!parsed || !Array.isArray(parsed.frames) || parsed.frames.length < 2) {
-        throw new Error('Invalid VBT raw track JSON');
+        throw new Error(t('vbt.invalidTrackJson'));
       }
       setVideoUri(null);
       setPreview(null);
       setImportedTrack(parsed);
+      setToast(t('vbt.trackImported', { count: parsed.frames.length }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      Alert.alert(t('vbt.importTrackJson'), err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -227,12 +307,17 @@ export default function VbtAnalyzeScreen() {
     if (preset.athleteHeightCm !== null) setAthleteHeightCm(String(preset.athleteHeightCm));
     if (preset.cameraTiltDeg !== null) setCameraTiltText(String(preset.cameraTiltDeg));
     setPresetSheetOpen(false);
+    setToast(t('vbt.presetApplied', { name: preset.name }));
   };
 
   const saveCurrentPreset = async () => {
     if (!presetName.trim()) return;
+    if (calibrationPreview.validity === 'invalid' || calibrationPreview.validity === 'uncalibrated') {
+      Alert.alert(t('vbt.calibrationSection'), t('vbt.calibInvalidPreset'));
+      return;
+    }
     await saveCalibrationPreset({
-      name: presetName,
+      name: presetName.trim(),
       exerciseId: selectedExerciseId,
       apparatusId,
       mode: calibrationPreview.mode,
@@ -249,18 +334,18 @@ export default function VbtAnalyzeScreen() {
     });
     setPresetName('');
     setPresets(await listCalibrationPresets());
+    setToast(t('vbt.presetSaved'));
   };
 
   const runAnalysis = async () => {
     if (!config) return;
-    setError(null);
     try {
       let track = importedTrack;
       let storedVideoFileName: string | null = null;
 
       if (!track) {
         if (!videoUri) {
-          setError('Select or record a video first.');
+          Alert.alert(t('vbt.analyzeVideo'), t('vbt.selectVideoFirst'));
           return;
         }
         setProgress({ stage: 'decoding', doneFrames: 0, estimatedTotalFrames: 0 });
@@ -268,21 +353,46 @@ export default function VbtAnalyzeScreen() {
           videoUri,
           {
             maxFps: fastMode ? 30 : 60,
-            trackEquipment: config.trackingTarget !== 'anatomical',
+            trackEquipment: trackingTarget !== 'anatomical',
             seedXNorm: seed.xNorm,
             seedYNorm: seed.yNorm,
-            seedRadiusNorm: 0.045,
-            equipmentSource: config.trackingTarget === 'marker' ? 'marker' : 'equipment',
+            seedRadiusNorm,
+            equipmentSource: trackingTarget === 'marker' ? 'marker' : 'equipment',
           },
           (p) => setProgress(p),
         );
-        storedVideoFileName = `${Crypto.randomUUID()}.mp4`;
-        await copyVbtVideo(videoUri, storedVideoFileName).catch(() => {
-          storedVideoFileName = null;
-        });
+        if (!reanalyzeSessionId) {
+          storedVideoFileName = `${Crypto.randomUUID()}.mp4`;
+          await copyVbtVideo(videoUri, storedVideoFileName).catch(() => {
+            storedVideoFileName = null;
+          });
+        }
       }
 
-      const activeConfig = { ...config, filterMethod };
+      const activeConfig: StoredVbtExerciseConfig = {
+        ...config,
+        trackingTarget,
+        preferredTrackedPoint:
+          trackingTarget === 'equipment'
+            ? 'barbell_plate'
+            : trackingTarget === 'marker'
+              ? 'visual_marker'
+              : trackedPoint,
+        filterMethod,
+      };
+
+      if (saveTargetAsDefault) {
+        await saveVbtExerciseConfig(selectedExerciseId, activeConfig);
+      }
+
+      if (reanalyzeSessionId) {
+        await replaceVbtSessionTrackAndRecompute(reanalyzeSessionId, track, calibrationInput, activeConfig);
+        setProgress(null);
+        cleanVbtPreviewCache();
+        router.replace({ pathname: '/vbt/session/[id]', params: { id: reanalyzeSessionId } } as never);
+        return;
+      }
+
       const analysis = analyzeVbtTrack(track, calibrationInput, activeConfig);
       const extLoad = Number(externalLoadText) || 0;
       const bw = Number(bodyweightText);
@@ -303,19 +413,32 @@ export default function VbtAnalyzeScreen() {
       });
 
       setProgress(null);
+      cleanVbtPreviewCache();
       router.replace({ pathname: '/vbt/session/[id]', params: { id: sessionId } } as never);
     } catch (err) {
       setProgress(null);
-      setError(err instanceof Error ? err.message : String(err));
+      Alert.alert(t('vbt.analyzeVideo'), err instanceof Error ? err.message : String(err));
     }
   };
 
   const currentExerciseName = exercises.find((e) => e.id === selectedExerciseId)?.name ?? selectedExerciseId;
+  const hasMedia = Boolean(importedTrack || videoUri);
   const canRun = Boolean(importedTrack || (videoUri && vbtVisionAvailable)) && !progress;
   const maxCanvasW = Math.max(200, windowWidth - 64);
 
+  const needsCalibCanvas = calibMode !== 'none' && calibMode !== 'anatomical_fallback';
+  const needsSeedCanvas = trackingTarget !== 'anatomical';
+  const showInteractiveCanvas = Boolean(preview && (needsCalibCanvas || needsSeedCanvas));
+  const activeCanvasMode: 'line' | 'plate' | 'seed' =
+    needsSeedCanvas && (!needsCalibCanvas || canvasTab === 'target')
+      ? 'seed'
+      : calibMode === 'weight_plate'
+        ? 'plate'
+        : 'line';
+
   return (
     <Screen
+      overlay={<Toast message={toast} onHide={() => setToast(null)} />}
       footer={
         progress ? (
           <FooterAction
@@ -329,128 +452,20 @@ export default function VbtAnalyzeScreen() {
         ) : (
           <FooterAction
             icon="speedometer-outline"
-            label={t('vbt.runAnalysis')}
+            label={reanalyzeSessionId ? t('vbt.reanalyzeVideo') : t('vbt.runAnalysis')}
             disabled={!canRun}
             onPress={() => void runAnalysis()}
           />
         )
       }
     >
-      <PageHeading title={t('vbt.analyzeVideo')} subtitle={currentExerciseName} />
-
-      {!paramSetId ? (
-        <Card style={styles.cardGap}>
-          <Label>{t('vbt.selectExercise')}</Label>
-          <ActionButton secondary label={currentExerciseName} onPress={() => setPickerOpen(true)} />
-        </Card>
-      ) : null}
-
-      <Card style={styles.cardGap}>
-        <Heading>{t('vbt.videoSection')}</Heading>
-        <Body>{t('vbt.framingTip')}</Body>
-        {!vbtVisionAvailable ? <Body>{t('vbt.nativeOnlyNote')}</Body> : null}
-        <View style={styles.btnRow}>
-          <ActionButton icon="videocam-outline" label={t('vbt.recordVideo')} onPress={() => void pickVideo('camera')} />
-          <ActionButton icon="folder-open-outline" secondary label={t('vbt.pickVideo')} onPress={() => void pickVideo('library')} />
-          <ActionButton icon="document-outline" secondary label={t('vbt.importTrackJson')} onPress={() => void importTrack()} />
-        </View>
-      </Card>
-
-      <Card style={styles.cardGap}>
-        <Heading>{t('vbt.loadSection')}</Heading>
-        <View style={styles.btnRow}>
-          <View style={styles.halfField}>
-            <TextField label={t('vbt.externalLoad')} keyboardType="numeric" value={externalLoadText} onChangeText={setExternalLoadText} />
-          </View>
-          <View style={styles.halfField}>
-            <TextField label={t('vbt.bodyweight')} keyboardType="numeric" value={bodyweightText} onChangeText={setBodyweightText} placeholder="Optional" />
-          </View>
-        </View>
-      </Card>
-
-      <Card style={styles.cardGap}>
-        <Heading>{t('vbt.calibrationSection')}</Heading>
-        <GuidedCalibrationPanel
-          calibMode={calibMode}
-          onChangeMode={setCalibMode}
-          knownLengthMm={knownLengthMm}
-          onChangeKnownLengthMm={setKnownLengthMm}
-          plateDiameterMm={plateDiameterMm}
-          onChangePlateDiameterMm={setPlateDiameterMm}
-          athleteHeightCm={athleteHeightCm}
-          onChangeAthleteHeightCm={setAthleteHeightCm}
-          anatomicalSegment={anatomicalSegment}
-          onChangeAnatomicalSegment={setAnatomicalSegment}
-          cameraTiltText={cameraTiltText}
-          onChangeCameraTiltText={setCameraTiltText}
-          calibrationPreview={calibrationPreview}
-          onOpenPresets={() => setPresetSheetOpen(true)}
-          showAdvancedTilt
-        />
-
-        {preview && calibMode !== 'none' && calibMode !== 'anatomical_fallback' ? (
-          <>
-            <Body>{t('vbt.calibDragHint')}</Body>
-            <CalibrationCanvas
-              uri={preview.uri}
-              imageWidth={preview.width}
-              imageHeight={preview.height}
-              maxWidth={maxCanvasW}
-              mode={calibMode === 'weight_plate' ? 'plate' : 'line'}
-              p1={p1}
-              p2={p2}
-              onChangePoints={(np1, np2) => {
-                setP1(np1);
-                setP2(np2);
-              }}
-            />
-          </>
-        ) : null}
-
-        {preview && config && config.trackingTarget !== 'anatomical' ? (
-          <>
-            <Body>{t('vbt.equipmentSeedHint')}</Body>
-            <CalibrationCanvas
-              uri={preview.uri}
-              imageWidth={preview.width}
-              imageHeight={preview.height}
-              maxWidth={maxCanvasW}
-              mode="seed"
-              p1={p1}
-              p2={p2}
-              seed={seed}
-              onChangeSeed={setSeed}
-            />
-          </>
-        ) : null}
-      </Card>
-
-      <Card style={styles.cardGap}>
-        <Heading>{t('vbt.processingSection')}</Heading>
-        <Label>{t('vbt.filterMethod')}</Label>
-        <View style={styles.chipWrap}>
-          {(['butterworth', 'savitzky_golay', 'one_euro'] as FilterMethod[]).map((fm) => (
-            <Chip
-              key={fm}
-              label={t(`vbt.filters.${fm}`)}
-              selected={filterMethod === fm}
-              onPress={() => setFilterMethod(fm)}
-            />
-          ))}
-        </View>
-        <SwitchRow
-          title={t('vbt.fastMode30Fps')}
-          subtitle={t('vbt.fastMode30FpsBody')}
-          value={fastMode}
-          onChange={(val) => {
-            setFastMode(val);
-            writeVbtFastMode(val);
-          }}
-        />
-      </Card>
+      <PageHeading
+        title={reanalyzeSessionId ? t('vbt.reanalyzeVideo') : t('vbt.analyzeVideo')}
+        subtitle={currentExerciseName}
+      />
 
       {progress ? (
-        <Card style={styles.progressCard}>
+        <Card style={[styles.progressCard, { borderColor: palette.accent }]}>
           <ActivityIndicator color={palette.accentStrong} />
           <Body>
             {progress.stage === 'decoding'
@@ -460,27 +475,282 @@ export default function VbtAnalyzeScreen() {
         </Card>
       ) : null}
 
-      {error ? (
-        <Card style={{ borderColor: palette.warning }}>
-          <Text style={{ color: palette.warning }}>{error}</Text>
-        </Card>
+      {/* Step 1: Exercise & Video Source */}
+      <Card style={styles.cardGap}>
+        {!paramSetId && !reanalyzeSessionId ? (
+          <View style={styles.sectionBlock}>
+            <Label>{t('vbt.selectExercise')}</Label>
+            <ActionButton secondary label={currentExerciseName} onPress={() => setPickerOpen(true)} />
+          </View>
+        ) : null}
+
+        <Heading>{t('vbt.videoSection')}</Heading>
+        <Body>{t('vbt.framingTip')}</Body>
+        {!vbtVisionAvailable ? <Body>{t('vbt.nativeOnlyNote')}</Body> : null}
+        {!reanalyzeSessionId ? (
+          <View style={styles.btnRow}>
+            <ActionButton icon="videocam-outline" label={t('vbt.recordVideo')} onPress={() => void pickVideo('camera')} />
+            <ActionButton icon="folder-open-outline" secondary label={t('vbt.pickVideo')} onPress={() => void pickVideo('library')} />
+            <ActionButton icon="document-outline" secondary label={t('vbt.importTrackJson')} onPress={() => void importTrack()} />
+          </View>
+        ) : (
+          <Tag color={palette.accent}>{t('vbt.reanalyzeLoadedNotice')}</Tag>
+        )}
+        {extractingPreview ? (
+          <View style={styles.progressCard}>
+            <ActivityIndicator color={palette.accentStrong} />
+            <Body>{t('vbt.loadingPreviewFrame')}</Body>
+          </View>
+        ) : null}
+        {importedTrack ? (
+          <Tag color={palette.success}>{t('vbt.trackImported', { count: importedTrack.frames.length })}</Tag>
+        ) : null}
+      </Card>
+
+      {/* Step 2: Pinpoint Target & Calibration (shown cleanly once media is loaded, or always accessible) */}
+      {hasMedia ? (
+        <>
+          <Card style={styles.cardGap}>
+            <Heading>{t('vbt.targetSection')}</Heading>
+            <SegmentedControl<TrackingTarget>
+              value={trackingTarget}
+              onChange={(next) => {
+                setTrackingTarget(next);
+                if (next !== 'anatomical') {
+                  setCanvasTab('target');
+                } else if (config) {
+                  setTrackedPoint(
+                    config.trackingTarget === 'anatomical'
+                      ? config.preferredTrackedPoint
+                      : ARCHETYPE_DEFAULTS[config.archetype].preferredTrackedPoint,
+                  );
+                }
+              }}
+              options={[
+                { value: 'anatomical', label: t('vbt.trackingTargets.anatomical') },
+                { value: 'equipment', label: t('vbt.trackingTargets.equipment') },
+                { value: 'marker', label: t('vbt.trackingTargets.marker') },
+              ]}
+            />
+
+            {trackingTarget === 'anatomical' ? (
+              <BodyPartSelector value={trackedPoint} onChange={setTrackedPoint} />
+            ) : (
+              <View style={styles.sectionBlock}>
+                <Body>{t('vbt.equipmentSeedHint')}</Body>
+                <Label>{t('vbt.roiRadiusLabel')}</Label>
+                <View style={styles.chipWrap}>
+                  {ROI_RADIUS_CHOICES.map((r) => (
+                    <Chip
+                      key={r}
+                      label={`${Math.round(r * 100)}%`}
+                      selected={Math.abs(seedRadiusNorm - r) < 0.005}
+                      onPress={() => setSeedRadiusNorm(r)}
+                    />
+                  ))}
+                </View>
+              </View>
+            )}
+
+            <SwitchRow
+              title={t('vbt.saveTargetAsDefault')}
+              subtitle={formatTrackedPointLabel(
+                trackingTarget === 'equipment'
+                  ? 'barbell_plate'
+                  : trackingTarget === 'marker'
+                    ? 'visual_marker'
+                    : trackedPoint,
+                t,
+              )}
+              value={saveTargetAsDefault}
+              onChange={setSaveTargetAsDefault}
+            />
+          </Card>
+
+          <Card style={styles.cardGap}>
+            <Heading>{t('vbt.calibrationSection')}</Heading>
+            <GuidedCalibrationPanel
+              calibMode={calibMode}
+              onChangeMode={setCalibMode}
+              knownLengthMm={knownLengthMm}
+              onChangeKnownLengthMm={setKnownLengthMm}
+              plateDiameterMm={plateDiameterMm}
+              onChangePlateDiameterMm={setPlateDiameterMm}
+              athleteHeightCm={athleteHeightCm}
+              onChangeAthleteHeightCm={setAthleteHeightCm}
+              anatomicalSegment={anatomicalSegment}
+              onChangeAnatomicalSegment={setAnatomicalSegment}
+              cameraTiltText={cameraTiltText}
+              onChangeCameraTiltText={setCameraTiltText}
+              calibrationPreview={calibrationPreview}
+              onOpenPresets={() => setPresetSheetOpen(true)}
+              showAdvancedTilt
+            />
+
+            {/* Unified single interactive canvas for both calibration & equipment ROI */}
+            {showInteractiveCanvas && preview ? (
+              <View style={styles.sectionBlock}>
+                {needsCalibCanvas && needsSeedCanvas ? (
+                  <SegmentedControl<'calibrate' | 'target'>
+                    value={canvasTab}
+                    onChange={setCanvasTab}
+                    options={[
+                      { value: 'calibrate', label: t('vbt.canvasTabCalibrate') },
+                      { value: 'target', label: t('vbt.canvasTabTarget') },
+                    ]}
+                  />
+                ) : null}
+
+                {videoUri && vbtVisionAvailable && preview.durationMs > 500 ? (
+                  <View style={styles.frameRow}>
+                    <ActionButton
+                      compact
+                      secondary
+                      label="−0.5s"
+                      disabled={extractingPreview || previewTimeMs <= 0}
+                      onPress={() => void loadPreviewAt(videoUri, Math.max(0, previewTimeMs - 500))}
+                    />
+                    <ActionButton
+                      compact
+                      secondary
+                      label="0.0s"
+                      disabled={extractingPreview || previewTimeMs === 0}
+                      onPress={() => void loadPreviewAt(videoUri, 0)}
+                    />
+                    <ActionButton
+                      compact
+                      secondary
+                      label="+0.5s"
+                      disabled={extractingPreview || previewTimeMs >= preview.durationMs - 200}
+                      onPress={() => void loadPreviewAt(videoUri, Math.min(preview.durationMs, previewTimeMs + 500))}
+                    />
+                    <Text style={[styles.statusText, { color: palette.textMuted }]}>
+                      {`${(previewTimeMs / 1000).toFixed(1)}s`}
+                    </Text>
+                  </View>
+                ) : null}
+
+                {activeCanvasMode === 'seed' && previewTimeMs > 0 ? (
+                  <Tag color={palette.warning}>{t('vbt.seedFrameZeroNote')}</Tag>
+                ) : null}
+
+                <Body>{activeCanvasMode === 'seed' ? t('vbt.equipmentSeedHint') : t('vbt.calibDragHint')}</Body>
+                <CalibrationCanvas
+                  uri={preview.uri}
+                  imageWidth={preview.width}
+                  imageHeight={preview.height}
+                  maxWidth={maxCanvasW}
+                  mode={activeCanvasMode}
+                  p1={p1}
+                  p2={p2}
+                  seed={seed}
+                  seedRadiusNorm={seedRadiusNorm}
+                  onChangePoints={(np1, np2) => {
+                    setP1(np1);
+                    setP2(np2);
+                  }}
+                  onChangeSeed={setSeed}
+                />
+              </View>
+            ) : null}
+          </Card>
+        </>
       ) : null}
 
+      {/* Step 3: Load & Advanced Options (progressive disclosure) */}
+      <Card style={styles.cardGap}>
+        <View style={styles.calibHeader}>
+          <Heading>{t('vbt.loadAndAdvanced')}</Heading>
+          <ActionButton
+            compact
+            secondary
+            label={advancedOpen ? t('vbt.hideAdvanced') : t('vbt.showAdvanced')}
+            onPress={() => setAdvancedOpen((v) => !v)}
+          />
+        </View>
+        {advancedOpen ? (
+          <>
+            <View style={styles.btnRow}>
+              <View style={styles.halfField}>
+                <TextField label={t('vbt.externalLoad')} keyboardType="numeric" value={externalLoadText} onChangeText={setExternalLoadText} />
+              </View>
+              <View style={styles.halfField}>
+                <TextField
+                  label={t('vbt.bodyweight')}
+                  keyboardType="numeric"
+                  value={bodyweightText}
+                  onChangeText={setBodyweightText}
+                  placeholder={t('vbt.optionalPlaceholder')}
+                />
+              </View>
+            </View>
+
+            <Label>{t('vbt.filterMethod')}</Label>
+            <View style={styles.chipWrap}>
+              {(['butterworth', 'savitzky_golay', 'one_euro'] as FilterMethod[]).map((fm) => (
+                <Chip
+                  key={fm}
+                  label={t(`vbt.filters.${fm}`)}
+                  selected={filterMethod === fm}
+                  onPress={() => setFilterMethod(fm)}
+                />
+              ))}
+            </View>
+            <SwitchRow
+              title={t('vbt.fastMode30Fps')}
+              subtitle={t('vbt.fastMode30FpsBody')}
+              value={fastMode}
+              onChange={(val) => {
+                setFastMode(val);
+                writeVbtFastMode(val);
+              }}
+            />
+          </>
+        ) : (
+          <Body>
+            {`${t('vbt.externalLoad')}: ${externalLoadText || '0'} kg · ${t(`vbt.filters.${filterMethod}`)}${fastMode ? ' · 30 fps' : ' · 60 fps'}`}
+          </Body>
+        )}
+      </Card>
+
+      {/* Searchable Exercise Picker Sheet */}
       <Sheet visible={pickerOpen} onClose={() => setPickerOpen(false)} title={t('vbt.selectExercise')}>
-        {exercises.slice(0, 40).map((ex) => (
-          <ActionButton key={ex.id} secondary label={ex.name} onPress={() => void selectExercise(ex.id)} />
-        ))}
+        <TextField
+          value={exerciseSearch}
+          onChangeText={setExerciseSearch}
+          placeholder={t('stats.search')}
+          clearable
+        />
+        <ListGroup>
+          {exercisePage.shown.map((ex) => (
+            <ListRow
+              key={ex.id}
+              title={ex.name}
+              icon={ex.id === selectedExerciseId ? 'checkmark-circle' : undefined}
+              onPress={() => void selectExercise(ex.id)}
+            />
+          ))}
+          <ShowMore remaining={exercisePage.remaining} onPress={exercisePage.more} />
+        </ListGroup>
       </Sheet>
 
+      {/* Standardized Calibration Presets Sheet */}
       <Sheet visible={presetSheetOpen} onClose={() => setPresetSheetOpen(false)} title={t('vbt.calibrationSection')}>
-        {presets.map((p) => (
-          <ActionButton
-            key={p.id}
-            secondary
-            label={`${p.name} (${p.pixelsPerMeter ? `${Math.round(p.pixelsPerMeter)} px/m` : t(`vbt.calibModes.${p.mode}`)})`}
-            onPress={() => applyPreset(p)}
-          />
-        ))}
+        {presets.length === 0 ? (
+          <Body>{t('vbt.noPresets')}</Body>
+        ) : (
+          <ListGroup>
+            {presets.map((p) => (
+              <ListRow
+                key={p.id}
+                icon="resize-outline"
+                title={p.name}
+                subtitle={`${t(`vbt.calibModes.${p.mode}`)} · ${p.pixelsPerMeter ? `${Math.round(p.pixelsPerMeter)} px/m` : '—'}`}
+                onPress={() => applyPreset(p)}
+              />
+            ))}
+          </ListGroup>
+        )}
         <TextField label={t('vbt.calibPresetName')} placeholder={t('vbt.calibPresetPlaceholder')} value={presetName} onChangeText={setPresetName} />
         <ActionButton label={t('vbt.calibSavePreset')} onPress={() => void saveCurrentPreset()} />
       </Sheet>
@@ -490,7 +760,9 @@ export default function VbtAnalyzeScreen() {
 
 const baseStyles = StyleSheet.create({
   cardGap: { gap: 12 },
+  sectionBlock: { gap: 8 },
   btnRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  frameRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   halfField: { flexGrow: 1, flexShrink: 1, flexBasis: 140 },
   calibHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

@@ -1,37 +1,62 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { listExercises } from '../../src/features/exercises/repository';
-import { listVbtExerciseConfigs, listVbtSessions, type StoredVbtExerciseConfig, type VbtSessionSummary } from '../../src/features/vbt/repository';
-import { ActionButton, Card, EmptyState, Heading, ListGroup, ListRow, PageHeading, Screen, SectionTitle } from '../../src/shared/components/ui';
+import {
+  getVbtStorageOverview,
+  listVbtExerciseConfigs,
+  listVbtSessions,
+  type StoredVbtExerciseConfig,
+  type VbtSessionSummary,
+} from '../../src/features/vbt/repository';
+import { formatStorageBytes, vbtVideoExists, type VbtStorageSummary } from '../../src/features/vbt/storage';
 import { ShowMore, usePaged } from '../../src/shared/components/paging';
+import {
+  ActionButton,
+  Card,
+  Chip,
+  EmptyState,
+  ListGroup,
+  ListRow,
+  PageHeading,
+  Screen,
+  SectionTitle,
+} from '../../src/shared/components/ui';
+import { LIST_COMPRESSED_KEY } from '../../src/shared/settings/preferences';
+import { useBooleanPreference } from '../../src/shared/settings/useBooleanPreference';
 import { useTheme } from '../../src/shared/theme/ThemeProvider';
 import { useScaledStyles } from '../../src/shared/theme/useScaledStyles';
 
 export default function VbtHubScreen() {
   const styles = useScaledStyles(baseStyles);
   const { t, i18n } = useTranslation();
-  const { largeText } = useTheme();
+  const { palette, largeText } = useTheme();
+  const [barebone, toggleBarebone] = useBooleanPreference(LIST_COMPRESSED_KEY, true);
   const [sessions, setSessions] = useState<VbtSessionSummary[] | null>(null);
   const [configs, setConfigs] = useState<{ config: StoredVbtExerciseConfig; name: string }[]>([]);
+  const [storage, setStorage] = useState<VbtStorageSummary | null>(null);
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      void Promise.all([listVbtSessions({ limit: 80 }), listVbtExerciseConfigs(), listExercises()]).then(
-        ([loadedSessions, loadedConfigs, allExercises]) => {
-          if (!active) return;
-          const names = new Map(allExercises.map((e) => [e.id, e.name]));
-          setSessions(loadedSessions);
-          setConfigs(
-            loadedConfigs
-              .filter((c) => c.enabled && names.has(c.exerciseId))
-              .map((c) => ({ config: c, name: names.get(c.exerciseId) ?? c.exerciseId }))
-              .sort((a, b) => a.name.localeCompare(b.name)),
-          );
-        },
-      );
+      void Promise.all([
+        listVbtSessions({ limit: 200 }),
+        listVbtExerciseConfigs(),
+        listExercises(),
+        getVbtStorageOverview(),
+      ]).then(([loadedSessions, loadedConfigs, allExercises, storageOverview]) => {
+        if (!active) return;
+        const names = new Map(allExercises.map((e) => [e.id, e.name]));
+        setSessions(loadedSessions);
+        setStorage(storageOverview);
+        setConfigs(
+          loadedConfigs
+            .filter((c) => c.enabled && names.has(c.exerciseId))
+            .map((c) => ({ config: c, name: names.get(c.exerciseId) ?? c.exerciseId }))
+            .sort((a, b) => a.name.localeCompare(b.name)),
+        );
+      });
       return () => {
         active = false;
       };
@@ -41,6 +66,13 @@ export default function VbtHubScreen() {
   const pagedSessions = usePaged(sessions ?? [], 10);
   const pagedExercises = usePaged(configs, 8);
   const locale = i18n.language === 'it' ? 'it-IT' : 'en-US';
+
+  const videosSubtitle = storage
+    ? t('vbt.videosHubSummary', {
+        count: storage.videoCount,
+        size: formatStorageBytes(storage.videoBytes + storage.trackBytes),
+      })
+    : t('vbt.videosSubtitle');
 
   return (
     <Screen>
@@ -60,16 +92,30 @@ export default function VbtHubScreen() {
             onPress={() => router.push('/vbt/live' as never)}
           />
         </View>
-        <ListRow
-          icon="options-outline"
-          title={t('vbt.settingsTitle')}
-          subtitle={t('vbt.settingsBody')}
-          onPress={() => router.push('/vbt/settings' as never)}
-        />
+        <ListGroup>
+          <ListRow
+            icon="film-outline"
+            title={t('vbt.videosTitle')}
+            subtitle={videosSubtitle}
+            onPress={() => router.push('/vbt/videos' as never)}
+          />
+          <ListRow
+            icon="options-outline"
+            title={t('vbt.settingsTitle')}
+            subtitle={t('vbt.settingsBody')}
+            onPress={() => router.push('/vbt/settings' as never)}
+          />
+        </ListGroup>
       </Card>
 
-      <SectionTitle title={t('vbt.recentSessions')} />
-      {sessions && sessions.length === 0 ? (
+      <View style={styles.sectionRow}>
+        <SectionTitle title={t('vbt.recentSessions')} />
+        <Chip icon="list-outline" label={t('programsList.barebone')} selected={barebone} onPress={() => toggleBarebone()} />
+      </View>
+
+      {sessions === null ? (
+        <ActivityIndicator color={palette.accentStrong} />
+      ) : sessions.length === 0 ? (
         <EmptyState
           icon="speedometer-outline"
           title={t('vbt.emptySessions')}
@@ -84,15 +130,21 @@ export default function VbtHubScreen() {
               s.fastestMeanVelocityMs !== null
                 ? `${s.fastestMeanVelocityMs.toFixed(2)} m/s`
                 : s.fastestMeanVelocityNorm !== null
-                  ? `${s.fastestMeanVelocityNorm.toFixed(2)} norm/s`
+                  ? `${s.fastestMeanVelocityNorm.toFixed(2)} /s`
                   : '—';
-            const lossText = s.velocityLossPct !== null ? `${Math.round(s.velocityLossPct)}%` : '0%';
+            const hasVideo = vbtVideoExists(s.videoFileName);
+            const parts = [
+              s.recordedAt.toLocaleDateString(locale, { month: 'short', day: 'numeric' }),
+              t('vbt.repsSummaryShort', { count: totalReps }),
+              s.velocityLossPct !== null ? t('vbt.lossShort', { pct: Math.round(s.velocityLossPct) }) : null,
+              hasVideo ? t('vbt.videoAttached') : null,
+            ].filter(Boolean);
             return (
               <ListRow
                 key={s.id}
-                icon="speedometer-outline"
+                icon={barebone ? undefined : hasVideo ? 'videocam-outline' : 'speedometer-outline'}
                 title={s.exerciseName}
-                subtitle={`${s.recordedAt.toLocaleDateString(locale, { month: 'short', day: 'numeric' })} · ${totalReps} reps · ${lossText} loss`}
+                subtitle={barebone ? undefined : parts.join(' · ')}
                 value={velLabel}
                 onPress={() => router.push({ pathname: '/vbt/session/[id]', params: { id: s.id } } as never)}
               />
@@ -104,14 +156,14 @@ export default function VbtHubScreen() {
 
       {configs.length > 0 ? (
         <>
-          <Heading>{t('vbt.enabledExercises')}</Heading>
+          <SectionTitle title={t('vbt.enabledExercises')} />
           <ListGroup>
             {pagedExercises.shown.map(({ config, name }) => (
               <ListRow
                 key={config.exerciseId}
-                icon="analytics-outline"
+                icon={barebone ? undefined : 'analytics-outline'}
                 title={name}
-                subtitle={t(`vbt.archetypes.${config.archetype}`)}
+                subtitle={barebone ? undefined : t(`vbt.archetypes.${config.archetype}`)}
                 onPress={() => router.push({ pathname: '/vbt/exercise/[exerciseId]', params: { exerciseId: config.exerciseId } } as never)}
               />
             ))}
@@ -127,4 +179,5 @@ const baseStyles = StyleSheet.create({
   actionsCard: { gap: 12 },
   actionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   actionsStacked: { flexDirection: 'column' },
+  sectionRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
 });

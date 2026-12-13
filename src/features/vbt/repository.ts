@@ -34,7 +34,18 @@ import {
   type VbtSessionAnalysis,
 } from '../../domain/vbt';
 import { serializeClusterSet, type ClusterSetData } from '../../domain/clusterSet';
-import { deleteVbtFiles, getVbtVideoFile, readVbtTrackJson, writeVbtTrackJson } from './storage';
+import {
+  cleanOrphanVbtFiles,
+  cleanVbtPreviewCache,
+  deleteVbtFiles,
+  getVbtFileSizeBytes,
+  getVbtStorageSummary,
+  getVbtVideoFile,
+  readVbtTrackJson,
+  vbtVideoExists,
+  writeVbtTrackJson,
+  type VbtStorageSummary,
+} from './storage';
 
 export interface StoredVbtExerciseConfig extends VbtExerciseConfig {
   id: string | null;
@@ -82,6 +93,12 @@ export interface VbtSessionSummary {
 
 export interface VbtSessionDetail extends VbtSessionSummary {
   reps: VbtRep[];
+}
+
+export interface VbtSessionMediaItem extends VbtSessionSummary {
+  videoExists: boolean;
+  videoSizeBytes: number;
+  trackSizeBytes: number;
 }
 
 export interface SetVbtBadge {
@@ -393,7 +410,7 @@ export async function saveVbtSession(input: {
       }
     });
   } catch (error) {
-    deleteVbtFiles(trackFileName, null);
+    deleteVbtFiles(trackFileName, input.videoFileName ?? null);
     throw error;
   }
 
@@ -531,6 +548,128 @@ export async function deleteVbtSession(id: string): Promise<void> {
     .limit(1);
   await db.delete(vbtSessions).where(eq(vbtSessions.id, id));
   if (row) deleteVbtFiles(row.trackFileName, row.videoFileName);
+}
+
+/**
+ * Deletes only the recorded `.mp4` video file for a session while preserving all
+ * database metrics, rep rows, and lightweight pose track JSON (skeleton replay stays intact).
+ */
+export async function deleteVbtSessionVideoOnly(id: string): Promise<number> {
+  await initializeDatabase();
+  const [row] = await db
+    .select({ videoFileName: vbtSessions.videoFileName })
+    .from(vbtSessions)
+    .where(eq(vbtSessions.id, id))
+    .limit(1);
+  if (!row?.videoFileName) return 0;
+  const freedBytes = getVbtFileSizeBytes('video', row.videoFileName);
+  await db
+    .update(vbtSessions)
+    .set({ videoFileName: null })
+    .where(eq(vbtSessions.id, id));
+  deleteVbtFiles(null, row.videoFileName);
+  return freedBytes;
+}
+
+/** Strips `.mp4` video files for sessions older than `days` days while preserving metrics & pose tracks. */
+export async function deleteVbtVideosOlderThan(days: number): Promise<{ strippedCount: number; freedBytes: number }> {
+  await initializeDatabase();
+  const cutoffMs = Date.now() - Math.max(0, days) * 86_400_000;
+  const rows = await db
+    .select({ id: vbtSessions.id, videoFileName: vbtSessions.videoFileName, recordedAt: vbtSessions.recordedAt })
+    .from(vbtSessions);
+
+  let strippedCount = 0;
+  let freedBytes = 0;
+  for (const r of rows) {
+    if (!r.videoFileName) continue;
+    if (r.recordedAt.getTime() > cutoffMs) continue;
+    const sz = getVbtFileSizeBytes('video', r.videoFileName);
+    await db
+      .update(vbtSessions)
+      .set({ videoFileName: null })
+      .where(eq(vbtSessions.id, r.id));
+    deleteVbtFiles(null, r.videoFileName);
+    strippedCount += 1;
+    freedBytes += sz;
+  }
+  return { strippedCount, freedBytes };
+}
+
+/** Replaces the stored raw pose track after re-running native video inference and recomputes all session metrics. */
+export async function replaceVbtSessionTrackAndRecompute(
+  id: string,
+  rawTrack: VbtRawTrack,
+  calibrationInput: CalibrationInput,
+  config: VbtExerciseConfig,
+): Promise<VbtSessionAnalysis | null> {
+  const detail = await getVbtSession(id);
+  if (!detail) return null;
+  await writeVbtTrackJson(detail.trackFileName, rawTrack);
+  const analysis = analyzeVbtTrack(rawTrack, calibrationInput, config);
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(vbtSessions)
+      .set({
+        archetype: analysis.archetype,
+        trackedPoint: analysis.trackedPoint,
+        calibrationMode: analysis.calibration.mode,
+        pixelsPerMeter: analysis.calibration.pixelsPerMeter,
+        calibrationValidity: analysis.calibration.validity,
+        filterMethod: analysis.filterMethod,
+        fpsMeasured: analysis.quality.avgFps,
+        isVariableFrameRate: analysis.quality.isVariableFrameRate,
+        qualityScore: analysis.quality.score,
+        qualityFlagsJson: JSON.stringify(analysis.quality.flags),
+        strictRepCount: analysis.strictRepCount,
+        partialRepCount: analysis.partialRepCount,
+        failedRepCount: analysis.failedRepCount,
+        uncertainRepCount: analysis.uncertainRepCount,
+        fastestMeanVelocityMs: analysis.fastestMeanVelocityMs,
+        fastestMeanVelocityNorm: analysis.fastestMeanVelocityNorm,
+        velocityLossPct: analysis.setVelocityLossPct,
+        durationMs: Math.round(rawTrack.durationMs),
+      })
+      .where(eq(vbtSessions.id, id));
+    await tx.delete(vbtReps).where(eq(vbtReps.vbtSessionId, id));
+    const repRows = buildRepInsertRows(id, analysis.reps);
+    if (repRows.length > 0) await tx.insert(vbtReps).values(repRows);
+  });
+
+  return analysis;
+}
+
+export async function listVbtMediaSessions(limit = 500): Promise<VbtSessionMediaItem[]> {
+  const list = await listVbtSessions({ limit });
+  return list.map((s) => ({
+    ...s,
+    videoExists: vbtVideoExists(s.videoFileName),
+    videoSizeBytes: getVbtFileSizeBytes('video', s.videoFileName),
+    trackSizeBytes: getVbtFileSizeBytes('track', s.trackFileName),
+  }));
+}
+
+export async function getVbtStorageOverview(): Promise<VbtStorageSummary> {
+  await initializeDatabase();
+  const rows = await db
+    .select({ trackFileName: vbtSessions.trackFileName, videoFileName: vbtSessions.videoFileName })
+    .from(vbtSessions);
+  const tracks = new Set(rows.map((r) => r.trackFileName));
+  const videos = new Set(rows.map((r) => r.videoFileName).filter((v): v is string => Boolean(v)));
+  return getVbtStorageSummary(tracks, videos);
+}
+
+export async function cleanOrphanVbtStorage(): Promise<{ removedCount: number; freedBytes: number }> {
+  await initializeDatabase();
+  const rows = await db
+    .select({ trackFileName: vbtSessions.trackFileName, videoFileName: vbtSessions.videoFileName })
+    .from(vbtSessions);
+  const tracks = new Set(rows.map((r) => r.trackFileName));
+  const videos = new Set(rows.map((r) => r.videoFileName).filter((v): v is string => Boolean(v)));
+  const cleaned = cleanOrphanVbtFiles(tracks, videos);
+  cleanVbtPreviewCache();
+  return cleaned;
 }
 
 export async function getVbtBadgesForSetIds(setIds: readonly string[]): Promise<Map<string, SetVbtBadge>> {

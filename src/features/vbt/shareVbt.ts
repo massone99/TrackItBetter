@@ -34,3 +34,16 @@ export async function shareVbtExport(
   });
   return 'shared';
 }
+
+export async function shareVbtVideo(
+  videoUri: string,
+  exerciseName: string,
+): Promise<'shared' | 'unavailable'> {
+  if (!(await Sharing.isAvailableAsync())) return 'unavailable';
+  await Sharing.shareAsync(videoUri, {
+    mimeType: 'video/mp4',
+    dialogTitle: `${exerciseName} VBT`,
+    UTI: 'public.mpeg-4',
+  });
+  return 'shared';
+}

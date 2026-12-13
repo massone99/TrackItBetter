@@ -1,38 +1,100 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { MP, type VbtRawFrame, type VbtRawTrack, type VbtRep } from '../../../domain/vbt';
-import { Chip, Icon, Text } from '../../../shared/components/ui';
+import {
+  MP,
+  resolveTrackedPointOnFrame,
+  type TimeSeriesSample,
+  type TrackedPointSource,
+  type TrackingTarget,
+  type VbtArchetype,
+  type VbtRawFrame,
+  type VbtRawTrack,
+  type VbtRep,
+} from '../../../domain/vbt';
+import { Chip, Icon, Tag, Text } from '../../../shared/components/ui';
 import { useTheme } from '../../../shared/theme/ThemeProvider';
 import { fonts } from '../../../shared/theme/typography';
 import { MIN_TOUCH_TARGET, radii } from '../../../shared/theme/tokens';
 import { useScaledStyles } from '../../../shared/theme/useScaledStyles';
 
+const SKELETON_EDGES: [number, number][] = [
+  [MP.leftShoulder, MP.rightShoulder],
+  [MP.leftHip, MP.rightHip],
+  [MP.leftShoulder, MP.leftHip],
+  [MP.rightShoulder, MP.rightHip],
+  [MP.leftShoulder, MP.leftElbow],
+  [MP.leftElbow, MP.leftWrist],
+  [MP.rightShoulder, MP.rightElbow],
+  [MP.rightElbow, MP.rightWrist],
+  [MP.leftHip, MP.leftKnee],
+  [MP.leftKnee, MP.leftAnkle],
+  [MP.rightHip, MP.rightKnee],
+  [MP.rightKnee, MP.rightAnkle],
+];
+
+const KEY_JOINTS = [
+  MP.nose,
+  MP.leftShoulder,
+  MP.rightShoulder,
+  MP.leftElbow,
+  MP.rightElbow,
+  MP.leftWrist,
+  MP.rightWrist,
+  MP.leftHip,
+  MP.rightHip,
+  MP.leftKnee,
+  MP.rightKnee,
+  MP.leftAnkle,
+  MP.rightAnkle,
+];
+
+const PLAYBACK_SPEEDS = [0.25, 0.5, 0.75, 1] as const;
+type PlaybackSpeed = (typeof PLAYBACK_SPEEDS)[number];
+
 function findFrameIndexAtTime(frames: readonly VbtRawFrame[], timeMs: number): number {
   if (frames.length === 0) return 0;
-  let best = 0;
-  let bestDiff = Infinity;
-  for (let i = 0; i < frames.length; i += 1) {
-    const d = Math.abs(frames[i].timestampMs - timeMs);
-    if (d < bestDiff) {
-      bestDiff = d;
-      best = i;
-    }
+  let lo = 0;
+  let hi = frames.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (frames[mid].timestampMs < timeMs) lo = mid + 1;
+    else hi = mid;
   }
-  return best;
+  if (lo > 0 && Math.abs(frames[lo - 1].timestampMs - timeMs) < Math.abs(frames[lo].timestampMs - timeMs)) {
+    return lo - 1;
+  }
+  return lo;
 }
 
-/** Web-compatible synchronized skeleton/trajectory scrub preview without native Skia Canvas. */
+function findActiveRep(reps: readonly VbtRep[], timeMs: number): VbtRep | null {
+  for (const rep of reps) {
+    if (timeMs >= rep.startMs - 50 && timeMs <= rep.endMs + 50) return rep;
+  }
+  return null;
+}
+
+/** Web-compatible synchronized skeleton/trajectory replayer with playback, speeds, rep jump/loop, and 48dp timeline. */
 export function VbtVideoOverlay({
+  videoMissing = false,
   rawTrack,
   reps,
+  series,
+  trackedPoint = 'shoulder_midpoint',
+  trackingTarget = 'anatomical',
+  archetype = 'pull_up',
   currentTimeMs,
   onTimeChange,
   maxWidth,
 }: {
   videoUri: string | null;
+  videoMissing?: boolean;
   rawTrack: VbtRawTrack | null;
   reps: readonly VbtRep[];
+  series?: readonly TimeSeriesSample[];
+  trackedPoint?: TrackedPointSource;
+  trackingTarget?: TrackingTarget;
+  archetype?: VbtArchetype;
   currentTimeMs: number;
   onTimeChange: (timeMs: number) => void;
   maxWidth: number;
@@ -40,40 +102,229 @@ export function VbtVideoOverlay({
   const styles = useScaledStyles(baseStyles);
   const { t } = useTranslation();
   const { palette } = useTheme();
+  const [playing, setPlaying] = useState(false);
+  const [playTimeMs, setPlayTimeMs] = useState(currentTimeMs);
+  const [speed, setSpeed] = useState<PlaybackSpeed>(1);
+  const [loopRep, setLoopRep] = useState(false);
   const [showSkeleton, setShowSkeleton] = useState(true);
-  const [containerW, setContainerW] = useState(Math.min(maxWidth, 260));
+  const [showPath, setShowPath] = useState(true);
+  const [showTarget, setShowTarget] = useState(true);
+  const [containerW, setContainerW] = useState(Math.min(maxWidth, 320));
 
-  const viewWidth = Math.max(120, Math.min(containerW, 320));
-  const viewHeight = 200;
+  const displayTimeMs = playing ? playTimeMs : currentTimeMs;
   const frames = useMemo(() => rawTrack?.frames ?? [], [rawTrack]);
-  const frameIndex = useMemo(() => findFrameIndexAtTime(frames, currentTimeMs), [frames, currentTimeMs]);
-  const frame = frames[frameIndex] ?? null;
   const durationMs = rawTrack?.durationMs ?? (frames.at(-1)?.timestampMs ?? 1);
+  const frameIndex = useMemo(() => findFrameIndexAtTime(frames, displayTimeMs), [frames, displayTimeMs]);
+  const frame = frames[frameIndex] ?? null;
+  const activeRep = useMemo(() => findActiveRep(reps, displayTimeMs) ?? reps[0] ?? null, [reps, displayTimeMs]);
+
+  const speedRef = useRef<PlaybackSpeed>(speed);
+  const loopRepRef = useRef(loopRep);
+  const activeRepRef = useRef<VbtRep | null>(activeRep);
+  const cursorRef = useRef(currentTimeMs);
+
+  useEffect(() => {
+    speedRef.current = speed;
+  }, [speed]);
+  useEffect(() => {
+    loopRepRef.current = loopRep;
+  }, [loopRep]);
+  useEffect(() => {
+    activeRepRef.current = activeRep;
+  }, [activeRep]);
+  useEffect(() => {
+    if (!playing) cursorRef.current = currentTimeMs;
+  }, [currentTimeMs, playing]);
+
+  useEffect(() => {
+    if (!playing || frames.length < 2) return;
+    let rafId = 0;
+    let lastWall = performance.now();
+    let lastPush = lastWall;
+
+    const tick = (now: number) => {
+      const dt = Math.min(100, Math.max(0, now - lastWall)) * speedRef.current;
+      lastWall = now;
+      let nextMs = cursorRef.current + dt;
+      const rep = activeRepRef.current;
+      if (loopRepRef.current && rep) {
+        if (nextMs >= rep.endMs || nextMs < rep.startMs) nextMs = rep.startMs;
+      } else if (nextMs >= durationMs) {
+        cursorRef.current = durationMs;
+        setPlayTimeMs(durationMs);
+        setPlaying(false);
+        onTimeChange(durationMs);
+        return;
+      }
+      cursorRef.current = nextMs;
+      setPlayTimeMs(nextMs);
+      if (now - lastPush >= 220) {
+        lastPush = now;
+        onTimeChange(nextMs);
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [playing, frames.length, durationMs, onTimeChange]);
+
+  const aspect = rawTrack && rawTrack.width > 0 && rawTrack.height > 0 ? rawTrack.width / rawTrack.height : 9 / 16;
+  let viewWidth = Math.max(120, Math.min(containerW, 340));
+  let viewHeight = Math.round(viewWidth / aspect);
+  if (viewHeight > 360) {
+    viewHeight = 360;
+    viewWidth = Math.max(120, Math.round(viewHeight * aspect));
+  }
+
+  const seekToMs = (ms: number) => {
+    const clamped = Math.max(0, Math.min(durationMs, ms));
+    setPlaying(false);
+    cursorRef.current = clamped;
+    setPlayTimeMs(clamped);
+    onTimeChange(clamped);
+  };
 
   const seekToFrame = (nextIdx: number) => {
     if (frames.length === 0) return;
     const clamped = Math.max(0, Math.min(frames.length - 1, nextIdx));
-    onTimeChange(frames[clamped].timestampMs);
+    seekToMs(frames[clamped].timestampMs);
   };
+
+  const jumpToRep = (delta: -1 | 1) => {
+    if (reps.length === 0) return;
+    if (delta > 0) {
+      const next = reps.find((r) => r.startMs > displayTimeMs + 60) ?? reps[0];
+      seekToMs(next.startMs);
+    } else {
+      const prev = [...reps].reverse().find((r) => r.startMs < displayTimeMs - 120) ?? reps[reps.length - 1];
+      seekToMs(prev.startMs);
+    }
+  };
+
+  const togglePlay = () => {
+    if (frames.length < 2) return;
+    if (playing) {
+      setPlaying(false);
+      onTimeChange(cursorRef.current);
+      return;
+    }
+    let startMs = displayTimeMs;
+    if (loopRep && activeRep && (startMs < activeRep.startMs || startMs >= activeRep.endMs - 40)) {
+      startMs = activeRep.startMs;
+    } else if (startMs >= durationMs - 40) {
+      startMs = 0;
+    }
+    cursorRef.current = startMs;
+    setPlayTimeMs(startMs);
+    setPlaying(true);
+  };
+
+  const trailPoints = useMemo(() => {
+    if (!showPath || frames.length < 2) return [];
+    const startIdx = Math.max(0, frameIndex - 45);
+    const pts: { x: number; y: number }[] = [];
+    for (let i = startIdx; i <= frameIndex; i += 2) {
+      const res = resolveTrackedPointOnFrame(frames[i], trackedPoint, trackingTarget, archetype);
+      if (res.point) pts.push({ x: res.point.x * viewWidth, y: res.point.y * viewHeight });
+    }
+    return pts;
+  }, [showPath, frames, frameIndex, trackedPoint, trackingTarget, archetype, viewWidth, viewHeight]);
+
+  const targetPoint = useMemo(() => {
+    if (!frame) return null;
+    return resolveTrackedPointOnFrame(frame, trackedPoint, trackingTarget, archetype).point;
+  }, [frame, trackedPoint, trackingTarget, archetype]);
+
+  const liveSample = useMemo(() => {
+    if (!series || series.length === 0) return null;
+    let best = series[0];
+    let bestDiff = Math.abs(best.timestampMs - displayTimeMs);
+    for (let i = 1; i < series.length; i += 1) {
+      const d = Math.abs(series[i].timestampMs - displayTimeMs);
+      if (d < bestDiff) {
+        best = series[i];
+        bestDiff = d;
+      }
+    }
+    return best;
+  }, [series, displayTimeMs]);
 
   return (
     <View style={styles.container} onLayout={(e) => setContainerW(Math.max(120, Math.floor(e.nativeEvent.layout.width)))}>
+      {videoMissing ? <Tag color={palette.warning}>{t('vbt.videoMissingSkeletonOnly')}</Tag> : null}
+
       <View style={[styles.stage, { width: viewWidth, height: viewHeight, backgroundColor: palette.mediaBackdrop, borderColor: palette.border }]}>
+        {trailPoints.map((pt, idx) => (
+          <View
+            key={idx}
+            pointerEvents="none"
+            style={[styles.trailDot, { left: pt.x - 2, top: pt.y - 2, backgroundColor: palette.record }]}
+          />
+        ))}
         {showSkeleton && frame && frame.landmarks.length >= 29
-          ? [MP.leftShoulder, MP.rightShoulder, MP.leftElbow, MP.rightElbow, MP.leftWrist, MP.rightWrist, MP.leftHip, MP.rightHip].map((idx) => {
+          ? SKELETON_EDGES.map(([a, b]) => {
+              const pa = frame.landmarks[a];
+              const pb = frame.landmarks[b];
+              if (!pa || !pb || pa.visibility < 0.3 || pb.visibility < 0.3) return null;
+              const x1 = pa.x * viewWidth;
+              const y1 = pa.y * viewHeight;
+              const x2 = pb.x * viewWidth;
+              const y2 = pb.y * viewHeight;
+              const len = Math.hypot(x2 - x1, y2 - y1);
+              const deg = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
+              return (
+                <View
+                  key={`${a}-${b}`}
+                  pointerEvents="none"
+                  style={{
+                    position: 'absolute',
+                    left: (x1 + x2) / 2 - len / 2,
+                    top: (y1 + y2) / 2 - 1,
+                    width: len,
+                    height: 2,
+                    backgroundColor: palette.accentStrong,
+                    transform: [{ rotate: `${deg}deg` }],
+                  }}
+                />
+              );
+            })
+          : null}
+        {showSkeleton && frame && frame.landmarks.length >= 29
+          ? KEY_JOINTS.map((idx) => {
               const lm = frame.landmarks[idx];
-              if (!lm) return null;
+              if (!lm || lm.visibility < 0.25) return null;
               return (
                 <View
                   key={idx}
+                  pointerEvents="none"
                   style={[
                     styles.dot,
-                    { left: lm.x * viewWidth - 4, top: lm.y * viewHeight - 4, backgroundColor: palette.accentStrong },
+                    {
+                      left: lm.x * viewWidth - 3.5,
+                      top: lm.y * viewHeight - 3.5,
+                      backgroundColor: lm.visibility < 0.45 ? palette.warning : palette.accentText,
+                    },
                   ]}
                 />
               );
             })
           : null}
+        {showTarget && targetPoint ? (
+          <View
+            pointerEvents="none"
+            style={[
+              styles.targetRing,
+              { left: targetPoint.x * viewWidth - 10, top: targetPoint.y * viewHeight - 10, borderColor: palette.success },
+            ]}
+          />
+        ) : null}
+        {liveSample ? (
+          <View pointerEvents="none" style={[styles.hudPill, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            <Text style={[styles.hudText, { color: palette.text }]}>
+              {liveSample.velocityMs !== null ? `${liveSample.velocityMs.toFixed(2)} m/s` : `${liveSample.velocityNorm.toFixed(2)} /s`}
+            </Text>
+          </View>
+        ) : null}
       </View>
 
       <Pressable
@@ -84,47 +335,107 @@ export function VbtVideoOverlay({
           const ratio = Math.max(0, Math.min(1, e.nativeEvent.locationX / Math.max(1, viewWidth)));
           seekToFrame(findFrameIndexAtTime(frames, ratio * durationMs));
         }}
-        style={[styles.timeline, { width: viewWidth, backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}
+        style={[styles.timelineHitBox, { width: viewWidth }]}
       >
-        {reps.map((rep) => {
-          const leftPct = Math.max(0, Math.min(100, (rep.concentricStartMs / Math.max(1, durationMs)) * 100));
-          const widthPct = Math.max(2, ((rep.concentricEndMs - rep.concentricStartMs) / Math.max(1, durationMs)) * 100);
-          return (
-            <View
-              key={rep.repIndex}
-              style={[
-                styles.repBand,
-                { left: `${leftPct}%`, width: `${widthPct}%`, backgroundColor: rep.classification === 'strict_full_rom' ? palette.success : palette.record },
-              ]}
-            />
-          );
-        })}
-        <View style={[styles.cursor, { left: `${Math.max(0, Math.min(98, (currentTimeMs / Math.max(1, durationMs)) * 100))}%`, backgroundColor: palette.accentStrong }]} />
+        <View style={[styles.timelineTrack, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}>
+          {reps.map((rep) => {
+            const leftPct = Math.max(0, Math.min(100, (rep.concentricStartMs / Math.max(1, durationMs)) * 100));
+            const widthPct = Math.max(2, ((rep.concentricEndMs - rep.concentricStartMs) / Math.max(1, durationMs)) * 100);
+            return (
+              <View
+                key={rep.repIndex}
+                style={[
+                  styles.repBand,
+                  { left: `${leftPct}%`, width: `${widthPct}%`, backgroundColor: rep.classification === 'strict_full_rom' ? palette.success : palette.record },
+                ]}
+              />
+            );
+          })}
+          <View
+            style={[
+              styles.cursor,
+              { left: `${Math.max(0, Math.min(98, (displayTimeMs / Math.max(1, durationMs)) * 100))}%`, backgroundColor: palette.accentStrong },
+            ]}
+          />
+        </View>
       </Pressable>
 
       <View style={styles.controlsRow}>
+        {reps.length > 0 ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={t('vbt.prevRep')} onPress={() => jumpToRep(-1)} style={[styles.ctrlBtn, { backgroundColor: palette.surfaceMuted }]}>
+            <Icon name="chevron-back" size={18} color={palette.text} />
+          </Pressable>
+        ) : null}
         <Pressable accessibilityRole="button" accessibilityLabel={t('vbt.prevFrame')} onPress={() => seekToFrame(frameIndex - 1)} style={[styles.ctrlBtn, { backgroundColor: palette.surfaceMuted }]}>
           <Icon name="play-skip-back" size={18} color={palette.text} />
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={playing ? t('vbt.pause') : t('vbt.play')} onPress={togglePlay} style={[styles.ctrlBtn, { backgroundColor: palette.accent }]}>
+          <Icon name={playing ? 'pause' : 'play'} size={18} color={palette.accentText} />
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={t('vbt.nextFrame')} onPress={() => seekToFrame(frameIndex + 1)} style={[styles.ctrlBtn, { backgroundColor: palette.surfaceMuted }]}>
           <Icon name="play-skip-forward" size={18} color={palette.text} />
         </Pressable>
-        <Text style={[styles.mono, { color: palette.textMuted }]}>{`${(currentTimeMs / 1000).toFixed(2)}s`}</Text>
+        {reps.length > 0 ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={t('vbt.nextRep')} onPress={() => jumpToRep(1)} style={[styles.ctrlBtn, { backgroundColor: palette.surfaceMuted }]}>
+            <Icon name="chevron-forward" size={18} color={palette.text} />
+          </Pressable>
+        ) : null}
+        {reps.length > 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('vbt.loopActiveRep')}
+            onPress={() => setLoopRep((v) => !v)}
+            style={[styles.ctrlBtn, { backgroundColor: loopRep ? palette.accentSoft : palette.surfaceMuted }]}
+          >
+            <Icon name="repeat" size={18} color={loopRep ? palette.accentStrong : palette.text} />
+          </Pressable>
+        ) : null}
       </View>
 
-      <Chip label={t('vbt.showSkeleton')} selected={showSkeleton} onPress={() => setShowSkeleton((v) => !v)} />
+      <View style={styles.metaRow}>
+        <View style={styles.speedRow}>
+          {PLAYBACK_SPEEDS.map((s) => (
+            <Chip key={s} label={`${s}×`} selected={speed === s} onPress={() => setSpeed(s)} />
+          ))}
+        </View>
+        <Text style={[styles.mono, { color: palette.textMuted }]}>
+          {`${(displayTimeMs / 1000).toFixed(2)}s${frames.length > 0 ? ` · ${frameIndex + 1}/${frames.length}` : ''}`}
+        </Text>
+      </View>
+
+      <View style={styles.chipsRow}>
+        <Chip label={t('vbt.showSkeleton')} selected={showSkeleton} onPress={() => setShowSkeleton((v) => !v)} />
+        <Chip label={t('vbt.showPath')} selected={showPath} onPress={() => setShowPath((v) => !v)} />
+        <Chip label={t('vbt.showTarget')} selected={showTarget} onPress={() => setShowTarget((v) => !v)} />
+      </View>
     </View>
   );
 }
 
 const baseStyles = StyleSheet.create({
-  container: { width: '100%', gap: 12, alignItems: 'center' },
+  container: { width: '100%', gap: 10, alignItems: 'center' },
   stage: { borderRadius: radii.control, borderWidth: 1, overflow: 'hidden', position: 'relative' },
-  dot: { position: 'absolute', width: 8, height: 8, borderRadius: 4 },
-  timeline: { height: 24, borderRadius: radii.small, borderWidth: 1, overflow: 'hidden', position: 'relative' },
-  repBand: { position: 'absolute', top: 0, bottom: 0, opacity: 0.45 },
+  dot: { position: 'absolute', width: 7, height: 7, borderRadius: 4 },
+  trailDot: { position: 'absolute', width: 4, height: 4, borderRadius: 2, opacity: 0.7 },
+  targetRing: { position: 'absolute', width: 20, height: 20, borderRadius: 10, borderWidth: 2 },
+  hudPill: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: radii.control,
+    borderWidth: 1,
+  },
+  hudText: { fontFamily: fonts.mono, fontSize: 12, fontWeight: '700' },
+  timelineHitBox: { minHeight: MIN_TOUCH_TARGET, justifyContent: 'center' },
+  timelineTrack: { height: 18, borderRadius: radii.small, borderWidth: 1, overflow: 'hidden', position: 'relative' },
+  repBand: { position: 'absolute', top: 0, bottom: 0, opacity: 0.6 },
   cursor: { position: 'absolute', top: 0, bottom: 0, width: 3 },
   controlsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8 },
   ctrlBtn: { minWidth: MIN_TOUCH_TARGET, minHeight: MIN_TOUCH_TARGET, borderRadius: radii.control, alignItems: 'center', justifyContent: 'center' },
+  metaRow: { width: '100%', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  speedRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  chipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
   mono: { fontFamily: fonts.mono, fontSize: 13 },
 });

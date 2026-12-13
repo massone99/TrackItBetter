@@ -1,4 +1,5 @@
 export * from './types';
+export * from './trackedPoint';
 export * from './calibration';
 export * from './signal';
 export * from './exercises';

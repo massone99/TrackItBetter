@@ -42,6 +42,7 @@ jest.mock('expo-file-system', () => {
     }
     get uri() { return `file:///audit/${this.name}`; }
     get exists() { return contents.has(this.name); }
+    get size() { return (contents.get(this.name) ?? '').length; }
     create() { contents.set(this.name, contents.get(this.name) ?? ''); }
     write(text: string) { contents.set(this.name, text); }
     async text() { return contents.get(this.name) ?? ''; }
@@ -49,8 +50,24 @@ jest.mock('expo-file-system', () => {
     delete() { contents.delete(this.name); }
   }
   class MockDirectory {
+    name: string;
+    constructor(_parent?: unknown, name?: string) {
+      this.name = name ?? '';
+    }
     get exists() { return true; }
     create() {}
+    list() {
+      const files: MockFile[] = [];
+      for (const key of contents.keys()) {
+        if (
+          (this.name === 'vbt-tracks' && key.endsWith('.json')) ||
+          (this.name === 'vbt-videos' && !key.endsWith('.json'))
+        ) {
+          files.push(new MockFile(this, key));
+        }
+      }
+      return files;
+    }
   }
   return { Paths: { document: 'documents', cache: 'cache' }, File: MockFile, Directory: MockDirectory };
 });
@@ -71,7 +88,7 @@ jest.mock('expo-video-thumbnails', () => ({ getThumbnailAsync: jest.fn() }));
 jest.mock('@shopify/react-native-skia', () => {
   const { View } = jest.requireActual('react-native');
   const node = () => null;
-  return { Canvas: View, Image: node, Circle: node, Group: node, Line: node, Path: node, useImage: () => null, vec: (x: number, y: number) => ({ x, y }), Skia: { Path: { Make: () => ({ moveTo: jest.fn(), lineTo: jest.fn(), close: jest.fn() }) } }, AlphaType: {}, ColorType: {} };
+  return { Canvas: View, Image: node, Circle: node, Group: node, Line: node, Path: node, Rect: node, useImage: () => null, vec: (x: number, y: number) => ({ x, y }), Skia: { Path: { Make: () => ({ moveTo: jest.fn(), lineTo: jest.fn(), close: jest.fn() }) } }, AlphaType: {}, ColorType: {} };
 });
 jest.mock('expo-keep-awake', () => ({ useKeepAwake: () => undefined, activateKeepAwakeAsync: jest.fn(), deactivateKeepAwake: jest.fn() }));
 jest.mock('react-native-keyboard-controller', () => jest.requireActual('react-native-keyboard-controller/jest'));
@@ -105,7 +122,7 @@ jest.mock('react-native-gesture-handler', () => {
   const chain: object = new Proxy(() => chain, { get: () => () => chain });
   const { View, ScrollView } = jest.requireActual('react-native');
   return {
-    Gesture: { Pan: () => chain, Tap: () => chain, LongPress: () => chain, Simultaneous: () => chain, Race: () => chain, Exclusive: () => chain },
+    Gesture: { Pan: () => chain, Pinch: () => chain, Tap: () => chain, LongPress: () => chain, Simultaneous: () => chain, Race: () => chain, Exclusive: () => chain },
     GestureDetector: ({ children }: { children: unknown }) => children,
     GestureHandlerRootView: View,
     ScrollView,

@@ -92,13 +92,39 @@ export type VbtArchetype =
   | 'deadlift'
   | 'custom_vertical';
 
-export type TrackedPointSource =
+export type LegacyTrackedPointSource =
   | 'shoulder_midpoint'
   | 'torso_centroid'
   | 'hip_midpoint'
   | 'wrist_midpoint'
   | 'barbell_plate'
   | 'visual_marker';
+
+export type AnatomicalLandmarkPoint =
+  | 'elbow_midpoint'
+  | 'knee_midpoint'
+  | 'ankle_midpoint'
+  | 'nose'
+  | 'left_shoulder'
+  | 'right_shoulder'
+  | 'left_elbow'
+  | 'right_elbow'
+  | 'left_wrist'
+  | 'right_wrist'
+  | 'left_hip'
+  | 'right_hip'
+  | 'left_knee'
+  | 'right_knee'
+  | 'left_ankle'
+  | 'right_ankle';
+
+/** Custom anatomical point anchored to a body segment (landmarkA -> landmarkB with along/perp offsets). */
+export type SegmentAnchorPoint = `seg:${number}:${number}:${string}:${string}`;
+
+export type TrackedPointSource =
+  | LegacyTrackedPointSource
+  | AnatomicalLandmarkPoint
+  | SegmentAnchorPoint;
 
 export type TrackingTarget = 'anatomical' | 'equipment' | 'marker';
 export type StartDirection = 'concentric_first' | 'eccentric_first';

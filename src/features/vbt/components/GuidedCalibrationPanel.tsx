@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 import type { CalibrationMode, CalibrationResult } from '../../../domain/vbt';
@@ -64,6 +65,7 @@ export function GuidedCalibrationPanel({
   const styles = useScaledStyles(baseStyles);
   const { t } = useTranslation();
   const { palette } = useTheme();
+  const [tiltExpanded, setTiltExpanded] = useState(Boolean(cameraTiltText && Number(cameraTiltText) > 0));
 
   const calibBannerColor =
     calibrationPreview.validity === 'valid_metric'
@@ -100,7 +102,7 @@ export function GuidedCalibrationPanel({
       </View>
 
       <View style={styles.chipWrap}>
-        {(['two_point', 'weight_plate', 'anatomical_fallback', 'none'] as CalibrationMode[]).map((m) => (
+        {(['two_point', 'reference_object', 'weight_plate', 'anatomical_fallback', 'none'] as CalibrationMode[]).map((m) => (
           <Chip key={m} label={t(`vbt.calibModes.${m}`)} selected={calibMode === m} onPress={() => onChangeMode(m)} />
         ))}
       </View>
@@ -173,12 +175,25 @@ export function GuidedCalibrationPanel({
       ) : null}
 
       {showAdvancedTilt && calibMode !== 'none' && cameraTiltText !== undefined && onChangeCameraTiltText ? (
-        <TextField
-          label={t('vbt.calibCameraTilt')}
-          keyboardType="numeric"
-          value={cameraTiltText}
-          onChangeText={onChangeCameraTiltText}
-        />
+        <View style={styles.section}>
+          <View style={styles.headerRow}>
+            <Label>{t('vbt.calibCameraTilt')}</Label>
+            <ActionButton
+              compact
+              secondary
+              label={tiltExpanded ? t('vbt.hideAdvanced') : t('vbt.showAdvanced')}
+              onPress={() => setTiltExpanded((v) => !v)}
+            />
+          </View>
+          {tiltExpanded ? (
+            <TextField
+              label={t('vbt.calibCameraTilt')}
+              keyboardType="numeric"
+              value={cameraTiltText}
+              onChangeText={onChangeCameraTiltText}
+            />
+          ) : null}
+        </View>
       ) : null}
 
       <View style={styles.statusRow}>
