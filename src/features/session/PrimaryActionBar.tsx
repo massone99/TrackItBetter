@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Icon, Text, tapFeedback } from '../../shared/components/ui';
 import type { IconName } from '../../shared/components/ui';
@@ -25,13 +26,33 @@ export function PrimaryActionBar({ label, icon, detailsLabel, onPress, onLongPre
   const styles = useScaledStyles(baseStyles);
   const { palette, largeText } = useTheme();
   const ink = useInk();
+  const sawPressInRef = useRef(false);
+  const consumedTouchRef = useRef(false);
+  const handlePressIn = () => {
+    sawPressInRef.current = true;
+    consumedTouchRef.current = false;
+  };
+  const handlePress = () => {
+    if (sawPressInRef.current && consumedTouchRef.current) return;
+    if (sawPressInRef.current) consumedTouchRef.current = true;
+    tapFeedback();
+    onPress();
+  };
+  const handleLongPress = onLongPress
+    ? () => {
+        if (sawPressInRef.current && consumedTouchRef.current) return;
+        if (sawPressInRef.current) consumedTouchRef.current = true;
+        onLongPress();
+      }
+    : undefined;
   return (
     <View style={styles.bar}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
-        onPress={() => { tapFeedback(); onPress(); }}
-        onLongPress={onLongPress}
+        onPressIn={handlePressIn}
+        onPress={handlePress}
+        onLongPress={handleLongPress}
         delayLongPress={400}
         style={({ pressed }) => [styles.button, { backgroundColor: palette.accent }, pressed && { opacity: 0.8 }]}
       >

@@ -284,9 +284,34 @@ export function ActionButton({ label, onPress, onLongPress, longPressLabel, acce
   const kind: ButtonVariant = variant ?? (secondary ? "secondary" : "primary");
   const { animatedStyle, onPressIn, onPressOut } = useSpringPress(0.975);
   const ink = useInk();
+  // Latch a single press/long-press per physical touch so holding a button never rapid-fires across state transitions.
+  const sawPressInRef = useRef(false);
+  const consumedTouchRef = useRef(false);
   const background = kind === "primary" ? palette.accent : kind === "secondary" ? palette.surfaceMuted : kind === "inverse" ? palette.heroText : "transparent";
   const color = kind === "primary" ? palette.accentText : kind === "danger" ? palette.warning : kind === "ghost" ? palette.accentStrong : kind === "inverse" ? palette.hero : palette.text;
   const feedback: FeedbackKind = kind === "primary" ? "medium" : kind === "danger" ? "heavy" : "light";
+  const handlePressIn = () => {
+    sawPressInRef.current = true;
+    consumedTouchRef.current = false;
+    onPressIn();
+  };
+  const handlePressOut = () => {
+    onPressOut();
+  };
+  const handlePress = () => {
+    if (sawPressInRef.current && consumedTouchRef.current) return;
+    if (sawPressInRef.current) consumedTouchRef.current = true;
+    tapFeedback(feedback);
+    trackUsage("press", label, { variant: kind });
+    onPress?.();
+  };
+  const handleLongPress = onLongPress
+    ? () => {
+        if (sawPressInRef.current && consumedTouchRef.current) return;
+        if (sawPressInRef.current) consumedTouchRef.current = true;
+        onLongPress();
+      }
+    : undefined;
   return (
     <Animated.View style={animatedStyle}>
       <Pressable
@@ -298,10 +323,10 @@ export function ActionButton({ label, onPress, onLongPress, longPressLabel, acce
           if (!disabled && nativeEvent.actionName === 'longpress') onLongPress();
         } : undefined}
         disabled={disabled}
-        onPressIn={disabled ? undefined : onPressIn}
-        onPressOut={onPressOut}
-        onPress={() => { tapFeedback(feedback); trackUsage("press", label, { variant: kind }); onPress?.(); }}
-        onLongPress={onLongPress}
+        onPressIn={disabled ? undefined : handlePressIn}
+        onPressOut={handlePressOut}
+        onPress={handlePress}
+        onLongPress={handleLongPress}
         delayLongPress={400}
         style={({ pressed }) => [
           styles.button,
