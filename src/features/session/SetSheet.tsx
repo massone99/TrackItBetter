@@ -10,7 +10,7 @@ import { ActionButton, Body, Chip, IconButton, Label, MenuList, MenuRow, Segment
 import { formatClock, formatNumber } from '../../shared/utils/format';
 import { formatRpe } from '../../domain/rpe';
 import { SET_RATINGS_KEY, readBooleanPreference } from '../../shared/settings/preferences';
-import { ScaleRow } from './ScaleRow';
+import { RpeVernierRuler, ScaleRow } from './ScaleRow';
 import { describePreviousSet } from './ExerciseCard';
 import { formatClusterNotation } from '../../domain/clusterSet';
 import { ClusterSetupSheet, type ClusterSuggestionOption } from './ClusterSetupSheet';
@@ -182,13 +182,11 @@ export function SetSheet({ initialView, exercise, set, holdMode, onHoldMode, onC
             </View>
           ) : null}
           {readBooleanPreference(SET_RATINGS_KEY, true) && <>
-          <ScaleRow
+          <RpeVernierRuler
             label={t('ledger.rpe')}
             hint={set.targetRpe !== null ? t('activeSet.target', { value: formatRpe(set.targetRpe) }) : null}
-            values={RPE_WHOLE}
             value={rpe}
-            half
-            halfLabel={t('logger.halfPoint')}
+            target={set.targetRpe}
             valueLabel={(value) => t('logger.rpeTag', { value: formatRpe(value) })}
             onChange={(next) => { setRpe(next); void updateSetRpe(set.id, next).then(onChanged); }}
           />
@@ -261,5 +259,4 @@ export function SetSheet({ initialView, exercise, set, holdMode, onHoldMode, onC
 }
 
 /** Whole values of each scale; the half points come from the row's "+½" toggle. */
-const RPE_WHOLE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 const FORM_WHOLE = [1, 2, 3, 4, 5] as const;

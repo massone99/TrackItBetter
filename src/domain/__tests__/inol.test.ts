@@ -204,3 +204,41 @@ it('uses RPE for daily intensity regardless of load and keeps global load-based'
   }
   expect(estimateInolSetRm(60, 8, 10)?.kg).toBeCloseTo(75);
 });
+
+test('INOL counts RPE 6+ only and uses the session top set directly as daily condition 1RM', () => {
+  expect(estimateIntensityPctFromRpe(5, 5)).toBeNull();
+  expect(estimateIntensityPctFromRpe(5, 6)).not.toBeNull();
+
+  // Set rated <6 (stored as 5) is excluded from INOL counting even when load is high.
+  const subSix = evaluateSetDualInol({
+    reps: 5,
+    addedLoadKg: 80,
+    rpe: 5,
+    daily1RmKg: 100,
+    global1RmKg: 100,
+  });
+  expect(subSix.daily.counted).toBe(false);
+  expect(subSix.global.counted).toBe(false);
+  expect(subSix.daily.inol).toBe(0);
+
+  // Set rated RPE 6 counts normally.
+  const atSix = evaluateSetDualInol({
+    reps: 5,
+    addedLoadKg: 80,
+    rpe: 6,
+    daily1RmKg: 100,
+    global1RmKg: 100,
+  });
+  expect(atSix.daily.counted).toBe(true);
+  expect(atSix.daily.inol).toBeGreaterThan(0);
+
+  // Top set directly defines daily condition 1RM (not diluted by global 1RM).
+  const topRm = estimateInolSetRm(90, 4, 8.5)!;
+  const dailyFromTop = estimateDailyCondition1Rm(130, {
+    topSetLoadKg: 90,
+    topSetReps: 4,
+    topSetRpe: 8.5,
+  });
+  expect(dailyFromTop.source).toBe('top_set_rpe');
+  expect(dailyFromTop.oneRmKg).toBe(Number(topRm.kg.toFixed(1)));
+});

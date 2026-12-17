@@ -89,14 +89,14 @@ export interface WeeklyBudgetEvaluation {
 }
 
 export function estimateIntensityPctFromRpe(reps: number, rpe: number): number | null {
-  if (!Number.isFinite(reps) || reps <= 0 || !Number.isFinite(rpe) || rpe < 5 || rpe > 10) return null;
+  if (!Number.isFinite(reps) || reps <= 0 || !Number.isFinite(rpe) || rpe < 6 || rpe > 10) return null;
   const rir = Math.max(0, 10 - rpe);
   return rmIntensityPct(reps + rir);
 }
 
 export function estimateInolSetRm(loadKg: number, reps: number, rpe?: number | null) {
   if (!(loadKg > 0 && reps > 0)) return null;
-  const rated = rpe != null && rpe >= 5 && rpe <= 10;
+  const rated = rpe != null && rpe >= 6 && rpe <= 10;
   const rir = rated ? 10 - rpe : 0;
   const effectiveReps = rated ? reps + rir : Math.max(1, Math.round(reps));
   const kg = loadKg * 100 / rmIntensityPct(effectiveReps);
@@ -151,13 +151,10 @@ export function estimateDailyCondition1Rm(
   ) {
     const topE1rm = estimateInolSetRm(context.topSetLoadKg, context.topSetReps, context.topSetRpe)?.kg ?? 0;
     if (topE1rm > 0) {
-      const blended =
-        global1RmKg && global1RmKg > 0
-          ? topE1rm * 0.7 + global1RmKg * (1 + readinessPct / 100) * 0.3
-          : topE1rm;
-      const adj = global1RmKg && global1RmKg > 0 ? ((blended / global1RmKg) - 1) * 100 : 0;
+      // Today's top set for this exercise directly defines the athlete's daily condition 1RM.
+      const adj = global1RmKg && global1RmKg > 0 ? ((topE1rm / global1RmKg) - 1) * 100 : 0;
       return {
-        oneRmKg: Number(blended.toFixed(1)),
+        oneRmKg: Number(topE1rm.toFixed(1)),
         source: 'top_set_rpe',
         adjustmentPct: Number(adj.toFixed(1)),
       };
@@ -268,6 +265,18 @@ export function evaluateSetDualInol(input: {
   cutoffPct?: number;
 }): DualSetInolResult {
   const cutoff = input.cutoffPct ?? 70;
+  // Sets explicitly rated below RPE 6 (<6) do not count toward INOL.
+  if (input.rpe != null && input.rpe < 6) {
+    const excluded: SetInolResult = {
+      intensityPct: null,
+      intensitySource: 'none',
+      inol: 0,
+      counted: false,
+      excludedBelowCutoff: true,
+      cappedAt1Rm: false,
+    };
+    return { daily: excluded, global: excluded, deltaInol: 0 };
+  }
   const ratedPct = input.rpe == null ? null : estimateIntensityPctFromRpe(input.reps, input.rpe);
   const dailyInt = ratedPct == null
     ? resolveSetIntensity({ ...input, oneRmKg: input.daily1RmKg })

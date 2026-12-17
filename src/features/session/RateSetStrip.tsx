@@ -1,20 +1,20 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { formatRpe } from '../../domain/rpe';
 import { Icon, Text, tapFeedback } from '../../shared/components/ui';
 import { useInk } from '../../shared/theme/ink';
 import { useTheme } from '../../shared/theme/ThemeProvider';
 import { MIN_TOUCH_TARGET, radii, spacing } from '../../shared/theme/tokens';
 import { fonts } from '../../shared/theme/typography';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
+import { RpeVernierRuler } from './ScaleRow';
 
-const RPE_HIGH = [6, 7, 8, 9, 10];
-const RPE_LOW = [1, 2, 3, 4, 5];
 const FORM = [1, 2, 3, 4, 5];
 
 /**
- * Shown above the rest timer: rate the set just done (effort and form) with one tap each, while resting.
- * Optional; "More" opens the set's sheet (ROM, note, bands, video).
+ * Shown above the rest timer: rate the set just done with a tactile Vernier RPE ruler
+ * (`<6` + `6`–`10` in `0.5` steps) and a matching hairline-tiled Form bar (`1`–`5`).
  */
 export function RateSetStrip({ setLabel, rpe, target, form, showRpe, onRpe, onForm, onMore }: {
   setLabel: string;
@@ -31,47 +31,52 @@ export function RateSetStrip({ setLabel, rpe, target, form, showRpe, onRpe, onFo
   const { palette, largeText } = useTheme();
   const ink = useInk();
   const [collapsed, setCollapsed] = useState(false);
-  const [lowRpe, setLowRpe] = useState(false);
-  const showLowRpe = lowRpe || (rpe !== null && rpe < 6);
   const complete = form !== null && (!showRpe || rpe !== null);
   const summary = [
-    showRpe && rpe !== null ? `${t('ledger.rpe')} ${rpe}` : null,
+    showRpe && rpe !== null ? `${t('ledger.rpe')} ${formatRpe(rpe)}` : null,
     form !== null ? `${t('ledger.form')} ${form}` : null,
   ].filter(Boolean).join(' · ');
-  const row = (label: string, values: number[], value: number | null, onChange: (value: number | null) => void, targetValue: number | null = null, rangeToggle?: { active: boolean; label: string; onPress: () => void }) => (
+
+  const rpeRow = (
     <View style={styles.row}>
-      {rangeToggle ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${label} ${rangeToggle.label}`}
-          accessibilityState={{ selected: rangeToggle.active }}
-          hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-          onPress={() => { tapFeedback(); rangeToggle.onPress(); }}
-          style={[styles.rangeToggle, { borderColor: rangeToggle.active ? palette.accentStrong : ink, backgroundColor: rangeToggle.active ? palette.accentSoft : palette.surface }]}
-        >
-          <Text style={[styles.label, { color: rangeToggle.active ? palette.accentStrong : palette.textMuted }]}>{rangeToggle.label}</Text>
-        </Pressable>
-      ) : (
-        <Text style={[styles.label, { color: palette.textMuted }]}>{label}</Text>
-      )}
-      <View style={styles.scale}>
-        {values.map((option) => {
-          const selected = value === option;
-          const isTarget = targetValue === option;
+      <Text style={[styles.label, { color: palette.textMuted }]}>{t('ledger.rpe')}</Text>
+      <RpeVernierRuler
+        compact
+        value={rpe}
+        target={target}
+        onChange={onRpe}
+        valueLabel={(v) => `${t('ledger.rpe')} ${formatRpe(v)}`}
+      />
+    </View>
+  );
+
+  const formRow = (
+    <View style={styles.row}>
+      <Text style={[styles.label, { color: palette.textMuted }]}>{t('ledger.form')}</Text>
+      <View style={[styles.tiledBar, { borderColor: ink, backgroundColor: palette.surface }]}>
+        {FORM.map((option, index) => {
+          const selected = form === option;
           return (
-            <Pressable key={option} accessibilityRole="button" accessibilityState={{ selected }}
-              accessibilityLabel={`${label} ${option}${isTarget ? `, ${t('simple.targetMark')}` : ''}`}
-              onPress={() => { tapFeedback(); onChange(selected ? null : option); }}
-              style={[styles.cell, { borderColor: ink },
-                { backgroundColor: selected ? palette.accent : isTarget ? palette.accentSoft : palette.surface },
-                isTarget && !selected && { borderBottomWidth: 3, borderBottomColor: palette.accentStrong }]}>
-              <Text style={[styles.cellText, { color: selected ? palette.accentText : isTarget ? palette.accentStrong : palette.text }]}>{option}</Text>
+            <Pressable
+              key={option}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              accessibilityLabel={`${t('ledger.form')} ${option}`}
+              onPress={() => { tapFeedback(); onForm(selected ? null : option); }}
+              style={[
+                styles.tile,
+                index > 0 && { borderLeftWidth: 1, borderLeftColor: ink },
+                { backgroundColor: selected ? palette.accent : palette.surface },
+              ]}
+            >
+              <Text style={[styles.cellText, { color: selected ? palette.accentText : palette.text }]}>{option}</Text>
             </Pressable>
           );
         })}
       </View>
     </View>
   );
+
   // Very large text: the two scales would push the timer off screen, so one row opens the set's sheet instead.
   if (largeText) {
     return (
@@ -103,15 +108,8 @@ export function RateSetStrip({ setLabel, rpe, target, form, showRpe, onRpe, onFo
       </View>
       {collapsed ? null : (
         <>
-          {showRpe ? row(
-            t('ledger.rpe'),
-            showLowRpe ? RPE_LOW : RPE_HIGH,
-            rpe,
-            onRpe,
-            target,
-            { active: showLowRpe, label: showLowRpe ? '6–10' : '1–5', onPress: () => setLowRpe((v) => !v) },
-          ) : null}
-          {row(t('ledger.form'), FORM, form, onForm)}
+          {showRpe ? rpeRow : null}
+          {formRow}
         </>
       )}
     </View>
@@ -128,10 +126,21 @@ const baseStyles = StyleSheet.create({
   summary: { fontFamily: fonts.monoSemibold, fontSize: 12, lineHeight: 16, letterSpacing: 0.5, textTransform: 'uppercase' },
   more: { minHeight: MIN_TOUCH_TARGET, justifyContent: 'center', paddingLeft: spacing.sm },
   moreText: { fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 0.7, textTransform: 'uppercase' },
-  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
-  label: { minWidth: 44, fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 0.7, textTransform: 'uppercase' },
-  rangeToggle: { minWidth: 48, minHeight: MIN_TOUCH_TARGET, paddingHorizontal: spacing.xs, borderWidth: 1, borderRadius: radii.control, alignItems: 'center', justifyContent: 'center' },
-  scale: { flexGrow: 1, flexBasis: 5 * MIN_TOUCH_TARGET + 4 * spacing.xs, flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
-  cell: { flexGrow: 1, flexBasis: MIN_TOUCH_TARGET, minHeight: MIN_TOUCH_TARGET, borderWidth: 1, borderRadius: radii.control, alignItems: 'center', justifyContent: 'center' },
-  cellText: { fontFamily: fonts.monoBold, fontSize: 15 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  label: { width: 42, fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 0.7, textTransform: 'uppercase' },
+  tiledBar: {
+    flex: 1,
+    flexDirection: 'row',
+    borderWidth: 1,
+    borderRadius: radii.control,
+    overflow: 'hidden',
+  },
+  tile: {
+    flex: 1,
+    minHeight: MIN_TOUCH_TARGET,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 2,
+  },
+  cellText: { fontFamily: fonts.monoBold, fontSize: 15, fontVariant: ['tabular-nums'] },
 });

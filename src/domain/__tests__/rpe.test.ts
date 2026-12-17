@@ -1,4 +1,4 @@
-import { averageRpe, estimateMaxHold, estimateMaxReps, formatRpe, isValidRpe, rpeToRir } from '../rpe';
+import { averageRpe, cycleRpeTile, estimateMaxHold, estimateMaxReps, formatRpe, isValidRpe, rpeToRir } from '../rpe';
 
 describe('rpe', () => {
   it('accepts half steps from 1 to 10 only', () => {
@@ -43,8 +43,21 @@ describe('rpe', () => {
     expect(averageRpe([null])).toBeNull();
   });
 
-  it('formats whole and half values', () => {
+  it('formats whole, half, and sub-6 values', () => {
+    expect(formatRpe(5)).toBe('<6');
+    expect(formatRpe(4)).toBe('<6');
     expect(formatRpe(8)).toBe('8');
     expect(formatRpe(8.5)).toBe('8.5');
+  });
+
+  it('cycles RPE tiles cleanly (tap integer -> +0.5 -> clear, single <6 cell)', () => {
+    expect(cycleRpeTile(null, 5)).toBe(5);
+    expect(cycleRpeTile(5, 5)).toBeNull();
+    expect(cycleRpeTile(null, 8)).toBe(8);
+    expect(cycleRpeTile(8, 8)).toBe(8.5);
+    expect(cycleRpeTile(8.5, 8)).toBeNull();
+    expect(cycleRpeTile(8, 9)).toBe(9);
+    expect(cycleRpeTile(null, 10)).toBe(10);
+    expect(cycleRpeTile(10, 10)).toBeNull();
   });
 });

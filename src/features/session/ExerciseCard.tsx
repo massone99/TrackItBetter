@@ -1383,30 +1383,48 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
                 <Text style={styles.liveExerciseName}>{exercise.name}</Text>
               </Pressable>
               {targetLine ? <Text style={[styles.liveTarget, { color: palette.textMuted }]}>{targetLine}</Text> : null}
+              {onOpenExerciseNote || onOpenVbt ? (
+                <View style={styles.liveQuickRow}>
+                  {onOpenExerciseNote ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={exercise.notes ? t('liveWorkout.exerciseNote') : t('liveWorkout.addNote')}
+                      hitSlop={10}
+                      onPress={() => { tapFeedback(); onOpenExerciseNote(); }}
+                      style={({ pressed }) => [styles.liveQuickBtn, pressed && { opacity: 0.65 }]}
+                    >
+                      <Icon name="document-text-outline" size={13} color={exercise.notes ? palette.accentStrong : palette.textMuted} />
+                      <Text numberOfLines={1} style={[styles.liveQuickText, { color: exercise.notes ? palette.accentStrong : palette.textMuted }]}>
+                        {exercise.notes ? exercise.notes : t('liveWorkout.addNote')}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                  {onOpenExerciseNote && onOpenVbt ? (
+                    <Text style={[styles.liveQuickDot, { color: palette.border }]}>·</Text>
+                  ) : null}
+                  {onOpenVbt ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={t('vbt.workoutQuickOpen')}
+                      hitSlop={10}
+                      onPress={() => { tapFeedback(); onOpenVbt(editor ?? exercise.sets.find((item) => !item.completedAt) ?? exercise.sets.at(-1)); }}
+                      style={({ pressed }) => [styles.liveQuickBtn, pressed && { opacity: 0.65 }]}
+                    >
+                      <Icon name="speedometer-outline" size={13} color={vbtActive ? palette.accentStrong : palette.textMuted} />
+                      <Text style={[styles.liveQuickText, { color: vbtActive ? palette.accentStrong : palette.textMuted }]}>
+                        {t('vbt.shortLabel')}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : null}
               {emomBadgeLabel ? <Label accessibilityLiveRegion="polite" style={{ color: palette.accentStrong }}>{emomBadgeLabel}</Label> : null}
             </View>
             <View style={styles.liveHeadActions}>
-              {onOpenExerciseNote ? (
-                <IconButton
-                  icon="document-text-outline"
-                  label={exercise.notes ? t('liveWorkout.exerciseNote') : t('liveWorkout.addNote')}
-                  tone={exercise.notes ? 'accent' : 'plain'}
-                  onPress={onOpenExerciseNote}
-                />
-              ) : null}
-              {onOpenVbt ? (
-                <IconButton
-                  icon="speedometer-outline"
-                  label={t('vbt.workoutQuickOpen')}
-                  tone={vbtActive ? 'accent' : 'plain'}
-                  onPress={() => onOpenVbt(editor ?? exercise.sets.find((item) => !item.completedAt) ?? exercise.sets.at(-1))}
-                />
-              ) : null}
               {exercise.demoUrl ? <IconButton icon="play-circle-outline" label={t('logger.referenceOpen')} tone="plain" onPress={() => openReferenceVideo(exercise.demoUrl!)} /> : null}
               {optionsButton(t('simple.exerciseMenu', { name: exercise.name }))}
             </View>
           </View>)}
-          {exercise.notes && onOpenExerciseNote ? <View style={styles.liveNoteInset}><WorkoutNote kind="exerciseNote" value={exercise.notes} onPress={onOpenExerciseNote} /></View> : null}
           {compare ? (
             <View style={[styles.liveLast, { backgroundColor: palette.background }]}>
               <View style={styles.liveLastHeader}>
@@ -1693,8 +1711,8 @@ function ValueChip({ label, icon, filled, open = false, grow = false, lines = 1,
 }
 
 const baseStyles = StyleSheet.create({
-  liveCard: { gap: spacing.sm },
-  liveHead: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+  liveCard: { gap: spacing.md },
+  liveHead: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.md },
   liveHeadActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexShrink: 0 },
   liveNoteInset: { paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
   optionsFrame: { borderWidth: 1, borderRadius: radii.control },
@@ -1702,7 +1720,11 @@ const baseStyles = StyleSheet.create({
   inlineNav: { flexDirection: 'row', alignItems: 'center' },
   liveAddGroup: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   liveTarget: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20, marginTop: 4 },
-  liveLast: { gap: spacing.xs, marginHorizontal: spacing.lg, marginBottom: spacing.md, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radii.control, minHeight: 48 },
+  liveQuickRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.xs, marginTop: spacing.xs },
+  liveQuickBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 28, maxWidth: '100%' },
+  liveQuickText: { fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 0.4, flexShrink: 1 },
+  liveQuickDot: { fontSize: 12, marginHorizontal: 2 },
+  liveLast: { gap: spacing.xs, marginHorizontal: spacing.lg, marginBottom: spacing.md, paddingHorizontal: spacing.md, paddingVertical: spacing.md, borderRadius: radii.control, minHeight: 48 },
   liveLastHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: spacing.sm },
   liveLastLabel: { flexShrink: 1 },
   liveLastValue: { fontFamily: fonts.body, fontSize: 15, lineHeight: 22 },

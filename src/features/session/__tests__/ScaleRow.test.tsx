@@ -1,7 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ThemeProvider } from '../../../shared/theme/ThemeProvider';
-import { ScaleRow } from '../ScaleRow';
+import { formatRpe } from '../../../domain/rpe';
+import { RpeVernierRuler, rpeAtTrackPosition, ScaleRow } from '../ScaleRow';
 
 jest.mock('react-native-keyboard-controller', () => jest.requireActual('react-native-keyboard-controller/jest'));
 
@@ -42,5 +43,42 @@ describe('ScaleRow', () => {
     expect(screen.getAllByLabelText('Half point').at(-1)!.props.accessibilityState).toMatchObject({ disabled: true });
     show(null);
     expect(screen.getAllByLabelText('Half point').at(-1)!.props.accessibilityState).toMatchObject({ disabled: true });
+  });
+});
+
+describe('RpeVernierRuler', () => {
+  it('maps track x coordinates cleanly across <6 and 6..10 in 0.5 steps', () => {
+    expect(rpeAtTrackPosition(0, 300)).toBe(5);
+    expect(rpeAtTrackPosition(40, 300)).toBe(6);
+    expect(rpeAtTrackPosition(200, 300)).toBe(8.5);
+    expect(rpeAtTrackPosition(299, 300)).toBe(10);
+  });
+
+  it('selects <6, half-steps, and clears on second tap of the active stop', () => {
+    const onChange = jest.fn();
+    const { rerender } = render(
+      <SafeAreaProvider initialMetrics={metrics}>
+        <ThemeProvider>
+          <RpeVernierRuler label="RPE" value={null} target={8} onChange={onChange} valueLabel={(v) => `RPE ${formatRpe(v)}`} />
+        </ThemeProvider>
+      </SafeAreaProvider>,
+    );
+
+    fireEvent.press(screen.getByLabelText('RPE <6'));
+    expect(onChange).toHaveBeenLastCalledWith(5);
+
+    fireEvent.press(screen.getByLabelText('RPE 8.5'));
+    expect(onChange).toHaveBeenLastCalledWith(8.5);
+
+    rerender(
+      <SafeAreaProvider initialMetrics={metrics}>
+        <ThemeProvider>
+          <RpeVernierRuler label="RPE" value={8.5} target={8} onChange={onChange} valueLabel={(v) => `RPE ${formatRpe(v)}`} />
+        </ThemeProvider>
+      </SafeAreaProvider>,
+    );
+    expect(screen.getByText('8.5 · 1.5 RIR')).toBeTruthy();
+    fireEvent.press(screen.getByLabelText('RPE 8.5'));
+    expect(onChange).toHaveBeenLastCalledWith(null);
   });
 });

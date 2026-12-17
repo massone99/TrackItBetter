@@ -2,6 +2,13 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.88.2 - 2026-12-17
+
+- Integrated the **Tactile Vernier RPE Ruler** (`RpeVernierRuler`: single `<6` cell + `6–10` `0.5`-step precision ticks with thumb scrubbing, direct tap, target notch, and RIR readout) seamlessly across `RateSetStrip` and `SetSheet`, paired with a matching hairline-tiled 5-cell Form bar.
+- Replaced extra header icon boxes with a minimal, quiet inline `Note · VBT` utility line directly under each exercise's target line.
+- Updated INOL rules so only `RPE 6–10` counts toward INOL (`<6` sets are excluded) and each exercise's top working set directly defines the athlete's daily condition 1RM (`100%` unblended).
+- Improved vertical spacing on the single-exercise workout view and indented each exercise's INOL strip in the All Exercises overview.
+
 ## 0.88.1 - 2026-12-17
 
 - Added a 1-tap note icon (`document-text-outline`, accent-tinted when a note exists) directly in every live exercise card header, opening `WorkoutNoteSheet` with instant keyboard autofocus.

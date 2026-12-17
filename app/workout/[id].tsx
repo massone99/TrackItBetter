@@ -1008,7 +1008,7 @@ export default function WorkoutScreen() {
       missingWarmups(exercise, prev) > 0 ||
       missingWorkingSets(exercise, prev) > 0;
     return (
-      <View key={`${exercise.entryId}-${scaleKey}`}>
+      <View key={`${exercise.entryId}-${scaleKey}`} style={styles.focusExerciseStack}>
       <ExerciseInolStrip
         workoutId={workout.id}
         exercise={exercise}
@@ -1275,7 +1275,9 @@ export default function WorkoutScreen() {
                   onPress={() => void removeExerciseOrConfirm(exercise)} /> : null}
               </View>
               {!editingOverview && exercise.sets.some((set) => set.completedAt && set.reps) && (
-                <ExerciseInolStrip workoutId={workout.id} exercise={exercise} readiness={workout} />
+                <View style={styles.overviewInolIndent}>
+                  <ExerciseInolStrip workoutId={workout.id} exercise={exercise} readiness={workout} />
+                </View>
               )}
               </View>
             )}
@@ -1993,6 +1995,8 @@ const baseStyles = StyleSheet.create({
   plannedValue: { fontFamily: fonts.monoBold, fontSize: 27, lineHeight: 31 },
   exerciseNavigation: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: spacing.sm },
   overviewExerciseRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  overviewInolIndent: { paddingLeft: spacing.lg, marginTop: spacing.xs },
+  focusExerciseStack: { gap: spacing.md },
   optionSection: { borderWidth: 1, borderRadius: 8, overflow: 'hidden' },
   optionHeading: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, minHeight: 48 },
   optionBody: { gap: spacing.md, padding: spacing.md, paddingTop: spacing.xs },

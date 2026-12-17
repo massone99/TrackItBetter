@@ -1,8 +1,33 @@
-/** Rate of perceived exertion, logged in half steps from 1 (very easy) to 10 (maximal effort). */
-export const RPE_VALUES = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10] as const;
+/** Canonical stored value for any RPE below 6 (displayed as "<6"). */
+export const RPE_SUB_SIX = 5;
+
+/** The six tiled RPE cells: <6 (stored as 5), 6, 7, 8, 9, 10. */
+export const RPE_TILES = [5, 6, 7, 8, 9, 10] as const;
+
+/** Rate of perceived exertion: <6 (stored as 5) plus half steps from 6 to 10. */
+export const RPE_VALUES = [5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10] as const;
 
 export function isValidRpe(value: unknown): value is number {
-  return typeof value === 'number' && (RPE_VALUES as readonly number[]).includes(value);
+  if (typeof value !== 'number' || !Number.isFinite(value)) return false;
+  if (value < 1 || value > 10) return false;
+  return Math.abs(value * 2 - Math.round(value * 2)) < 1e-9;
+}
+
+/**
+ * Tap-to-half state transition for the 6-tile RPE bar (`<6`, `6`, `7`, `8`, `9`, `10`):
+ * - Tapping `<6` or `10` toggles it on/off.
+ * - Tapping `6`–`9` sets the integer, tapping again steps to `+0.5`, third tap clears.
+ */
+export function cycleRpeTile(current: number | null, tile: number): number | null {
+  if (tile <= RPE_SUB_SIX) {
+    return current !== null && current < 6 ? null : RPE_SUB_SIX;
+  }
+  if (tile >= 10) {
+    return current === 10 ? null : 10;
+  }
+  if (current === tile) return tile + 0.5;
+  if (current === tile + 0.5) return null;
+  return tile;
 }
 
 /** Reps (or seconds of hold) left in reserve for an RPE: 10 → 0, 8 → 2. */
@@ -37,5 +62,6 @@ export function averageRpe(values: readonly (number | null | undefined)[]): numb
 }
 
 export function formatRpe(rpe: number): string {
+  if (rpe < 6) return '<6';
   return Number.isInteger(rpe) ? String(rpe) : rpe.toFixed(1);
 }

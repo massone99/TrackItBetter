@@ -48,7 +48,7 @@
   - Timers and voice cues keep running seamlessly while minimized.
   - When minimized, `ExerciseCard` receives `footerAction={false}` so the active set editor surfaces its own inline `Log set` / `Start hold` button.
 - **Independently collapsible set ratings** (`RateSetStrip.tsx`):
-  - Shown above the rest timer for the last completed working set (RPE 1–10 with a 1-tap `1–5` / `6–10` toggle and Form 1–5).
+  - Shown above the rest timer for the last completed working set: tactile Vernier RPE ruler (`RpeVernierRuler`: single `<6` cell + `6`–`10` precision `0.5`-step ticks with thumb scrubbing, direct tap, target notch, and RIR readout in `SetSheet`) paired with a matching hairline-tiled 5-cell Form bar (`1 | 2 | 3 | 4 | 5`).
   - Tapping its header collapses/expands the rating rows; any already-selected values render inline (e.g. `RPE 8 · FORM 4`) with a green checkmark once the set's rating is complete.
 - **Independently collapsible rest timer** (`TimerBar`):
   - Tapping the rest readout collapses/expands the `-15s`, `+15s`, and `Skip` buttons while keeping the live countdown and voice cues running.
@@ -110,7 +110,7 @@
   - The workout strip highlights the best completed working-set e1RM. Details show set inputs, RIR, the heaviest set used for daily 1RM, global source, cutoff and session sum. Completed ramps meeting the cutoff count but never determine the 1RM. Planned sets and intensities ≥100% are excluded. Below 100%, contributions use the full denominator before summation.
   - The mean intensity selects the PML tier. L–M and M–H mark gaps between target bands. Hristov uses the whole session score independently.
   - Weekly tracking starts with selected Big Lifts. Track all is optional. Shared budgets default to category and same plane. Custom names combine overlapping lifts. Completed holds qualify for a triad without converting seconds to reps. Three contributing lifts enable the partial-ROM option and two or more enable a selected 15% or 20% different-plane bonus unless levers are unfavorable. Phase targets support a separate 4.0 peaking shock option without bonus.
-  - Daily intensity always uses reps + fractional RIR for RPE 5–10, even with load or a manual reference. Loaded set e1RM inverts that same curve. Otherwise daily uses the load-to-1RM ratio and the selected RM table. Global stays load-first with RPE fallback. Each set shows the selected intensity source and the actual INOL equation. The strip percentage averages counted sets only.
+  - Daily intensity uses reps + fractional RIR for RPE 6–10 (sets explicitly rated `<6` are excluded from INOL counting). The session's top working set directly defines the athlete's daily condition 1RM (`top_set_rpe`, unblended with historical global 1RM). Loaded set e1RM inverts that same curve. Otherwise daily uses the load-to-1RM ratio and the selected RM table. Global stays load-first with RPE fallback. Each set shows the selected intensity source and the actual INOL equation. The strip percentage averages counted sets only.
 
 ---
 
