@@ -8,7 +8,8 @@ import { MIN_TOUCH_TARGET, radii, spacing } from '../../shared/theme/tokens';
 import { fonts } from '../../shared/theme/typography';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
 
-const RPE = [6, 7, 8, 9, 10];
+const RPE_HIGH = [6, 7, 8, 9, 10];
+const RPE_LOW = [1, 2, 3, 4, 5];
 const FORM = [1, 2, 3, 4, 5];
 
 /**
@@ -30,14 +31,29 @@ export function RateSetStrip({ setLabel, rpe, target, form, showRpe, onRpe, onFo
   const { palette, largeText } = useTheme();
   const ink = useInk();
   const [collapsed, setCollapsed] = useState(false);
+  const [lowRpe, setLowRpe] = useState(false);
+  const showLowRpe = lowRpe || (rpe !== null && rpe < 6);
   const complete = form !== null && (!showRpe || rpe !== null);
   const summary = [
     showRpe && rpe !== null ? `${t('ledger.rpe')} ${rpe}` : null,
     form !== null ? `${t('ledger.form')} ${form}` : null,
   ].filter(Boolean).join(' · ');
-  const row = (label: string, values: number[], value: number | null, onChange: (value: number | null) => void, targetValue: number | null = null) => (
+  const row = (label: string, values: number[], value: number | null, onChange: (value: number | null) => void, targetValue: number | null = null, rangeToggle?: { active: boolean; label: string; onPress: () => void }) => (
     <View style={styles.row}>
-      <Text style={[styles.label, { color: palette.textMuted }]}>{label}</Text>
+      {rangeToggle ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${label} ${rangeToggle.label}`}
+          accessibilityState={{ selected: rangeToggle.active }}
+          hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+          onPress={() => { tapFeedback(); rangeToggle.onPress(); }}
+          style={[styles.rangeToggle, { borderColor: rangeToggle.active ? palette.accentStrong : ink, backgroundColor: rangeToggle.active ? palette.accentSoft : palette.surface }]}
+        >
+          <Text style={[styles.label, { color: rangeToggle.active ? palette.accentStrong : palette.textMuted }]}>{rangeToggle.label}</Text>
+        </Pressable>
+      ) : (
+        <Text style={[styles.label, { color: palette.textMuted }]}>{label}</Text>
+      )}
       <View style={styles.scale}>
         {values.map((option) => {
           const selected = value === option;
@@ -87,7 +103,14 @@ export function RateSetStrip({ setLabel, rpe, target, form, showRpe, onRpe, onFo
       </View>
       {collapsed ? null : (
         <>
-          {showRpe ? row(t('ledger.rpe'), RPE, rpe, onRpe, target) : null}
+          {showRpe ? row(
+            t('ledger.rpe'),
+            showLowRpe ? RPE_LOW : RPE_HIGH,
+            rpe,
+            onRpe,
+            target,
+            { active: showLowRpe, label: showLowRpe ? '6–10' : '1–5', onPress: () => setLowRpe((v) => !v) },
+          ) : null}
           {row(t('ledger.form'), FORM, form, onForm)}
         </>
       )}
@@ -107,6 +130,7 @@ const baseStyles = StyleSheet.create({
   moreText: { fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 0.7, textTransform: 'uppercase' },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
   label: { minWidth: 44, fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 0.7, textTransform: 'uppercase' },
+  rangeToggle: { minWidth: 48, minHeight: MIN_TOUCH_TARGET, paddingHorizontal: spacing.xs, borderWidth: 1, borderRadius: radii.control, alignItems: 'center', justifyContent: 'center' },
   scale: { flexGrow: 1, flexBasis: 5 * MIN_TOUCH_TARGET + 4 * spacing.xs, flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   cell: { flexGrow: 1, flexBasis: MIN_TOUCH_TARGET, minHeight: MIN_TOUCH_TARGET, borderWidth: 1, borderRadius: radii.control, alignItems: 'center', justifyContent: 'center' },
   cellText: { fontFamily: fonts.monoBold, fontSize: 15 },

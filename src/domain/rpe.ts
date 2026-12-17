@@ -1,5 +1,5 @@
-/** Rate of perceived exertion, logged in half steps from 6 (easy) to 10 (maximal effort). */
-export const RPE_VALUES = [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10] as const;
+/** Rate of perceived exertion, logged in half steps from 1 (very easy) to 10 (maximal effort). */
+export const RPE_VALUES = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10] as const;
 
 export function isValidRpe(value: unknown): value is number {
   return typeof value === 'number' && (RPE_VALUES as readonly number[]).includes(value);
@@ -7,7 +7,7 @@ export function isValidRpe(value: unknown): value is number {
 
 /** Reps (or seconds of hold) left in reserve for an RPE: 10 → 0, 8 → 2. */
 export function rpeToRir(rpe: number): number {
-  if (!isValidRpe(rpe)) throw new RangeError('RPE must be between 6 and 10 in half steps');
+  if (!isValidRpe(rpe)) throw new RangeError('RPE must be between 1 and 10 in half steps');
   return 10 - rpe;
 }
 

@@ -2,6 +2,11 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.88.1 - 2026-12-17
+
+- Added a 1-tap note icon (`document-text-outline`, accent-tinted when a note exists) directly in every live exercise card header, opening `WorkoutNoteSheet` with instant keyboard autofocus.
+- Allowed logging RPE below 6 (full `1–10` range in half steps) across `SetSheet`, `RpePicker`, and `RateSetStrip` (with a 1-tap `1–5` / `6–10` toggle on the rest dock strip).
+
 ## 0.88.0 - 2026-12-17
 
 - **Save-first Live VBT video recording & playable sync**: Live VBT sessions now record the original 16:9 MP4 directly into app-private storage via CameraX `VideoCapture<Recorder>` (with clean finalization on stop/unmount and save-first leave confirmation), rebase frame timestamps to `0`-based video time (automatically repairing legacy live sessions too), and render Android playback on `TextureView` under Skia overlays.

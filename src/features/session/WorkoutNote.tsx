@@ -48,7 +48,7 @@ export function WorkoutNoteSheet({ kind, context, initial, onClose, onSave }: {
   return (
     <Sheet visible onClose={() => { if (!saving) onClose(); }} title={t(`liveWorkout.${kind}`)} subtitle={context} compact>
       <TextField accessibilityLabel={t(`liveWorkout.${kind}`)} placeholder={t('liveWorkout.notePlaceholder')}
-        multiline maxLength={kind === 'setNote' ? 500 : 1000} value={value} onChangeText={setValue} editable={!saving}
+        autoFocus multiline maxLength={kind === 'setNote' ? 500 : 1000} value={value} onChangeText={setValue} editable={!saving}
         style={[styles.input, { backgroundColor: palette.background }]} error={error ? t('liveWorkout.saveFailed') : null} />
       <View style={styles.actions}>
         <ActionButton compact secondary label={t('common.cancel')} onPress={onClose} disabled={saving} />

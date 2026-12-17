@@ -1386,6 +1386,14 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
               {emomBadgeLabel ? <Label accessibilityLiveRegion="polite" style={{ color: palette.accentStrong }}>{emomBadgeLabel}</Label> : null}
             </View>
             <View style={styles.liveHeadActions}>
+              {onOpenExerciseNote ? (
+                <IconButton
+                  icon="document-text-outline"
+                  label={exercise.notes ? t('liveWorkout.exerciseNote') : t('liveWorkout.addNote')}
+                  tone={exercise.notes ? 'accent' : 'plain'}
+                  onPress={onOpenExerciseNote}
+                />
+              ) : null}
               {onOpenVbt ? (
                 <IconButton
                   icon="speedometer-outline"

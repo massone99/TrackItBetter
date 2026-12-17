@@ -1,17 +1,22 @@
 import { averageRpe, estimateMaxHold, estimateMaxReps, formatRpe, isValidRpe, rpeToRir } from '../rpe';
 
 describe('rpe', () => {
-  it('accepts half steps from 6 to 10 only', () => {
+  it('accepts half steps from 1 to 10 only', () => {
+    expect(isValidRpe(1)).toBe(true);
+    expect(isValidRpe(4.5)).toBe(true);
+    expect(isValidRpe(5)).toBe(true);
     expect(isValidRpe(8.5)).toBe(true);
     expect(isValidRpe(10)).toBe(true);
+    expect(isValidRpe(0.5)).toBe(false);
+    expect(isValidRpe(10.5)).toBe(false);
     expect(isValidRpe(8.3)).toBe(false);
-    expect(isValidRpe(5)).toBe(false);
     expect(isValidRpe('8')).toBe(false);
   });
 
   it('converts to reps in reserve', () => {
     expect(rpeToRir(10)).toBe(0);
     expect(rpeToRir(7.5)).toBe(2.5);
+    expect(rpeToRir(5)).toBe(5);
     expect(() => rpeToRir(11)).toThrow(RangeError);
   });
 
@@ -19,8 +24,9 @@ describe('rpe', () => {
     expect(estimateMaxReps(10, 8)).toBe(12);
     expect(estimateMaxReps(5, 10)).toBe(5);
     expect(estimateMaxReps(6, 7.5)).toBe(8.5);
+    expect(estimateMaxReps(10, 5)).toBe(15);
     expect(estimateMaxReps(10, null)).toBeNull();
-    expect(estimateMaxReps(10, 5)).toBeNull();
+    expect(estimateMaxReps(10, 0)).toBeNull();
     expect(estimateMaxReps(0, 8)).toBeNull();
   });
 

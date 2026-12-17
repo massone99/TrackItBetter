@@ -1185,7 +1185,7 @@ export async function setSetRomRating(setId: string, rating: number | null): Pro
  */
 export async function setEntryAverages(entryId: string, values: { rpe?: number | null; formRating?: number | null; romRating?: number | null }): Promise<void> {
   await initializeDatabase();
-  if (values.rpe != null && !isValidRpe(values.rpe)) throw new RangeError('RPE must be between 6 and 10 in half steps');
+  if (values.rpe != null && !isValidRpe(values.rpe)) throw new RangeError('RPE must be between 1 and 10 in half steps');
   if (values.formRating != null && !isValidFormRating(values.formRating)) throw new RangeError('Form ratings go from 1 to 5 in half steps');
   if (values.romRating != null && !isValidFormRating(values.romRating)) throw new RangeError('ROM ratings go from 1 to 5 in half steps');
   const patch = { ...(values.romRating !== undefined ? { romRating: values.romRating } : {}), ...(values.rpe !== undefined ? { rpe: values.rpe } : {}), ...(values.formRating !== undefined ? { formRating: values.formRating } : {}) };
@@ -1370,7 +1370,7 @@ export async function setEntryRest(entryId: string, kind: SetKind, seconds: numb
 
 /** Saves (or clears, with null) the RPE of a set. */
 export async function updateSetRpe(setId: string, rpe: number | null): Promise<void> {
-  if (rpe !== null && !isValidRpe(rpe)) throw new RangeError('RPE must be between 6 and 10 in half steps');
+  if (rpe !== null && !isValidRpe(rpe)) throw new RangeError('RPE must be between 1 and 10 in half steps');
   await initializeDatabase();
   await db.update(trainingSets).set({ rpe }).where(eq(trainingSets.id, setId));
   await bumpIfFinished({ setId });

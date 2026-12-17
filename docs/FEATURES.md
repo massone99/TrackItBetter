@@ -39,7 +39,7 @@
   - Warm-up (`W`) vs working sets; unilateral left/right pairs (`pairId`, `side: 'left' | 'right'`, `src/domain/setPairs.ts`); incomplete pair validation on finish (`IncompletePairsSheet.tsx`).
   - Swipe right completes/reopens a set; swipe left removes it with undo toast (`SwipeableSetRow.tsx`).
   - Per-set details sheet (`SetSheet.tsx`): RPE (with `½` increments), Form (1–5), ROM (1–5), resistance bands & assistance kg, custom rest override (using `DurationField` with 1-tap presets, fast `−30s/−15s/+15s/+30s` deltas, direct clock typing, and `min:sec` wheels), note, copy-last-time ("Copy last time to all sets" also appends any missing warm-up and working sets, preserving L/R pairs, to match the previous workout's structure), video clips, pose analysis; duration/time pickers (`Wheel.tsx`, `DateTimePickers.tsx`, `HoldDurationField`) include a framed hero display, fast delta pills (`−10s/−1s/+1s/+10s` for holds), 1-tap presets, and native nested-scroll wheels inside `Sheet` and `Screen`.
-  - **1-tap in-workout VBT & tappable Trophy PR explanations** (`WorkoutVbtSheet.tsx`, `RecordExplainSheet.tsx`, `ExerciseCard.tsx`, `LedgerSet.tsx`): every exercise header and active set exposes a 1-tap VBT shortcut (`speedometer-outline`) that launches background video analysis (returning seamlessly to the workout while processing continues across screen switches) or live camera VBT; tapping any 🏆 trophy icon on a set row or chip opens `RecordExplainSheet` showing the exact PR / mini-PR reason, new vs. previous best, and delta.
+  - **1-tap in-workout VBT, 1-tap exercise notes & tappable Trophy PR explanations** (`WorkoutVbtSheet.tsx`, `WorkoutNote.tsx`, `RecordExplainSheet.tsx`, `ExerciseCard.tsx`, `LedgerSet.tsx`): every exercise header exposes a 1-tap note icon (opening `WorkoutNoteSheet` with autofocus, tinted when a note exists) and a 1-tap VBT shortcut (`speedometer-outline`) that launches background video analysis (returning seamlessly to the workout while processing continues across screen switches) or live camera VBT; tapping any 🏆 trophy icon on a set row or chip opens `RecordExplainSheet` showing the exact PR / mini-PR reason, new vs. previous best, and delta.
 - **Exercise options**: replace exercise with undo, apparatus selection, progression rule override (`ProgressionRuleSheet.tsx`), compare-with picker (`ComparePicker.tsx`), total goal (`TotalGoalSheet.tsx`), block/group/superset assignment, exercise note, demo video link (`ReferenceLinkSheet.tsx`).
 
 ### 2.2 Minimizable Bottom Bar, Rest Timer & Ratings (`WorkoutDock.tsx`, `RateSetStrip.tsx`, `app/workout/[id].tsx`)
@@ -48,7 +48,7 @@
   - Timers and voice cues keep running seamlessly while minimized.
   - When minimized, `ExerciseCard` receives `footerAction={false}` so the active set editor surfaces its own inline `Log set` / `Start hold` button.
 - **Independently collapsible set ratings** (`RateSetStrip.tsx`):
-  - Shown above the rest timer for the last completed working set (RPE 6–10 and Form 1–5).
+  - Shown above the rest timer for the last completed working set (RPE 1–10 with a 1-tap `1–5` / `6–10` toggle and Form 1–5).
   - Tapping its header collapses/expands the rating rows; any already-selected values render inline (e.g. `RPE 8 · FORM 4`) with a green checkmark once the set's rating is complete.
 - **Independently collapsible rest timer** (`TimerBar`):
   - Tapping the rest readout collapses/expands the `-15s`, `+15s`, and `Skip` buttons while keeping the live countdown and voice cues running.

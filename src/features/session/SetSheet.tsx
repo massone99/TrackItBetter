@@ -261,5 +261,5 @@ export function SetSheet({ initialView, exercise, set, holdMode, onHoldMode, onC
 }
 
 /** Whole values of each scale; the half points come from the row's "+½" toggle. */
-const RPE_WHOLE = [6, 7, 8, 9, 10] as const;
+const RPE_WHOLE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 const FORM_WHOLE = [1, 2, 3, 4, 5] as const;
