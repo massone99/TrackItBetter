@@ -1263,22 +1263,25 @@ export default function WorkoutScreen() {
             onFoldAll={(keys) => { setFoldedGroups(new Set(keys)); if (keys.length) showOverview(); }}
             onGroupSheet={setGroupSheet}
             renderExercise={(exercise, marker, wrapDrag) => (
-              <View>
               <View style={styles.overviewExerciseRow}>
                 {(wrapDrag ?? ((content) => content))(<View collapsable={false} style={styles.flex}>
-                  <WorkoutExerciseRow exercise={exercise} marker={marker} next={exercise.entryId === next?.entryId} onPress={() => openExercise(exercise)}
+                  <WorkoutExerciseRow
+                    exercise={exercise}
+                    marker={marker}
+                    next={exercise.entryId === next?.entryId}
+                    onPress={() => openExercise(exercise)}
                     onLongPress={editingOverview || wrapDrag ? undefined : () => setOptionsFor(exercise)}
-                    onOptions={editingOverview ? undefined : () => setOptionsFor(exercise)} />
+                    onOptions={editingOverview ? undefined : () => setOptionsFor(exercise)}
+                    footer={
+                      !editingOverview && exercise.sets.some((set) => set.completedAt && set.reps) ? (
+                        <ExerciseInolStrip embedded workoutId={workout.id} exercise={exercise} readiness={workout} />
+                      ) : undefined
+                    }
+                  />
                 </View>)}
                 {editingOverview ? <IconButton icon="close" tone="plain" size={44} color={palette.textMuted}
                   label={t('liveWorkout.removeNamedExercise', { name: exercise.name })}
                   onPress={() => void removeExerciseOrConfirm(exercise)} /> : null}
-              </View>
-              {!editingOverview && exercise.sets.some((set) => set.completedAt && set.reps) && (
-                <View style={styles.overviewInolIndent}>
-                  <ExerciseInolStrip workoutId={workout.id} exercise={exercise} readiness={workout} />
-                </View>
-              )}
               </View>
             )}
           />
@@ -1995,7 +1998,6 @@ const baseStyles = StyleSheet.create({
   plannedValue: { fontFamily: fonts.monoBold, fontSize: 27, lineHeight: 31 },
   exerciseNavigation: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: spacing.sm },
   overviewExerciseRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  overviewInolIndent: { paddingLeft: spacing.lg, marginTop: spacing.xs },
   focusExerciseStack: { gap: spacing.md },
   optionSection: { borderWidth: 1, borderRadius: 8, overflow: 'hidden' },
   optionHeading: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, minHeight: 48 },

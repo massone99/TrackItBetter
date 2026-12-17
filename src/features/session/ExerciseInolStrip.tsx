@@ -39,8 +39,11 @@ export function ExerciseInolStrip({
   exercise,
   readiness,
   historical = false,
+  embedded = false,
 }: {
   historical?: boolean;
+  /** Renders flush inside a parent exercise card with a top hairline divider instead of its own bordered box. */
+  embedded?: boolean;
   workoutId: string;
   exercise: SessionExercise;
   readiness?: ReadinessSnapshot | null;
@@ -199,7 +202,12 @@ export function ExerciseInolStrip({
         accessibilityRole="button"
         accessibilityLabel={[exercise.name, t('inol.stripA11y'), activeSummary.totalInol.toFixed(2), bestLabel].filter(Boolean).join(', ')}
         onPress={() => setSheetOpen(true)}
-        style={[styles.strip, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}
+        style={[
+          styles.strip,
+          embedded
+            ? [styles.stripEmbedded, { borderTopColor: palette.border }]
+            : { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+        ]}
       >
         <View style={styles.stripTop}>
           <View style={styles.row}>
@@ -411,6 +419,12 @@ export function ExerciseInolStrip({
 }
 
 const baseStyles = StyleSheet.create({
+  stripEmbedded: {
+    borderRadius: 0,
+    borderWidth: 0,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    backgroundColor: 'transparent',
+  },
   strip: {
     gap: 6,
     paddingHorizontal: 10,

@@ -2,6 +2,11 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.88.3 - 2026-12-17
+
+- Added UI-thread Reanimated drag scrubbing to the Vernier RPE ruler (`RpeVernierRuler`): spring-gliding accent wash + needle, floating magnified `RPE · RIR` callout badge above the thumb while dragging, per-step haptics, and `useReducedMotion` support.
+- Embedded each exercise's INOL strip flush inside its exercise card (`WorkoutExerciseRow`) in the All Exercises overview with a subtle top hairline divider and zero indent.
+
 ## 0.88.2 - 2026-12-17
 
 - Integrated the **Tactile Vernier RPE Ruler** (`RpeVernierRuler`: single `<6` cell + `6–10` `0.5`-step precision ticks with thumb scrubbing, direct tap, target notch, and RIR readout) seamlessly across `RateSetStrip` and `SetSheet`, paired with a matching hairline-tiled 5-cell Form bar.

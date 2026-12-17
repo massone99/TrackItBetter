@@ -56,12 +56,14 @@ export function exerciseValue(exercise: SessionExercise, set: SessionSet, reps: 
   return `${set.reps ?? 0} ${reps}`;
 }
 
-export function WorkoutExerciseRow({ exercise, next, marker, expanded, onPress, onLongPress, onOptions }: {
+export function WorkoutExerciseRow({ exercise, next, marker, expanded, onPress, onLongPress, onOptions, footer }: {
   exercise: SessionExercise; next: boolean; marker?: string; expanded?: boolean; onPress: () => void;
   /** Opens the exercise menu; without it a long press is left to drag to reorder. */
   onLongPress?: () => void;
   /** Explicit 1-tap button to open exercise settings beside the row. */
   onOptions?: () => void;
+  /** Optional flush footer rendered inside the exercise card (e.g. embedded INOL strip). */
+  footer?: ReactNode;
 }) {
   const { t } = useTranslation();
   const { palette } = useTheme();
@@ -118,6 +120,7 @@ export function WorkoutExerciseRow({ exercise, next, marker, expanded, onPress, 
           </View>
         ) : null}
       </View>
+      {footer}
       {done > 0 && sets.length > 0 ? (
         <View style={styles.progressTrack} pointerEvents="none">
           <View

@@ -1,7 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { useSharedValue } from 'react-native-reanimated';
+import Animated, {
+  interpolate,
+  runOnJS,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import { formatRpe, RPE_SUB_SIX, RPE_VALUES } from '../../domain/rpe';
 import { tapFeedback, Text } from '../../shared/components/ui';
 import { useInk } from '../../shared/theme/ink';
@@ -9,6 +17,14 @@ import { useTheme } from '../../shared/theme/ThemeProvider';
 import { fonts } from '../../shared/theme/typography';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
 import { MIN_TOUCH_TARGET, radii, spacing } from '../../shared/theme/tokens';
+
+const SPRING_CONFIG = { damping: 22, stiffness: 360, mass: 0.7 };
+const CALLOUT_WIDTH = 96;
+
+function setSv(sv: { value: number }, next: number): void {
+  'worklet';
+  sv.value = next;
+}
 
 /**
  * A rating as one unified hairline-tiled bar (form or ROM 1–5): a tap sets a whole value, a tap
@@ -89,11 +105,19 @@ export function rpeAtTrackPosition(x: number, width: number): number {
   return RPE_VALUES[idx];
 }
 
+function formatRpeWithRir(val: number | null): string | null {
+  if (val === null) return null;
+  if (val < 6) return '<6';
+  const rir = 10 - val;
+  const rirStr = Number.isInteger(rir) ? String(rir) : rir.toFixed(1);
+  return `${formatRpe(val)} · ${rirStr} RIR`;
+}
+
 /**
- * Tactile Vernier Ruler for RPE:
+ * Tactile Vernier Ruler for RPE with UI-thread Reanimated scrubbing:
  * - Single `<6` cell on the left + precision `6`–`10` ticks in `0.5` steps (10 symmetrical stops).
- * - Tap any stop directly (tap selected stop again to clear) OR scrub your thumb horizontally
- *   with a subtle haptic tick on every `0.5` step.
+ * - Tap any stop directly (tap selected stop again to clear) OR drag horizontally across the ruler
+ *   with a spring-gliding accent needle, floating magnified RIR callout badge, and per-step haptics.
  * - Planned target RPE is marked with a crisp `success` tick notch.
  */
 export function RpeVernierRuler({
@@ -116,43 +140,107 @@ export function RpeVernierRuler({
 }) {
   const { palette } = useTheme();
   const ink = useInk();
+  const reducedMotion = useReducedMotion();
   const styles = useScaledStyles(baseStyles);
-  const [trackWidth, setTrackWidth] = useState(280);
-  const lastScrubSv = useSharedValue<number | null>(null);
+  const [scrubValue, setScrubValue] = useState<number | null>(null);
 
   const normalizedValue = value !== null && value < 6 ? RPE_SUB_SIX : value;
   const normalizedTarget = target !== null && target < 6 ? RPE_SUB_SIX : target;
+  const displayValue = scrubValue ?? normalizedValue;
+  const activeIdx = displayValue !== null ? (RPE_VALUES as readonly number[]).indexOf(displayValue) : -1;
+
+  const trackWidthSv = useSharedValue(280);
+  const cursorXSv = useSharedValue(activeIdx >= 0 ? activeIdx : 0);
+  const hasSelectionSv = useSharedValue(activeIdx >= 0 ? 1 : 0);
+  const scrubbingSv = useSharedValue(0);
+  const lastScrubIdxSv = useSharedValue(-1);
+
+  useEffect(() => {
+    if (activeIdx >= 0) {
+      setSv(hasSelectionSv, reducedMotion ? 1 : withTiming(1, { duration: 120 }));
+      setSv(cursorXSv, reducedMotion ? activeIdx : withSpring(activeIdx, SPRING_CONFIG));
+    } else {
+      setSv(hasSelectionSv, reducedMotion ? 0 : withTiming(0, { duration: 120 }));
+    }
+  }, [activeIdx, reducedMotion, cursorXSv, hasSelectionSv]);
+
+  const commitScrubStep = (stop: number) => {
+    tapFeedback();
+    setScrubValue(stop);
+    onChange(stop);
+  };
+
+  const endScrub = () => {
+    setScrubValue(null);
+  };
 
   const scrub = Gesture.Pan()
-    .minDistance(6)
-    .runOnJS(true)
+    .activeOffsetX([-4, 4])
+    .failOffsetY([-18, 18])
     .onStart((e) => {
-      const next = rpeAtTrackPosition(e.x, trackWidth);
-      lastScrubSv.value = next;
-      if (next !== normalizedValue) {
-        tapFeedback();
-        onChange(next);
-      }
+      'worklet';
+      const w = Math.max(1, trackWidthSv.value);
+      const count = RPE_VALUES.length;
+      const ratio = Math.max(0, Math.min(1, e.x / w));
+      const idx = Math.min(count - 1, Math.max(0, Math.floor(ratio * count)));
+      setSv(scrubbingSv, reducedMotion ? 1 : withSpring(1, SPRING_CONFIG));
+      setSv(hasSelectionSv, 1);
+      setSv(cursorXSv, reducedMotion ? idx : withSpring(idx, SPRING_CONFIG));
+      setSv(lastScrubIdxSv, idx);
+      runOnJS(commitScrubStep)(RPE_VALUES[idx]);
     })
     .onUpdate((e) => {
-      const next = rpeAtTrackPosition(e.x, trackWidth);
-      if (next !== lastScrubSv.value) {
-        lastScrubSv.value = next;
-        tapFeedback();
-        onChange(next);
+      'worklet';
+      const w = Math.max(1, trackWidthSv.value);
+      const count = RPE_VALUES.length;
+      const ratio = Math.max(0, Math.min(1, e.x / w));
+      const continuous = Math.max(0, Math.min(count - 1, ratio * count - 0.5));
+      setSv(cursorXSv, continuous);
+      const idx = Math.min(count - 1, Math.max(0, Math.floor(ratio * count)));
+      if (idx !== lastScrubIdxSv.value) {
+        setSv(lastScrubIdxSv, idx);
+        runOnJS(commitScrubStep)(RPE_VALUES[idx]);
       }
     })
     .onFinalize(() => {
-      lastScrubSv.value = null;
+      'worklet';
+      const snapped = lastScrubIdxSv.value;
+      if (snapped >= 0) {
+        setSv(cursorXSv, reducedMotion ? snapped : withSpring(snapped, SPRING_CONFIG));
+      }
+      setSv(scrubbingSv, reducedMotion ? 0 : withTiming(0, { duration: 160 }));
+      setSv(lastScrubIdxSv, -1);
+      runOnJS(endScrub)();
     });
 
-  const rirVal = normalizedValue !== null && normalizedValue >= 6 ? 10 - normalizedValue : null;
-  const rirText =
-    normalizedValue === null
-      ? null
-      : normalizedValue < 6
-        ? '<6'
-        : `${formatRpe(normalizedValue)} · ${Number.isInteger(rirVal) ? String(rirVal) : rirVal!.toFixed(1)} RIR`;
+  const slidingBandStyle = useAnimatedStyle(() => {
+    const stepW = Math.max(1, trackWidthSv.value / RPE_VALUES.length);
+    return {
+      width: stepW,
+      opacity: hasSelectionSv.value,
+      transform: [
+        { translateX: cursorXSv.value * stepW },
+        { scaleY: interpolate(scrubbingSv.value, [0, 1], [1, 1.04]) },
+      ],
+    };
+  });
+
+  const floatingCalloutStyle = useAnimatedStyle(() => {
+    const w = Math.max(1, trackWidthSv.value);
+    const stepW = w / RPE_VALUES.length;
+    const rawCenter = (cursorXSv.value + 0.5) * stepW;
+    const clampedLeft = Math.max(0, Math.min(w - CALLOUT_WIDTH, rawCenter - CALLOUT_WIDTH / 2));
+    return {
+      opacity: scrubbingSv.value,
+      transform: [
+        { translateX: clampedLeft },
+        { translateY: interpolate(scrubbingSv.value, [0, 1], [8, 0]) },
+        { scale: interpolate(scrubbingSv.value, [0, 1], [0.85, 1]) },
+      ],
+    };
+  });
+
+  const rirText = formatRpeWithRir(displayValue);
 
   return (
     <View style={compact ? styles.rulerCompactWrap : styles.block}>
@@ -170,77 +258,106 @@ export function RpeVernierRuler({
         </View>
       ) : null}
 
-      <GestureDetector gesture={scrub}>
-        <View
-          onLayout={(e) => {
-            const w = e.nativeEvent.layout.width;
-            if (w > 40) setTrackWidth(w);
-          }}
+      <View style={styles.rulerAnchor}>
+        {/* Floating magnified callout badge glides smoothly above the thumb while scrubbing */}
+        <Animated.View
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
           style={[
-            styles.rulerTrack,
-            compact && styles.rulerTrackCompact,
-            { borderColor: ink, backgroundColor: palette.surface },
+            styles.floatingCallout,
+            { backgroundColor: palette.accent },
+            floatingCalloutStyle,
           ]}
         >
-          {RPE_VALUES.map((stop, index) => {
-            const isSubSix = stop <= RPE_SUB_SIX;
-            const isMajor = isSubSix || Number.isInteger(stop);
-            const selected = normalizedValue === stop;
-            const isTarget = normalizedTarget === stop;
-            const labelText = isSubSix ? '<6' : Number.isInteger(stop) ? String(stop) : selected ? '½' : '';
+          <Text style={[styles.floatingCalloutText, { color: palette.accentText }]}>
+            {rirText ?? ''}
+          </Text>
+        </Animated.View>
 
-            return (
-              <Pressable
-                key={stop}
-                accessibilityRole="button"
-                accessibilityLabel={valueLabel(stop)}
-                accessibilityState={{ selected }}
-                onPress={() => {
-                  tapFeedback();
-                  onChange(selected ? null : stop);
-                }}
-                style={[
-                  styles.rulerStop,
-                  isSubSix && { borderRightWidth: 1, borderRightColor: palette.border },
-                  selected && { backgroundColor: palette.accentSoft },
-                  !selected && isTarget && { backgroundColor: palette.successSoft },
-                ]}
-              >
-                <View
+        <GestureDetector gesture={scrub}>
+          <View
+            onLayout={(e) => {
+              const w = e.nativeEvent.layout.width;
+              if (w > 40) setSv(trackWidthSv, w);
+            }}
+            style={[
+              styles.rulerTrack,
+              compact && styles.rulerTrackCompact,
+              { borderColor: ink, backgroundColor: palette.surface },
+            ]}
+          >
+            {/* Gliding accent wash + vertical Vernier needle */}
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.slidingBand,
+                { backgroundColor: palette.accentSoft },
+                slidingBandStyle,
+              ]}
+            >
+              <View style={[styles.slidingNeedle, { backgroundColor: palette.accent }]} />
+            </Animated.View>
+
+            {RPE_VALUES.map((stop, index) => {
+              const isSubSix = stop <= RPE_SUB_SIX;
+              const isMajor = isSubSix || Number.isInteger(stop);
+              const selected = displayValue === stop;
+              const isTarget = normalizedTarget === stop;
+              const labelText = isSubSix ? '<6' : Number.isInteger(stop) ? String(stop) : selected ? '½' : '';
+
+              return (
+                <Pressable
+                  key={stop}
+                  accessibilityRole="button"
+                  accessibilityLabel={valueLabel(stop)}
+                  accessibilityState={{ selected }}
+                  onPress={() => {
+                    tapFeedback();
+                    onChange(selected ? null : stop);
+                  }}
                   style={[
-                    styles.tick,
-                    isMajor ? styles.tickMajor : styles.tickMinor,
-                    isTarget && !selected && [styles.tickTarget, { backgroundColor: palette.success }],
-                    selected && [styles.tickActive, { backgroundColor: palette.accent }],
-                    !selected && !isTarget && { backgroundColor: isMajor ? palette.textMuted : palette.border },
-                  ]}
-                />
-                <Text
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.75}
-                  style={[
-                    styles.tickLabel,
-                    !isMajor && styles.tickLabelHalf,
-                    {
-                      color: selected
-                        ? palette.accentStrong
-                        : isTarget
-                          ? palette.success
-                          : index === 0
-                            ? palette.textMuted
-                            : palette.text,
-                    },
-                    selected && styles.tickLabelActive,
+                    styles.rulerStop,
+                    isSubSix && { borderRightWidth: 1, borderRightColor: palette.border },
+                    !selected && isTarget && { backgroundColor: palette.successSoft },
                   ]}
                 >
-                  {labelText}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </GestureDetector>
+                  <View
+                    style={[
+                      styles.tick,
+                      isMajor ? styles.tickMajor : styles.tickMinor,
+                      isTarget && !selected && [styles.tickTarget, { backgroundColor: palette.success }],
+                      selected && [styles.tickActive, { backgroundColor: palette.accent }],
+                      !selected && !isTarget && { backgroundColor: isMajor ? palette.textMuted : palette.border },
+                    ]}
+                  />
+                  <Text
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.75}
+                    style={[
+                      styles.tickLabel,
+                      !isMajor && styles.tickLabelHalf,
+                      {
+                        color: selected
+                          ? palette.accentStrong
+                          : isTarget
+                            ? palette.success
+                            : index === 0
+                              ? palette.textMuted
+                              : palette.text,
+                      },
+                      selected && styles.tickLabelActive,
+                    ]}
+                  >
+                    {labelText}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </GestureDetector>
+      </View>
     </View>
   );
 }
@@ -248,6 +365,7 @@ export function RpeVernierRuler({
 const baseStyles = StyleSheet.create({
   block: { gap: spacing.sm },
   rulerCompactWrap: { flex: 1 },
+  rulerAnchor: { position: 'relative' },
   head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, minHeight: 24 },
   headEnd: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, maxWidth: '100%' },
   label: { fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 1, textTransform: 'uppercase' },
@@ -289,15 +407,46 @@ const baseStyles = StyleSheet.create({
   tileSelected: {
     fontFamily: fonts.monoBold,
   },
+  floatingCallout: {
+    position: 'absolute',
+    top: -32,
+    left: 0,
+    width: CALLOUT_WIDTH,
+    height: 26,
+    borderRadius: radii.control,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 10,
+    elevation: 4,
+  },
+  floatingCalloutText: {
+    fontFamily: fonts.monoBold,
+    fontSize: 11,
+    fontVariant: ['tabular-nums'],
+  },
   rulerTrack: {
     flexDirection: 'row',
     minHeight: 54,
     borderWidth: 1,
     borderRadius: radii.control,
     overflow: 'hidden',
+    position: 'relative',
   },
   rulerTrackCompact: {
     minHeight: MIN_TOUCH_TARGET,
+  },
+  slidingBand: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: 'center',
+  },
+  slidingNeedle: {
+    width: 2.5,
+    height: 18,
+    marginTop: 4,
+    borderRadius: 1,
   },
   rulerStop: {
     flex: 1,

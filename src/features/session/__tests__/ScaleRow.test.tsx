@@ -77,7 +77,7 @@ describe('RpeVernierRuler', () => {
         </ThemeProvider>
       </SafeAreaProvider>,
     );
-    expect(screen.getByText('8.5 · 1.5 RIR')).toBeTruthy();
+    expect(screen.getAllByText('8.5 · 1.5 RIR').length).toBeGreaterThan(0);
     fireEvent.press(screen.getByLabelText('RPE 8.5'));
     expect(onChange).toHaveBeenLastCalledWith(null);
   });
