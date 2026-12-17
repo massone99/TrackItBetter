@@ -5,11 +5,11 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, View, Platform } from 'react-native';
+import { Alert, Pressable, StyleSheet, View, Platform } from 'react-native';
 import { Text } from '../../src/shared/components/Text';
 import { addFormCheckVideo, deleteFormCheckVideo, getFormCheckSetContext, listFormCheckVideos } from '../../src/features/media/formVideos';
 import type { FormCheckSetContext, FormCheckVideo } from '../../src/features/media/formVideos';
-import { ActionButton, Body, Card, Heading, PageHeading, Screen, Icon, Sheet } from '../../src/shared/components/ui';
+import { ActionButton, Body, Card, Heading, PageHeading, Screen, SkeletonCard, Icon, Sheet } from '../../src/shared/components/ui';
 import { HelpTopicButton } from '../../src/shared/components/Help';
 import { useTheme } from '../../src/shared/theme/ThemeProvider';
 import { useScaledStyles } from '../../src/shared/theme/useScaledStyles';
@@ -83,7 +83,7 @@ export default function FormCheckScreen() {
     });
   };
 
-  if (loading) return <Screen><ActivityIndicator color={palette.accentStrong} /></Screen>;
+  if (loading) return <Screen><SkeletonCard lines={3} /></Screen>;
   if (!context) return <Screen><PageHeading title={t('formCheck.title')} subtitle={t('formCheck.missingSet')} /><ActionButton label={t('formCheck.back')} secondary onPress={() => goBack()} /></Screen>;
 
   const current = videos.find((video) => video.setId === setId) ?? videos[0] ?? null;

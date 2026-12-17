@@ -1,10 +1,10 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { addApparatus, renameApparatus, saveBandSet, setApparatusArchived, setBandSetArchived, type Apparatus } from '../src/features/equipment/repository';
 import { apparatusName, useEquipment } from '../src/features/equipment/useEquipment';
-import { ActionButton, Body, EmptyState, ListGroup, ListRow, PageHeading, Screen, SectionTitle, Sheet, TextField } from '../src/shared/components/ui';
+import { ActionButton, Body, EmptyState, ListGroup, ListRow, PageHeading, Screen, SectionTitle, Sheet, SkeletonList, TextField } from '../src/shared/components/ui';
 import { HelpTopicButton } from '../src/shared/components/Help';
 import { useTheme } from '../src/shared/theme/ThemeProvider';
 
@@ -20,7 +20,7 @@ export default function EquipmentScreen() {
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  if (!catalog) return <Screen><ActivityIndicator color={palette.accentStrong} /></Screen>;
+  if (!catalog) return <Screen><SkeletonList rows={4} /></Screen>;
 
   const run = async (work: () => Promise<unknown>) => {
     setError(null);

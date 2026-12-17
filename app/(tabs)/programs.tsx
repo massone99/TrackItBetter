@@ -2,7 +2,7 @@ import { LoadError } from '../../src/shared/components/LoadError';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { getActiveWorkout, listRecentWorkoutNames } from '../../src/features/session/repository';
 import { useStartGuard } from '../../src/features/session/useStartGuard';
 import { ProgramsView as MyPrograms } from '../../src/features/programs/list/ProgramsView';
@@ -11,7 +11,7 @@ import { LibraryView } from '../../src/features/exercises/LibraryView';
 import { programTemplates } from '../../src/features/programs/catalog';
 import { listHiddenTemplates, setHiddenTemplates } from '../../src/features/programs/hiddenTemplates';
 import { listProgramClusters, listUserPrograms, type UserProgram } from '../../src/features/programs/userPrograms';
-import { ActionButton, EmptyState, IconButton, Label, ListGroup, ListRow, PageHeading, Screen, SegmentedControl, Sheet, Text, Toast, tapFeedback } from '../../src/shared/components/ui';
+import { ActionButton, EmptyState, IconButton, Label, ListGroup, ListRow, PageHeading, Screen, SegmentedControl, Sheet, SkeletonList, Text, Toast, tapFeedback } from '../../src/shared/components/ui';
 import { SpringPress } from '../../src/shared/components/Motion';
 import { useInk } from '../../src/shared/theme/ink';
 import { radii, spacing } from '../../src/shared/theme/tokens';
@@ -130,7 +130,7 @@ export default function ProgramsTab() {
       ) : (
         <>
           {loadFailed ? <LoadError onRetry={() => void load()} /> : null}
-          {mine === null && !loadFailed ? <ActivityIndicator color={palette.accentStrong} /> : null}
+          {mine === null && !loadFailed ? <SkeletonList rows={3} /> : null}
           {mine && mine.length === 0 ? (
             <EmptyState
               icon="calendar-outline"

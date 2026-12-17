@@ -16,7 +16,7 @@ import { GoalsArea } from "../../src/features/dailyGoals/DailyGoalViews";
 import type { DailyGoalProgress } from "../../src/domain/dailyGoals";
 import { ActiveWorkout, getActiveWorkout, listRecentWorkoutNames, listRecentWorkouts, repeatWorkoutIfIdle, WorkoutHistoryItem } from "../../src/features/session/repository";
 import { readDefaultRest } from "../../src/features/session/restDefaults";
-import { ActionButton, Card, EmptyState, Icon, Label, ListGroup, ListRow, Screen, SectionTitle, Text, Title, Toast } from "../../src/shared/components/ui";
+import { ActionButton, Card, EmptyState, Icon, Label, ListGroup, ListRow, Screen, SectionTitle, SkeletonCard, SkeletonList, Text, Title, Toast } from "../../src/shared/components/ui";
 import type { IconName } from "../../src/shared/components/Icon";
 import { AnimatedDayBadge, AnimatedProgressFill, HeroLivePulse, SpringPress, StaggerReveal } from "../../src/shared/components/Motion";
 import { poseDetectionAvailable } from "../../src/features/pose/detectPose";
@@ -86,6 +86,7 @@ export default function TodayScreen() {
   const [starting, setStarting] = useState<string | null>(null);
   const [repeating, setRepeating] = useState(false);
   const [chooserOpen, setChooserOpen] = useState(false);
+  const [moreToolsOpen, setMoreToolsOpen] = useState(false);
   const [statusSheetOpen, setStatusSheetOpen] = useState(false);
   const [statusSheetNonce, setStatusSheetNonce] = useState(0);
   const { block, sheet: inProgressSheet } = useStartGuard();
@@ -168,7 +169,8 @@ export default function TodayScreen() {
     return (
       <Screen>
         {header}
-        <View accessible accessibilityLabel={t("home.loading")} style={[styles.hero, styles.heroPlaceholder, { backgroundColor: palette.surfaceMuted }]} />
+        <SkeletonCard lines={3} />
+        <SkeletonList rows={3} />
       </Screen>
     );
   }
@@ -196,6 +198,9 @@ export default function TodayScreen() {
       ? [{ key: "pose", icon: "scan-outline" as IconName, title: t("home.pose"), subtitle: t("home.poseBody"), onPress: () => router.push({ pathname: "/pose/new", params: { positionId: "free" } }) }]
       : []),
   ];
+  const primaryToolKeys = new Set(["vbt", "inol", "mobility", "micro"]);
+  const primaryTools = quickTools.filter((tool) => primaryToolKeys.has(tool.key));
+  const secondaryTools = quickTools.filter((tool) => !primaryToolKeys.has(tool.key));
 
   return (
     <Screen
@@ -402,7 +407,7 @@ export default function TodayScreen() {
           </ListGroup>
         ) : null}
         <View style={styles.quickGrid}>
-          {quickTools.map((tool) => (
+          {primaryTools.map((tool) => (
             <SpringPress
               key={tool.key}
               onPress={tool.onPress}
@@ -423,6 +428,30 @@ export default function TodayScreen() {
             </SpringPress>
           ))}
         </View>
+        {secondaryTools.length > 0 ? (
+          <>
+            {moreToolsOpen ? (
+              <ListGroup>
+                {secondaryTools.map((tool) => (
+                  <ListRow
+                    key={tool.key}
+                    icon={tool.icon}
+                    title={tool.title}
+                    subtitle={tool.subtitle}
+                    onPress={tool.onPress}
+                  />
+                ))}
+              </ListGroup>
+            ) : null}
+            <ActionButton
+              variant="ghost"
+              compact
+              icon={moreToolsOpen ? "chevron-up" : "chevron-down"}
+              label={t(moreToolsOpen ? "home.lessTools" : "home.moreTools", { count: secondaryTools.length })}
+              onPress={() => setMoreToolsOpen((open) => !open)}
+            />
+          </>
+        ) : null}
       </StaggerReveal>
     </Screen>
   );

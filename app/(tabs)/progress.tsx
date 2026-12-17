@@ -2,11 +2,12 @@ import { useCallback, useRef, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../../src/shared/components/Text';
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
-import { ActionButton, Body, Card, Heading, Icon, Label, ListGroup, ListRow, Metric, PageHeading, Screen, SectionTitle, Tag } from '../../src/shared/components/ui';
+import { ActionButton, Body, Card, Heading, Icon, Label, ListGroup, ListRow, Metric, PageHeading, Screen, SectionTitle, SegmentedControl, SkeletonCard, Tag } from '../../src/shared/components/ui';
+import { LoadError } from '../../src/shared/components/LoadError';
 import { HelpTopicButton } from '../../src/shared/components/Help';
 import { AnimatedProgressFill, StaggerReveal } from '../../src/shared/components/Motion';
 import { getProgressSnapshot } from '../../src/features/analytics/repository';
@@ -23,10 +24,13 @@ import { openExercisePage } from '../../src/features/exercises/openExercise';
 import { radii } from '../../src/shared/theme/tokens';
 
 
+type ProgressTab = 'overview' | 'analytics' | 'records';
+
 export default function ProgressScreen() {
   const styles = useScaledStyles(baseStyles);
   const { t, i18n } = useTranslation();
   const { palette, largeText } = useTheme();
+  const [tab, setTab] = useState<ProgressTab>('overview');
   const [snapshot, setSnapshot] = useState<ProgressSnapshot | null>(null);
   const [failed, setFailed] = useState(false);
   const [trendChoice, setTrendChoice] = useState(readTrendChoice);
@@ -52,144 +56,172 @@ export default function ProgressScreen() {
   return (
     <Screen>
       <PageHeading title={t('progress.title')} subtitle={t('progress.subtitle')} />
-      {snapshot ? <StaggerReveal delay={0}><Card>
-        <SectionTitle title={t('progress.week')} />
-        <View style={styles.metrics}>
-          <Metric label={t('progress.sessions')} value={snapshot.weekSessions} />
-          {largeText ? null : <View style={[styles.metricDivider, { backgroundColor: palette.border }]} />}
-          <Metric label={t('progress.sets')} value={snapshot.weekSets} />
-        </View>
-        {snapshot.weeklyZones.total > 0 ? (
-          <View style={[styles.zoneRow, { borderTopColor: palette.border }]}>
-            <Label>{t('progress.stimulusZones')}</Label>
-            <View style={[styles.zoneBar, { backgroundColor: palette.surfaceMuted }]}>
-              {snapshot.weeklyZones.strength > 0 ? <View style={{ flex: snapshot.weeklyZones.strength, backgroundColor: palette.accent }} /> : null}
-              {snapshot.weeklyZones.hypertrophy > 0 ? <View style={{ flex: snapshot.weeklyZones.hypertrophy, backgroundColor: palette.success }} /> : null}
-              {snapshot.weeklyZones.endurance > 0 ? <View style={{ flex: snapshot.weeklyZones.endurance, backgroundColor: palette.record }} /> : null}
-            </View>
-            <View style={styles.zoneItems}>
-              <View style={styles.zoneItem}>
-                <View style={[styles.zoneDot, { backgroundColor: palette.accent }]} />
-                <Text style={[styles.zoneText, { color: palette.textMuted }]}>{`${t('progress.zoneStrength')} ${snapshot.weeklyZones.strength}`}</Text>
-              </View>
-              <View style={styles.zoneItem}>
-                <View style={[styles.zoneDot, { backgroundColor: palette.success }]} />
-                <Text style={[styles.zoneText, { color: palette.textMuted }]}>{`${t('progress.zoneHypertrophy')} ${snapshot.weeklyZones.hypertrophy}`}</Text>
-              </View>
-              <View style={styles.zoneItem}>
-                <View style={[styles.zoneDot, { backgroundColor: palette.record }]} />
-                <Text style={[styles.zoneText, { color: palette.textMuted }]}>{`${t('progress.zoneEndurance')} ${snapshot.weeklyZones.endurance}`}</Text>
-              </View>
-            </View>
-          </View>
-        ) : null}
-      </Card></StaggerReveal> : null}
-      <StaggerReveal delay={40}>
-        <InolWeeklyCard />
-      </StaggerReveal>
-      {snapshot?.mesocycle ? (
-        <StaggerReveal delay={60}>
-        <Card style={snapshot.mesocycle.state === 'deload_window' ? { borderColor: palette.warning } : undefined}>
-          <SectionTitle
-            title={t('progress.mesocycleTitle')}
-            action={(
-              <Pressable accessibilityRole="button" hitSlop={10} onPress={() => router.push({ pathname: '/principles', params: { section: 'fatigue' } })} style={styles.customize}>
-                <Icon name="book-outline" size={16} color={palette.accentStrong} />
-                <Text style={[styles.customizeText, { color: palette.accentStrong }]}>{t('principles.shortLink')}</Text>
-              </Pressable>
-            )}
-          />
-          <Text style={[styles.mesocycleHeadline, { color: snapshot.mesocycle.state === 'deload_window' ? palette.warning : palette.text }]}>
-            {snapshot.mesocycle.state === 'deloaded'
-              ? t('progress.mesocycleDeloaded')
-              : snapshot.mesocycle.state === 'deload_window'
-                ? t('progress.mesocycleDeload', { count: snapshot.mesocycle.consecutiveHardWeeks })
-                : t('progress.mesocycleBuilding', { count: snapshot.mesocycle.consecutiveHardWeeks })}
-          </Text>
-          <Body>
-            {snapshot.mesocycle.state === 'deloaded'
-              ? t('progress.mesocycleDeloadedBody')
-              : snapshot.mesocycle.state === 'deload_window'
-                ? t(snapshot.mesocycle.elevatedFatigue ? 'progress.mesocycleDeloadFatigueBody' : 'progress.mesocycleDeloadBody')
-                : t('progress.mesocycleBuildingBody')}
-          </Body>
-        </Card>
-        </StaggerReveal>
-      ) : null}
-      <StaggerReveal delay={120}>
-      <ListGroup>
-        <ListRow icon="heart-outline" title={t('status.open')} subtitle={t('status.openBody')} onPress={() => router.push('/status' as never)} />
-        <ListRow icon="stats-chart-outline" title={t('stats.open')} subtitle={t('stats.openBody')} onPress={() => router.push('/stats')} />
-        <ListRow icon="pulse-outline" title={t('perfLab.open')} subtitle={t('perfLab.openBody')} onPress={() => router.push('/performance-lab' as never)} />
-        <ListRow icon="speedometer-outline" title={t('vbt.progressOpen')} subtitle={t('vbt.progressOpenBody')} onPress={() => router.push('/vbt' as never)} />
-        <ListRow icon="bar-chart-outline" title={t('progress.stats')} onPress={() => router.push('/training-stats')} />
-      </ListGroup>
-      </StaggerReveal>
-      {snapshot ? <>
-        {snapshot.weeklyBalance.totalSets > 0 && <Card>
-          <SectionTitle
-            title={t('progress.balance')}
-            action={(
-              <View style={styles.balanceActions}>
-                <HelpTopicButton title={t('progress.balance')} sections={[{ body: t('progress.balanceNote') }]} />
-                <Pressable accessibilityRole="button" hitSlop={10} onPress={() => router.push({ pathname: '/principles', params: { section: 'balance' } })} style={styles.customize}>
-                  <Icon name="book-outline" size={16} color={palette.accentStrong} />
-                  <Text style={[styles.customizeText, { color: palette.accentStrong }]}>{t('principles.shortLink')}</Text>
-                </Pressable>
-              </View>
-            )}
-          />
-          <BalanceMetric label={t('progress.pushPull')} first={snapshot.weeklyBalance.pushSets} second={snapshot.weeklyBalance.pullSets} palette={palette} />
-          {(snapshot.weeklyBalance.horizontalPushSets + snapshot.weeklyBalance.horizontalPullSets) > 0 && <BalanceMetric label={t('progress.horizontal')} first={snapshot.weeklyBalance.horizontalPushSets} second={snapshot.weeklyBalance.horizontalPullSets} palette={palette} />}
-          {(snapshot.weeklyBalance.verticalPushSets + snapshot.weeklyBalance.verticalPullSets) > 0 && <BalanceMetric label={t('progress.vertical')} first={snapshot.weeklyBalance.verticalPushSets} second={snapshot.weeklyBalance.verticalPullSets} palette={palette} />}
-          {snapshot.weeklyBalance.showLegsNudge && <Text style={[styles.legsNudge, { color: palette.text }]}>{t('progress.legsNudge')}</Text>}
-        </Card>}
-        <Card>
-          <Label>{t('progress.volume')}</Label>
-          {snapshot.volume.reps + snapshot.volume.holdSeconds + snapshot.volume.distanceMeters + snapshot.volume.loadRepsKg + snapshot.volume.loadSecondsKg > 0 ? <View style={styles.volumeGrid}>
-            {/* Only what was trained: a calisthenics log has no distance, a runner no loaded reps. */}
-            {snapshot.volume.reps > 0 ? <VolumeMetric label={t('progress.reps')} value={`${snapshot.volume.reps}`} palette={palette} /> : null}
-            {snapshot.volume.holdSeconds > 0 ? <VolumeMetric label={t('progress.holds')} value={formatDuration(snapshot.volume.holdSeconds)} palette={palette} /> : null}
-            {snapshot.volume.distanceMeters > 0 ? <VolumeMetric label={t('progress.distance')} value={`${formatNumber(snapshot.volume.distanceMeters)} m`} palette={palette} /> : null}
-            {snapshot.volume.loadRepsKg > 0 ? <VolumeMetric label={t('progress.loadReps')} value={`${formatNumber(snapshot.volume.loadRepsKg)} kg·rep`} palette={palette} /> : null}
-            {snapshot.volume.loadSecondsKg > 0 ? <VolumeMetric label={t('progress.loadTime')} value={`${formatNumber(snapshot.volume.loadSecondsKg)} kg·s`} palette={palette} /> : null}
-          </View> : null}
-          <Body>{t('progress.sessionsLogged', { count: snapshot.sessions })} · {t('progress.completedSets', { count: snapshot.completedSets })}</Body>
-        </Card>
-        <Card>
-          <SectionTitle
-            title={t('progress.trends')}
-            action={<Pressable accessibilityRole="button" hitSlop={10} onPress={() => setTrendSettingsOpen(true)} style={styles.customize}>
-              <Icon name="options-outline" size={16} color={palette.accentStrong} />
-              <Text style={[styles.customizeText, { color: palette.accentStrong }]}>{t('trendSettings.customize')}</Text>
-            </Pressable>}
-          />
-          {slots.length ? slots.map((slot) => slot.trend ? (
-            <TrendCard key={slot.exerciseId} trend={slot.trend} label={t(`progress.trendKind.${slot.trend.kind}`)} palette={palette} locale={i18n.language} />
-          ) : (
-            <Pressable key={slot.exerciseId} accessibilityRole="button" onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: slot.exerciseId } })} onLongPress={() => openExercisePage(slot.exerciseId)} style={[styles.pendingTrend, { borderTopColor: palette.border }]}>
-              <Text numberOfLines={1} style={[styles.exerciseName, { color: palette.text }]}>{exerciseNames.get(slot.exerciseId) ?? ''}</Text>
-              <Body>{t('trendSettings.notEnough')}</Body>
-            </Pressable>
-          )) : <Body>{t('progress.trendEmpty')}</Body>}
-        </Card>
-        <TrendSettings visible={trendSettingsOpen} choice={trendChoice} onChange={changeTrendChoice} onClose={() => setTrendSettingsOpen(false)} />
-        <Card>
-          <SectionTitle title={t('progress.bests')} />
-          {snapshot.personalBests.length ? snapshot.personalBests.map((best) => (
-            <BestRow key={`${best.exerciseId}-${best.side ?? ''}-${best.kind}-${best.withBands ?? ''}`} best={best} label={t(`progress.bestKind.${best.kind}`)} palette={palette} />
-          )) : <View style={styles.empty}>
-            <Heading>{t('progress.emptyTitle')}</Heading>
-            <Body>{t('progress.emptyBody')}</Body>
-            <ActionButton icon="play" label={t('common.startWorkout')} onPress={() => router.push({ pathname: '/workout/[id]', params: { id: 'new' } })} />
-          </View>}
-        </Card>
-      </> : <Card style={styles.loadingCard}>
-        {failed ? <>
-          <Heading>{t('progress.error')}</Heading>
-          <ActionButton label={t('progress.retry')} secondary onPress={() => { setFailed(false); getProgressSnapshot().then(setSnapshot).catch(() => setFailed(true)); }} />
-        </> : <><ActivityIndicator color={palette.accentStrong} /><Body>{t('progress.loading')}</Body></>}
-      </Card>}
+      <SegmentedControl<ProgressTab>
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: 'overview', label: t('progress.tabs.overview') },
+          { value: 'analytics', label: t('progress.tabs.analytics') },
+          { value: 'records', label: t('progress.tabs.records') },
+        ]}
+      />
+      {!snapshot ? (
+        failed ? (
+          <LoadError onRetry={() => { setFailed(false); getProgressSnapshot().then(setSnapshot).catch(() => setFailed(true)); }} />
+        ) : (
+          <>
+            <SkeletonCard lines={3} />
+            <SkeletonCard lines={2} />
+          </>
+        )
+      ) : (
+        <>
+          {tab === 'overview' ? (
+            <>
+              <StaggerReveal delay={0}><Card>
+                <SectionTitle title={t('progress.week')} />
+                <View style={styles.metrics}>
+                  <Metric label={t('progress.sessions')} value={snapshot.weekSessions} />
+                  {largeText ? null : <View style={[styles.metricDivider, { backgroundColor: palette.border }]} />}
+                  <Metric label={t('progress.sets')} value={snapshot.weekSets} />
+                </View>
+                {snapshot.weeklyZones.total > 0 ? (
+                  <View style={[styles.zoneRow, { borderTopColor: palette.border }]}>
+                    <Label>{t('progress.stimulusZones')}</Label>
+                    <View style={[styles.zoneBar, { backgroundColor: palette.surfaceMuted }]}>
+                      {snapshot.weeklyZones.strength > 0 ? <View style={{ flex: snapshot.weeklyZones.strength, backgroundColor: palette.accent }} /> : null}
+                      {snapshot.weeklyZones.hypertrophy > 0 ? <View style={{ flex: snapshot.weeklyZones.hypertrophy, backgroundColor: palette.success }} /> : null}
+                      {snapshot.weeklyZones.endurance > 0 ? <View style={{ flex: snapshot.weeklyZones.endurance, backgroundColor: palette.record }} /> : null}
+                    </View>
+                    <View style={styles.zoneItems}>
+                      <View style={styles.zoneItem}>
+                        <View style={[styles.zoneDot, { backgroundColor: palette.accent }]} />
+                        <Text style={[styles.zoneText, { color: palette.textMuted }]}>{`${t('progress.zoneStrength')} ${snapshot.weeklyZones.strength}`}</Text>
+                      </View>
+                      <View style={styles.zoneItem}>
+                        <View style={[styles.zoneDot, { backgroundColor: palette.success }]} />
+                        <Text style={[styles.zoneText, { color: palette.textMuted }]}>{`${t('progress.zoneHypertrophy')} ${snapshot.weeklyZones.hypertrophy}`}</Text>
+                      </View>
+                      <View style={styles.zoneItem}>
+                        <View style={[styles.zoneDot, { backgroundColor: palette.record }]} />
+                        <Text style={[styles.zoneText, { color: palette.textMuted }]}>{`${t('progress.zoneEndurance')} ${snapshot.weeklyZones.endurance}`}</Text>
+                      </View>
+                    </View>
+                  </View>
+                ) : null}
+              </Card></StaggerReveal>
+              <StaggerReveal delay={40}>
+                <InolWeeklyCard />
+              </StaggerReveal>
+              {snapshot.mesocycle ? (
+                <StaggerReveal delay={60}>
+                  <Card style={snapshot.mesocycle.state === 'deload_window' ? { borderColor: palette.warning } : undefined}>
+                    <SectionTitle
+                      title={t('progress.mesocycleTitle')}
+                      action={(
+                        <Pressable accessibilityRole="button" hitSlop={10} onPress={() => router.push({ pathname: '/principles', params: { section: 'fatigue' } })} style={styles.customize}>
+                          <Icon name="book-outline" size={16} color={palette.accentStrong} />
+                          <Text style={[styles.customizeText, { color: palette.accentStrong }]}>{t('principles.shortLink')}</Text>
+                        </Pressable>
+                      )}
+                    />
+                    <Text style={[styles.mesocycleHeadline, { color: snapshot.mesocycle.state === 'deload_window' ? palette.warning : palette.text }]}>
+                      {snapshot.mesocycle.state === 'deloaded'
+                        ? t('progress.mesocycleDeloaded')
+                        : snapshot.mesocycle.state === 'deload_window'
+                          ? t('progress.mesocycleDeload', { count: snapshot.mesocycle.consecutiveHardWeeks })
+                          : t('progress.mesocycleBuilding', { count: snapshot.mesocycle.consecutiveHardWeeks })}
+                    </Text>
+                    <Body>
+                      {snapshot.mesocycle.state === 'deloaded'
+                        ? t('progress.mesocycleDeloadedBody')
+                        : snapshot.mesocycle.state === 'deload_window'
+                          ? t(snapshot.mesocycle.elevatedFatigue ? 'progress.mesocycleDeloadFatigueBody' : 'progress.mesocycleDeloadBody')
+                          : t('progress.mesocycleBuildingBody')}
+                    </Body>
+                  </Card>
+                </StaggerReveal>
+              ) : null}
+              <Card>
+                <SectionTitle
+                  title={t('progress.trends')}
+                  action={<Pressable accessibilityRole="button" hitSlop={10} onPress={() => setTrendSettingsOpen(true)} style={styles.customize}>
+                    <Icon name="options-outline" size={16} color={palette.accentStrong} />
+                    <Text style={[styles.customizeText, { color: palette.accentStrong }]}>{t('trendSettings.customize')}</Text>
+                  </Pressable>}
+                />
+                {slots.length ? slots.map((slot) => slot.trend ? (
+                  <TrendCard key={slot.exerciseId} trend={slot.trend} label={t(`progress.trendKind.${slot.trend.kind}`)} palette={palette} locale={i18n.language} />
+                ) : (
+                  <Pressable key={slot.exerciseId} accessibilityRole="button" onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: slot.exerciseId } })} onLongPress={() => openExercisePage(slot.exerciseId)} style={[styles.pendingTrend, { borderTopColor: palette.border }]}>
+                    <Text numberOfLines={1} style={[styles.exerciseName, { color: palette.text }]}>{exerciseNames.get(slot.exerciseId) ?? ''}</Text>
+                    <Body>{t('trendSettings.notEnough')}</Body>
+                  </Pressable>
+                )) : <Body>{t('progress.trendEmpty')}</Body>}
+              </Card>
+            </>
+          ) : null}
+
+          {tab === 'analytics' ? (
+            <>
+              <ListGroup>
+                <ListRow icon="heart-outline" title={t('status.open')} subtitle={t('status.openBody')} onPress={() => router.push('/status' as never)} />
+                <ListRow icon="stats-chart-outline" title={t('stats.open')} subtitle={t('stats.openBody')} onPress={() => router.push('/stats')} />
+                <ListRow icon="pulse-outline" title={t('perfLab.open')} subtitle={t('perfLab.openBody')} onPress={() => router.push('/performance-lab' as never)} />
+                <ListRow icon="speedometer-outline" title={t('vbt.progressOpen')} subtitle={t('vbt.progressOpenBody')} onPress={() => router.push('/vbt' as never)} />
+                <ListRow icon="bar-chart-outline" title={t('progress.stats')} onPress={() => router.push('/training-stats')} />
+              </ListGroup>
+              {snapshot.weeklyBalance.totalSets > 0 ? (
+                <Card>
+                  <SectionTitle
+                    title={t('progress.balance')}
+                    action={(
+                      <View style={styles.balanceActions}>
+                        <HelpTopicButton title={t('progress.balance')} sections={[{ body: t('progress.balanceNote') }]} />
+                        <Pressable accessibilityRole="button" hitSlop={10} onPress={() => router.push({ pathname: '/principles', params: { section: 'balance' } })} style={styles.customize}>
+                          <Icon name="book-outline" size={16} color={palette.accentStrong} />
+                          <Text style={[styles.customizeText, { color: palette.accentStrong }]}>{t('principles.shortLink')}</Text>
+                        </Pressable>
+                      </View>
+                    )}
+                  />
+                  <BalanceMetric label={t('progress.pushPull')} first={snapshot.weeklyBalance.pushSets} second={snapshot.weeklyBalance.pullSets} palette={palette} />
+                  {(snapshot.weeklyBalance.horizontalPushSets + snapshot.weeklyBalance.horizontalPullSets) > 0 ? <BalanceMetric label={t('progress.horizontal')} first={snapshot.weeklyBalance.horizontalPushSets} second={snapshot.weeklyBalance.horizontalPullSets} palette={palette} /> : null}
+                  {(snapshot.weeklyBalance.verticalPushSets + snapshot.weeklyBalance.verticalPullSets) > 0 ? <BalanceMetric label={t('progress.vertical')} first={snapshot.weeklyBalance.verticalPushSets} second={snapshot.weeklyBalance.verticalPullSets} palette={palette} /> : null}
+                  {snapshot.weeklyBalance.showLegsNudge ? <Text style={[styles.legsNudge, { color: palette.text }]}>{t('progress.legsNudge')}</Text> : null}
+                </Card>
+              ) : null}
+              <Card>
+                <Label>{t('progress.volume')}</Label>
+                {snapshot.volume.reps + snapshot.volume.holdSeconds + snapshot.volume.distanceMeters + snapshot.volume.loadRepsKg + snapshot.volume.loadSecondsKg > 0 ? <View style={styles.volumeGrid}>
+                  {/* Only what was trained: a calisthenics log has no distance, a runner no loaded reps. */}
+                  {snapshot.volume.reps > 0 ? <VolumeMetric label={t('progress.reps')} value={`${snapshot.volume.reps}`} palette={palette} /> : null}
+                  {snapshot.volume.holdSeconds > 0 ? <VolumeMetric label={t('progress.holds')} value={formatDuration(snapshot.volume.holdSeconds)} palette={palette} /> : null}
+                  {snapshot.volume.distanceMeters > 0 ? <VolumeMetric label={t('progress.distance')} value={`${formatNumber(snapshot.volume.distanceMeters)} m`} palette={palette} /> : null}
+                  {snapshot.volume.loadRepsKg > 0 ? <VolumeMetric label={t('progress.loadReps')} value={`${formatNumber(snapshot.volume.loadRepsKg)} kg·rep`} palette={palette} /> : null}
+                  {snapshot.volume.loadSecondsKg > 0 ? <VolumeMetric label={t('progress.loadTime')} value={`${formatNumber(snapshot.volume.loadSecondsKg)} kg·s`} palette={palette} /> : null}
+                </View> : null}
+                <Body>{t('progress.sessionsLogged', { count: snapshot.sessions })} · {t('progress.completedSets', { count: snapshot.completedSets })}</Body>
+              </Card>
+            </>
+          ) : null}
+
+          {tab === 'records' ? (
+            <Card>
+              <SectionTitle title={t('progress.bests')} />
+              {snapshot.personalBests.length ? snapshot.personalBests.map((best) => (
+                <BestRow key={`${best.exerciseId}-${best.side ?? ''}-${best.kind}-${best.withBands ?? ''}`} best={best} label={t(`progress.bestKind.${best.kind}`)} palette={palette} />
+              )) : <View style={styles.empty}>
+                <Heading>{t('progress.emptyTitle')}</Heading>
+                <Body>{t('progress.emptyBody')}</Body>
+                <ActionButton icon="play" label={t('common.startWorkout')} onPress={() => router.push({ pathname: '/workout/[id]', params: { id: 'new' } })} />
+              </View>}
+            </Card>
+          ) : null}
+
+          <TrendSettings visible={trendSettingsOpen} choice={trendChoice} onChange={changeTrendChoice} onClose={() => setTrendSettingsOpen(false)} />
+        </>
+      )}
     </Screen>
   );
 }

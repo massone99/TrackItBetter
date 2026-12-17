@@ -8,7 +8,7 @@ import { getActiveWorkout, listWorkoutsBetween, listWorkoutsPage, listWorkoutSta
 import type { WorkoutHistoryItem } from '../../src/features/session/repository';
 import { WorkoutLogRow } from '../../src/features/session/WorkoutLogRow';
 import { displayWorkoutName } from '../../src/features/session/workoutName';
-import { ActionButton, Body, Card, Chip, EmptyState, Heading, IconButton, Label, PageHeading, Screen, TextField } from '../../src/shared/components/ui';
+import { ActionButton, Body, Card, Chip, EmptyState, Heading, IconButton, Label, PageHeading, Screen, SkeletonCard, SkeletonList, TextField, tapFeedback } from '../../src/shared/components/ui';
 import { LOG_BAREBONE_KEY } from '../../src/shared/settings/preferences';
 import { useBooleanPreference } from '../../src/shared/settings/useBooleanPreference';
 import { useTheme } from '../../src/shared/theme/ThemeProvider';
@@ -97,16 +97,25 @@ export default function LogScreen() {
   return (
     <Screen>
       <PageHeading title={t('log.title')} subtitle={t('log.subtitle')} />
-      <View style={styles.actions}>
-        <ActionButton icon={activeWorkoutId ? 'play' : 'add'} label={t(activeWorkoutId ? 'common.resumeWorkout' : 'common.startWorkout')} onPress={() => router.push({ pathname: '/workout/[id]', params: { id: activeWorkoutId ?? 'new' } })} />
-        <ActionButton
-          icon="time-outline"
-          label={selectedDate && !selectedIsFuture ? t('log.addPastOnDate', { date: new Date(`${selectedDate}T12:00:00`).toLocaleDateString(locale, { day: 'numeric', month: 'short' }) }) : t('log.addPast')}
-          secondary
-          onPress={() => setPastOpen(true)}
-        />
+      <View style={[styles.actions, !largeText && styles.actionsRow]}>
+        <View style={!largeText ? styles.actionCell : undefined}>
+          <ActionButton icon={activeWorkoutId ? 'play' : 'add'} label={t(activeWorkoutId ? 'common.resumeWorkout' : 'common.startWorkout')} onPress={() => router.push({ pathname: '/workout/[id]', params: { id: activeWorkoutId ?? 'new' } })} />
+        </View>
+        <View style={!largeText ? styles.actionCell : undefined}>
+          <ActionButton
+            icon="time-outline"
+            label={selectedDate && !selectedIsFuture ? t('log.addPastOnDate', { date: new Date(`${selectedDate}T12:00:00`).toLocaleDateString(locale, { day: 'numeric', month: 'short' }) }) : t('log.addPast')}
+            secondary
+            onPress={() => setPastOpen(true)}
+          />
+        </View>
       </View>
-      {workouts.length === 0 && !loading ? (
+      {workouts.length === 0 && loading ? (
+        <>
+          <SkeletonCard lines={3} />
+          <SkeletonList rows={4} />
+        </>
+      ) : workouts.length === 0 && !loading ? (
         <EmptyState icon="calendar-clear-outline" title={t('log.empty')} body={t('log.emptyBody')} />
       ) : workouts.length > 0 ? (
         <>
@@ -117,8 +126,8 @@ export default function LogScreen() {
                 accessibilityRole="button"
                 accessibilityState={{ expanded: monthOpen }}
                 accessibilityLabel={`${monthLabel}, ${monthOpen ? t('log.hideMonth') : t('log.showMonth')}`}
-                onPress={() => setMonthOpen((open) => !open)}
-                style={styles.monthToggle}
+                onPress={() => { tapFeedback('selection'); setMonthOpen((open) => !open); }}
+                style={({ pressed }) => [styles.monthToggle, pressed && { opacity: 0.7 }]}
               >
                 <Heading style={styles.monthTitle}>{monthLabel}</Heading>
                 <Text style={[styles.monthHint, { color: palette.accentStrong }]}>{monthOpen ? t('log.hideMonth') : t('log.showMonth')}</Text>
@@ -138,9 +147,9 @@ export default function LogScreen() {
                     accessibilityRole="button"
                     accessibilityLabel={t('log.calendarDayLabel', { date: date.toLocaleDateString(locale), count })}
                     accessibilityState={{ selected }}
-                    onPress={() => setSelectedDate(selected ? null : key)}
+                    onPress={() => { tapFeedback('selection'); setSelectedDate(selected ? null : key); }}
                     hitSlop={DAY_HIT_SLOP}
-                    style={[styles.day, selected && { backgroundColor: palette.accent }, key === todayKey && !selected && { borderWidth: 1, borderColor: palette.border }]}
+                    style={({ pressed }) => [styles.day, selected && { backgroundColor: palette.accent }, key === todayKey && !selected && { borderWidth: 1, borderColor: palette.border }, pressed && { opacity: 0.7 }]}
                   >
                     <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.dayNumber, { color: selected ? palette.accentText : inMonth ? palette.text : palette.textMuted }]}>{date.getDate()}</Text>
                     <View style={[styles.dayDot, { backgroundColor: count > 0 ? (selected ? palette.accentText : palette.accentStrong) : 'transparent' }]} />
@@ -225,6 +234,8 @@ const DAY_HIT_SLOP = { left: 3, right: 3 };
 
 const baseStyles = StyleSheet.create({
   actions: { gap: 8 },
+  actionsRow: { flexDirection: 'row', alignItems: 'stretch' },
+  actionCell: { flex: 1, minWidth: 0 },
   center: { textAlign: 'center' },
   calendar: { gap: 8, paddingVertical: 12 },
   calendarHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

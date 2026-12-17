@@ -1,7 +1,7 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import { duplicateGroup, type GroupKind, type ProgramLayout } from '../../../src/domain/programStructure';
 import { disciplineOf, moveItem, nextSessionInRotation, type UserProgram, type UserProgramSession } from '../../../src/domain/userProgram';
@@ -21,7 +21,7 @@ import { WorkoutDetailsSheet } from '../../../src/features/session/WorkoutDetail
 import { useStartGuard } from '../../../src/features/session/useStartGuard';
 import { getActiveWorkout, listRecentWorkoutNames } from '../../../src/features/session/repository';
 import { ReorderableList } from '../../../src/shared/components/ReorderableList';
-import { ActionButton, Body, FooterAction, EmptyState, Icon, IconButton, Label, ListGroup, MenuList, MenuRow, MenuSwitchRow, PageHeading, Screen, SectionTitle, SegmentedControl, Sheet, tapFeedback, Text, Toast } from '../../../src/shared/components/ui';
+import { ActionButton, Body, FooterAction, EmptyState, Icon, IconButton, Label, ListGroup, MenuList, MenuRow, MenuSwitchRow, PageHeading, Screen, SectionTitle, SegmentedControl, Sheet, SkeletonCard, SkeletonList, tapFeedback, Text, Toast } from '../../../src/shared/components/ui';
 import { radii } from '../../../src/shared/theme/tokens';
 import { PROGRAM_WORKOUTS_BAREBONE_KEY } from '../../../src/shared/settings/preferences';
 import { useBooleanPreference } from '../../../src/shared/settings/useBooleanPreference';
@@ -83,7 +83,7 @@ export default function UserProgramScreen() {
     return () => { mounted = false; };
   }, [id]));
 
-  if (loading) return <Screen><ActivityIndicator color={palette.accentStrong} /></Screen>;
+  if (loading) return <Screen><SkeletonCard lines={3} /><SkeletonList rows={3} /></Screen>;
   if (!program) {
     return (
       <Screen>

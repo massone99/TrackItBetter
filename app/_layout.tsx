@@ -10,6 +10,7 @@ import { AppState, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { initialWindowMetrics, SafeAreaProvider } from "react-native-safe-area-context";
 import { KeyboardRoot } from "../src/shared/components/keyboard";
+import { AppErrorBoundary } from "../src/shared/components/AppErrorBoundary";
 import { ActionButton, Body, Card, Heading, Screen } from "../src/shared/components/ui";
 import { initializeDatabase } from "../src/db/client";
 import { sweepOrphanClipFiles } from "../src/features/media/formVideos";
@@ -121,6 +122,7 @@ function AppNavigator() {
         <Stack.Screen name="workout/recap/[id]" />
         <Stack.Screen name="workout/entry/[entryId]" />
         <Stack.Screen name="workout/share/[id]" />
+        <Stack.Screen name="workout/narrate/[id]" />
         <Stack.Screen name="exercise/[id]" options={({ route }) => ((route.params as { instant?: string } | undefined)?.instant ? { animation: 'none' } : {})} />
         <Stack.Screen name="exercise/new" />
         <Stack.Screen name="exercise/history/[id]" />
@@ -129,11 +131,27 @@ function AppNavigator() {
         <Stack.Screen name="chain/[id]" />
         <Stack.Screen name="program/[id]" />
         <Stack.Screen name="program/user/[id]" />
+        <Stack.Screen name="programs/strength" />
+        <Stack.Screen name="programs/mobility" />
         <Stack.Screen name="program-builder" />
+        <Stack.Screen name="program-workout" />
         <Stack.Screen name="bodyweight" />
         <Stack.Screen name="stats" />
+        <Stack.Screen name="inol/index" />
         <Stack.Screen name="performance-lab" />
         <Stack.Screen name="training-stats" />
+        <Stack.Screen name="vbt/index" />
+        <Stack.Screen name="vbt/live" options={{ gestureEnabled: false }} />
+        <Stack.Screen name="vbt/analyze" />
+        <Stack.Screen name="vbt/session/[id]" />
+        <Stack.Screen name="vbt/exercise/[exerciseId]" />
+        <Stack.Screen name="vbt/settings" />
+        <Stack.Screen name="vbt/videos" />
+        <Stack.Screen name="settings/appearance" />
+        <Stack.Screen name="settings/font" />
+        <Stack.Screen name="settings/sets" />
+        <Stack.Screen name="settings/storage" />
+        <Stack.Screen name="settings/training" />
         <Stack.Screen name="data" />
         <Stack.Screen name="import-json" />
         <Stack.Screen name="reset" options={{ gestureEnabled: false }} />
@@ -169,7 +187,9 @@ export default function RootLayout() {
         <SafeAreaProvider initialMetrics={initialWindowMetrics}>
           <ThemeProvider>
             <AnimationProvider>
-              <AppNavigator />
+              <AppErrorBoundary>
+                <AppNavigator />
+              </AppErrorBoundary>
             </AnimationProvider>
           </ThemeProvider>
         </SafeAreaProvider>

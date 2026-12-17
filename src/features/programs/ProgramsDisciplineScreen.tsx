@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { disciplineOf, type ProgramDiscipline, type UserProgram } from '../../domain/userProgram';
 import { listHiddenTemplates, setHiddenTemplates } from './hiddenTemplates';
 import { ProgramsView } from './list/ProgramsView';
@@ -23,6 +23,7 @@ import {
   ListRow,
   PageHeading,
   Screen,
+  SkeletonList,
   Tag,
   tapFeedback,
   Text,
@@ -103,8 +104,7 @@ export function ProgramsDisciplineScreen({ discipline }: { discipline: ProgramDi
   const hiddenCount = isMobility ? 0 : programTemplates.length - templates.length;
 
   return (
-    <Screen>
-      {notice ? <Toast message={notice} onHide={() => setNotice(null)} /> : null}
+    <Screen overlay={notice ? <Toast message={notice} onHide={() => setNotice(null)} /> : null}>
       <PageHeading
         title={t(isMobility ? 'programDiscipline.mobilityPage' : 'programDiscipline.strengthPage')}
         action={(
@@ -133,7 +133,7 @@ export function ProgramsDisciplineScreen({ discipline }: { discipline: ProgramDi
       </View>
 
       {loadFailed ? <LoadError onRetry={() => void load()} /> : null}
-      {programs === null && !loadFailed ? <ActivityIndicator color={palette.accentStrong} /> : null}
+      {programs === null && !loadFailed ? <SkeletonList rows={3} /> : null}
 
       {programs && programs.length === 0 ? (
         <EmptyState

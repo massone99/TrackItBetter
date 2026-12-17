@@ -62,6 +62,8 @@ import {
   PageHeading,
   Screen,
   Sheet,
+  SkeletonCard,
+  SkeletonList,
   Stepper,
   tapFeedback,
   Text,
@@ -259,6 +261,8 @@ export default function PastWorkoutScreen() {
     return (
       <Screen>
         <PageHeading title={t("history.title")} subtitle={t("history.loading")} />
+        <SkeletonCard lines={3} />
+        <SkeletonList rows={3} />
       </Screen>
     );
   if (loadError)

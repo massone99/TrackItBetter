@@ -2,7 +2,7 @@ import * as Crypto from 'expo-crypto';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { BLOCKS, blockOf, usesBlocks, type Block } from '../src/domain/blocks';
 import {
   newPrescription,
@@ -45,6 +45,8 @@ import {
   Screen,
   SectionTitle,
   Sheet,
+  SkeletonCard,
+  SkeletonList,
   Tag,
   Text,
   TextField,
@@ -210,7 +212,7 @@ export default function ProgramWorkoutScreen() {
     }
   };
 
-  if (status === 'loading') return <Screen><ActivityIndicator color={palette.accentStrong} /></Screen>;
+  if (status === 'loading') return <Screen><SkeletonCard lines={3} /><SkeletonList rows={3} /></Screen>;
   if (status === 'missing' || !draft || !program) {
     return (
       <Screen>

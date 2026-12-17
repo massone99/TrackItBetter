@@ -1,10 +1,11 @@
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../src/shared/components/Text';
 import { getGoalSnapshot, saveWeeklyTarget, type GoalSnapshot } from '../src/features/goals/repository';
-import { ActionButton, Body, Card, Heading, PageHeading, ProgressMeter, Screen, SectionTitle, Icon } from '../src/shared/components/ui';
+import { LoadError } from '../src/shared/components/LoadError';
+import { Body, Card, Heading, PageHeading, ProgressMeter, Screen, SectionTitle, SkeletonCard, SkeletonList, Icon } from '../src/shared/components/ui';
 import { HelpTopicButton } from '../src/shared/components/Help';
 import { useTheme } from '../src/shared/theme/ThemeProvider';
 import { useScaledStyles } from '../src/shared/theme/useScaledStyles';
@@ -131,9 +132,14 @@ export default function GoalsScreen() {
             </View>;
           })}
         </Card>
-      </> : <Card>
-        {failed ? <><Heading>{t('goals.error')}</Heading><ActionButton label={t('goals.retry')} secondary onPress={refresh} /></> : <><ActivityIndicator color={palette.accentStrong} /><Body>{t('goals.loading')}</Body></>}
-      </Card>}
+      </> : failed ? (
+        <LoadError onRetry={refresh} />
+      ) : (
+        <>
+          <SkeletonCard lines={3} />
+          <SkeletonList rows={3} />
+        </>
+      )}
     </Screen>
   );
 }

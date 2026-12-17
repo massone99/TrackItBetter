@@ -1,20 +1,17 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator } from 'react-native';
 import { expandRoutine } from '../../../src/domain/mobilityPlan';
 import { firstCue } from '../../../src/features/exercises/cues';
 import { getExerciseById } from '../../../src/features/exercises/repository';
 import { getMobilityRoutine, markMobilityRoutineDone, type MobilityRoutine } from '../../../src/features/mobility/routines';
 import { NarrationPlayer, type NarrationDrill, type NarrationRecord } from '../../../src/features/narration/NarrationPlayer';
 import { logCompletedWorkout, type LoggedSetInput } from '../../../src/features/session/repository';
-import { PageHeading, Screen } from '../../../src/shared/components/ui';
-import { useTheme } from '../../../src/shared/theme/ThemeProvider';
+import { PageHeading, Screen, SkeletonCard, SkeletonList } from '../../../src/shared/components/ui';
 
 export default function MobilityPlayerScreen() {
   const { id, voice } = useLocalSearchParams<{ id: string; voice?: string }>();
   const { t } = useTranslation();
-  const { palette } = useTheme();
   const [routine, setRoutine] = useState<MobilityRoutine | null | undefined>(undefined);
   const [drills, setDrills] = useState<NarrationDrill[]>([]);
 
@@ -60,7 +57,7 @@ export default function MobilityPlayerScreen() {
     router.replace({ pathname: '/workout/summary/[id]', params: { id: workoutId } });
   }, [routine]);
 
-  if (routine === undefined || (routine && drills.length === 0)) return <Screen><ActivityIndicator color={palette.accentStrong} /></Screen>;
+  if (routine === undefined || (routine && drills.length === 0)) return <Screen><SkeletonCard lines={3} /><SkeletonList rows={2} /></Screen>;
   if (routine === null) return <Screen><PageHeading title={t('mobility.title')} subtitle={t('mobility.notFound')} /></Screen>;
   return <NarrationPlayer draftKey={`mobility.draft.${id}`} title={routine.name} segments={segments} drills={drills} exitHref="/mobility" initialVoice={voice === undefined ? undefined : voice === '1'} onSave={save} />;
 }

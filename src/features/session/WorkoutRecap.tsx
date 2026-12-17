@@ -2,7 +2,7 @@ import { ExerciseInolStrip } from './ExerciseInolStrip';
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { getSessionRecords, getWorkoutMobilitySeconds, getWorkoutRecords } from '../analytics/repository';
 import type { SetRecord, VolumeRecord } from '../analytics/records';
 import { formatRecordValue } from '../analytics/recordLabels';
@@ -15,7 +15,7 @@ import { restForSet } from './restDefaults';
 import { displayWorkoutName } from './workoutName';
 import { aggregatePairs } from '../../domain/setPairs';
 import { describeSets } from '../exercises/describeSets';
-import { ActionButton, Body, FooterAction, Icon, IconButton, Label, ListGroup, ListRow, Numeral, Screen, SectionTitle, tapFeedback, Text, Title, Toast } from '../../shared/components/ui';
+import { ActionButton, Body, FooterAction, Icon, IconButton, Label, ListGroup, ListRow, Numeral, Screen, SectionTitle, SkeletonCard, SkeletonList, tapFeedback, Text, Title, Toast } from '../../shared/components/ui';
 import { PrescriptionSyncSheet } from '../programs/PrescriptionSyncSheet';
 import { listUserPrograms } from '../programs/userPrograms';
 import { findPrescribedWorkout, hasStructureChange, prescriptionChanges, trainedExercises, type PrescribedMatch } from '../../domain/prescriptionSync';
@@ -111,7 +111,7 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
     })
     .catch(() => setNotice(t('history.repeatError')));
 
-  if (loading) return <Screen><ActivityIndicator color={palette.accentStrong} /></Screen>;
+  if (loading) return <Screen><SkeletonCard lines={3} /><SkeletonList rows={3} /></Screen>;
   if (loadFailed) return <Screen><LoadError onRetry={() => { setLoadFailed(false); setLoading(true); setAttempt((count) => count + 1); }} /></Screen>;
   if (!workout) return <Screen><Title>{t('summary.title')}</Title><ActionButton label={t('summary.done')} onPress={done} /></Screen>;
 

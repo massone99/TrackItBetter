@@ -24,6 +24,7 @@ import { MAX_FONT_SCALE } from '../theme/scale';
 export { Text } from "./Text";
 export { Icon } from "./Icon";
 export type { IconName } from "./Icon";
+export { Skeleton, SkeletonCard, SkeletonList } from "./Skeleton";
 
 function setShared<V>(shared: SharedValue<V>, value: V): void {
   "worklet";
@@ -512,11 +513,26 @@ export function useRepeatPress(action: (multiplier: number) => void) {
 function StepperButton({ icon, label, disabled, onStep }: { icon: IconName; label: string; disabled: boolean; onStep: (multiplier: number) => void }) {
   const styles = useScaledStyles(baseStyles);
   const { palette } = useTheme();
+  const { animatedStyle, onPressIn, onPressOut } = useSpringPress(0.92);
   const handlers = useRepeatPress(onStep);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} hitSlop={4} disabled={disabled} {...handlers} style={[styles.stepperButton, { minWidth: MIN_TOUCH_TARGET, minHeight: MIN_TOUCH_TARGET, backgroundColor: palette.surfaceMuted, opacity: disabled ? 0.4 : 1 }]}>
-      <Icon name={icon} size={18} color={palette.text} />
-    </Pressable>
+    <Animated.View style={animatedStyle}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ disabled }}
+        hitSlop={4}
+        disabled={disabled}
+        onPressIn={disabled ? undefined : onPressIn}
+        onPress={handlers.onPress}
+        onLongPress={handlers.onLongPress}
+        onPressOut={() => { handlers.onPressOut(); onPressOut(); }}
+        delayLongPress={handlers.delayLongPress}
+        style={({ pressed }) => [styles.stepperButton, { minWidth: MIN_TOUCH_TARGET, minHeight: MIN_TOUCH_TARGET, backgroundColor: palette.surfaceMuted, opacity: disabled ? 0.4 : pressed ? 0.72 : 1 }]}
+      >
+        <Icon name={icon} size={18} color={palette.text} />
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -824,6 +840,16 @@ export function MenuRow({ icon, label, onPress, tone = "default", value, chevron
 export function MenuSwitchRow({ label, value, onChange }: { label: string; value: boolean; onChange: (value: boolean) => void }) {
   const styles = useScaledStyles(baseStyles);
   const { palette } = useTheme();
+  const systemReduce = useReducedMotion();
+  const { reducedMotion, speed } = useAnimationSettings();
+  const calm = systemReduce || reducedMotion || speed === "off";
+  const progress = useSharedValue(value ? 1 : 0);
+  useEffect(() => {
+    progress.value = calm ? (value ? 1 : 0) : withSpring(value ? 1 : 0, { damping: 22, stiffness: 360, mass: 0.7 });
+  }, [value, calm, progress]);
+  const knobStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: progress.value * 16 }],
+  }));
   return (
     <Pressable
       accessibilityRole="switch"
@@ -834,7 +860,7 @@ export function MenuSwitchRow({ label, value, onChange }: { label: string; value
     >
       <Text style={[styles.menuRowLabel, { color: palette.text }]}>{label}</Text>
       <View style={[styles.menuSwitch, { backgroundColor: value ? palette.accent : palette.textMuted }]}>
-        <View style={[styles.menuSwitchKnob, { backgroundColor: palette.surface, alignSelf: value ? "flex-end" : "flex-start" }]} />
+        <Animated.View style={[styles.menuSwitchKnob, { backgroundColor: palette.surface }, knobStyle]} />
       </View>
     </Pressable>
   );
@@ -878,6 +904,8 @@ export function Sheet({ visible, onClose, title, subtitle, headerAction, body, c
   const { speed, reducedMotion } = useAnimationSettings();
   const calm = systemReduce || reducedMotion || speed === "off";
   const dragY = useSharedValue(0);
+  const enterY = useSharedValue(calm ? 0 : 120);
+  const backdropOpacity = useSharedValue(calm ? 1 : 0);
   const [wasVisible, setWasVisible] = useState(visible);
   const [dismissed, setDismissed] = useState(false);
   if (visible !== wasVisible) {
@@ -888,8 +916,20 @@ export function Sheet({ visible, onClose, title, subtitle, headerAction, body, c
     }
   }
   useEffect(() => {
-    if (visible) dragY.value = 0;
-  }, [visible, dragY]);
+    if (!visible) return;
+    dragY.value = 0;
+    if (calm) {
+      enterY.value = 0;
+      backdropOpacity.value = 1;
+      return;
+    }
+    backdropOpacity.value = 0;
+    backdropOpacity.value = withTiming(1, { duration: speed === "fast" ? 120 : 180, easing: Easing.out(Easing.cubic) });
+    enterY.value = 120;
+    enterY.value = speed === "fast"
+      ? withTiming(0, { duration: 140, easing: Easing.out(Easing.cubic) })
+      : withSpring(0, { damping: 26, stiffness: 320, mass: 0.85 });
+  }, [visible, calm, speed, dragY, enterY, backdropOpacity]);
   useEffect(() => {
     if (dismissed && visible) onClose();
   }, [dismissed, visible, onClose]);
@@ -919,14 +959,14 @@ export function Sheet({ visible, onClose, title, subtitle, headerAction, body, c
       })
   ), [calm, dragY, dismiss]);
   const sheetAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: dragY.value }],
+    transform: [{ translateY: enterY.value + dragY.value }],
   }));
   const backdropAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: Math.max(0, 1 - Math.max(0, dragY.value) / 360),
+    opacity: backdropOpacity.value * Math.max(0, 1 - Math.max(0, dragY.value) / 360),
   }));
   return (
     // Translucent bars give the keyboard controller correct coordinates inside an edge-to-edge Modal.
-    <Modal visible={visible} transparent animationType={calm ? "none" : speed === "fast" ? "fade" : "slide"} onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+    <Modal visible={visible} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <GestureHandlerRootView style={styles.flexFill}>
         <KeyboardLift style={styles.flexFill}>
           <Animated.View style={[styles.sheetBackdrop, compact && styles.compactSheetBackdrop, { paddingTop: insets.top + 12 }, backdropAnimatedStyle]}>

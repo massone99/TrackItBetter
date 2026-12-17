@@ -3,11 +3,11 @@ import { Paged } from '../src/shared/components/paging';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, BackHandler, Pressable, StyleSheet, View } from 'react-native';
+import { BackHandler, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../src/shared/components/Text';
 import { fonts } from '../src/shared/theme/typography';
 import { openExercisePage } from '../src/features/exercises/openExercise';
-import { Body, Card, Chip, EmptyState, Heading, Icon, IconButton, Label, ListGroup, ListRow, PageHeading, Screen, SectionTitle, SegmentedControl, Sheet, Stepper, TextField } from '../src/shared/components/ui';
+import { Body, Card, Chip, EmptyState, Heading, Icon, IconButton, Label, ListGroup, ListRow, PageHeading, Screen, SectionTitle, SegmentedControl, Sheet, SkeletonCard, SkeletonList, Stepper, TextField } from '../src/shared/components/ui';
 import { getExploreData } from '../src/features/analytics/repository';
 import {
   availableMetrics,
@@ -249,12 +249,17 @@ export default function StatsScreen() {
     <Screen>
       <PageHeading title={t('stats.title')} subtitle={t('stats.subtitle')} />
       {!data ? (
-        <Card style={styles.loading}>
-          {failed ? <>
+        failed ? (
+          <Card style={styles.loading}>
             <Heading>{t('stats.error')}</Heading>
             <Text onPress={load} style={[styles.link, { color: palette.accentStrong }]} accessibilityRole="button">{t('stats.retry')}</Text>
-          </> : <><ActivityIndicator color={palette.accentStrong} /><Body>{t('stats.loading')}</Body></>}
-        </Card>
+          </Card>
+        ) : (
+          <>
+            <SkeletonCard lines={3} />
+            <SkeletonList rows={3} />
+          </>
+        )
       ) : <>
         <SegmentedControl value={granularity} options={GRANULARITIES.map((value) => ({ value, label: t(`stats.granularity.${value}`) }))} onChange={(value) => { setGranularity(value); resetView(); }} />
 

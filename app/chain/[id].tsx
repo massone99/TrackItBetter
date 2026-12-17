@@ -1,7 +1,7 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { ExercisePicker } from '../../src/features/exercises/ExercisePicker';
 import {
   addStep, createChain, deleteChain, duplicateChain, getChain, GraphError, listChains, markStepReached, mergeChains, moveStep, removeStep, reorderChainStep, restoreStep,
@@ -10,7 +10,7 @@ import {
 import { CriteriaEditor, criteriaText, graphProblemText } from '../../src/features/progressions/CriteriaEditor';
 import { shareChainsFile } from '../../src/features/progressions/exportChains';
 import { ReorderableList } from '../../src/shared/components/ReorderableList';
-import { ActionButton, Body, Card, EmptyState, FooterAction, Icon, IconButton, ListGroup, ListRow, MenuList, MenuRow, PageHeading, Screen, SectionTitle, Sheet, SwitchRow, Text, TextField } from '../../src/shared/components/ui';
+import { ActionButton, Body, Card, EmptyState, FooterAction, Icon, IconButton, ListGroup, ListRow, MenuList, MenuRow, PageHeading, Screen, SectionTitle, Sheet, SkeletonCard, SkeletonList, SwitchRow, Text, TextField } from '../../src/shared/components/ui';
 import { useTheme } from '../../src/shared/theme/ThemeProvider';
 import { fonts } from '../../src/shared/theme/typography';
 import { useScaledStyles } from '../../src/shared/theme/useScaledStyles';
@@ -91,7 +91,7 @@ export default function ChainScreen() {
   if (failed) {
     return <Screen><EmptyState icon="alert-circle-outline" title={t('common.loadError')} body={t('common.loadErrorBody')} action={<ActionButton icon="refresh" label={t('common.tryAgain')} onPress={load} />} /></Screen>;
   }
-  if (chain === undefined) return <Screen><ActivityIndicator color={palette.accentStrong} /></Screen>;
+  if (chain === undefined) return <Screen><SkeletonCard lines={2} /><SkeletonList rows={4} /></Screen>;
   if (chain === null) return <Screen><PageHeading title={t('chains.missing')} /></Screen>;
 
   const openStep = (item: StepView) => { setStep(item); setCriteria(item.criteria); };

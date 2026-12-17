@@ -1,13 +1,13 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { BAND_COLORS, parseHexColor, type Band, type BandSet } from '../../src/domain/equipment';
 import { moveItem } from '../../src/domain/userProgram';
 import { newBand, saveBandSet, setBandSetArchived } from '../../src/features/equipment/repository';
 import { bandRange, useEquipment } from '../../src/features/equipment/useEquipment';
 import { ReorderableList } from '../../src/shared/components/ReorderableList';
-import { ActionButton, Body, Card, EmptyState, Icon, Label, ListGroup, ListRow, PageHeading, Screen, Sheet, tapFeedback, Text, TextField } from '../../src/shared/components/ui';
+import { ActionButton, Body, Card, EmptyState, Icon, Label, ListGroup, ListRow, PageHeading, Screen, Sheet, SkeletonCard, SkeletonList, tapFeedback, Text, TextField } from '../../src/shared/components/ui';
 import { goBack } from '../../src/shared/navigation/goBack';
 import { useTheme } from '../../src/shared/theme/ThemeProvider';
 import { fonts } from '../../src/shared/theme/typography';
@@ -38,7 +38,7 @@ export default function BandSetScreen() {
   });
   void allowLeave;
 
-  if (!catalog) return <Screen><ActivityIndicator color={palette.accentStrong} /></Screen>;
+  if (!catalog) return <Screen><SkeletonCard lines={2} /><SkeletonList rows={4} /></Screen>;
   if (!set) return <Screen><PageHeading title={t('equipment.bandSetMissing')} /></Screen>;
 
   const active = set.bands.filter((band) => !band.archived);

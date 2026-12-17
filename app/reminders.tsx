@@ -10,7 +10,7 @@ import {
   requestReminderPermission,
   saveReminderSettings,
 } from "../src/features/reminders/notifications";
-import { ActionButton, Body, Card, Heading, Label, PageHeading, Screen } from "../src/shared/components/ui";
+import { ActionButton, Body, Card, Heading, Label, PageHeading, Screen, SkeletonCard, tapFeedback } from "../src/shared/components/ui";
 import { HelpTopicButton } from "../src/shared/components/Help";
 import { TimeField } from "../src/shared/components/DateTimePickers";
 import { useTheme } from "../src/shared/theme/ThemeProvider";
@@ -113,7 +113,7 @@ export default function RemindersScreen() {
           </View>
           <View style={[styles.statusDot, { backgroundColor: settings.enabled ? palette.accentStrong : palette.border }]} />
         </View>
-        {loading ? <Body>{t("reminders.loading")}</Body> : null}
+        {loading ? <SkeletonCard lines={2} /> : null}
       </Card>
 
       <Card>
@@ -131,8 +131,8 @@ export default function RemindersScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={t(`reminders.weekdays.${key}`)}
                 accessibilityState={{ selected }}
-                onPress={() => toggleDay(value)}
-                style={[styles.day, { backgroundColor: selected ? palette.accent : palette.surfaceMuted, borderColor: selected ? palette.accentStrong : palette.border }]}
+                onPress={() => { tapFeedback("selection"); toggleDay(value); }}
+                style={({ pressed }) => [styles.day, { backgroundColor: selected ? palette.accent : palette.surfaceMuted, borderColor: selected ? palette.accentStrong : palette.border }, pressed && { opacity: 0.75 }]}
               >
                 <Label style={{ color: selected ? palette.accentText : palette.textMuted, letterSpacing: 0 }}>{t(`reminders.weekdaysShort.${key}`)}</Label>
               </Pressable>
@@ -141,10 +141,10 @@ export default function RemindersScreen() {
         </View>
       </Card>
 
-      {error ? <Body style={{ color: palette.warning }}>{error}</Body> : null}
+      {error ? <Body accessibilityRole="alert" style={{ color: palette.warning }}>{error}</Body> : null}
       {saved ? <Body style={{ color: palette.accentStrong }}>{t("reminders.saved")}</Body> : null}
-      {!loading ? <ActionButton label={t(saving ? "reminders.saving" : settings.enabled ? "reminders.save" : "reminders.enable")} onPress={() => void persist(true)} /> : null}
-      {!loading && settings.enabled ? <ActionButton label={t("reminders.disable")} secondary onPress={() => void persist(false)} /> : null}
+      {!loading ? <ActionButton label={t(saving ? "reminders.saving" : settings.enabled ? "reminders.save" : "reminders.enable")} disabled={saving} onPress={() => void persist(true)} /> : null}
+      {!loading && settings.enabled ? <ActionButton label={t("reminders.disable")} secondary disabled={saving} onPress={() => void persist(false)} /> : null}
     </Screen>
   );
 }

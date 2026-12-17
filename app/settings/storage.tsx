@@ -1,8 +1,8 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { ActionButton, Body, Card, Chip, Heading, Icon, Label, ListGroup, ListRow, PageHeading, Screen, Sheet, SwitchRow, Text } from '../../src/shared/components/ui';
+import { StyleSheet, View } from 'react-native';
+import { ActionButton, Body, Card, Chip, Heading, Icon, Label, ListGroup, ListRow, PageHeading, Screen, Sheet, Skeleton, SkeletonCard, SkeletonList, SwitchRow, Text } from '../../src/shared/components/ui';
 import type { IconName } from '../../src/shared/components/ui';
 import { HelpTopicButton } from '../../src/shared/components/Help';
 import { useTheme } from '../../src/shared/theme/ThemeProvider';
@@ -181,7 +181,7 @@ export default function StorageScreen() {
   );
 
   if (!summary && !failed) {
-    return <Screen><ActivityIndicator color={palette.accentStrong} /></Screen>;
+    return <Screen><SkeletonCard lines={3} /><SkeletonList rows={4} /></Screen>;
   }
 
   const mediaExportBytes = preview ? Math.round((preview.photoBytes + preview.poseBytes + preview.imageBytes) * 4 / 3) : 0;
@@ -269,7 +269,7 @@ export default function StorageScreen() {
               <SwitchRow icon="image-outline" title={t('storage.includeMedia')} subtitle={t('storage.includeMediaBody')} value={includeMedia} onChange={setIncludeMedia} />
             </ListGroup>
             <Label>{t('storage.previewTitle')}</Label>
-            {domains.size === 0 ? <Body>{t('storage.previewEmpty')}</Body> : preview === null ? <ActivityIndicator color={palette.accentStrong} /> : (
+            {domains.size === 0 ? <Body>{t('storage.previewEmpty')}</Body> : preview === null ? <Skeleton width="100%" height={40} /> : (
               <>
                 {domains.has('workouts') ? previewLine(t('storage.domWorkouts'), t('storage.workoutsDetail', { count: preview.workouts, sets: preview.sets })) : null}
                 {domains.has('library') ? previewLine(t('storage.domLibrary'), t('storage.previewExercises', { count: preview.exercises })) : null}

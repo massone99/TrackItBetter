@@ -1,7 +1,7 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { buildClusterSet } from '../../../src/domain/clusterSet';
 import {
   analyzeVbtTrack,
@@ -59,6 +59,8 @@ import {
   SectionTitle,
   SegmentedControl,
   Sheet,
+  SkeletonCard,
+  SkeletonList,
   SwitchRow,
   Tag,
   Text,
@@ -437,7 +439,8 @@ export default function VbtSessionDetailScreen() {
   if (loading) {
     return (
       <Screen>
-        <ActivityIndicator color={palette.accentStrong} />
+        <SkeletonCard lines={3} />
+        <SkeletonList rows={3} />
       </Screen>
     );
   }

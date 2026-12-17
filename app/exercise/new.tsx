@@ -20,7 +20,7 @@ import {
 } from '../../src/features/exercises/exerciseForm';
 import { MOBILITY_MODES } from '../../src/features/exercises/mobilityMode';
 import { ApparatusField } from '../../src/features/equipment/ApparatusField';
-import { Body, Chip, FooterAction, Icon, Label, PageHeading, Screen, TextField } from '../../src/shared/components/ui';
+import { Body, Chip, FooterAction, Icon, Label, PageHeading, Screen, TextField, tapFeedback } from '../../src/shared/components/ui';
 import { addExerciseToCompletedWorkout, addExerciseToWorkout, replaceEntryExercise } from '../../src/features/session/repository';
 import { getExerciseById } from '../../src/features/exercises/repository';
 import { setPendingExercise } from '../../src/features/programs/pendingExercise';
@@ -205,8 +205,8 @@ export default function NewExerciseRoute() {
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded: detailsOpen || detailErrors }}
-        onPress={() => setDetailsOpen((open) => !open)}
-        style={[styles.detailsToggle, { borderColor: palette.border }]}
+        onPress={() => { tapFeedback('selection'); setDetailsOpen((open) => !open); }}
+        style={({ pressed }) => [styles.detailsToggle, { borderColor: palette.border }, pressed && { opacity: 0.7 }]}
       >
         <Label>{t('customExercise.details')}</Label>
         <Icon name={detailsOpen || detailErrors ? 'chevron-up' : 'chevron-down'} size={18} color={palette.textMuted} />
@@ -253,7 +253,7 @@ export default function NewExerciseRoute() {
         </>
       ) : null}
 
-      {saveError !== null ? <Body style={{ color: palette.warning }}>{`${t('customExercise.errors.save')} (${saveError})`}</Body> : null}
+      {saveError !== null ? <Body accessibilityRole="alert" style={{ color: palette.warning }}>{`${t('customExercise.errors.save')} (${saveError})`}</Body> : null}
     </Screen>
   );
 }

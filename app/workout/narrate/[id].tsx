@@ -1,7 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator } from 'react-native';
 import { buildNarrationPlan, buildTimedSideNarration, scopeNarrationToEntry, type NarrationExercise } from '../../../src/domain/narration';
 import { groupSets } from '../../../src/domain/setPairs';
 import { firstCue } from '../../../src/features/exercises/cues';
@@ -11,9 +10,8 @@ import { MAX_NARRATION_FIRST_PREP_SEC, narrationDraftKey, readExerciseNarrationS
 import { restForSet } from '../../../src/features/session/restDefaults';
 import { completeSet, getActiveWorkout, uncompleteSet, type ActiveWorkout } from '../../../src/features/session/repository';
 import { readTimedNarration, rememberMaxReps, writeTimedNarration } from '../../../src/features/session/timedMethodPlan';
-import { PageHeading, Screen } from '../../../src/shared/components/ui';
+import { PageHeading, Screen, SkeletonCard, SkeletonList } from '../../../src/shared/components/ui';
 import { goBack } from '../../../src/shared/navigation/goBack';
-import { useTheme } from '../../../src/shared/theme/ThemeProvider';
 
 /**
  * Hands-free session over a workout's open sets: announces, counts down, rests, and marks each set done. With
@@ -28,7 +26,6 @@ export default function NarratedWorkoutScreen() {
   const singleEntryId = !timed && entryParam ? entryParam : null;
   const scopedExerciseId = !timed && exerciseParam ? exerciseParam : undefined;
   const { t } = useTranslation();
-  const { palette } = useTheme();
   const [workout, setWorkout] = useState<ActiveWorkout | null | undefined>(undefined);
   const [drills, setDrills] = useState<NarrationDrill[]>([]);
   // Read once: changing the setting while narrating must not rebuild the plan under the player.
@@ -131,7 +128,7 @@ export default function NarratedWorkoutScreen() {
     }).catch(() => undefined);
   }, []);
 
-  if (workout === undefined) return <Screen><ActivityIndicator color={palette.accentStrong} /></Screen>;
+  if (workout === undefined) return <Screen><SkeletonCard lines={3} /><SkeletonList rows={3} /></Screen>;
   if (workout === null) return <Screen><PageHeading title={t('workout.unavailable')} subtitle={t('workout.finished')} /></Screen>;
   const draftKey = narrationDraftKey(id, { entryId: singleEntryId, timed: !!timed });
   const resolvedExerciseId = scopedExerciseId ?? (singleEntryId ? workout.exercises.find((e) => e.entryId === singleEntryId)?.exerciseId : undefined);

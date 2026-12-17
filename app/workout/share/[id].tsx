@@ -8,7 +8,7 @@ import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
 import { getCompletedWorkout } from '../../../src/features/session/repository';
 import type { CompletedWorkout } from '../../../src/features/session/repository';
-import { ActionButton, Label, PageHeading, Screen } from '../../../src/shared/components/ui';
+import { ActionButton, Label, PageHeading, Screen, SkeletonCard } from '../../../src/shared/components/ui';
 import { useTheme } from '../../../src/shared/theme/ThemeProvider';
 import { useScaledStyles } from '../../../src/shared/theme/useScaledStyles';
 import { goBack } from '../../../src/shared/navigation/goBack';
@@ -56,7 +56,7 @@ export default function ShareWorkoutScreen() {
   }, [workout, t]);
 
   const locale = i18n.language.startsWith('it') ? 'it-IT' : 'en-US';
-  if (loading) return <Screen><PageHeading title={t('shareCard.title')} subtitle={t('shareCard.loading')} /></Screen>;
+  if (loading) return <Screen><PageHeading title={t('shareCard.title')} subtitle={t('shareCard.loading')} /><SkeletonCard lines={4} /></Screen>;
   if (!workout) return <Screen><PageHeading title={t('shareCard.title')} subtitle={t('shareCard.unavailable')} /><ActionButton label={t('history.back')} onPress={() => goBack('/(tabs)/log')} /></Screen>;
 
   const duration = Math.max(0, Math.round((workout.endedAt.getTime() - workout.startedAt.getTime()) / 60_000));
@@ -86,7 +86,7 @@ export default function ShareWorkoutScreen() {
         <Text {...CARD_TEXT} style={[styles.footer, { color: palette.textMuted }]}>{t('shareCard.footer')}</Text>
       </View>
       {error ? <Text accessibilityRole="alert" style={{ color: palette.warning }}>{error}</Text> : null}
-      <ActionButton label={t(sharing ? 'shareCard.sharing' : 'shareCard.action')} onPress={() => { if (!sharing) void share(); }} />
+      <ActionButton icon="share-outline" label={t(sharing ? 'shareCard.sharing' : 'shareCard.action')} disabled={sharing} onPress={() => { if (!sharing) void share(); }} />
       <ActionButton label={t('history.back')} secondary onPress={() => goBack('/(tabs)/log')} />
     </Screen>
   );

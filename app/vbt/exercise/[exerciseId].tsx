@@ -1,7 +1,7 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { fitLoadVelocityProfile, type LoadVelocityPoint } from '../../../src/domain/vbt';
 import { getExerciseById } from '../../../src/features/exercises/repository';
 import { LoadVelocityChart } from '../../../src/features/vbt/components/VbtCharts';
@@ -24,6 +24,8 @@ import {
   PageHeading,
   Screen,
   SectionTitle,
+  SkeletonCard,
+  SkeletonList,
 } from '../../../src/shared/components/ui';
 import { LIST_COMPRESSED_KEY } from '../../../src/shared/settings/preferences';
 import { useBooleanPreference } from '../../../src/shared/settings/useBooleanPreference';
@@ -34,7 +36,7 @@ export default function VbtExerciseHistoryScreen() {
   const styles = useScaledStyles(baseStyles);
   const { exerciseId } = useLocalSearchParams<{ exerciseId: string }>();
   const { t, i18n } = useTranslation();
-  const { palette, largeText } = useTheme();
+  const { largeText } = useTheme();
   const [barebone, toggleBarebone] = useBooleanPreference(LIST_COMPRESSED_KEY, true);
 
   const [exerciseName, setExerciseName] = useState('');
@@ -149,7 +151,10 @@ export default function VbtExerciseHistoryScreen() {
       </View>
 
       {sessions === null ? (
-        <ActivityIndicator color={palette.accentStrong} />
+        <>
+          <SkeletonCard lines={3} />
+          <SkeletonList rows={3} />
+        </>
       ) : sessions.length === 0 ? (
         <EmptyState
           icon="speedometer-outline"

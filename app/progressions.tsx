@@ -1,11 +1,11 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { historyMismatches, listChains, unlinkedExercises, type ChainView, type HistoryMismatch } from '../src/features/progressions/chains';
 import { shareChainsFile } from '../src/features/progressions/exportChains';
 import { usePaged, ShowMore } from '../src/shared/components/paging';
-import { ActionButton, Body, Chip, EmptyState, FooterAction, IconButton, ListGroup, ListRow, PageHeading, Screen, SectionTitle, Sheet } from '../src/shared/components/ui';
+import { ActionButton, Body, Chip, EmptyState, FooterAction, IconButton, ListGroup, ListRow, PageHeading, Screen, SectionTitle, Sheet, SkeletonList } from '../src/shared/components/ui';
 import { HelpTopicButton } from '../src/shared/components/Help';
 import { LIST_COMPRESSED_KEY } from '../src/shared/settings/preferences';
 import { useBooleanPreference } from '../src/shared/settings/useBooleanPreference';
@@ -68,7 +68,7 @@ export default function ProgressionsScreen() {
       {failed ? (
         <EmptyState icon="alert-circle-outline" title={t('common.loadError')} body={t('common.loadErrorBody')} action={<ActionButton icon="refresh" label={t('common.tryAgain')} onPress={load} />} />
       ) : !chains ? (
-        <ActivityIndicator color={palette.accentStrong} />
+        <SkeletonList rows={4} />
       ) : chains.length === 0 ? (
         <EmptyState
           icon="git-commit-outline"

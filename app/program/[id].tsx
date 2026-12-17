@@ -1,13 +1,13 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from "react-native";
+import { Alert, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../src/shared/components/Text";
 import { useStartGuard } from "../../src/features/session/useStartGuard";
 import { getActiveWorkout } from "../../src/features/session/repository";
 import { prescriptionsFromTemplate } from "../../src/features/programs/templatePrescriptions";
 import { startPrescribedWorkout } from "../../src/features/programs/startUserSession";
 import { findProgram, ProgramExercise } from "../../src/features/programs/catalog";
-import { ActionButton, Body, Card, Heading, Icon, Label, PageHeading, Screen, SectionTitle } from "../../src/shared/components/ui";
+import { ActionButton, Body, Card, Heading, Icon, Label, PageHeading, Screen, SectionTitle, tapFeedback } from "../../src/shared/components/ui";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "../../src/shared/theme/ThemeProvider";
 import { useScaledStyles } from "../../src/shared/theme/useScaledStyles";
@@ -63,8 +63,8 @@ export default function ProgramRoute() {
             accessibilityRole="button"
             accessibilityState={{ expanded: opened.has(session.id) }}
             accessibilityLabel={t(opened.has(session.id) ? "userProgram.collapseDay" : "userProgram.expandDay", { name: session.name[language] })}
-            onPress={() => toggle(session.id)}
-            style={styles.sessionHead}
+            onPress={() => { tapFeedback("selection"); toggle(session.id); }}
+            style={({ pressed }) => [styles.sessionHead, pressed && { opacity: 0.7 }]}
           >
             <View style={styles.sessionTitle}><Label>{session.day[language]}</Label><Heading>{session.name[language]}</Heading></View>
             <Label>{t("templateProgram.exercises", { count: session.exercises.length })}</Label>
@@ -82,12 +82,13 @@ export default function ProgramRoute() {
             </Text>
           )}
           <ActionButton
+            icon="play"
             label={startingSession === session.id
               ? t("templateProgram.preparing")
               : t("templateProgram.start")}
+            disabled={startingSession !== null}
             onPress={() => void startSession(session.id, session.name[language], session.exercises)}
           />
-          {startingSession === session.id && <ActivityIndicator color={palette.accentStrong} />}
         </Card>
       ))}
       <Body style={styles.footnote}>{t("templateProgram.footnote")}</Body>

@@ -2,11 +2,12 @@ import { ShowMore, usePaged } from '../../../src/shared/components/paging';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import type { Exercise } from '../../../src/db/schema';
 import { getExerciseHistory, type ExerciseHistorySession } from '../../../src/features/analytics/repository';
 import { getExerciseById } from '../../../src/features/exercises/repository';
-import { Body, PageHeading, Screen, SectionTitle } from '../../../src/shared/components/ui';
+import { LoadError } from '../../../src/shared/components/LoadError';
+import { Body, PageHeading, Screen, SectionTitle, SkeletonCard, SkeletonList } from '../../../src/shared/components/ui';
 import { useTheme } from '../../../src/shared/theme/ThemeProvider';
 import { useScaledStyles } from '../../../src/shared/theme/useScaledStyles';
 import { HistoryRow } from '../../../src/features/exercises/HistoryRow';
@@ -20,20 +21,30 @@ export default function ExerciseHistoryRoute() {
   const { palette } = useTheme();
   const [exercise, setExercise] = useState<Exercise | null>(null);
   const [sessions, setSessions] = useState<ExerciseHistorySession[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
 
-  useFocusEffect(useCallback(() => {
+  const load = useCallback(() => {
     let mounted = true;
-    void Promise.all([getExerciseById(id), getExerciseHistory(id)]).then(([found, history]) => {
-      if (!mounted) return;
-      setExercise(found);
-      setSessions(history);
-    });
+    void Promise.all([getExerciseById(id), getExerciseHistory(id)]).then(
+      ([found, history]) => {
+        if (!mounted) return;
+        setExercise(found);
+        setSessions(history);
+        setLoadFailed(false);
+      },
+      () => {
+        if (mounted) setLoadFailed(true);
+      },
+    );
     return () => { mounted = false; };
-  }, [id]));
+  }, [id]);
+
+  useFocusEffect(load);
 
   // Long histories render in pages of 40 sessions.
   const page = usePaged(sessions ?? [], 40);
-  if (!sessions || !exercise) return <Screen><ActivityIndicator color={palette.accentStrong} /></Screen>;
+  if (loadFailed) return <Screen><LoadError onRetry={() => { setLoadFailed(false); load(); }} /></Screen>;
+  if (!sessions || !exercise) return <Screen><SkeletonCard lines={2} /><SkeletonList rows={5} /></Screen>;
 
   const months = new Map<string, ExerciseHistorySession[]>();
   for (const session of page.shown) {

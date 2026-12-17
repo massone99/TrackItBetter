@@ -3,7 +3,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSaveOnLeave } from '../src/shared/forms/useSaveOnLeave';
 import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import {
   disciplineOf,
   duplicateSession,
@@ -46,6 +46,8 @@ import {
   Screen,
   SectionTitle,
   Sheet,
+  SkeletonCard,
+  SkeletonList,
   Text,
   TextField,
   Toast,
@@ -206,7 +208,7 @@ export default function ProgramEditorScreen() {
     }
   };
 
-  if (!loaded) return <Screen><ActivityIndicator color={palette.accentStrong} /></Screen>;
+  if (!loaded) return <Screen><SkeletonCard lines={3} /><SkeletonList rows={3} /></Screen>;
 
   const metricById = new Map([...exerciseInfo].map(([exerciseId, info]) => [exerciseId, info.metric]));
   const programVolume = volumeOf(sessions, exerciseInfo, defaultRest);

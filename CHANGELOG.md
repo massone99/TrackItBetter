@@ -2,6 +2,11 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.88.5 - 2026-12-17
+
+- **Log Set hold-latch fix**: Holding down the Log Set / primary action button now fires at most once per physical touch and will not approve subsequent sets until you lift your finger (`ActionButton`, `PrimaryActionBar`).
+- **System-wide interaction & craft revamp (all 72 screens)**: Added reduced-motion-aware `Skeleton`/`SkeletonCard`/`SkeletonList` loading placeholders across all screens, global `AppErrorBoundary` with 1-tap reload, decoupled `Sheet` backdrop fade + spring rise, spring `StepperButton` & animated `MenuSwitchRow`, tab-switch selection haptics, full stack route registration, progressive `More tools` disclosure on `Today`, compact Start/Past bar on `Log`, and 3-tab `Overview | Analytics | Records` disclosure on `Progress` while preserving the "Chalk, steel, birch" identity.
+
 ## 0.88.4 - 2026-12-17
 
 - **Live VBT hand-gesture crash fix**: Fixed native Android crashes when starting or stopping live VBT via hand gestures (`VbtLiveCameraView.kt` no longer recycles bitmaps passed to async MediaPipe `detectAsync()`, serializes `PoseLandmarker.close()` on the analyzer executor during view teardown, dispatches live events safely on the main thread, and guards CameraX `Promise` settlement; `app/vbt/live.tsx` guards `startLive` re-entrancy and frame processing during save).

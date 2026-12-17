@@ -1,7 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import {
   DEFAULT_PHYSICAL_STATUS_CONFIG,
   type MobilityComparison,
@@ -34,6 +34,8 @@ import {
   PageHeading,
   Screen,
   SectionTitle,
+  SkeletonCard,
+  SkeletonList,
   Tag,
   Text,
 } from '../src/shared/components/ui';
@@ -162,7 +164,10 @@ export default function StatusScreen() {
       {failed ? (
         <LoadError onRetry={() => void loadData()} />
       ) : !analysis ? (
-        <ActivityIndicator color={palette.accent} />
+        <>
+          <SkeletonCard lines={3} />
+          <SkeletonList rows={3} />
+        </>
       ) : (
         <>
           <StaggerReveal delay={0}>

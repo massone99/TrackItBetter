@@ -4,9 +4,9 @@ import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { openExercisePage } from '../src/features/exercises/openExercise';
-import { ActionButton, Body, Card, Chip, Heading, IconButton, PageHeading, Screen, SegmentedControl, Stepper } from '../src/shared/components/ui';
+import { ActionButton, Body, Card, Chip, Heading, IconButton, PageHeading, Screen, SegmentedControl, SkeletonCard, SkeletonList, Stepper } from '../src/shared/components/ui';
 import { HelpTopicButton } from '../src/shared/components/Help';
 import { Text } from '../src/shared/components/Text';
 import { getTrainingStatsRows } from '../src/features/analytics/repository';
@@ -105,10 +105,19 @@ export default function StatsScreen() {
       {rpeOnly && <Stepper layout="row" label={t('trainingStats.threshold')} value={threshold} step={0.5} min={6} max={10} onChange={changeThreshold} />}
     </View>
 
-    {!stats ? <Card style={styles.loadingCard}>
-      {failed ? <><Heading>{t('trainingStats.error')}</Heading><ActionButton label={t('trainingStats.retry')} secondary onPress={() => { load(); }} /></>
-        : <><ActivityIndicator color={palette.accentStrong} /><Body>{t('trainingStats.loading')}</Body></>}
-    </Card> : !stats.period ? <Card><Body>{t('trainingStats.noData')}</Body></Card> : <>
+    {!stats ? (
+      failed ? (
+        <Card style={styles.loadingCard}>
+          <Heading>{t('trainingStats.error')}</Heading>
+          <ActionButton label={t('trainingStats.retry')} secondary onPress={() => { load(); }} />
+        </Card>
+      ) : (
+        <>
+          <SkeletonCard lines={3} />
+          <SkeletonList rows={4} />
+        </>
+      )
+    ) : !stats.period ? <Card><Body>{t('trainingStats.noData')}</Body></Card> : <>
       <Card>
         <View style={styles.navigator}>
           <IconButton icon="chevron-back" label={t('trainingStats.previous')} disabled={!stats.olderId} onPress={() => stats.olderId && setAnchor(stats.olderId)} />

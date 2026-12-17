@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useAppInsets } from "../../src/shared/layout/useAppInsets";
 import { Icon, IconName } from "../../src/shared/components/Icon";
 import { Text } from "../../src/shared/components/Text";
+import { tapFeedback } from "../../src/shared/components/ui";
 import { ActiveWorkoutBanner } from "../../src/features/session/ActiveWorkoutBanner";
 import { useInk } from "../../src/shared/theme/ink";
 import { useTheme } from "../../src/shared/theme/ThemeProvider";
@@ -34,6 +35,7 @@ export default function TabLayout() {
   return (
     <View style={{ flex: 1 }}>
       <Tabs
+        screenListeners={{ tabPress: () => { tapFeedback("selection"); } }}
         screenOptions={({ route }) => ({
           headerShown: false,
           tabBarActiveTintColor: palette.accentStrong,

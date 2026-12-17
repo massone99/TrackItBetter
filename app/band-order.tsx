@@ -1,13 +1,13 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { bandRanks } from '../src/domain/equipment';
 import { moveItem } from '../src/domain/userProgram';
 import { saveBandOrder } from '../src/features/equipment/repository';
 import { bandRange, useEquipment } from '../src/features/equipment/useEquipment';
 import { ReorderableList } from '../src/shared/components/ReorderableList';
-import { Body, Card, IconButton, PageHeading, Screen, Text } from '../src/shared/components/ui';
+import { Body, Card, IconButton, PageHeading, Screen, SkeletonList, Text } from '../src/shared/components/ui';
 import { RenameBandSheet } from '../src/features/equipment/RenameBandSheet';
 import { useTheme } from '../src/shared/theme/ThemeProvider';
 import { fonts } from '../src/shared/theme/typography';
@@ -23,7 +23,7 @@ export default function BandOrderScreen() {
   const [error, setError] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   useFocusEffect(useCallback(() => { void reload(); }, [reload]));
-  if (!catalog) return <Screen><ActivityIndicator color={palette.accentStrong} /></Screen>;
+  if (!catalog) return <Screen><SkeletonList rows={4} /></Screen>;
 
   const active = catalog.bandSets.filter((set) => !set.archived);
   const bands = new Map(active.flatMap((set) => set.bands.filter((band) => !band.archived).map((band) => [band.id, { ...band, setName: set.name }] as const)));

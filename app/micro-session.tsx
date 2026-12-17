@@ -5,7 +5,8 @@ import { StyleSheet, View } from 'react-native';
 import { ExercisePicker, type ExerciseChoice } from '../src/features/exercises/ExercisePicker';
 import { useStartGuard } from '../src/features/session/useStartGuard';
 import { listMicroSessionExercises, listRecentMicroSessionExerciseIds, pickRecent, startMicroSession } from '../src/features/session/microSession';
-import { ActionButton, Body, Chip, EmptyState, FooterAction, Label, PageHeading, Screen, tapFeedback } from '../src/shared/components/ui';
+import { ActionButton, Body, Chip, EmptyState, FooterAction, Label, PageHeading, Screen, SkeletonList, tapFeedback } from '../src/shared/components/ui';
+import { LoadError } from '../src/shared/components/LoadError';
 import { useTheme } from '../src/shared/theme/ThemeProvider';
 import { useScaledStyles } from '../src/shared/theme/useScaledStyles';
 
@@ -22,14 +23,23 @@ export default function MicroSessionScreen() {
   const { palette } = useTheme();
   const [picked, setPicked] = useState<Picked[]>([]);
   const [recent, setRecent] = useState<Exercise[]>([]);
+  const [loadingRecent, setLoadingRecent] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const { block, sheet } = useStartGuard();
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadRecent = useCallback(async () => {
-    const [all, recentIds] = await Promise.all([listMicroSessionExercises(''), listRecentMicroSessionExerciseIds(5)]);
-    setRecent(pickRecent(recentIds, all, 5));
+    setLoadFailed(false);
+    try {
+      const [all, recentIds] = await Promise.all([listMicroSessionExercises(''), listRecentMicroSessionExerciseIds(5)]);
+      setRecent(pickRecent(recentIds, all, 5));
+    } catch {
+      setLoadFailed(true);
+    } finally {
+      setLoadingRecent(false);
+    }
   }, []);
   useFocusEffect(useCallback(() => { void loadRecent(); }, [loadRecent]));
 
@@ -65,7 +75,7 @@ export default function MicroSessionScreen() {
     >
       {sheet}
       <PageHeading title={t('micro.title')} subtitle={t('micro.subtitle')} />
-      {error ? <Body style={{ color: palette.warning }}>{error}</Body> : null}
+      {error ? <Body accessibilityRole="alert" style={{ color: palette.warning }}>{error}</Body> : null}
       {picked.length === 0 ? (
         <EmptyState icon="flash-outline" title={t('micro.emptyTitle')} body={t('micro.pickFirst')} action={<ActionButton icon="add" label={t('workout.addExercise')} onPress={() => setPickerOpen(true)} />} />
       ) : (
@@ -76,7 +86,11 @@ export default function MicroSessionScreen() {
           </View>
         </View>
       )}
-      {recent.length > 0 ? (
+      {loadFailed ? (
+        <LoadError onRetry={() => { setLoadingRecent(true); void loadRecent(); }} />
+      ) : loadingRecent && recent.length === 0 ? (
+        <SkeletonList rows={2} />
+      ) : recent.length > 0 ? (
         <View style={styles.group}>
           <Label>{t('micro.recent')}</Label>
           <View style={styles.chips}>{recent.map((exercise) => <Chip key={exercise.id} label={exercise.name} selected={included.has(exercise.id)} onPress={() => toggle(exercise)} />)}</View>

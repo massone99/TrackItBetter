@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { listExercises } from '../../src/features/exercises/repository';
 import {
   cancelVbtJob,
@@ -31,6 +31,7 @@ import {
   PageHeading,
   Screen,
   SectionTitle,
+  SkeletonList,
   Tag,
 } from '../../src/shared/components/ui';
 import { LIST_COMPRESSED_KEY } from '../../src/shared/settings/preferences';
@@ -193,7 +194,7 @@ export default function VbtHubScreen() {
       </View>
 
       {sessions === null ? (
-        <ActivityIndicator color={palette.accentStrong} />
+        <SkeletonList rows={4} />
       ) : sessions.length === 0 ? (
         <EmptyState
           icon="speedometer-outline"

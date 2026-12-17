@@ -1,11 +1,11 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../../src/shared/components/Text';
 import { formatNextStepScheme, type NextStepSuggestion, type ProgressionTarget } from '../../src/domain/progression';
 import { getProgressionChain } from '../../src/features/progressions/repository';
-import { Body, Card, Heading, IconButton, Label, PageHeading, Screen, Icon } from '../../src/shared/components/ui';
+import { Body, Card, Heading, IconButton, Label, PageHeading, Screen, SkeletonCard, SkeletonList, Icon } from '../../src/shared/components/ui';
 import { useTheme } from '../../src/shared/theme/ThemeProvider';
 import { useScaledStyles } from '../../src/shared/theme/useScaledStyles';
 import { radii } from '../../src/shared/theme/tokens';
@@ -29,7 +29,7 @@ export default function SkillScreen() {
     return () => { current = false; };
   }, [chainId]);
 
-  if (loading) return <Screen><ActivityIndicator color={palette.accentStrong} /></Screen>;
+  if (loading) return <Screen><SkeletonCard lines={3} /><SkeletonList rows={3} /></Screen>;
   if (!chain) return <Screen><PageHeading title={t('progression.title')} subtitle={t('progression.missing')} /></Screen>;
 
   const targetText = (target: ProgressionTarget | null) => {

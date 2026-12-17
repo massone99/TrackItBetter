@@ -1,7 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { getPerformanceLabSnapshot, type PerformanceLabSnapshot } from '../src/features/analytics/performanceLab';
 import { openExercisePage } from '../src/features/exercises/openExercise';
 import { MOVEMENT_GROUPS } from '../src/features/exercises/movementCatalog';
@@ -25,6 +25,8 @@ import {
   SectionTitle,
   SegmentedControl,
   Sheet,
+  SkeletonCard,
+  SkeletonList,
   Text,
 } from '../src/shared/components/ui';
 import { LIST_COMPRESSED_KEY } from '../src/shared/settings/preferences';
@@ -174,7 +176,10 @@ export default function PerformanceLabScreen() {
       {failed ? (
         <LoadError onRetry={load} />
       ) : !snapshot ? (
-        <ActivityIndicator color={palette.accent} />
+        <>
+          <SkeletonCard lines={3} />
+          <SkeletonList rows={3} />
+        </>
       ) : snapshot.totalCompletedSets === 0 ? (
         <EmptyState icon="pulse-outline" title={t('perfLab.emptyTitle')} body={t('perfLab.emptyBody')} />
       ) : (

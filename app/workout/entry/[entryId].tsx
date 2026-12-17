@@ -2,7 +2,7 @@ import { ExerciseInolStrip } from '../../../src/features/session/ExerciseInolStr
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { getExerciseHistory, getSessionRecords, type ExerciseHistorySession } from '../../../src/features/analytics/repository';
 import type { SetRecord, VolumeRecord } from '../../../src/features/analytics/records';
 import { formatRecordValue } from '../../../src/features/analytics/recordLabels';
@@ -16,7 +16,7 @@ import { totalProgress } from '../../../src/domain/totalGoal';
 import { sessionStats, type SessionStats } from '../../../src/domain/lastTime';
 import { formatRpe } from '../../../src/domain/rpe';
 import { groupSets } from '../../../src/domain/setPairs';
-import { ActionButton, Body, FooterAction, Icon, IconButton, Label, Numeral, Screen, SectionTitle, Text, Title } from '../../../src/shared/components/ui';
+import { ActionButton, Body, FooterAction, Icon, IconButton, Label, Numeral, Screen, SectionTitle, SkeletonCard, SkeletonList, Text, Title } from '../../../src/shared/components/ui';
 import { LoadError } from '../../../src/shared/components/LoadError';
 import { useTheme } from '../../../src/shared/theme/ThemeProvider';
 import { fonts } from '../../../src/shared/theme/typography';
@@ -60,7 +60,7 @@ export default function WorkoutEntryScreen() {
   }, [entryId, workoutId, fromExercise, attempt, focused]);
 
   const back = () => (router.canGoBack() ? router.back() : router.replace({ pathname: '/workout/recap/[id]', params: { id: workoutId } }));
-  if (loading) return <Screen><ActivityIndicator color={palette.accentStrong} /></Screen>;
+  if (loading) return <Screen><SkeletonCard lines={3} /><SkeletonList rows={4} /></Screen>;
   if (loadFailed) return <Screen><LoadError onRetry={() => { setLoadFailed(false); setLoading(true); setAttempt((count) => count + 1); }} /></Screen>;
   const exercise = workout?.exercises.find((item) => item.entryId === entryId);
   if (!workout || !exercise) return <Screen><Title>{t('history.unavailable')}</Title><ActionButton label={t('common.back')} onPress={back} /></Screen>;

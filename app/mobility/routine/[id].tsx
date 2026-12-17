@@ -1,7 +1,7 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { DEFAULT_PREP_SEC, estimateRoutineSeconds, type MobilityStep } from '../../../src/domain/mobilityPlan';
 import { moveItem } from '../../../src/domain/userProgram';
 import { ExercisePicker } from '../../../src/features/exercises/ExercisePicker';
@@ -21,6 +21,8 @@ import {
   SectionTitle,
   SegmentedControl,
   Sheet,
+  SkeletonCard,
+  SkeletonList,
   Stepper,
   SwitchRow,
   Text,
@@ -201,7 +203,7 @@ export default function RoutineBuilderScreen() {
   const inRoutine = useMemo(() => new Set(steps.map((step) => step.exerciseId)), [steps]);
   const suggestions = recent.filter((step) => !inRoutine.has(step.exerciseId) && exerciseInfo.has(step.exerciseId)).slice(0, 4);
 
-  if (!loaded) return <Screen><ActivityIndicator color={palette.accentStrong} /></Screen>;
+  if (!loaded) return <Screen><SkeletonCard lines={3} /><SkeletonList rows={4} /></Screen>;
 
   const minutes = Math.max(1, Math.round(estimateRoutineSeconds({ transitionSec, prepSec, steps }) / 60));
   return (

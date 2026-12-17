@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
 import {
   cleanOrphanVbtStorage,
   deleteVbtSession,
@@ -28,6 +28,7 @@ import {
   ListRow,
   MenuList,
   MenuRow,
+  SkeletonList,
   PageHeading,
   Screen,
   Sheet,
@@ -242,7 +243,7 @@ export default function VbtVideosScreen() {
       </View>
 
       {items === null ? (
-        <ActivityIndicator color={palette.accentStrong} />
+        <SkeletonList rows={4} />
       ) : filtered.length === 0 ? (
         <EmptyState
           icon="film-outline"
