@@ -49,6 +49,7 @@ import {
   TextField,
   Toast,
 } from '../../src/shared/components/ui';
+import { HelpTopicButton } from '../../src/shared/components/Help';
 import { LIST_COMPRESSED_KEY } from '../../src/shared/settings/preferences';
 import { useBooleanPreference } from '../../src/shared/settings/useBooleanPreference';
 import { MIN_TOUCH_TARGET } from '../../src/shared/theme/tokens';
@@ -373,8 +374,10 @@ export default function VbtSettingsScreen() {
             ))}
           </View>
 
-          <Label>{t('vbt.repRulesTitle')}</Label>
-          <Body>{t('vbt.repRulesBody')}</Body>
+          <View style={styles.helpRow}>
+            <Label>{t('vbt.repRulesTitle')}</Label>
+            <HelpTopicButton title={t('vbt.repRulesTitle')} sections={[{ body: t('vbt.repRulesBody') }]} />
+          </View>
           <View style={styles.chipWrap}>
             {([75, 85, 90, 95] as const).map((pct) => (
               <Chip
@@ -463,6 +466,7 @@ const baseStyles = StyleSheet.create({
   cardGap: { gap: 12 },
   searchField: { minHeight: MIN_TOUCH_TARGET },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  helpRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   numGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   numCell: { flexGrow: 1, flexShrink: 1, flexBasis: 140 },
 });

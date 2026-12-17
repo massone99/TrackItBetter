@@ -167,8 +167,36 @@ const baseStyles = StyleSheet.create({
   colon: { fontFamily: fonts.display, fontSize: 26 },
   durationInputs: { flexDirection: 'row', gap: 12 },
   durationInput: { flex: 1 },
-  durationAdjust: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 20 },
-  durationValue: { fontFamily: fonts.display, fontSize: 44, lineHeight: 50, minWidth: 120, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  durationHeroCard: {
+    borderWidth: 1,
+    borderRadius: radii.control,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.md,
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  durationAdjust: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.md },
+  durationValue: { fontFamily: fonts.display, fontSize: 46, lineHeight: 52, minWidth: 130, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  durationHint: { fontFamily: fonts.medium, fontSize: 12, textAlign: 'center' },
+  deltaRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: spacing.sm, width: '100%' },
+  deltaBtn: {
+    minWidth: 56,
+    minHeight: 48,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radii.control,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexGrow: 1,
+    flexBasis: 64,
+  },
+  deltaText: { fontFamily: fonts.mono, fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  wheelsCard: {
+    borderWidth: 1,
+    borderRadius: radii.control,
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.sm,
+  },
   durationField: { gap: spacing.sm },
   inlinePresets: { paddingBottom: 0 },
   compactDurationWrapper: { flex: 1, minWidth: 64, alignItems: 'center', justifyContent: 'center' },
@@ -181,12 +209,13 @@ const baseStyles = StyleSheet.create({
  * Edit an exact duration in minutes and seconds. The draft is applied only on Save;
  * opening or cancelling never writes a value. Existing row presets remain one-tap shortcuts.
  */
-export function DurationField({ label, value, min = 0, max = 600, step = 5, presets, format, compact = false, flat = false, disabled = false, onChange }: {
+export function DurationField({ label, value, min = 0, max = 600, step = 5, quickDeltas, presets, format, compact = false, flat = false, disabled = false, onChange }: {
   label: string;
   value: number;
   min?: number;
   max?: number;
   step?: number;
+  quickDeltas?: readonly number[];
   presets?: number[];
   format: (seconds: number) => string;
   compact?: boolean;
@@ -205,6 +234,7 @@ export function DurationField({ label, value, min = 0, max = 600, step = 5, pres
   const clamp = (next: number) => Math.min(upperBound, Math.max(min, Math.round(next)));
   const setDraft = (next: number) => setDraftState(clamp(next));
   const updateDraft = (updater: (current: number) => number) => setDraftState((current) => clamp(updater(current)));
+  const deltas = quickDeltas ?? (step >= 15 ? [-30, -15, 15, 30] : [-15, -5, 5, 15]);
   // Minutes follow the range, but a hold of an hour or more never needs a longer drum than the value itself.
   const minuteItems = useMemo(() => {
     const top = Math.min(Math.floor(upperBound / 60), Math.max(30, Math.floor(value / 60)));
@@ -233,14 +263,43 @@ export function DurationField({ label, value, min = 0, max = 600, step = 5, pres
         </View>
       ) : null}
       {open ? <Sheet visible onClose={() => setOpen(false)} title={label}>
-        <View style={styles.durationAdjust}>
-          <IconButton icon="remove" label={t('durationPicker.decrease')} disabled={draft <= min} onPress={() => setDraft(draft - step)} />
-          {/* Tap the time to type it: seconds ("75") or minutes and seconds ("1:15"). */}
-          <NumberEdit value={draft} display={formatClock(draft)} label={`${label} · ${t('durationPicker.typeHint')}`} clock onCommit={setDraft} style={[styles.durationValue, { color: palette.text }]} />
-          <IconButton icon="add" label={t('durationPicker.increase')} disabled={draft >= upperBound} onPress={() => setDraft(draft + step)} />
+        <View style={[styles.durationHeroCard, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}>
+          <View style={styles.durationAdjust}>
+            <IconButton icon="remove" label={t('durationPicker.decrease')} disabled={draft <= min} onPress={() => { tapFeedback(); setDraft(draft - step); }} />
+            {/* Tap the time to type it: seconds ("75") or minutes and seconds ("1:15"). */}
+            <NumberEdit value={draft} display={formatClock(draft)} label={`${label} · ${t('durationPicker.typeHint')}`} clock onCommit={setDraft} style={[styles.durationValue, { color: palette.text }]} />
+            <IconButton icon="add" label={t('durationPicker.increase')} disabled={draft >= upperBound} onPress={() => { tapFeedback(); setDraft(draft + step); }} />
+          </View>
+          <Text style={[styles.durationHint, { color: palette.textMuted }]}>{t('durationPicker.typeHint')}</Text>
+          <View style={styles.deltaRow}>
+            {deltas.map((delta) => {
+              const target = clamp(draft + delta);
+              const atLimit = target === draft;
+              const sign = delta > 0 ? `+${delta}s` : `−${Math.abs(delta)}s`;
+              return (
+                <Pressable
+                  key={delta}
+                  accessibilityRole="button"
+                  accessibilityLabel={sign}
+                  disabled={atLimit}
+                  onPress={() => { tapFeedback(); setDraft(target); }}
+                  style={({ pressed }) => [
+                    styles.deltaBtn,
+                    {
+                      backgroundColor: palette.surface,
+                      borderColor: delta > 0 ? palette.accent : palette.border,
+                      opacity: atLimit ? 0.35 : pressed ? 0.72 : 1,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.deltaText, { color: delta > 0 ? palette.accentStrong : palette.text }]}>{sign}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
-        {presets?.length ? <View style={styles.presets}>{presets.filter((preset) => preset >= min && preset <= upperBound).map((preset) => <View key={preset} style={[styles.presetCell, largeText && styles.presetCellLarge]}><Chip label={formatClock(preset)} selected={value === preset} onPress={() => choose(preset)} /></View>)}</View> : null}
-        <View style={styles.wheels}>
+        {presets?.length ? <View style={styles.presets}>{presets.filter((preset) => preset >= min && preset <= upperBound).map((preset) => <View key={preset} style={[styles.presetCell, largeText && styles.presetCellLarge]}><Chip label={format(preset)} selected={draft === preset} onPress={() => choose(preset)} /></View>)}</View> : null}
+        <View style={[styles.wheels, styles.wheelsCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
           <Wheel label={t('picker.minutes')} items={minuteItems} value={Math.floor(draft / 60)} width={96} onChange={(minute) => updateDraft((current) => minute * 60 + (current % 60))} />
           <Text style={[styles.colon, { color: palette.textMuted }]}>:</Text>
           <Wheel label={t('picker.seconds')} items={secondItems} value={draft % 60} width={96} onChange={(second) => updateDraft((current) => Math.floor(current / 60) * 60 + second)} />
@@ -252,7 +311,7 @@ export function DurationField({ label, value, min = 0, max = 600, step = 5, pres
   );
 }
 
-/** Shared hold editor for targets and measured sets; precision is one second, with quick presets. */
+/** Shared hold editor for targets and measured sets; precision is one second, with fast deltas and quick presets. */
 export function HoldDurationField({ min = 0, max = Number.MAX_SAFE_INTEGER, ...props }: {
   label: string;
   value: number;
@@ -263,5 +322,5 @@ export function HoldDurationField({ min = 0, max = Number.MAX_SAFE_INTEGER, ...p
   min?: number;
   max?: number;
 }) {
-  return <DurationField {...props} min={min} max={max} step={5} presets={[10, 15, 20, 30, 45, 60, 90, 120]} format={formatClock} />;
+  return <DurationField {...props} min={min} max={max} step={5} quickDeltas={[-10, -1, 1, 10]} presets={[10, 15, 20, 30, 45, 60, 90, 120]} format={formatClock} />;
 }

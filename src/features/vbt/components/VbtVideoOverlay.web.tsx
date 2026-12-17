@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 import {
   MP,
+  normalizeVbtRawTrackTimestamps,
   resolveTrackedPointOnFrame,
   type TimeSeriesSample,
   type TrackedPointSource,
@@ -111,9 +112,13 @@ export function VbtVideoOverlay({
   const [showTarget, setShowTarget] = useState(true);
   const [containerW, setContainerW] = useState(Math.min(maxWidth, 320));
 
+  const normalizedTrack = useMemo(
+    () => (rawTrack ? normalizeVbtRawTrackTimestamps(rawTrack) : null),
+    [rawTrack],
+  );
   const displayTimeMs = playing ? playTimeMs : currentTimeMs;
-  const frames = useMemo(() => rawTrack?.frames ?? [], [rawTrack]);
-  const durationMs = rawTrack?.durationMs ?? (frames.at(-1)?.timestampMs ?? 1);
+  const frames = useMemo(() => normalizedTrack?.frames ?? [], [normalizedTrack]);
+  const durationMs = normalizedTrack?.durationMs ?? (frames.at(-1)?.timestampMs ?? 1);
   const frameIndex = useMemo(() => findFrameIndexAtTime(frames, displayTimeMs), [frames, displayTimeMs]);
   const frame = frames[frameIndex] ?? null;
   const activeRep = useMemo(() => findActiveRep(reps, displayTimeMs) ?? reps[0] ?? null, [reps, displayTimeMs]);

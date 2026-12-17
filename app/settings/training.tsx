@@ -7,7 +7,8 @@ import { StyleSheet, View } from "react-native";
 import { spacing } from "../../src/shared/theme/tokens";
 import { useScaledStyles } from "../../src/shared/theme/useScaledStyles";
 import { useTranslation } from "react-i18next";
-import { Body, Card, ListGroup, PageHeading, Screen, SectionTitle, SegmentedControl, SwitchRow } from "../../src/shared/components/ui";
+import { Card, ListGroup, PageHeading, Screen, SectionTitle, SegmentedControl, SwitchRow } from "../../src/shared/components/ui";
+import { HelpTopicButton } from "../../src/shared/components/Help";
 import { DurationField } from "../../src/shared/components/DateTimePickers";
 import {
   NarrationAudioEditor,
@@ -50,11 +51,10 @@ export default function TrainingSettingsScreen() {
   return (
     <Screen>
       <PageHeading title={t("simple.workoutDefaults")} />
-      <SectionTitle title={t("profile.restTitle")} />
+      <SectionTitle title={t("profile.restTitle")} action={<HelpTopicButton title={t("profile.restTitle")} sections={[{ body: t("profile.restHint") }]} />} />
       <Card>
         <DurationField label={t("logger.restWorking")} value={rest.working} max={600} presets={[30, 60, 90, 120, 180]} format={(seconds) => t("userProgram.secondsValue", { value: seconds })} onChange={(value) => changeRest("working", value)} />
         <DurationField label={t("logger.restWarmup")} value={rest.warmup} max={600} presets={[30, 60, 90, 120, 180]} format={(seconds) => t("userProgram.secondsValue", { value: seconds })} onChange={(value) => changeRest("warmup", value)} />
-        <Body>{t("profile.restHint")}</Body>
       </Card>
       <ListGroup>
         <SwitchRow icon="options-outline" title={t("profile.ratings")} value={ratings} onChange={setRatings} />
@@ -66,35 +66,30 @@ export default function TrainingSettingsScreen() {
           onChange={(next) => { setRpePrompt(next); writePreference(RPE_PROMPT_KEY, String(next)); }}
         />
       </ListGroup>
-      <SectionTitle title={t("rmTable.title")} />
+      <SectionTitle title={t("rmTable.title")} action={<HelpTopicButton title={t("rmTable.title")} sections={[{ label: t("rmTable.a"), body: t("rmTable.medium") }, { label: t("rmTable.b"), body: t("rmTable.low") }, { body: t("rmTable.scope") }]} />} />
       <Card>
         <SegmentedControl
           value={rmTable}
           onChange={(next) => { saveRmTable(next); bumpFinishedVersion(); setTable(next); }}
           options={[{ value: "A", label: t("rmTable.a") }, { value: "B", label: t("rmTable.b") }]}
         />
-        <Body>{t(rmTable === "A" ? "rmTable.medium" : "rmTable.low")}</Body>
-        <Body>{t("rmTable.scope")}</Body>
       </Card>
-      <SectionTitle title={t("compare.profileTitle")} />
+      <SectionTitle title={t("compare.profileTitle")} action={<HelpTopicButton title={t("compare.profileTitle")} sections={[{ body: t("compare.profileHint") }]} />} />
       <Card>
         <SegmentedControl
           value={compareMode}
           onChange={(next) => { setCompareMode(next); writePreference(COMPARE_MODE_KEY, next); }}
           options={[{ value: "session", label: t("compare.modeSession") }, { value: "any", label: t("compare.modeAny") }]}
         />
-        <Body>{t("compare.profileHint")}</Body>
       </Card>
       <View style={styles.narration}>
-        <SectionTitle title={t("narration.title")} />
+        <SectionTitle title={t("narration.title")} action={<HelpTopicButton title={t("narration.title")} sections={[{ label: t("narration.firstSetPrep"), body: t("narration.firstSetPrepHint") }, { label: t("narration.prep"), body: t("narration.prepHint") }]} />} />
         <Card style={styles.timing}>
           <View style={styles.preparation}>
             <DurationField label={t("narration.firstSetPrep")} value={narration.firstPrepSec} min={0} max={MAX_NARRATION_FIRST_PREP_SEC} step={1} presets={[0, 5, 10, 15, 20]} format={(seconds) => seconds === 0 ? t("narration.prepOff") : t("userProgram.secondsValue", { value: seconds })} onChange={(value) => updateNarration({ firstPrepSec: value })} />
-            <Body>{t("narration.firstSetPrepHint")}</Body>
           </View>
           <View style={styles.preparation}>
             <DurationField label={t("narration.prep")} value={narration.prepSec} min={0} max={MAX_NARRATION_PREP_SEC} step={1} presets={[0, 3, 5, 10]} format={(seconds) => seconds === 0 ? t("narration.prepOff") : t("userProgram.secondsValue", { value: seconds })} onChange={(value) => updateNarration({ prepSec: value })} />
-            <Body>{t("narration.prepHint")}</Body>
           </View>
         </Card>
         <NarrationSectionToggle

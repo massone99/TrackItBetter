@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../src/shared/components/Text';
 import { getGoalSnapshot, saveWeeklyTarget, type GoalSnapshot } from '../src/features/goals/repository';
 import { ActionButton, Body, Card, Heading, PageHeading, ProgressMeter, Screen, SectionTitle, Icon } from '../src/shared/components/ui';
+import { HelpTopicButton } from '../src/shared/components/Help';
 import { useTheme } from '../src/shared/theme/ThemeProvider';
 import { useScaledStyles } from '../src/shared/theme/useScaledStyles';
 import { fonts } from '../src/shared/theme/typography';
@@ -96,8 +97,7 @@ export default function GoalsScreen() {
         </Card>
 
         <Card>
-          <SectionTitle title={t('goals.heatmap')} />
-          <Body>{t('goals.heatmapHelp')}</Body>
+          <SectionTitle title={t('goals.heatmap')} action={<HelpTopicButton title={t('goals.heatmap')} sections={[{ body: t('goals.heatmapHelp') }]} />} />
           <View style={styles.heatmapRows} accessibilityRole="image" accessibilityLabel={t('goals.heatmap')}>
             <View style={styles.weekdayLabels}>{weekdays.map((day, index) => <Text key={`${day}-${index}`} style={[styles.weekday, { color: palette.textMuted }]}>{day}</Text>)}</View>
             <View style={styles.heatmap}>

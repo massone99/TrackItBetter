@@ -181,7 +181,12 @@ export function isLandmarkUsable(lm: NormalizedLandmark | undefined): lm is Norm
   );
 }
 
-/** Weighted midpoint between left and right landmarks; uses the usable side when one side is occluded. */
+/**
+ * Confidence-weighted midpoint between left and right landmarks.
+ * Side-view aware: when one side is occluded or significantly less visible (profile view),
+ * locks cleanly to the nearer high-confidence side without penalizing its confidence into
+ * false `low_landmark_confidence` / `uncertain` flags.
+ */
 export function bilateralPoint(
   landmarks: readonly NormalizedLandmark[],
   leftIdx: number,
@@ -194,15 +199,24 @@ export function bilateralPoint(
   if (lOk && rOk) {
     const wl = landmarkScore(left);
     const wr = landmarkScore(right);
-    const total = wl + wr || 1;
+    // In profile/side view the near side is sharply visible while the far side is noisy/occluded.
+    if (wl - wr >= 0.3 || (wl >= 0.7 && wr < 0.55)) {
+      return { x: left.x, y: left.y, confidence: wl };
+    }
+    if (wr - wl >= 0.3 || (wr >= 0.7 && wl < 0.55)) {
+      return { x: right.x, y: right.y, confidence: wr };
+    }
+    const wl2 = wl * wl;
+    const wr2 = wr * wr;
+    const total = wl2 + wr2 || 1;
     return {
-      x: (left.x * wl + right.x * wr) / total,
-      y: (left.y * wl + right.y * wr) / total,
+      x: (left.x * wl2 + right.x * wr2) / total,
+      y: (left.y * wl2 + right.y * wr2) / total,
       confidence: (wl + wr) / 2,
     };
   }
-  if (lOk) return { x: left.x, y: left.y, confidence: landmarkScore(left) * 0.85 };
-  if (rOk) return { x: right.x, y: right.y, confidence: landmarkScore(right) * 0.85 };
+  if (lOk) return { x: left.x, y: left.y, confidence: Math.min(1, landmarkScore(left) * 0.95) };
+  if (rOk) return { x: right.x, y: right.y, confidence: Math.min(1, landmarkScore(right) * 0.95) };
   return null;
 }
 

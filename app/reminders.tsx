@@ -11,6 +11,7 @@ import {
   saveReminderSettings,
 } from "../src/features/reminders/notifications";
 import { ActionButton, Body, Card, Heading, Label, PageHeading, Screen } from "../src/shared/components/ui";
+import { HelpTopicButton } from "../src/shared/components/Help";
 import { TimeField } from "../src/shared/components/DateTimePickers";
 import { useTheme } from "../src/shared/theme/ThemeProvider";
 import { useScaledStyles } from "../src/shared/theme/useScaledStyles";
@@ -103,7 +104,7 @@ export default function RemindersScreen() {
 
   return (
     <Screen>
-      <PageHeading title={t("reminders.title")} subtitle={t("reminders.subtitle")} />
+      <PageHeading title={t("reminders.title")} subtitle={t("reminders.subtitle")} action={<HelpTopicButton title={t("reminders.title")} sections={[{ body: t("reminders.scheduleHint") }]} />} />
       <Card>
         <View style={styles.statusRow}>
           <View style={styles.statusText}>
@@ -138,7 +139,6 @@ export default function RemindersScreen() {
             );
           })}
         </View>
-        <Body>{t("reminders.scheduleHint")}</Body>
       </Card>
 
       {error ? <Body style={{ color: palette.warning }}>{error}</Body> : null}

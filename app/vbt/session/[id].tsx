@@ -97,8 +97,11 @@ function buildSessionCalib(s: VbtSessionDetail, track: VbtRawTrack): Calibration
   return { mode: 'none', frameWidth: track.width, frameHeight: track.height };
 }
 
-function getManualBoundaries(s: VbtSessionDetail): ManualRepBoundary[] | undefined {
+function getManualBoundaries(s: VbtSessionDetail, track?: VbtRawTrack | null): ManualRepBoundary[] | undefined {
   if (!s.reps.some((r) => r.manualEdited)) return undefined;
+  const maxAllowed = (track?.durationMs ?? s.durationMs) + 5000;
+  // Guard against legacy live sessions whose rep timestamps used raw monotonic uptime.
+  if (s.reps.some((r) => r.startMs > maxAllowed)) return undefined;
   return s.reps.map((r) => ({
     repIndex: r.repIndex,
     concentricStartMs: r.concentricStartMs,

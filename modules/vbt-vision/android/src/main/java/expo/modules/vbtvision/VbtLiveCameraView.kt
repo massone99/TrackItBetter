@@ -9,8 +9,19 @@ import android.view.ViewGroup
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
+import androidx.camera.core.MirrorMode
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.video.FallbackStrategy
+import androidx.camera.video.FileOutputOptions
+import androidx.camera.video.Quality
+import androidx.camera.video.QualitySelector
+import androidx.camera.video.Recorder
+import androidx.camera.video.Recording
+import androidx.camera.video.VideoCapture
+import androidx.camera.video.VideoRecordEvent
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
@@ -25,6 +36,7 @@ import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
 import java.io.File
 import java.io.FileInputStream
+import java.lang.ref.WeakReference
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.util.concurrent.Executors
@@ -34,8 +46,15 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Native CameraX + MediaPipe PoseLandmarker LIVE_STREAM view for causal real-time VBT.
  * Uses TextureView (COMPATIBLE mode) + explicit React Native layout passes so CameraX
  * composites cleanly under Skia overlays without rendering a 0x0 black surface.
+ * Also binds VideoCapture<Recorder> so live sessions save the original playable MP4
+ * directly to app-private storage (save-first).
  */
 class VbtLiveCameraView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
+  companion object {
+    @Volatile
+    var currentInstance: WeakReference<VbtLiveCameraView>? = null
+  }
+
   private val onLiveFrame by EventDispatcher()
   private val onLiveError by EventDispatcher()
 
@@ -48,6 +67,12 @@ class VbtLiveCameraView(context: Context, appContext: AppContext) : ExpoView(con
 
   private val executor = Executors.newSingleThreadExecutor()
   private var cameraProvider: ProcessCameraProvider? = null
+  private var videoCapture: VideoCapture<Recorder>? = null
+  private var activeRecording: Recording? = null
+  private var recordingOutputFile: File? = null
+  @Volatile private var recordingStartMs: Long = -1L
+  private var pendingStopCallback: ((Map<String, Any?>) -> Unit)? = null
+  private var lastFinalizedResult: Map<String, Any?>? = null
   @Volatile private var landmarker: PoseLandmarker? = null
   private val loadingLandmarker = AtomicBoolean(false)
   private var loadedModelUri: String? = null
@@ -78,6 +103,7 @@ class VbtLiveCameraView(context: Context, appContext: AppContext) : ExpoView(con
 
   init {
     addView(previewView)
+    currentInstance = WeakReference(this)
   }
 
   /**
@@ -107,6 +133,7 @@ class VbtLiveCameraView(context: Context, appContext: AppContext) : ExpoView(con
 
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
+    currentInstance = WeakReference(this)
     if (active) {
       startCameraIfReady()
     }
@@ -131,13 +158,26 @@ class VbtLiveCameraView(context: Context, appContext: AppContext) : ExpoView(con
       try {
         val provider = providerFuture.get()
         cameraProvider = provider
+        // Finalize any in-flight recording cleanly before rebinding (e.g. camera flip).
+        try {
+          activeRecording?.stop()
+        } catch (_: Throwable) {
+        }
         provider.unbindAll()
 
-        val preview = Preview.Builder().build().also {
-          it.surfaceProvider = previewView.surfaceProvider
-        }
+        val aspect16x9 = ResolutionSelector.Builder()
+          .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
+          .build()
+
+        val preview = Preview.Builder()
+          .setResolutionSelector(aspect16x9)
+          .build()
+          .also {
+            it.surfaceProvider = previewView.surfaceProvider
+          }
 
         val analysis = ImageAnalysis.Builder()
+          .setResolutionSelector(aspect16x9)
           .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
           .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
           .build()
@@ -146,18 +186,241 @@ class VbtLiveCameraView(context: Context, appContext: AppContext) : ExpoView(con
           processFrame(imageProxy)
         }
 
+        val recorder = Recorder.Builder()
+          .setQualitySelector(
+            QualitySelector.fromOrderedList(
+              listOf(Quality.HD, Quality.SD, Quality.LOWEST),
+              FallbackStrategy.lowerQualityOrHigherThan(Quality.SD),
+            )
+          )
+          .build()
+        val capture = VideoCapture.Builder(recorder)
+          .setMirrorMode(MirrorMode.MIRROR_MODE_ON_FRONT_ONLY)
+          .build()
+
         val selector = if (facingFront) {
           CameraSelector.DEFAULT_FRONT_CAMERA
         } else {
           CameraSelector.DEFAULT_BACK_CAMERA
         }
 
-        provider.bindToLifecycle(lifecycleOwner, selector, preview, analysis)
+        try {
+          provider.bindToLifecycle(lifecycleOwner, selector, preview, analysis, capture)
+          videoCapture = capture
+        } catch (_: IllegalArgumentException) {
+          // Some low-tier camera hardware supports only 2 simultaneous streams; keep live tracking working.
+          provider.unbindAll()
+          provider.bindToLifecycle(lifecycleOwner, selector, preview, analysis)
+          videoCapture = null
+        }
+
         scheduleRelayout()
       } catch (t: Throwable) {
         emitError(t.message ?: "Failed to start CameraX preview.")
       }
     }, ContextCompat.getMainExecutor(context))
+  }
+
+  /**
+   * Starts recording the live camera feed directly to `outputUriOrPath` (save-first).
+   * Resolves once CameraX emits VideoRecordEvent.Start (with the exact monotonic start timestamp)
+   * or falls back safely if VideoCapture is unavailable on this device.
+   */
+  fun startVideoRecording(outputUriOrPath: String, callback: (Map<String, Any?>) -> Unit) {
+    post {
+      val fallbackTs = SystemClock.elapsedRealtime().toDouble()
+      if (activeRecording != null) {
+        callback(
+          mapOf(
+            "started" to true,
+            "uri" to recordingOutputFile?.let { Uri.fromFile(it).toString() },
+            "recordingStartMs" to if (recordingStartMs > 0) recordingStartMs.toDouble() else fallbackTs,
+          )
+        )
+        return@post
+      }
+
+      val capture = videoCapture
+      if (capture == null) {
+        callback(
+          mapOf(
+            "started" to false,
+            "uri" to null,
+            "recordingStartMs" to fallbackTs,
+            "reason" to "video_capture_unavailable",
+          )
+        )
+        return@post
+      }
+
+      try {
+        val path = if (outputUriOrPath.startsWith("file://")) {
+          Uri.parse(outputUriOrPath).path ?: outputUriOrPath
+        } else {
+          outputUriOrPath
+        }
+        val outFile = File(path)
+        outFile.parentFile?.mkdirs()
+
+        lastFinalizedResult = null
+        recordingOutputFile = outFile
+        recordingStartMs = SystemClock.elapsedRealtime()
+        val resolved = AtomicBoolean(false)
+
+        val fileOptions = FileOutputOptions.Builder(outFile).build()
+        activeRecording = capture.output
+          .prepareRecording(context, fileOptions)
+          .start(ContextCompat.getMainExecutor(context)) { event ->
+            when (event) {
+              is VideoRecordEvent.Start -> {
+                recordingStartMs = SystemClock.elapsedRealtime()
+                if (resolved.compareAndSet(false, true)) {
+                  callback(
+                    mapOf(
+                      "started" to true,
+                      "uri" to Uri.fromFile(outFile).toString(),
+                      "recordingStartMs" to recordingStartMs.toDouble(),
+                    )
+                  )
+                }
+              }
+              is VideoRecordEvent.Finalize -> {
+                val recFile = recordingOutputFile ?: outFile
+                val startMs = recordingStartMs
+                activeRecording = null
+                recordingOutputFile = null
+                recordingStartMs = -1L
+
+                val hasFatalError = event.hasError() &&
+                  event.error != VideoRecordEvent.Finalize.ERROR_NONE &&
+                  event.error != VideoRecordEvent.Finalize.ERROR_SOURCE_INACTIVE
+                val fileOk = recFile.exists() && recFile.length() > 0L
+                val resultMap = mapOf<String, Any?>(
+                  "uri" to if (fileOk && !hasFatalError) Uri.fromFile(recFile).toString() else null,
+                  "sizeBytes" to if (recFile.exists()) recFile.length().toDouble() else 0.0,
+                  "durationMs" to (event.recordingStats.recordedDurationNanos / 1_000_000.0),
+                  "recordingStartMs" to startMs.toDouble(),
+                  "error" to if (hasFatalError) {
+                    "Video recording error (${event.error}): ${event.cause?.message ?: "unknown"}"
+                  } else {
+                    null
+                  },
+                )
+                lastFinalizedResult = resultMap
+
+                if (resolved.compareAndSet(false, true)) {
+                  callback(
+                    mapOf(
+                      "started" to false,
+                      "uri" to resultMap["uri"],
+                      "recordingStartMs" to fallbackTs,
+                      "reason" to (resultMap["error"] ?: "finalized_before_start"),
+                    )
+                  )
+                }
+
+                val stopCb = pendingStopCallback
+                pendingStopCallback = null
+                stopCb?.invoke(resultMap)
+              }
+            }
+          }
+
+        // Guard against devices that delay Start event; never block live start indefinitely.
+        postDelayed({
+          if (resolved.compareAndSet(false, true)) {
+            callback(
+              mapOf(
+                "started" to (activeRecording != null),
+                "uri" to Uri.fromFile(outFile).toString(),
+                "recordingStartMs" to recordingStartMs.toDouble(),
+              )
+            )
+          }
+        }, 1500L)
+      } catch (t: Throwable) {
+        activeRecording = null
+        recordingOutputFile = null
+        recordingStartMs = -1L
+        callback(
+          mapOf(
+            "started" to false,
+            "uri" to null,
+            "recordingStartMs" to fallbackTs,
+            "reason" to (t.message ?: "start_recording_failed"),
+          )
+        )
+      }
+    }
+  }
+
+  /**
+   * Stops the active MP4 recording and waits for CameraX VideoRecordEvent.Finalize so the
+   * MP4 moov atom is flushed and guaranteed playable. Never hangs: falls back after timeout.
+   */
+  fun stopVideoRecording(callback: (Map<String, Any?>) -> Unit) {
+    post {
+      val current = activeRecording
+      if (current == null) {
+        val cached = lastFinalizedResult
+        lastFinalizedResult = null
+        callback(
+          cached ?: mapOf(
+            "uri" to null,
+            "sizeBytes" to 0.0,
+            "durationMs" to 0.0,
+            "recordingStartMs" to -1.0,
+            "error" to null,
+          )
+        )
+        return@post
+      }
+
+      val completed = AtomicBoolean(false)
+      val safeCallback: (Map<String, Any?>) -> Unit = { res ->
+        if (completed.compareAndSet(false, true)) {
+          lastFinalizedResult = null
+          callback(res)
+        }
+      }
+      pendingStopCallback = safeCallback
+
+      val fallbackFile = recordingOutputFile
+      val fallbackStartMs = recordingStartMs
+      try {
+        current.stop()
+      } catch (t: Throwable) {
+        pendingStopCallback = null
+        activeRecording = null
+        val fileOk = fallbackFile != null && fallbackFile.exists() && fallbackFile.length() > 0L
+        safeCallback(
+          mapOf(
+            "uri" to if (fileOk) Uri.fromFile(fallbackFile).toString() else null,
+            "sizeBytes" to if (fileOk) fallbackFile!!.length().toDouble() else 0.0,
+            "durationMs" to 0.0,
+            "recordingStartMs" to fallbackStartMs.toDouble(),
+            "error" to (t.message ?: "stop_recording_failed"),
+          )
+        )
+        return@post
+      }
+
+      postDelayed({
+        if (completed.compareAndSet(false, true)) {
+          pendingStopCallback = null
+          val fileOk = fallbackFile != null && fallbackFile.exists() && fallbackFile.length() > 0L
+          callback(
+            mapOf(
+              "uri" to if (fileOk) Uri.fromFile(fallbackFile).toString() else null,
+              "sizeBytes" to if (fileOk) fallbackFile!!.length().toDouble() else 0.0,
+              "durationMs" to 0.0,
+              "recordingStartMs" to fallbackStartMs.toDouble(),
+              "error" to if (fileOk) null else "stop_recording_timeout",
+            )
+          )
+        }
+      }, 6000L)
+    }
   }
 
   private fun ensureLandmarkerAsync(uriStr: String) {
@@ -287,13 +550,21 @@ class VbtLiveCameraView(context: Context, appContext: AppContext) : ExpoView(con
 
   private fun stopCamera() {
     try {
+      activeRecording?.stop()
+    } catch (_: Throwable) {
+    }
+    try {
       cameraProvider?.unbindAll()
     } catch (_: Throwable) {
     }
+    videoCapture = null
   }
 
   override fun onDetachedFromWindow() {
     stopCamera()
+    if (currentInstance?.get() === this) {
+      currentInstance = null
+    }
     try {
       landmarker?.close()
       landmarker = null

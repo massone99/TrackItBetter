@@ -44,6 +44,7 @@ import {
   Text,
   TextField,
 } from '../../src/shared/components/ui';
+import { HelpTopicButton } from '../../src/shared/components/Help';
 import { useTheme } from '../../src/shared/theme/ThemeProvider';
 import { fonts } from '../../src/shared/theme/typography';
 import { radii } from '../../src/shared/theme/tokens';
@@ -250,11 +251,12 @@ export default function InolHubScreen() {
           </Card>
 
           <Card style={styles.card}>
-            <SectionTitle title={t('inol.guideTitle')} />
-            <Body>{t('inol.formulaNote', { cutoff: data.settings.cutoffPct })}</Body>
-            <Body>{t('inol.intensityExample')}</Body>
+            <SectionTitle title={t('inol.guideTitle')} action={<HelpTopicButton title={t('inol.guideTitle')} sections={[{ body: t('inol.formulaNote', { cutoff: data.settings.cutoffPct }) }, { body: t('inol.intensityExample') }]} />} />
 
-            <Heading>{t('inol.guidePmlTitle')}</Heading>
+            <View style={styles.rowBetween}>
+              <Heading>{t('inol.guidePmlTitle')}</Heading>
+              <HelpTopicButton title={t('inol.guidePmlTitle')} sections={[{ body: t('inol.pmlGuide') }]} />
+            </View>
             {PML_REFERENCE_TABLE.map((row) => (
               <View key={row.intensity} style={[styles.tableRow, { borderTopColor: palette.border }]}>
                 <Text style={[styles.monoVal, { color: palette.text }]}>{row.intensity}</Text>
@@ -263,9 +265,11 @@ export default function InolHubScreen() {
                 </Text>
               </View>
             ))}
-            <Body>{t('inol.pmlGuide')}</Body>
 
-            <Heading>{t('inol.guideCapsTitle')}</Heading>
+            <View style={styles.rowBetween}>
+              <Heading>{t('inol.guideCapsTitle')}</Heading>
+              <HelpTopicButton title={t('inol.guideCapsTitle')} sections={[{ body: t('inol.buildGuide') }]} />
+            </View>
             {PHASE_CAP_TABLE.map((row) => (
               <View key={row.phase} style={[styles.tableRow, { borderTopColor: palette.border }]}>
                 <Text style={[styles.boldTitle, { color: palette.text }]}>{t(`inol.phases.${row.phase}`)}</Text>
@@ -274,24 +278,21 @@ export default function InolHubScreen() {
                 </Text>
               </View>
             ))}
-            <Body>{t('inol.buildGuide')}</Body>
 
-            <Heading>{t('inol.guideCrossingTitle')}</Heading>
-            <Body>{`• ${t('inol.guideCrossingSamePlane')}`}</Body>
-            <Body>{`• ${t('inol.guideCrossingTriad')}`}</Body>
-            <Body>{`• ${t('inol.guideCrossingDiffPlane')}`}</Body>
+            <View style={styles.rowBetween}>
+              <Heading>{t('inol.guideCrossingTitle')}</Heading>
+              <HelpTopicButton title={t('inol.guideCrossingTitle')} sections={[{ body: t('inol.guideCrossingSamePlane') }, { body: t('inol.guideCrossingTriad') }, { body: t('inol.guideCrossingDiffPlane') }]} />
+            </View>
           </Card>
 
           <Card style={styles.card}>
-            <SectionTitle title={t('inol.bigLiftsTitle')} />
-            <Body>{t('inol.bigLiftsBody')}</Body>
+            <SectionTitle title={t('inol.bigLiftsTitle')} action={<HelpTopicButton title={t('inol.bigLiftsTitle')} sections={[{ body: t('inol.bigLiftsBody') }, { body: t('inol.budgetGroupsBody') }]} />} />
             <SwitchRow
               title={t('inol.trackAllTitle')}
               subtitle={t('inol.trackAllBody')}
               value={data.settings.trackAll === true}
               onChange={(trackAll) => void updateSettings({ trackAll })}
             />
-            <Body>{t('inol.budgetGroupsBody')}</Body>
             <TextField value={search} onChangeText={setSearch} placeholder={t('stats.search')} clearable />
             <ListGroup>
               {paged.shown.map((ex) => {

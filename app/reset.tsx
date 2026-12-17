@@ -7,6 +7,7 @@ import { shareBackupFile } from '../src/features/data/shareBackup';
 import { ActionButton, Body, Card, CheckRow, EmptyState, Heading, Icon, Label, ListGroup, PageHeading, Screen, Text, TextField } from '../src/shared/components/ui';
 import type { IconName } from '../src/shared/components/ui';
 import { useTheme } from '../src/shared/theme/ThemeProvider';
+import { HelpTopicButton } from '../src/shared/components/Help';
 import { fonts } from '../src/shared/theme/typography';
 import { useScaledStyles } from '../src/shared/theme/useScaledStyles';
 import { radii } from '../src/shared/theme/tokens';
@@ -125,7 +126,10 @@ export default function ResetScreen() {
 
       {step === 'choose' ? (
         <>
-          <Heading>{t('reset.chooseTitle')}</Heading>
+          <View style={styles.titleRow}>
+            <Heading>{t('reset.chooseTitle')}</Heading>
+            <HelpTopicButton title={t('reset.chooseTitle')} sections={[{ body: t('reset.kept') }]} />
+          </View>
           <ListGroup>
             {RESET_SCOPES.map((scope) => (
               <CheckRow
@@ -139,7 +143,6 @@ export default function ResetScreen() {
               />
             ))}
           </ListGroup>
-          <Body>{t('reset.kept')}</Body>
           <ActionButton icon="arrow-forward" label={t('reset.next')} disabled={chosen.size === 0} onPress={() => setStep('backup')} />
           <ActionButton label={t('common.cancel')} secondary onPress={() => router.back()} />
         </>
@@ -149,8 +152,10 @@ export default function ResetScreen() {
         <>
           <Card style={styles.card}>
             <View style={[styles.icon, { backgroundColor: palette.accentSoft }]}><Icon name="shield-checkmark-outline" size={22} color={palette.accentStrong} /></View>
-            <Heading>{t('reset.backupTitle')}</Heading>
-            <Body>{t('reset.backupBody')}</Body>
+            <View style={styles.titleRow}>
+              <Heading>{t('reset.backupTitle')}</Heading>
+              <HelpTopicButton title={t('reset.backupTitle')} sections={[{ body: t('reset.backupBody') }]} />
+            </View>
             <ActionButton icon="share-outline" label={backingUp ? t('data.working') : t('reset.backupAction')} disabled={backingUp} onPress={() => void backup()} />
             {backupMessage ? <Body accessibilityLiveRegion="polite">{backupMessage}</Body> : null}
           </Card>
@@ -194,6 +199,7 @@ export default function ResetScreen() {
 }
 
 const baseStyles = StyleSheet.create({
+  titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   stretch: { alignSelf: 'stretch', marginTop: 6 },
   progress: { flexDirection: 'row', gap: 6 },
   progressBar: { flex: 1, height: 5, borderRadius: 3 },

@@ -10,6 +10,7 @@ import { Text } from '../../src/shared/components/Text';
 import { addFormCheckVideo, deleteFormCheckVideo, getFormCheckSetContext, listFormCheckVideos } from '../../src/features/media/formVideos';
 import type { FormCheckSetContext, FormCheckVideo } from '../../src/features/media/formVideos';
 import { ActionButton, Body, Card, Heading, PageHeading, Screen, Icon, Sheet } from '../../src/shared/components/ui';
+import { HelpTopicButton } from '../../src/shared/components/Help';
 import { useTheme } from '../../src/shared/theme/ThemeProvider';
 import { useScaledStyles } from '../../src/shared/theme/useScaledStyles';
 import { goBack } from '../../src/shared/navigation/goBack';
@@ -92,8 +93,7 @@ export default function FormCheckScreen() {
 
   return (
     <Screen>
-      <PageHeading title={t('formCheck.title')} subtitle={`${context.exerciseName} · ${context.workoutName} · ${t('formCheck.set', { number: context.setIndex })}`} />
-      <Body>{t('formCheck.privateNote')}</Body>
+      <PageHeading title={t('formCheck.title')} subtitle={`${context.exerciseName} · ${context.workoutName} · ${t('formCheck.set', { number: context.setIndex })}`} action={<HelpTopicButton title={t('formCheck.title')} sections={[{ body: t('formCheck.privateNote') }]} />} />
       <Card style={styles.actions}>
         <ActionButton label={busy ? t('formCheck.saving') : t('formCheck.record')} onPress={() => void attachVideo('camera')} />
         <ActionButton label={t('formCheck.choose')} secondary onPress={() => void attachVideo('library')} />

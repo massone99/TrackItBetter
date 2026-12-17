@@ -49,21 +49,32 @@ interface BodyGeometry {
   shoulderDir: number;
   leftShoulder: NormalizedLandmark;
   rightShoulder: NormalizedLandmark;
+  bothShouldersUsable: boolean;
+  isSideView: boolean;
 }
 
 const DROPOUT_GRACE_MS = 220;
 const WAVE_WINDOW_MS = 1800;
 const WAVE_SWINGS_REQUIRED = 3;
 
+function isSoftVisible(lm: NormalizedLandmark | undefined): lm is NormalizedLandmark {
+  return Boolean(lm && Number.isFinite(lm.x) && Number.isFinite(lm.y) && lm.visibility >= 0.2 && lm.presence >= 0.2);
+}
+
 function extractBodyGeometry(landmarks: readonly NormalizedLandmark[]): BodyGeometry | null {
   if (landmarks.length < 25) return null;
   const ls = landmarks[MP.leftShoulder];
   const rs = landmarks[MP.rightShoulder];
-  if (!isLandmarkUsable(ls) || !isLandmarkUsable(rs)) return null;
+  const lOk = isLandmarkUsable(ls);
+  const rOk = isLandmarkUsable(rs);
+  if (!lOk && !rOk) return null;
 
-  const shoulderMidY = (ls.y + rs.y) / 2;
-  const shoulderDx = rs.x - ls.x;
-  const shoulderWidth = Math.max(0.06, Math.abs(shoulderDx));
+  const effLs = lOk ? ls : rs;
+  const effRs = rOk ? rs : ls;
+  const shoulderMidY = lOk && rOk ? (ls.y + rs.y) / 2 : effLs.y;
+  const shoulderDx = effRs.x - effLs.x;
+  const rawShoulderSpan = lOk && rOk ? Math.abs(shoulderDx) : 0;
+  const shoulderWidth = Math.max(0.06, rawShoulderSpan);
   const shoulderDir = shoulderDx >= 0 ? 1 : -1;
 
   const lh = landmarks[MP.leftHip];
@@ -81,7 +92,17 @@ function extractBodyGeometry(landmarks: readonly NormalizedLandmark[]): BodyGeom
   const torsoHeight = Math.max(0.08, Math.min(0.65, rawTorso > 0.05 ? rawTorso : shoulderWidth * 1.45));
 
   const nose = landmarks[MP.nose];
-  const headY = isLandmarkUsable(nose) ? nose.y : shoulderMidY - torsoHeight * 0.35;
+  const lEar = landmarks[MP.leftEar];
+  const rEar = landmarks[MP.rightEar];
+  const headY = isLandmarkUsable(nose)
+    ? nose.y
+    : isLandmarkUsable(lEar)
+      ? lEar.y
+      : isLandmarkUsable(rEar)
+        ? rEar.y
+        : shoulderMidY - torsoHeight * 0.35;
+
+  const isSideView = !(lOk && rOk) || rawShoulderSpan < torsoHeight * 0.28;
 
   return {
     shoulderMidY,
@@ -89,15 +110,17 @@ function extractBodyGeometry(landmarks: readonly NormalizedLandmark[]): BodyGeom
     torsoHeight,
     headY,
     shoulderDir,
-    leftShoulder: ls,
-    rightShoulder: rs,
+    leftShoulder: effLs,
+    rightShoulder: effRs,
+    bothShouldersUsable: lOk && rOk,
+    isSideView,
   };
 }
 
 /**
  * Detects a single arm raised clearly overhead while the opposite arm stays down.
- * The asymmetric other-arm-down requirement prevents false triggers during bilateral
- * overhead exercises like pull-up dead hangs, bar reaches, or overhead presses.
+ * Works in both front/back views and side/profile views (where the far-side shoulder or wrist
+ * may be partially occluded), while staying immune to bilateral overhead pull-up dead hangs.
  */
 export function detectOneHandRaised(
   landmarks: readonly NormalizedLandmark[],
@@ -111,8 +134,9 @@ export function detectOneHandRaised(
   const le = landmarks[MP.leftElbow];
   const re = landmarks[MP.rightElbow];
 
-  // Require both wrists visible so side-on occlusion during a pull-up never looks asymmetric.
-  if (!isLandmarkUsable(lw) || !isLandmarkUsable(rw)) return null;
+  const lwOk = isLandmarkUsable(lw);
+  const rwOk = isLandmarkUsable(rw);
+  if (!lwOk && !rwOk) return null;
 
   const minAboveShoulder = options?.allowLowerForWave ? body.torsoHeight * 0.22 : body.torsoHeight * 0.32;
   const headMargin = options?.allowLowerForWave ? body.torsoHeight * 0.08 : -body.torsoHeight * 0.04;
@@ -132,16 +156,47 @@ export function detectOneHandRaised(
   const isDown = (wrist: NormalizedLandmark, shoulder: NormalizedLandmark) =>
     wrist.y > shoulder.y + minDownBelowShoulder;
 
-  const leftUp = isRaised(lw, le, body.leftShoulder);
-  const rightUp = isRaised(rw, re, body.rightShoulder);
-  const leftDown = isDown(lw, body.leftShoulder);
-  const rightDown = isDown(rw, body.rightShoulder);
+  const isOppositeArmConfirmedDownInSideView = (
+    oppWrist: NormalizedLandmark | undefined,
+    oppElbow: NormalizedLandmark | undefined,
+    oppShoulder: NormalizedLandmark,
+  ): boolean => {
+    if (isSoftVisible(oppWrist)) {
+      return oppWrist.y > oppShoulder.y + minDownBelowShoulder * 0.75;
+    }
+    if (isSoftVisible(oppElbow)) {
+      return oppElbow.y > oppShoulder.y + body.torsoHeight * 0.12;
+    }
+    return false;
+  };
 
-  if (leftUp && rightDown && !rightUp) {
-    return { side: 'left', wrist: lw };
+  if (lwOk && rwOk) {
+    const leftUp = isRaised(lw, le, body.leftShoulder);
+    const rightUp = isRaised(rw, re, body.rightShoulder);
+    const leftDown = isDown(lw, body.leftShoulder);
+    const rightDown = isDown(rw, body.rightShoulder);
+
+    if (leftUp && rightDown && !rightUp) {
+      return { side: 'left', wrist: lw };
+    }
+    if (rightUp && leftDown && !leftUp) {
+      return { side: 'right', wrist: rw };
+    }
+    return null;
   }
-  if (rightUp && leftDown && !leftUp) {
-    return { side: 'right', wrist: rw };
+
+  // Single-wrist path for side/profile view where far wrist is occluded.
+  if (body.isSideView || options?.allowLowerForWave) {
+    if (lwOk && isRaised(lw, le, body.leftShoulder)) {
+      if (options?.allowLowerForWave || isOppositeArmConfirmedDownInSideView(rw, re, body.rightShoulder)) {
+        return { side: 'left', wrist: lw };
+      }
+    }
+    if (rwOk && isRaised(rw, re, body.rightShoulder)) {
+      if (options?.allowLowerForWave || isOppositeArmConfirmedDownInSideView(lw, le, body.leftShoulder)) {
+        return { side: 'right', wrist: rw };
+      }
+    }
   }
   return null;
 }
@@ -151,7 +206,7 @@ export function detectOneHandRaised(
  */
 export function detectCrossArms(landmarks: readonly NormalizedLandmark[]): boolean {
   const body = extractBodyGeometry(landmarks);
-  if (!body) return false;
+  if (!body || !body.bothShouldersUsable || body.isSideView) return false;
 
   const lw = landmarks[MP.leftWrist];
   const rw = landmarks[MP.rightWrist];
@@ -451,7 +506,9 @@ export class VbtHandGestureDetector {
       this.waveSamples.shift();
     }
 
-    const minSwingAmp = Math.max(0.045, body.shoulderWidth * 0.4);
+    const minSwingAmp = body.isSideView
+      ? Math.max(0.04, body.torsoHeight * 0.18)
+      : Math.max(0.045, body.shoulderWidth * 0.4);
     const swings = this.countWaveSwings(minSwingAmp);
     const progress = Math.min(1, swings / WAVE_SWINGS_REQUIRED);
 

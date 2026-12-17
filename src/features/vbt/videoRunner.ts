@@ -1,7 +1,13 @@
 import { Asset } from 'expo-asset';
 import { File } from 'expo-file-system';
 import type { VbtRawTrack } from '../../domain/vbt';
-import { VbtVision, type VbtNativeAnalyzeOptions, type VbtPreviewResult } from '../../../modules/vbt-vision/src';
+import {
+  VbtVision,
+  type VbtLiveStartRecordingResult,
+  type VbtLiveStopRecordingResult,
+  type VbtNativeAnalyzeOptions,
+  type VbtPreviewResult,
+} from '../../../modules/vbt-vision/src';
 
 export const vbtVisionAvailable = Boolean(VbtVision);
 
@@ -58,4 +64,37 @@ export async function runVbtVideoInference(
 
 export function cancelVbtVideoInference(): void {
   VbtVision?.cancelAnalysis();
+}
+
+export async function startLiveVbtVideoRecording(outputUri: string): Promise<VbtLiveStartRecordingResult> {
+  if (!VbtVision?.startLiveRecording) {
+    return { started: false, uri: null, recordingStartMs: 0, reason: 'native_unavailable' };
+  }
+  try {
+    return await VbtVision.startLiveRecording(outputUri);
+  } catch (err) {
+    return {
+      started: false,
+      uri: null,
+      recordingStartMs: 0,
+      reason: err instanceof Error ? err.message : 'start_recording_error',
+    };
+  }
+}
+
+export async function stopLiveVbtVideoRecording(): Promise<VbtLiveStopRecordingResult> {
+  if (!VbtVision?.stopLiveRecording) {
+    return { uri: null, sizeBytes: 0, durationMs: 0, recordingStartMs: -1, error: null };
+  }
+  try {
+    return await VbtVision.stopLiveRecording();
+  } catch (err) {
+    return {
+      uri: null,
+      sizeBytes: 0,
+      durationMs: 0,
+      recordingStartMs: -1,
+      error: err instanceof Error ? err.message : 'stop_recording_error',
+    };
+  }
 }

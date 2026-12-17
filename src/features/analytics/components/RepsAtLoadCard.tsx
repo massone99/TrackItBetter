@@ -9,6 +9,7 @@ import { useScaledStyles } from '../../../shared/theme/useScaledStyles';
 import { formatNumber } from '../../../shared/utils/format';
 import type { RepsAtLoadGroup } from '../repsAtLoad';
 import { StatsChart } from './StatsChart';
+import { HelpTopicButton } from '../../../shared/components/Help';
 
 const SESSIONS_PER_PAGE = 6;
 type ViewMetric = 'best' | 'total';
@@ -66,8 +67,7 @@ export function RepsAtLoadCard({ groups }: { groups: readonly RepsAtLoadGroup[] 
 
   return (
     <Card>
-      <SectionTitle title={t('repsAtLoad.title')} />
-      <Body>{t('repsAtLoad.body')}</Body>
+      <SectionTitle title={t('repsAtLoad.title')} action={<HelpTopicButton title={t('repsAtLoad.title')} sections={[{ body: t('repsAtLoad.body') }, { body: t('repsAtLoad.hint') }]} />} />
       {!group ? <Body>{t('repsAtLoad.empty')}</Body> : <>
         <View style={styles.stepper}>
           <IconButton icon="chevron-back" label={lower ? t('repsAtLoad.lowerTo', { weight: weightLabel(lower.loadKg) }) : t('repsAtLoad.noLower')} disabled={!lower} onPress={() => lower && select(lower.loadKg)} />
@@ -119,7 +119,6 @@ export function RepsAtLoadCard({ groups }: { groups: readonly RepsAtLoadGroup[] 
           <Body>{t('repsAtLoad.sets', { values: selected.reps.map((reps) => formatNumber(reps)).join(' + ') })}</Body>
           <ListGroup><ListRow icon="calendar-outline" title={selected.workoutName} subtitle={t('repsAtLoad.openWorkout')} onPress={() => router.push({ pathname: '/workout/history/[id]', params: { id: selected.workoutId } })} /></ListGroup>
         </View> : null}
-        <Body>{t('repsAtLoad.hint')}</Body>
       </>}
       <Sheet visible={choosing} onClose={() => setChoosing(false)} title={t('repsAtLoad.allLoadsTitle')} body={t('repsAtLoad.allLoadsHint')}>
         <ListGroup>{ladder.map((item) => {

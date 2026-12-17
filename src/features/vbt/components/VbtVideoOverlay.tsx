@@ -7,6 +7,7 @@ import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-g
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import {
   MP,
+  normalizeVbtRawTrackTimestamps,
   resolveTrackedPointOnFrame,
   type TimeSeriesSample,
   type TrackedPointSource,
@@ -340,7 +341,8 @@ export function VbtVideoOverlay({
   const { palette } = useTheme();
   const { width: screenW, height: screenH } = useWindowDimensions();
 
-  const effectiveVideoUri = videoMissing ? null : videoUri;
+  const [videoPlaybackError, setVideoPlaybackError] = useState(false);
+  const effectiveVideoUri = videoMissing || videoPlaybackError ? null : videoUri;
   const [playing, setPlaying] = useState(false);
   const [playTimeMs, setPlayTimeMs] = useState(currentTimeMs);
   const [speed, setSpeed] = useState<PlaybackSpeed>(1);
@@ -370,9 +372,13 @@ export function VbtVideoOverlay({
   const activeRepRef = useRef<VbtRep | null>(null);
   const speedRef = useRef<PlaybackSpeed>(speed);
 
+  const normalizedTrack = useMemo(
+    () => (rawTrack ? normalizeVbtRawTrackTimestamps(rawTrack) : null),
+    [rawTrack],
+  );
   const displayTimeMs = playing ? playTimeMs : currentTimeMs;
-  const frames = useMemo(() => rawTrack?.frames ?? [], [rawTrack]);
-  const durationMs = rawTrack?.durationMs ?? (frames.at(-1)?.timestampMs ?? 1);
+  const frames = useMemo(() => normalizedTrack?.frames ?? [], [normalizedTrack]);
+  const durationMs = normalizedTrack?.durationMs ?? (frames.at(-1)?.timestampMs ?? 1);
   const frameIndex = useMemo(() => findFrameIndexAtTime(frames, displayTimeMs), [frames, displayTimeMs]);
   const frame = frames[frameIndex] ?? null;
   const activeRep = useMemo(() => findActiveRep(reps, displayTimeMs) ?? reps[0] ?? null, [reps, displayTimeMs]);
@@ -429,9 +435,16 @@ export function VbtVideoOverlay({
         onTimeChange(finalMs);
       }
     });
+    const subStatus = player.addListener('statusChange', (payload) => {
+      if (payload.status === 'error') {
+        setPlaying(false);
+        setVideoPlaybackError(true);
+      }
+    });
     return () => {
       subTime.remove();
       subPlay.remove();
+      subStatus.remove();
     };
   }, [player, effectiveVideoUri, onTimeChange, lastReportedMsSv]);
 
@@ -469,7 +482,10 @@ export function VbtVideoOverlay({
   }, [effectiveVideoUri, playing, frames.length, durationMs, onTimeChange, lastReportedMsSv]);
 
   // Exact aspect-ratio fit using full card width so video & Skia align 1:1.
-  const aspect = rawTrack && rawTrack.width > 0 && rawTrack.height > 0 ? rawTrack.width / rawTrack.height : 9 / 16;
+  const aspect =
+    normalizedTrack && normalizedTrack.width > 0 && normalizedTrack.height > 0
+      ? normalizedTrack.width / normalizedTrack.height
+      : 9 / 16;
   const maxStageW = expanded ? Math.max(200, screenW - 24) : Math.max(160, containerW);
   const maxStageH = expanded ? Math.max(260, Math.round(screenH * 0.6)) : 460;
   let viewWidth = maxStageW;
@@ -700,7 +716,7 @@ export function VbtVideoOverlay({
 
   const renderPlayerBody = (isModal: boolean) => (
     <View style={styles.container}>
-      {videoMissing ? (
+      {videoMissing || videoPlaybackError ? (
         <View style={styles.bannerRow}>
           <Tag color={palette.warning}>{t('vbt.videoMissingSkeletonOnly')}</Tag>
         </View>
@@ -716,7 +732,13 @@ export function VbtVideoOverlay({
         <GestureDetector gesture={stageGesture}>
           <Animated.View style={[StyleSheet.absoluteFill, animatedStageStyle]}>
             {effectiveVideoUri ? (
-              <VideoView player={player} nativeControls={false} contentFit="fill" style={StyleSheet.absoluteFill} />
+              <VideoView
+                player={player}
+                nativeControls={false}
+                contentFit="fill"
+                surfaceType="textureView"
+                style={StyleSheet.absoluteFill}
+              />
             ) : null}
             <SkiaStageOverlay
               frame={frame}

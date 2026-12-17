@@ -30,6 +30,8 @@ export interface LiveCameraPreviewProps {
   active: boolean;
   modelUri: string | null;
   facingFront?: boolean;
+  frameWidth?: number;
+  frameHeight?: number;
   onFrame: (frame: VbtLiveFrameEvent) => void;
   onError?: (message: string) => void;
   unavailableLabel: string;
@@ -53,6 +55,8 @@ export function LiveCameraPreview({
   active,
   modelUri,
   facingFront = false,
+  frameWidth = 720,
+  frameHeight = 1280,
   onFrame,
   onError,
   unavailableLabel,
@@ -85,9 +89,21 @@ export function LiveCameraPreview({
     );
   }
 
+  // Project normalized frame coordinates [0..1] through the exact FILL_CENTER crop
+  // used by CameraX PreviewView so skeleton & calibration overlays align 1:1 with video.
+  const srcW = Math.max(1, frameWidth);
+  const srcH = Math.max(1, frameHeight);
+  const fillScale = Math.max(size.width / srcW, size.height / srcH);
+  const drawnW = srcW * fillScale;
+  const drawnH = srcH * fillScale;
+  const offsetX = (size.width - drawnW) / 2;
+  const offsetY = (size.height - drawnH) / 2;
+  const toViewX = (nx: number) => offsetX + nx * drawnW;
+  const toViewY = (ny: number) => offsetY + ny * drawnH;
+
   const clampNorm = (x: number, y: number): CalibrationPoint => ({
-    xNorm: Math.max(0.03, Math.min(0.97, x / Math.max(1, size.width))),
-    yNorm: Math.max(0.03, Math.min(0.97, y / Math.max(1, size.height))),
+    xNorm: Math.max(0.03, Math.min(0.97, (x - offsetX) / Math.max(1, drawnW))),
+    yNorm: Math.max(0.03, Math.min(0.97, (y - offsetY) / Math.max(1, drawnH))),
   });
 
   const showCalib = calibOverlayMode !== 'none' && Boolean(p1 && p2);
@@ -98,8 +114,8 @@ export function LiveCameraPreview({
     .runOnJS(true)
     .onStart((event) => {
       if (!p1 || !p2) return;
-      const d1 = Math.hypot(p1.xNorm * size.width - event.x, p1.yNorm * size.height - event.y);
-      const d2 = Math.hypot(p2.xNorm * size.width - event.x, p2.yNorm * size.height - event.y);
+      const d1 = Math.hypot(toViewX(p1.xNorm) - event.x, toViewY(p1.yNorm) - event.y);
+      const d2 = Math.hypot(toViewX(p2.xNorm) - event.x, toViewY(p2.yNorm) - event.y);
       const chosen: 'p1' | 'p2' = d1 <= d2 ? 'p1' : 'p2';
       draggingSv.value = chosen;
       setDragging(chosen);
@@ -117,10 +133,10 @@ export function LiveCameraPreview({
       setDragging(null);
     });
 
-  const x1 = (p1?.xNorm ?? 0.25) * size.width;
-  const y1 = (p1?.yNorm ?? 0.3) * size.height;
-  const x2 = (p2?.xNorm ?? 0.75) * size.width;
-  const y2 = (p2?.yNorm ?? 0.3) * size.height;
+  const x1 = toViewX(p1?.xNorm ?? 0.25);
+  const y1 = toViewY(p1?.yNorm ?? 0.3);
+  const x2 = toViewX(p2?.xNorm ?? 0.75);
+  const y2 = toViewY(p2?.yNorm ?? 0.3);
   const cx = (x1 + x2) / 2;
   const cy = (y1 + y2) / 2;
   const radius = Math.max(8, Math.hypot(x2 - x1, y2 - y1) / 2);
@@ -147,8 +163,8 @@ export function LiveCameraPreview({
           <Canvas style={[StyleSheet.absoluteFill, styles.transparentCanvas]}>
             {referenceTopNormY !== null ? (
               <Line
-                p1={vec(0, referenceTopNormY * size.height)}
-                p2={vec(size.width, referenceTopNormY * size.height)}
+                p1={vec(0, toViewY(referenceTopNormY))}
+                p2={vec(size.width, toViewY(referenceTopNormY))}
                 color={palette.success}
                 strokeWidth={2}
               />
@@ -158,12 +174,12 @@ export function LiveCameraPreview({
               ? SKELETON_EDGES.map(([a, b]) => {
                   const la = landmarks[a];
                   const lb = landmarks[b];
-                  if (!la || !lb || la.visibility < 0.35 || lb.visibility < 0.35) return null;
+                  if (!la || !lb || la.visibility < 0.3 || lb.visibility < 0.3) return null;
                   return (
                     <Line
                       key={`${a}-${b}`}
-                      p1={vec(la.x * size.width, la.y * size.height)}
-                      p2={vec(lb.x * size.width, lb.y * size.height)}
+                      p1={vec(toViewX(la.x), toViewY(la.y))}
+                      p2={vec(toViewX(lb.x), toViewY(lb.y))}
                       color={palette.accent}
                       strokeWidth={2.5}
                     />
@@ -174,16 +190,16 @@ export function LiveCameraPreview({
             {trackedPointNorm ? (
               <>
                 <Circle
-                  cx={trackedPointNorm.x * size.width}
-                  cy={trackedPointNorm.y * size.height}
+                  cx={toViewX(trackedPointNorm.x)}
+                  cy={toViewY(trackedPointNorm.y)}
                   r={10}
                   color={palette.record}
                   style="stroke"
                   strokeWidth={2.5}
                 />
                 <Circle
-                  cx={trackedPointNorm.x * size.width}
-                  cy={trackedPointNorm.y * size.height}
+                  cx={toViewX(trackedPointNorm.x)}
+                  cy={toViewY(trackedPointNorm.y)}
                   r={4}
                   color={palette.record}
                 />

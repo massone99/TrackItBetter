@@ -42,10 +42,27 @@ export interface VbtLiveCameraViewProps extends ViewProps {
   onLiveError?: (event: { nativeEvent: { message: string } }) => void;
 }
 
+export interface VbtLiveStartRecordingResult {
+  started: boolean;
+  uri: string | null;
+  recordingStartMs: number;
+  reason?: string | null;
+}
+
+export interface VbtLiveStopRecordingResult {
+  uri: string | null;
+  sizeBytes: number;
+  durationMs: number;
+  recordingStartMs: number;
+  error?: string | null;
+}
+
 export interface VbtVisionNativeModule {
   extractPreviewFrame(videoUri: string, timeMs: number): Promise<VbtPreviewResult>;
   analyzeVideo(videoUri: string, modelUri: string, options: VbtNativeAnalyzeOptions): Promise<VbtNativeAnalyzeResult>;
   cancelAnalysis(): void;
+  startLiveRecording?(outputUri: string): Promise<VbtLiveStartRecordingResult>;
+  stopLiveRecording?(): Promise<VbtLiveStopRecordingResult>;
   addListener?(eventName: 'onVbtProgress', listener: (event: { stage: string; doneFrames: number; estimatedTotalFrames: number }) => void): { remove: () => void };
 }
 

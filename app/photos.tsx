@@ -9,6 +9,7 @@ import { Alert, Image, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../src/shared/components/Text';
 import { addProgressPhoto, deleteProgressPhoto, listProgressPhotos, type ProgressPhoto } from '../src/features/photos/repository';
 import { ActionButton, Body, Card, Heading, PageHeading, Screen, Sheet, TextField } from '../src/shared/components/ui';
+import { HelpTopicButton } from '../src/shared/components/Help';
 import { useTheme } from '../src/shared/theme/ThemeProvider';
 import { useScaledStyles } from '../src/shared/theme/useScaledStyles';
 import { radii } from '../src/shared/theme/tokens';
@@ -93,8 +94,10 @@ export default function ProgressPhotosScreen() {
         <ActionButton label={busy ? t('photos.saving') : t('photos.take')} onPress={() => void addPhoto('camera')} />
         <ActionButton label={t('photos.choose')} secondary onPress={() => void addPhoto('library')} />
       </Card>
-      <Heading>{t('photos.timeline')}</Heading>
-      {photos.length >= 2 ? <Body>{t('photos.compare.help')}</Body> : null}
+      <View style={styles.compareHeader}>
+        <Heading>{t('photos.timeline')}</Heading>
+        {photos.length >= 2 ? <HelpTopicButton title={t('photos.timeline')} sections={[{ body: t('photos.compare.help') }]} /> : null}
+      </View>
       {comparePhotos.length === 2 ? (
         <Card>
           <View style={styles.compareHeader}>

@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 import { create } from 'zustand';
-import { Body, Chip, Label, SectionTitle } from '../../shared/components/ui';
+import { Chip, Label, SectionTitle } from '../../shared/components/ui';
+import { HelpTopicButton } from '../../shared/components/Help';
 import { readPreference, writePreference } from '../../shared/settings/preferences';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
 import { movementTagLabel } from './ClassificationChoices';
@@ -44,7 +45,10 @@ export function ExerciseGroupingControls() {
   const { t } = useTranslation();
   const { grouping, toggle } = useExerciseGrouping();
   return <View style={styles.controls}>
-    <Label>{t('exerciseGrouping.title')}</Label>
+    <View style={styles.labelRow}>
+      <Label>{t('exerciseGrouping.title')}</Label>
+      <HelpTopicButton title={t('exerciseGrouping.title')} sections={[{ body: t(grouping.tag ? 'exerciseGrouping.tagsHint' : 'exerciseGrouping.hint') }]} />
+    </View>
     <View style={styles.choices}>
       {GROUPING_DIMENSIONS.map((dimension) => <Chip
         key={dimension}
@@ -55,7 +59,6 @@ export function ExerciseGroupingControls() {
         onPress={() => toggle(dimension)}
       />)}
     </View>
-    <Body style={styles.hint}>{t(grouping.tag ? 'exerciseGrouping.tagsHint' : 'exerciseGrouping.hint')}</Body>
   </View>;
 }
 
@@ -76,6 +79,7 @@ export function ExerciseGroupingHeader({ path, count }: { path: readonly Exercis
 
 const baseStyles = StyleSheet.create({
   controls: { gap: 8 },
+  labelRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   header: { gap: 4 },
   hint: { fontSize: 13, lineHeight: 18 },

@@ -173,6 +173,57 @@ describe('VBT hand gesture detection', () => {
     expect(triggered).toBe(true);
   });
 
+  it('supports side-view one-hand raise and wave while rejecting side-view pull-up dead hangs', () => {
+    // Side-view pose: right shoulder occluded, left shoulder visible, hips visible
+    const sideBase = (overrides: Partial<Record<number, Partial<NormalizedLandmark>>> = {}) =>
+      makePose({
+        [MP.leftShoulder]: { x: 0.5, y: 0.35, visibility: 0.95, presence: 0.95 },
+        [MP.rightShoulder]: { x: 0.52, y: 0.36, visibility: 0.2, presence: 0.2 },
+        [MP.leftHip]: { x: 0.5, y: 0.6, visibility: 0.95, presence: 0.95 },
+        [MP.rightHip]: { x: 0.51, y: 0.6, visibility: 0.25, presence: 0.25 },
+        ...overrides,
+      });
+
+    // Side-view one hand raised (near left arm up, far right wrist occluded but far elbow clearly down)
+    const sideOneHandUp = sideBase({
+      [MP.leftElbow]: { x: 0.52, y: 0.24, visibility: 0.95, presence: 0.95 },
+      [MP.leftWrist]: { x: 0.54, y: 0.12, visibility: 0.95, presence: 0.95 },
+      [MP.rightElbow]: { x: 0.49, y: 0.49, visibility: 0.35, presence: 0.35 },
+      [MP.rightWrist]: { x: 0.49, y: 0.58, visibility: 0.15, presence: 0.15 },
+    });
+    expect(detectOneHandRaised(sideOneHandUp)?.side).toBe('left');
+
+    // Side-view pull-up dead hang (both arms overhead, far wrist occluded overhead) -> MUST NOT trigger
+    const sideDeadHang = sideBase({
+      [MP.leftElbow]: { x: 0.52, y: 0.22, visibility: 0.95, presence: 0.95 },
+      [MP.leftWrist]: { x: 0.54, y: 0.1, visibility: 0.95, presence: 0.95 },
+      [MP.rightElbow]: { x: 0.53, y: 0.23, visibility: 0.35, presence: 0.35 },
+      [MP.rightWrist]: { x: 0.55, y: 0.11, visibility: 0.15, presence: 0.15 },
+    });
+    expect(detectOneHandRaised(sideDeadHang)).toBeNull();
+
+    // Side-view wave works even when far arm is completely occluded
+    const detector = new VbtHandGestureDetector({
+      enabled: true,
+      preset: 'wave_toggle',
+      cooldownMs: 2000,
+    });
+    const waveX = [0.54, 0.64, 0.46, 0.65, 0.47];
+    let triggered = false;
+    waveX.forEach((x, i) => {
+      const frame = sideBase({
+        [MP.leftElbow]: { x: 0.52, y: 0.24, visibility: 0.95, presence: 0.95 },
+        [MP.leftWrist]: { x, y: 0.14, visibility: 0.95, presence: 0.95 },
+        [MP.rightElbow]: { visibility: 0.05, presence: 0.05 },
+        [MP.rightWrist]: { visibility: 0.05, presence: 0.05 },
+      });
+      if (detector.pushFrame(frame, 1000 + i * 220, false).triggeredAction === 'start') {
+        triggered = true;
+      }
+    });
+    expect(triggered).toBe(true);
+  });
+
   it('sanitizes out-of-range gesture preferences safely', () => {
     const cfg = sanitizeVbtGestureConfig({
       enabled: false,

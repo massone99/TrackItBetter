@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { ActionButton, Body, Card, Label, Numeral, SegmentedControl, Tag, Text, Title } from '../components/ui';
+import { HelpTopicButton } from '../components/Help';
 import { FONT_OPTIONS, FONT_ROLES, presetOf, sampleFont, type FontFamilyId, type FontPresetId, type FontRole } from '../theme/fontChoices';
 import { useInk } from '../theme/ink';
 import { useTheme } from '../theme/ThemeProvider';
@@ -49,7 +50,10 @@ export function FontSettings() {
       </Card>
 
       <Card>
-        <Label>{t('profile.fontPreset')}</Label>
+        <View style={styles.labelRow}>
+          <Label>{t('profile.fontPreset')}</Label>
+          <HelpTopicButton title={t('profile.fontPreset')} sections={[{ body: t('profile.fontHint') }]} />
+        </View>
         <SegmentedControl<FontPresetId | 'custom'>
           value={preset ?? 'custom'}
           onChange={(next) => { if (next !== 'custom') setFontPreset(next); }}
@@ -78,13 +82,13 @@ export function FontSettings() {
             </View>
           </View>
         ))}
-        <Body>{t('profile.fontHint')}</Body>
       </Card>
     </>
   );
 }
 
 const baseStyles = StyleSheet.create({
+  labelRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.xs },
   figures: { flexDirection: 'row', borderWidth: instrument.line, borderRadius: radii.control },
   figure: { flex: 1, minHeight: MIN_TOUCH_TARGET + spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, justifyContent: 'center' },
   figureDivided: { borderLeftWidth: StyleSheet.hairlineWidth },

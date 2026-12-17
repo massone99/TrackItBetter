@@ -2,9 +2,13 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { readExerciseRest, writeExerciseRest, type SetKind } from './restDefaults';
 import { setEntryRest, setUnilateralRest, type SessionExercise } from './repository';
-import { Chip, Label, MenuGroup, SegmentedControl, Stepper } from '../../shared/components/ui';
+import { DurationField } from '../../shared/components/DateTimePickers';
+import { Chip, Label, MenuGroup, SegmentedControl } from '../../shared/components/ui';
+import { formatClock } from '../../shared/utils/format';
 
 const REST_STEP_SEC = 15;
+const WORKING_REST_PRESETS = [0, 60, 90, 120, 150, 180, 240];
+const WARMUP_REST_PRESETS = [0, 30, 45, 60, 90, 120];
 
 /** Rest after working sets and after warm-ups for one exercise; remembered for next workouts too. */
 export function ExerciseRestFields({ exercise, onSaved }: { exercise: SessionExercise; onSaved: () => void }) {
@@ -19,12 +23,31 @@ export function ExerciseRestFields({ exercise, onSaved }: { exercise: SessionExe
     writeExerciseRest(exerciseId, kind, seconds);
     void setEntryRest(entryId, kind, seconds).then(onSaved);
   };
-  const format = (seconds: number) => t('userProgram.secondsValue', { value: seconds });
+  const formatRest = (seconds: number) => (seconds <= 0 ? t('timedMethod.toneNone') : formatClock(seconds));
   return (
     <MenuGroup title={t('logger.restGroup')}>
-      {/* Thumb-sized − and + on the same line as the label; the number can also be typed ("1:30"). */}
-      <Stepper layout="row" editable clock label={t('logger.restWorking')} value={rest.working} display={format(rest.working)} step={REST_STEP_SEC} max={600} onChange={(value) => change('working', value)} />
-      <Stepper layout="row" editable clock label={t('logger.restWarmup')} value={rest.warmup} display={format(rest.warmup)} step={REST_STEP_SEC} max={600} onChange={(value) => change('warmup', value)} />
+      <DurationField
+        label={t('logger.restWorking')}
+        value={rest.working}
+        min={0}
+        max={600}
+        step={REST_STEP_SEC}
+        quickDeltas={[-30, -15, 15, 30]}
+        presets={WORKING_REST_PRESETS}
+        format={formatRest}
+        onChange={(value) => change('working', value)}
+      />
+      <DurationField
+        label={t('logger.restWarmup')}
+        value={rest.warmup}
+        min={0}
+        max={600}
+        step={REST_STEP_SEC}
+        quickDeltas={[-30, -15, 15, 30]}
+        presets={WARMUP_REST_PRESETS}
+        format={formatRest}
+        onChange={(value) => change('warmup', value)}
+      />
       {unilateral ? <>
         <Label>{t('logger.unilateralRest')}</Label>
         <SegmentedControl<'side' | 'pair'>

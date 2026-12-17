@@ -249,6 +249,7 @@ export function extractExerciseSignals(
     const nose = hasPose && isLandmarkUsable(landmarks[MP.nose])
       ? { x: landmarks[MP.nose].x, y: landmarks[MP.nose].y, confidence: landmarkScore(landmarks[MP.nose]) }
       : null;
+    const ear = hasPose ? bilateralPoint(landmarks, MP.leftEar, MP.rightEar) : null;
 
     const torsoLenPx =
       shoulder && hip ? Math.hypot((shoulder.x - hip.x) * width, (shoulder.y - hip.y) * height) : null;
@@ -282,7 +283,7 @@ export function extractExerciseSignals(
       : null;
 
     const wristUpPx = wrist ? (1 - wrist.y) * height : null;
-    const chinNormY = mouth ? mouth.y + 0.018 : nose ? nose.y + 0.035 : null;
+    const chinNormY = mouth ? mouth.y + 0.018 : nose ? nose.y + 0.035 : ear ? ear.y + 0.055 : null;
     const chinUpPx = chinNormY !== null ? (1 - chinNormY) * height : null;
 
     // Select tracking point according to exercise target & availability (single source of truth).

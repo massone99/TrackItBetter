@@ -6,6 +6,7 @@ import { historyMismatches, listChains, unlinkedExercises, type ChainView, type 
 import { shareChainsFile } from '../src/features/progressions/exportChains';
 import { usePaged, ShowMore } from '../src/shared/components/paging';
 import { ActionButton, Body, Chip, EmptyState, FooterAction, IconButton, ListGroup, ListRow, PageHeading, Screen, SectionTitle, Sheet } from '../src/shared/components/ui';
+import { HelpTopicButton } from '../src/shared/components/Help';
 import { LIST_COMPRESSED_KEY } from '../src/shared/settings/preferences';
 import { useBooleanPreference } from '../src/shared/settings/useBooleanPreference';
 import { useTheme } from '../src/shared/theme/ThemeProvider';
@@ -102,8 +103,7 @@ export default function ProgressionsScreen() {
 
       {mismatches.length > 0 ? (
         <View style={styles.section}>
-          <SectionTitle title={t('chains.historyTitle')} />
-          <Body>{t('chains.historyBody')}</Body>
+          <SectionTitle title={t('chains.historyTitle')} action={<HelpTopicButton title={t('chains.historyTitle')} sections={[{ body: t('chains.historyBody') }]} />} />
           <ListGroup>
             {mismatches.map((item) => (
               <ListRow
@@ -120,8 +120,7 @@ export default function ProgressionsScreen() {
 
       {loose.length > 0 ? (
         <View style={styles.section}>
-          <SectionTitle title={t('chains.looseTitle', { count: loose.length })} />
-          <Body>{t('chains.looseBody')}</Body>
+          <SectionTitle title={t('chains.looseTitle', { count: loose.length })} action={<HelpTopicButton title={t('chains.looseTitle', { count: loose.length })} sections={[{ body: t('chains.looseBody') }]} />} />
           {showLoose ? (
             <>
               <ListGroup>

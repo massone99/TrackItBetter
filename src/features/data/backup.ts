@@ -564,11 +564,23 @@ function pairMembers(sets: readonly BackupSet[]): Map<string, BackupSet[]> {
   return pairs;
 }
 
-/** What a backup file holds: everything, the workouts started in a date range, or only the exercise library. */
+/** One fragment of the local data a custom export can hold. Videos are never a domain: they stay on the device. */
+export type BackupDomain = 'workouts' | 'library' | 'body' | 'photos' | 'pose' | 'images' | 'vbt' | 'settings';
+
+/** A precise, user-chosen fragment: the domains to take, an optional finished-workout range, and whether media files ride along as base64. */
+export interface BackupSelection {
+  domains: readonly BackupDomain[];
+  from?: Date;
+  to?: Date;
+  includeMedia: boolean;
+}
+
+/** What a backup file holds: everything, the workouts started in a date range, only the exercise library, or a precise custom fragment. */
 export type BackupScope =
   | { kind: 'full' }
   | { kind: 'workouts'; from: Date; to: Date }
-  | { kind: 'library' };
+  | { kind: 'library' }
+  | { kind: 'custom'; selection: BackupSelection };
 
 /** How an import meets local data: replace everything, or add rows whose ids are not there yet. */
 export type ImportMode = 'replace' | 'merge';
@@ -579,6 +591,7 @@ export type ImportMode = 'replace' | 'merge';
  * its workouts reference so the file validates and imports on its own.
  */
 export async function createBackup(scope: BackupScope = { kind: 'full' }): Promise<LocalBackup> {
+  if (scope.kind === 'custom') return createCustomBackup(scope.selection);
   if (scope.kind !== 'full') return createPartialBackup(scope);
   await initializeDatabase();
   const [exerciseRows, chainRows, criteriaRows, workoutRows, entryRows, setRows, measurementRows, settingRows, photoRows, poseRows, imageRows] = await Promise.all([
@@ -647,7 +660,7 @@ export async function createBackup(scope: BackupScope = { kind: 'full' }): Promi
   });
 }
 
-async function createPartialBackup(scope: Exclude<BackupScope, { kind: 'full' }>): Promise<LocalBackup> {
+async function createPartialBackup(scope: Extract<BackupScope, { kind: 'workouts' | 'library' }>): Promise<LocalBackup> {
   await initializeDatabase();
   const [exerciseRows, chainRows, criteriaRows] = await Promise.all([
     db.select().from(exercises),
@@ -691,6 +704,124 @@ async function createPartialBackup(scope: Exclude<BackupScope, { kind: 'full' }>
       // The library carries the chains and relations; a range of workouts only the chains it uses, without steps.
       chainSteps: scope.kind === 'library' ? (await db.select().from(chainSteps)).map(stepOut) : [],
       exerciseLinks: scope.kind === 'library' ? (await db.select().from(exerciseLinks)).map(linkOut) : [],
+    },
+  });
+}
+
+/**
+ * A precise fragment of the local data, in the same v3 format as a full backup. Only the chosen
+ * domains carry rows; everything a chosen row references is included (or nulled where the import
+ * would drop it) so the fragment validates and imports on its own: workouts bring the exercises
+ * and chains they use, VBT brings its sessions' exercises, pose/images bring their owning exercise.
+ * Media domains hold file-less rows only when `includeMedia` embeds the files as base64.
+ */
+async function createCustomBackup(selection: BackupSelection): Promise<LocalBackup> {
+  await initializeDatabase();
+  const domains = new Set(selection.domains);
+  const [exerciseRows, chainRows, criteriaRows, stepRows, linkRows, workoutRowsAll, entryRowsAll, setRowsAll, measurementRows, statusRows, settingRows, photoRows, poseRowsAll, imageRowsAll, vbtConfigRows, vbtPresetRows, vbtSessionRows, vbtRepRows] = await Promise.all([
+    db.select().from(exercises),
+    db.select().from(progressionChains),
+    db.select().from(levelCriteria),
+    db.select().from(chainSteps),
+    db.select().from(exerciseLinks),
+    db.select().from(workouts),
+    db.select().from(exerciseEntries),
+    db.select().from(trainingSets),
+    db.select().from(bodyMeasurements),
+    db.select().from(physicalStatusLogs),
+    db.select().from(settings),
+    db.select().from(progressPhotos),
+    db.select().from(poseCaptures),
+    db.select().from(exerciseImages),
+    db.select().from(vbtExerciseConfigs),
+    db.select().from(vbtCalibrationPresets),
+    db.select().from(vbtSessions),
+    db.select().from(vbtReps),
+  ]);
+
+  let workoutRows: typeof workoutRowsAll = [];
+  let entryRows: typeof entryRowsAll = [];
+  let setRows: typeof setRowsAll = [];
+  if (domains.has('workouts')) {
+    const from = selection.from?.getTime();
+    const to = selection.to?.getTime();
+    workoutRows = workoutRowsAll.filter((row) => row.endedAt !== null
+      && (from === undefined || row.startedAt.getTime() >= from)
+      && (to === undefined || row.startedAt.getTime() <= to));
+    const workoutIds = new Set(workoutRows.map(({ id }) => id));
+    entryRows = entryRowsAll.filter((row) => workoutIds.has(row.workoutId));
+    const entryIds = new Set(entryRows.map(({ id }) => id));
+    setRows = setRowsAll.filter((row) => entryIds.has(row.entryId));
+  }
+
+  const poseDomainRows = domains.has('pose') && selection.includeMedia ? poseRowsAll : [];
+  const imageDomainRows = domains.has('images') && selection.includeMedia ? imageRowsAll : [];
+  const usedExercises = new Set<string>(entryRows.map(({ exerciseId }) => exerciseId));
+  if (domains.has('vbt')) {
+    vbtSessionRows.forEach(({ exerciseId }) => usedExercises.add(exerciseId));
+    vbtConfigRows.forEach(({ exerciseId }) => usedExercises.add(exerciseId));
+    vbtPresetRows.forEach(({ exerciseId }) => { if (exerciseId) usedExercises.add(exerciseId); });
+  }
+  poseDomainRows.forEach(({ exerciseId }) => { if (exerciseId) usedExercises.add(exerciseId); });
+  imageDomainRows.forEach(({ exerciseId }) => usedExercises.add(exerciseId));
+
+  const keptExercises = domains.has('library') ? exerciseRows : exerciseRows.filter(({ id }) => usedExercises.has(id));
+  const keptExerciseIds = new Set(keptExercises.map(({ id }) => id));
+  const keptChainIds = new Set(keptExercises.flatMap(({ chainId }) => (chainId ? [chainId] : [])));
+  const keptChains = domains.has('library') ? chainRows : chainRows.filter(({ id }) => keptChainIds.has(id));
+  const keptSetIds = new Set(setRows.map(({ id }) => id));
+  const keptSessionIds = domains.has('vbt') ? new Set(vbtSessionRows.map(({ id }) => id)) : new Set<string>();
+
+  const photos = domains.has('photos') && selection.includeMedia
+    ? await Promise.all(photoRows.map(async (row) => ({
+      ...row,
+      takenAt: row.takenAt.toISOString(),
+      base64: await getProgressPhotoFile(row.fileName).base64(),
+    })))
+    : [];
+  const poses = await Promise.all(poseDomainRows.map(async (row) => {
+    const exerciseId = row.exerciseId && keptExerciseIds.has(row.exerciseId) ? row.exerciseId : null;
+    return {
+      ...row,
+      exerciseId,
+      setId: exerciseId && row.setId && keptSetIds.has(row.setId) ? row.setId : null,
+      side: row.side === 'left' || row.side === 'right' ? row.side : null,
+      mediaKind: row.mediaKind === 'frame' ? 'frame' as const : 'photo' as const,
+      capturedAt: row.capturedAt.toISOString(),
+      base64: await getPoseCaptureFile(row.fileName).base64(),
+    };
+  }));
+  const images = await Promise.all(imageDomainRows
+    .filter((row) => keptExerciseIds.has(row.exerciseId))
+    .map(async (row) => ({
+      ...row,
+      createdAt: row.createdAt.toISOString(),
+      base64: await getExerciseImageFile(row.fileName).base64(),
+    })));
+
+  return backupSchema.parse({
+    format: 'trackitbetter-backup',
+    version: 3,
+    exportedAt: new Date().toISOString(),
+    data: {
+      exercises: keptExercises.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })),
+      progressionChains: keptChains,
+      levelCriteria: criteriaRows.filter(({ chainId }) => keptChains.some(({ id }) => id === chainId)),
+      workouts: workoutRows.map((row) => ({ ...row, startedAt: row.startedAt.toISOString(), endedAt: row.endedAt?.toISOString() ?? null })),
+      exerciseEntries: entryRows,
+      trainingSets: setRows.map((row) => ({ ...row, completedAt: row.completedAt?.toISOString() ?? null })),
+      bodyMeasurements: domains.has('body') ? measurementRows.map((row) => ({ ...row, measuredAt: row.measuredAt.toISOString() })) : [],
+      settings: domains.has('settings') ? settingRows : [],
+      progressPhotos: photos,
+      poseCaptures: poses,
+      exerciseImages: images,
+      chainSteps: domains.has('library') ? stepRows.map(stepOut) : [],
+      exerciseLinks: domains.has('library') ? linkRows.map(linkOut).filter((row) => keptExerciseIds.has(row.fromId) && keptExerciseIds.has(row.toId)) : [],
+      physicalStatus: domains.has('body') ? statusRows.map((row) => ({ ...row, recordedAt: row.recordedAt.toISOString() })) : [],
+      vbtExerciseConfigs: domains.has('vbt') ? vbtConfigRows.map((row) => ({ ...row, updatedAt: row.updatedAt.toISOString() })) : [],
+      vbtCalibrationPresets: domains.has('vbt') ? vbtPresetRows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })) : [],
+      vbtSessions: domains.has('vbt') ? vbtSessionRows.map((row) => ({ ...row, recordedAt: row.recordedAt.toISOString() })) : [],
+      vbtReps: domains.has('vbt') ? vbtRepRows.filter((row) => keptSessionIds.has(row.vbtSessionId)) : [],
     },
   });
 }

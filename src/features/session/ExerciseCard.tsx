@@ -58,7 +58,7 @@ const BANDS_FOLDED_KEY = 'workout.bandsFolded';
 const ADD_SLOP = { top: spacing.sm, bottom: spacing.sm, left: spacing.sm, right: 0 };
 const ADD_MORE_SLOP = { top: spacing.sm, bottom: spacing.sm, left: 0, right: spacing.md };
 
-export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCollapsed, previous, hold = null, holdModeFor, onHoldMode, onChange, onSetValue, onClusterChange, onApplyClusterSuggestion, onComplete, onStartHold, onFinishHold, onAddSet, onAddCopies, showRatings = readBooleanPreference(SET_RATINGS_KEY, true), onAddWarmup, onCopyAllLast, onSetOptions, onUncomplete, onRemoveSet, onSwiped, showRpe, onRpe, onOptions, onToggleWarmup, setRecords = NO_RECORDS, volumeRecords = [], sameLoadRecords = [], onEntryNote, timeGoals = null, supersetLabel = null, emomLabel: emomBadgeLabel, defaultRest = 0, onFormRating, onRomRating, onNote, focus = false, nowLabel = null, figure = null, editDone = false, typeDone = false, compare = true, apparatusLabel = null, firstTimeLabel, describeBands, compareBands, renderBandsEditor, fixedAction = false, onSetExpanded, liveLayout, onOpenExerciseNote, wrapSetEditor, exerciseNavigation, footerAction = false, progressionRule = null }: {
+export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCollapsed, previous, hold = null, holdModeFor, onHoldMode, onChange, onSetValue, onClusterChange, onApplyClusterSuggestion, onComplete, onStartHold, onFinishHold, onAddSet, onAddCopies, showRatings = readBooleanPreference(SET_RATINGS_KEY, true), onAddWarmup, onCopyAllLast, onSetOptions, onUncomplete, onRemoveSet, onSwiped, showRpe, onRpe, onOptions, onToggleWarmup, setRecords = NO_RECORDS, onPressRecord, onOpenVbt, vbtActive = false, volumeRecords = [], sameLoadRecords = [], onEntryNote, timeGoals = null, supersetLabel = null, emomLabel: emomBadgeLabel, defaultRest = 0, onFormRating, onRomRating, onNote, focus = false, nowLabel = null, figure = null, editDone = false, typeDone = false, compare = true, apparatusLabel = null, firstTimeLabel, describeBands, compareBands, renderBandsEditor, fixedAction = false, onSetExpanded, liveLayout, onOpenExerciseNote, wrapSetEditor, exerciseNavigation, footerAction = false, progressionRule = null }: {
   /** One-at-a-time mode: the screen's footer logs the set to do, so the editor drops its own button. */
   footerAction?: boolean;
   handle?: ReactNode;
@@ -103,6 +103,12 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
   onOptions: () => void;
   onToggleWarmup: (set: SessionSet) => void;
   setRecords?: ReadonlyMap<string, RecordKind[]>;
+  /** Called when the user taps a set's trophy icon to inspect why it earned a PR. */
+  onPressRecord?: (set: SessionSet) => void;
+  /** Opens the workout VBT quick sheet for this exercise (optionally scoped to a specific set). */
+  onOpenVbt?: (set?: SessionSet) => void;
+  /** Highlights the VBT shortcut when a background VBT analysis is currently running for this exercise. */
+  vbtActive?: boolean;
   volumeRecords?: readonly VolumeRecord[];
   /** Mini-PR: more total reps (or seconds) than ever at this load with the same number of sets. */
   sameLoadRecords?: readonly SameLoadRecord[];
@@ -791,7 +797,20 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
               <Text style={[styles.tableUnit, { color: palette.textMuted }]}>{`${rowUnit}${withLoad && set.addedLoadKg !== 0 ? ` · ${loadText} kg` : ''}`}</Text>
             </Text>
             <View style={styles.tableNotes}>
-              {setRecords.has(set.id) ? <Icon name="trophy" size={14} color={palette.record} /> : null}
+              {setRecords.has(set.id) ? (
+                onPressRecord ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t('records.prExplainAction')}
+                    hitSlop={10}
+                    onPress={(e) => { e.stopPropagation(); tapFeedback(); onPressRecord(set); }}
+                  >
+                    <Icon name="trophy" size={14} color={palette.record} />
+                  </Pressable>
+                ) : (
+                  <Icon name="trophy" size={14} color={palette.record} />
+                )
+              ) : null}
               {set.note ? <Icon name="chatbubble-ellipses-outline" size={14} color={palette.textMuted} /> : null}
               {set.clipCount > 0 ? <Icon name="videocam" size={14} color={palette.accentStrong} /> : null}
               {rowSummary ? <Text numberOfLines={1} style={[styles.tableSummary, { color: palette.textMuted }]}>{rowSummary}</Text> : null}
@@ -853,7 +872,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
         const rowLoad = liveLayout ? showLiveLoadCol : withLoad;
         const row = { label, side, warmup: set.kind === 'warmup', value: timed ? value : distance ? `${value} m` : value, load: rowLoad ? loadText : null, bands, withLoad: rowLoad, onOpen: openSet, onMenu: openMenu,
           live: Boolean(liveLayout), note: liveLayout ? set.note : null, clips: liveLayout ? set.clipCount : 0, active: Boolean(liveLayout && setInHand(set)), units: liveLayout && !timed && !distance ? t('history.units.reps') : undefined,
-          record: liveLayout && Boolean(setRecords.get(set.id)?.length), progression };
+          record: liveLayout && Boolean(setRecords.get(set.id)?.length), onRecordPress: onPressRecord && setRecords.get(set.id)?.length ? () => onPressRecord(set) : undefined, progression };
 
         return done
           ? swipe(<LedgerDoneRow {...row} rpe={showRatings && set.rpe !== null ? formatRpe(set.rpe) : null} />, 'ld')
@@ -1130,6 +1149,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
                 {(set.restSec ?? defaultRest) > 0 ? <ValueChip flat label={t('logger.restChip', { value: formatClock(set.restSec ?? defaultRest) })} filled={set.restSec !== null} onPress={() => { tapFeedback(); onSetOptions(set, 'rest'); }} /> : null}
                 {set.side === 'left' || set.side === 'right' ? <ValueChip flat label={sideLabel} filled onPress={() => { tapFeedback(); onSetOptions(set); }} /> : null}
                 {set.clipCount === 0 ? <ValueChip flat label={t('logger.videoChip')} icon="videocam" filled={false} onPress={() => { tapFeedback(); router.push({ pathname: '/form-check/[setId]', params: { setId: set.id } }); }} /> : null}
+                {onOpenVbt ? <ValueChip flat label={t('vbt.shortLabel')} icon="speedometer-outline" filled={vbtActive} onPress={() => { tapFeedback(); onOpenVbt(set); }} /> : null}
               </>
             ) : null}
             {strip || set.note ? (
@@ -1140,7 +1160,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
                 accessibilityRole="button"
                 accessibilityLabel={setRecords.get(set.id)!.map((kind) => t(`records.kinds.${kind}`)).join(', ')}
                 hitSlop={8}
-                onPress={() => onSetOptions(set)}
+                onPress={() => { tapFeedback(); if (onPressRecord) onPressRecord(set); else onSetOptions(set); }}
                 style={[styles.clipChip, { backgroundColor: palette.recordSoft }]}
               >
                 <Icon name="trophy" size={13} color={palette.record} />
@@ -1366,6 +1386,14 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
               {emomBadgeLabel ? <Label accessibilityLiveRegion="polite" style={{ color: palette.accentStrong }}>{emomBadgeLabel}</Label> : null}
             </View>
             <View style={styles.liveHeadActions}>
+              {onOpenVbt ? (
+                <IconButton
+                  icon="speedometer-outline"
+                  label={t('vbt.workoutQuickOpen')}
+                  tone={vbtActive ? 'accent' : 'plain'}
+                  onPress={() => onOpenVbt(editor ?? exercise.sets.find((item) => !item.completedAt) ?? exercise.sets.at(-1))}
+                />
+              ) : null}
               {exercise.demoUrl ? <IconButton icon="play-circle-outline" label={t('logger.referenceOpen')} tone="plain" onPress={() => openReferenceVideo(exercise.demoUrl!)} /> : null}
               {optionsButton(t('simple.exerciseMenu', { name: exercise.name }))}
             </View>

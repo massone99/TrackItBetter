@@ -11,6 +11,7 @@ import { shareBackupFile } from "../src/features/data/shareBackup";
 import { shareUsageFile } from "../src/features/usage/shareUsage";
 import { clearUsageEvents, getUsageEventCount, isUsageTrackingEnabled, setUsageTrackingEnabled } from "../src/features/usage/tracker";
 import { useScaledStyles } from "../src/shared/theme/useScaledStyles";
+import { HelpTopicButton } from "../src/shared/components/Help";
 import { radii } from '../src/shared/theme/tokens';
 
 export default function DataScreen() {
@@ -121,10 +122,13 @@ export default function DataScreen() {
         <View style={[styles.icon, { backgroundColor: palette.surfaceMuted }]}>
           <Icon name="share-outline" size={20} color={palette.accentStrong} />
         </View>
-        <Heading>{t("data.exportTitle")}</Heading>
-        <Body>{t("data.exportBody")}</Body>
+        <View style={styles.titleRow}>
+          <Heading>{t("data.exportTitle")}</Heading>
+          <HelpTopicButton title={t("data.exportTitle")} sections={[{ body: t("data.exportBody") }, { body: t("data.videoBackupBoundary") }]} />
+        </View>
         <ActionButton label={working ? t("data.working") : t("data.exportAction")} disabled={working} onPress={() => void createBackupFile()} />
         <ActionButton icon="calendar-outline" label={t("data.exportRange")} secondary disabled={working} onPress={() => setRangeOpen(true)} />
+        <ActionButton icon="folder-outline" label={t("storage.title")} secondary disabled={working} onPress={() => router.push("/settings/storage" as never)} />
         <ActionButton icon="barbell-outline" label={t("data.exportLibrary")} secondary disabled={working} onPress={() => void createBackupFile({ kind: "library" })} />
       </Card>
 
@@ -132,14 +136,18 @@ export default function DataScreen() {
         <View style={[styles.icon, { backgroundColor: palette.surfaceMuted }]}>
           <Icon name="download-outline" size={20} color={palette.accentStrong} />
         </View>
-        <Heading>{t("data.importTitle")}</Heading>
-        <Body>{t("data.importBody")}</Body>
+        <View style={styles.titleRow}>
+          <Heading>{t("data.importTitle")}</Heading>
+          <HelpTopicButton title={t("data.importTitle")} sections={[{ body: t("data.importBody") }]} />
+        </View>
         <ActionButton label={working ? t("data.working") : t("data.importAction")} secondary disabled={working} onPress={() => void chooseBackupFile()} />
       </Card>
 
       <Card style={styles.card}>
-        <Heading>{t("importJson.title")}</Heading>
-        <Body>{t("importJson.dataBody")}</Body>
+        <View style={styles.titleRow}>
+          <Heading>{t("importJson.title")}</Heading>
+          <HelpTopicButton title={t("importJson.title")} sections={[{ body: t("importJson.dataBody") }]} />
+        </View>
         <ActionButton icon="document-outline" label={t("importJson.open")} secondary disabled={working} onPress={() => router.push("/import-json")} />
       </Card>
 
@@ -147,8 +155,10 @@ export default function DataScreen() {
         <View style={[styles.icon, { backgroundColor: palette.surfaceMuted }]}>
           <Icon name="analytics-outline" size={20} color={palette.accentStrong} />
         </View>
-        <Heading>{t("data.usageTitle")}</Heading>
-        <Body>{t("data.usageBody")}</Body>
+        <View style={styles.titleRow}>
+          <Heading>{t("data.usageTitle")}</Heading>
+          <HelpTopicButton title={t("data.usageTitle")} sections={[{ body: t("data.usageBody") }]} />
+        </View>
         <SwitchRow title={t("data.usageToggle")} value={usageEnabled} onChange={toggleUsage} />
         <Label style={{ color: palette.textMuted }}>{t("data.usageCount", { count: usageCount })}</Label>
         <ActionButton icon="share-outline" label={working ? t("data.working") : t("data.usageExport")} disabled={working} onPress={() => void exportUsageLog()} />
@@ -157,14 +167,15 @@ export default function DataScreen() {
 
       {message ? <Body accessibilityLiveRegion="polite" style={{ color: palette.text }}>{message}</Body> : null}
       <Body style={{ color: palette.warning }}>{t("data.privacy")}</Body>
-      <Body>{t("data.videoBackupBoundary")}</Body>
 
       <Card style={[styles.card, { borderColor: palette.warning }]}>
         <View style={[styles.icon, { backgroundColor: palette.surfaceMuted }]}>
           <Icon name="refresh-circle-outline" size={20} color={palette.warning} />
         </View>
-        <Heading>{t("reset.cardTitle")}</Heading>
-        <Body>{t("reset.cardBody")}</Body>
+        <View style={styles.titleRow}>
+          <Heading>{t("reset.cardTitle")}</Heading>
+          <HelpTopicButton title={t("reset.cardTitle")} sections={[{ body: t("reset.cardBody") }]} />
+        </View>
         <ActionButton icon="trash-outline" label={t("reset.open")} variant="danger" disabled={working} onPress={() => router.push("/reset")} />
       </Card>
 
@@ -228,6 +239,7 @@ export default function DataScreen() {
 
 const baseStyles = StyleSheet.create({
   card: { padding: 20, gap: 14 },
+  titleRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
   presets: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   icon: { width: 42, height: 42, borderRadius: radii.control, alignItems: "center", justifyContent: "center" },
 });

@@ -410,7 +410,8 @@ export async function saveVbtSession(input: {
       }
     });
   } catch (error) {
-    deleteVbtFiles(trackFileName, input.videoFileName ?? null);
+    // Save-first: never delete the athlete's recorded video if DB insertion fails.
+    deleteVbtFiles(trackFileName, null);
     throw error;
   }
 

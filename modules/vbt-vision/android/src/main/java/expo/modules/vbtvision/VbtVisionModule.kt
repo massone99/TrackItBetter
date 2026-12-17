@@ -65,6 +65,43 @@ class VbtVisionModule : Module() {
       null
     }
 
+    AsyncFunction("startLiveRecording") { outputUri: String, promise: Promise ->
+      val view = VbtLiveCameraView.currentInstance?.get()
+      if (view == null) {
+        promise.resolve(
+          mapOf(
+            "started" to false,
+            "uri" to null,
+            "recordingStartMs" to android.os.SystemClock.elapsedRealtime().toDouble(),
+            "reason" to "live_camera_not_ready",
+          )
+        )
+        return@AsyncFunction
+      }
+      view.startVideoRecording(outputUri) { result ->
+        promise.resolve(result)
+      }
+    }
+
+    AsyncFunction("stopLiveRecording") { promise: Promise ->
+      val view = VbtLiveCameraView.currentInstance?.get()
+      if (view == null) {
+        promise.resolve(
+          mapOf(
+            "uri" to null,
+            "sizeBytes" to 0.0,
+            "durationMs" to 0.0,
+            "recordingStartMs" to -1.0,
+            "error" to null,
+          )
+        )
+        return@AsyncFunction
+      }
+      view.stopVideoRecording { result ->
+        promise.resolve(result)
+      }
+    }
+
     AsyncFunction("analyzeVideo") { videoUri: String, modelUri: String, options: Map<String, Any?>, promise: Promise ->
       cancelled.set(false)
       activeJob?.cancel()

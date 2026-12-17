@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 import { Icon } from '../components/Icon';
-import { Body, Card, Label, Numeral, SegmentedControl, Tag } from '../components/ui';
+import { Card, Label, Numeral, SegmentedControl, Tag } from '../components/ui';
+import { HelpTopicButton } from '../components/Help';
 import { SET_LAYOUT_OPTIONS, type SetLayout } from '../theme/setLayout';
 import { useInk } from '../theme/ink';
 import { useTheme } from '../theme/ThemeProvider';
@@ -50,19 +51,22 @@ export function SetLayoutSettings() {
         </View>
       </Card>
       <Card>
-        <Label>{t('profile.setsRows')}</Label>
+        <View style={styles.labelRow}>
+          <Label>{t('profile.setsRows')}</Label>
+          <HelpTopicButton title={t('profile.setsTitle')} sections={[{ body: t('profile.setsHint') }]} />
+        </View>
         {control('rows', { table: t('profile.setsRowsTable'), open: t('profile.setsRowsOpen') })}
         <Label>{t('profile.setsButtons')}</Label>
         {control('buttons', { standard: t('profile.setsButtonsStandard'), large: t('profile.setsButtonsLarge') })}
         <Label>{t('profile.setsCheck')}</Label>
         {control('check', { right: t('profile.setsCheckRight'), left: t('profile.setsCheckLeft') })}
-        <Body>{t('profile.setsHint')}</Body>
       </Card>
     </>
   );
 }
 
 const baseStyles = StyleSheet.create({
+  labelRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.xs },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, padding: spacing.md, borderWidth: instrument.line, borderRadius: radii.control },
   figures: { flex: 1, flexBasis: 96, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
   value: { fontSize: 24, lineHeight: 30 },

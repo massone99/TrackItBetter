@@ -7,6 +7,7 @@ import type { TFunction } from 'i18next';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { openExercisePage } from '../src/features/exercises/openExercise';
 import { ActionButton, Body, Card, Chip, Heading, IconButton, PageHeading, Screen, SegmentedControl, Stepper } from '../src/shared/components/ui';
+import { HelpTopicButton } from '../src/shared/components/Help';
 import { Text } from '../src/shared/components/Text';
 import { getTrainingStatsRows } from '../src/features/analytics/repository';
 import { averageAssistKg, buildTrainingStats, OTHER_ID, type StatsDimension, type StatsMetrics, type StatsScope, type StatsPeriodKind, type StatsSetRow } from '../src/features/analytics/trainingStats';
@@ -77,7 +78,7 @@ export default function StatsScreen() {
   const maxSets = Math.max(1, ...(stats?.items.map((item) => item.metrics.sets) ?? [1]));
 
   return <Screen>
-    <PageHeading title={t('trainingStats.title')} subtitle={t('trainingStats.subtitle')} />
+    <PageHeading title={t('trainingStats.title')} subtitle={t('trainingStats.subtitle')} action={<HelpTopicButton title={t('trainingStats.title')} sections={[{ body: t('exerciseGrouping.statsHint') }]} />} />
     <View style={styles.controls}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
         {(['all', 'strength', 'mobility'] as const).map((value) => <Chip key={value} label={t(value === 'all' ? 'trainingStats.scopeAll' : value === 'strength' ? 'trainingStats.scopeStrength' : 'trainingStats.scopeMobility')} selected={mainScope === value} onPress={() => remember<MainScope>('stats.scope', setMainScope)(value)} />)}
@@ -133,7 +134,6 @@ export default function StatsScreen() {
       </Card>
 
       <Card>
-        {dimension === 'tag' && stats.items.length > 0 ? <Body>{t('exerciseGrouping.statsHint')}</Body> : null}
         {stats.items.length === 0 ? <Body>{mainScope === 'mobility' ? t('trainingStats.emptyMobility') : mainScope === 'strength' ? t('trainingStats.emptyStrength') : t('trainingStats.empty')}</Body> : <Paged items={stats.items} pageSize={20} resetKey={`${dimension}:${mainScope}`}>{(shownItems) => shownItems.map((item, index) => <Pressable key={item.id} accessible={false} accessibilityRole="none" onLongPress={dimension === 'exercise' && item.id !== OTHER_ID ? () => openExercisePage(item.id) : undefined} style={[styles.row, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.border }]}>
           <View style={styles.rowHead}>
             <Text style={[styles.rowName, { color: palette.text }]}>{itemName(item.id, item.name)}</Text>

@@ -57,6 +57,65 @@ export interface LiveTrackerOptions {
   includePartialsInLoss?: boolean;
 }
 
+export interface LiveToRawTrackOptions {
+  /** Drop trailing frames after this raw monotonic timestamp (e.g. stop-gesture onset). */
+  trimAfterMs?: number | null;
+  /** Monotonic clock timestamp when video recording started, so frame 0 aligns with video 0.00s. */
+  originMs?: number | null;
+  /** Finalized video duration in ms (used as lower bound for track duration). */
+  videoDurationMs?: number | null;
+}
+
+/**
+ * Ensures a VbtRawTrack uses 0-based relative timestamps so video & skeleton playback sync cleanly.
+ * Repairs legacy live tracks that stored raw `SystemClock.elapsedRealtime()` uptime timestamps.
+ */
+export function normalizeVbtRawTrackTimestamps(
+  track: VbtRawTrack,
+  explicitOriginMs?: number | null,
+): VbtRawTrack {
+  if (track.frames.length === 0) return track;
+  const firstTs = track.frames[0].timestampMs;
+  const lastTs = track.frames[track.frames.length - 1].timestampMs;
+
+  let originMs: number | null = null;
+  if (typeof explicitOriginMs === 'number' && Number.isFinite(explicitOriginMs)) {
+    originMs = explicitOriginMs;
+  } else if (firstTs > 1000 && (track.durationMs <= 0 || firstTs > track.durationMs * 0.5 || firstTs > 60_000)) {
+    originMs = firstTs;
+  }
+
+  if (originMs === null) {
+    const computedDuration = Math.max(track.durationMs, lastTs);
+    return computedDuration === track.durationMs ? track : { ...track, durationMs: computedDuration };
+  }
+
+  let prevTs = -1;
+  const rebasedFrames: VbtRawFrame[] = track.frames.map((frame, index) => {
+    let ts = Math.max(0, frame.timestampMs - originMs);
+    if (ts < prevTs) ts = prevTs;
+    prevTs = ts;
+    return {
+      ...frame,
+      frameIndex: index,
+      timestampMs: ts,
+    };
+  });
+
+  const rebasedLast = rebasedFrames[rebasedFrames.length - 1]?.timestampMs ?? 0;
+  const spanMs = Math.max(0, lastTs - firstTs);
+  const safeDurationMs = Math.max(
+    rebasedLast,
+    track.durationMs > 0 && track.durationMs <= Math.max(spanMs, rebasedLast) + 5000 ? track.durationMs : 0,
+  );
+
+  return {
+    ...track,
+    durationMs: safeDurationMs,
+    frames: rebasedFrames,
+  };
+}
+
 function alpha(cutoffHz: number, dtSec: number): number {
   const tau = 1 / (2 * Math.PI * Math.max(1e-4, cutoffHz));
   return 1 / (1 + tau / Math.max(1e-4, dtSec));
@@ -417,19 +476,39 @@ export class LiveVbtTracker {
     };
   }
 
-  toRawTrack(trimAfterMs?: number | null): VbtRawTrack {
-    const frames =
-      typeof trimAfterMs === 'number' && Number.isFinite(trimAfterMs)
-        ? this.frames.filter((f) => f.timestampMs <= trimAfterMs)
+  toRawTrack(trimOrOptions?: number | null | LiveToRawTrackOptions): VbtRawTrack {
+    const opts: LiveToRawTrackOptions =
+      typeof trimOrOptions === 'object' && trimOrOptions !== null
+        ? trimOrOptions
+        : { trimAfterMs: trimOrOptions };
+
+    const trimmed =
+      typeof opts.trimAfterMs === 'number' && Number.isFinite(opts.trimAfterMs)
+        ? this.frames.filter((f) => f.timestampMs <= opts.trimAfterMs!)
         : [...this.frames];
-    const first = frames[0];
-    const last = frames.at(-1);
-    return {
+
+    const first = trimmed[0];
+    const originMs =
+      typeof opts.originMs === 'number' && Number.isFinite(opts.originMs) && opts.originMs > 0
+        ? Math.min(opts.originMs, first?.timestampMs ?? opts.originMs)
+        : (first?.timestampMs ?? 0);
+
+    const baseTrack: VbtRawTrack = {
       version: 1,
       width: first?.width ?? this.frames[0]?.width ?? 720,
       height: first?.height ?? this.frames[0]?.height ?? 1280,
-      durationMs: first && last ? Math.max(0, last.timestampMs - first.timestampMs) : 0,
-      frames,
+      durationMs: 0,
+      frames: trimmed,
+    };
+
+    const normalized = normalizeVbtRawTrackTimestamps(baseTrack, originMs);
+    const videoDur =
+      typeof opts.videoDurationMs === 'number' && Number.isFinite(opts.videoDurationMs) && opts.videoDurationMs > 0
+        ? opts.videoDurationMs
+        : 0;
+    return {
+      ...normalized,
+      durationMs: Math.max(normalized.durationMs, videoDur),
     };
   }
 }

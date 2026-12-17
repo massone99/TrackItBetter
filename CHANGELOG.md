@@ -2,6 +2,15 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.88.0 - 2026-12-17
+
+- **Save-first Live VBT video recording & playable sync**: Live VBT sessions now record the original 16:9 MP4 directly into app-private storage via CameraX `VideoCapture<Recorder>` (with clean finalization on stop/unmount and save-first leave confirmation), rebase frame timestamps to `0`-based video time (automatically repairing legacy live sessions too), and render Android playback on `TextureView` under Skia overlays.
+- **Side-view VBT & gestures**: Improved near-side dominant landmark tracking, ear fallback for chin clearance, `FILL_CENTER` live skeleton alignment, and side-view hands-free one-hand/wave gestures immune to pull-up dead hangs.
+- **1-tap VBT inside workouts & seamless background processing**: Launch background video analysis or live VBT directly from any exercise card or active set (`WorkoutVbtSheet`); analysis continues uninterrupted across screens via the global queue and floating banner.
+- **Tappable Trophy (`🏆`) PR explanations**: Tap any trophy icon or PR chip in a workout to see exactly why it was earned (`RecordExplainSheet`: PR kind, new vs. previous best, delta, and band/side scope).
+- **Faster Rest Timer & Hold duration pickers**: Upgraded `DurationField`, `HoldDurationField`, and `ExerciseRestFields` with a framed hero clock card, quick delta pills (`−10s/−1s/+1s/+10s` for holds, `−30s/−15s/+15s/+30s` for rest), 1-tap presets, direct typing, and `min:sec` wheels.
+- **Storage & fragmented export + Help menus**: Dedicated storage manager (`app/settings/storage.tsx`), fragmented v3 export builder, and contextual `?` help sheets across settings and analytics.
+
 ## 0.87.0 - 2026-12-13
 
 - Added hands-free **hand gestures for Live VBT** (`app/vbt/live.tsx`, `app/vbt/settings.tsx`, `src/domain/vbt/handGestures.ts`): start and stop live VBT recording from across the room using one-hand raise (`one_hand_toggle`), raise-to-start + crossed-arms "X"-to-stop (`raise_and_cross`), or overhead wave (`wave_toggle`), with configurable hold time, get-ready countdown with audio cues, live camera progress HUD, bilateral pull-up false-trigger immunity, and automatic trimming of trailing stop-gesture frames on save.

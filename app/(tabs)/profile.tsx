@@ -10,6 +10,8 @@ import { getGoalSnapshot } from "../../src/features/goals/repository";
 import { loadReminderSettings } from "../../src/features/reminders/notifications";
 import { readDefaultRest } from "../../src/features/session/restDefaults";
 import { readBooleanPreference, RPE_PROMPT_KEY } from "../../src/shared/settings/preferences";
+import { getStorageSummary } from "../../src/features/data/storage";
+import { formatStorageBytes } from "../../src/features/vbt/storage";
 import { useTheme } from "../../src/shared/theme/ThemeProvider";
 import { useScaledStyles } from "../../src/shared/theme/useScaledStyles";
 import { spacing } from "../../src/shared/theme/tokens";
@@ -21,11 +23,13 @@ export default function ProfileScreen() {
   const { mode, preference, scale, palette, setMode } = useTheme();
   const [weekly, setWeekly] = useState<number | null>(null);
   const [reminders, setReminders] = useState<boolean | null>(null);
+  const [mediaSize, setMediaSize] = useState<string | null>(null);
   const [defaults, setDefaults] = useState(() => ({ rest: readDefaultRest("working"), rpe: readBooleanPreference(RPE_PROMPT_KEY, true) }));
   useFocusEffect(useCallback(() => {
     let active = true;
     getGoalSnapshot().then((goals) => { if (active) setWeekly(goals.weeklyTarget); }, () => undefined);
     loadReminderSettings().then((settings) => { if (active) setReminders(settings.enabled); }, () => undefined);
+    getStorageSummary().then((summary) => { if (active) setMediaSize(formatStorageBytes(summary.mediaBytes)); }, () => undefined);
     setDefaults({ rest: readDefaultRest("working"), rpe: readBooleanPreference(RPE_PROMPT_KEY, true) });
     return () => { active = false; };
   }, []));
@@ -70,6 +74,7 @@ export default function ProfileScreen() {
         <ListGroup>
           <ListRow icon="text-outline" title={t("simple.appearance")} value={`${theme} · ${Math.round(scale * 100)} %`} onPress={() => router.push("/settings/appearance")} />
           <ListRow icon="cloud-download-outline" title={t("simple.backup")} onPress={() => router.push("/data")} />
+          <ListRow icon="folder-outline" title={t("storage.title")} value={mediaSize !== null ? t("storage.profileValue", { size: mediaSize }) : undefined} onPress={() => router.push("/settings/storage" as never)} />
         </ListGroup>
       </StaggerReveal>
 

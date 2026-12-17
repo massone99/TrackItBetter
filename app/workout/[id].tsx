@@ -16,7 +16,7 @@ import { supersetStep } from '../../src/features/session/superset';
 import { SupersetActions, SupersetSettings } from '../../src/features/session/SupersetFields';
 import type { ScrollHandle } from '../../src/shared/components/keyboard';
 import { getSessionRecords } from '../../src/features/analytics/repository';
-import type { RecordKind, SameLoadRecord, VolumeRecord } from '../../src/features/analytics/records';
+import type { RecordKind, SameLoadRecord, SetRecord, VolumeRecord } from '../../src/features/analytics/records';
 import { ExerciseCompareField } from '../../src/features/session/ExerciseCompareField';
 import { SwitchSection } from '../../src/features/progressions/SwitchSection';
 import { ProgressionRuleSheet } from '../../src/features/progressions/ProgressionRuleSheet';
@@ -128,6 +128,9 @@ import { WorkoutDetailsSheet } from '../../src/features/session/WorkoutDetailsSh
 import { apparatusName, bandComparer, bandsById, describeSetBands, useEquipment } from '../../src/features/equipment/useEquipment';
 import { LoadError } from '../../src/shared/components/LoadError';
 import { SetSheet } from '../../src/features/session/SetSheet';
+import { RecordExplainSheet } from '../../src/features/session/RecordExplainSheet';
+import { WorkoutVbtSheet } from '../../src/features/session/WorkoutVbtSheet';
+import { isVbtJobActive, useVbtBackgroundQueue } from '../../src/features/vbt/backgroundQueue';
 import { ExerciseCard, holdDisplay } from '../../src/features/session/ExerciseCard';
 import { ExerciseInolStrip } from '../../src/features/session/ExerciseInolStrip';
 import { SET_RATINGS_KEY, readBooleanPreference, RPE_PROMPT_KEY, writePreference } from '../../src/shared/settings/preferences';
@@ -245,7 +248,10 @@ export default function WorkoutScreen() {
   // PRs set so far in this workout: record kinds per set, and exercises with a volume mini PR.
   const recordCount = useRef<number | null>(null);
   const [exerciseGoals, setExerciseGoals] = useState<Map<string, ExerciseGoalProgress>>(() => new Map());
-  const [records, setRecords] = useState<{ sets: Map<string, RecordKind[]>; volume: VolumeRecord[]; sameLoad: SameLoadRecord[] }>(() => ({ sets: new Map(), volume: [], sameLoad: [] }));
+  const [records, setRecords] = useState<{ sets: Map<string, RecordKind[]>; setDetails: Map<string, SetRecord[]>; volume: VolumeRecord[]; sameLoad: SameLoadRecord[] }>(() => ({ sets: new Map(), setDetails: new Map(), volume: [], sameLoad: [] }));
+  const [recordExplain, setRecordExplain] = useState<{ exerciseName: string; setLabel: string; records: SetRecord[] } | null>(null);
+  const [vbtSheet, setVbtSheet] = useState<{ exercise: SessionExercise; setId: string | null } | null>(null);
+  const vbtJobs = useVbtBackgroundQueue();
   // A manually opened exercise takes precedence over automatic progression.
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
   // Expanding a set only updates state when the exercise changes: the ref answers "same one again" without a render.
@@ -329,12 +335,16 @@ export default function WorkoutScreen() {
     if (previousPerformance) { previousKey.current = exerciseKey; setPrevious(previousPerformance); }
     if (!found) return;
     const bySet = new Map<string, RecordKind[]>();
-    for (const record of found.sets) bySet.set(record.setId, [...(bySet.get(record.setId) ?? []), record.kind]);
+    const detailsBySet = new Map<string, SetRecord[]>();
+    for (const record of found.sets) {
+      bySet.set(record.setId, [...(bySet.get(record.setId) ?? []), record.kind]);
+      detailsBySet.set(record.setId, [...(detailsBySet.get(record.setId) ?? []), record]);
+    }
     const count = bySet.size + found.volume.length + found.sameLoad.length;
     // Celebrate a new record, but not the ones already there when the workout is reopened.
     if (recordCount.current !== null && count > recordCount.current) tapFeedback('success');
     recordCount.current = count;
-    setRecords({ sets: bySet, volume: found.volume, sameLoad: found.sameLoad });
+    setRecords({ sets: bySet, setDetails: detailsBySet, volume: found.volume, sameLoad: found.sameLoad });
   }, []);
 
   useEffect(() => {
@@ -1044,6 +1054,17 @@ export default function WorkoutScreen() {
         onSetOptions={(set, view) => openSetOptions(exercise, set, view)}
         onToggleWarmup={(set) => void toggleWarmup(set)}
         setRecords={records.sets}
+        onPressRecord={(set) => {
+          const list = records.setDetails.get(set.id) ?? [];
+          if (list.length === 0) return;
+          setRecordExplain({
+            exerciseName: exercise.name,
+            setLabel: set.kind === 'warmup' ? 'W' : String(set.index),
+            records: list,
+          });
+        }}
+        onOpenVbt={(set) => setVbtSheet({ exercise, setId: set?.id ?? null })}
+        vbtActive={vbtJobs.some((job) => isVbtJobActive(job) && job.exerciseId === exercise.exerciseId)}
         volumeRecords={records.volume.filter((record) => record.exerciseId === exercise.exerciseId)}
         sameLoadRecords={records.sameLoad.filter((record) => record.exerciseId === exercise.exerciseId)}
         timeGoals={exerciseGoals.get(exercise.exerciseId) ?? null}
@@ -1706,6 +1727,22 @@ export default function WorkoutScreen() {
           clusterSuggestion={sheetClusterSuggestion}
         />
       ) : null}
+
+      <RecordExplainSheet
+        visible={recordExplain !== null}
+        exerciseName={recordExplain?.exerciseName ?? ''}
+        setLabel={recordExplain?.setLabel ?? ''}
+        records={recordExplain?.records ?? []}
+        onClose={() => setRecordExplain(null)}
+      />
+
+      <WorkoutVbtSheet
+        visible={vbtSheet !== null}
+        workoutId={workout.id}
+        exercise={vbtSheet?.exercise ?? null}
+        set={vbtSheet?.setId ? vbtSheet.exercise.sets.find((item) => item.id === vbtSheet.setId) ?? null : null}
+        onClose={() => setVbtSheet(null)}
+      />
 
       <ExercisePicker
         visible={pickerOpen}

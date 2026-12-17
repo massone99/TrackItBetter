@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
-import { Body, Card, Chip, Label, ListGroup, ListRow, PageHeading, Screen, SectionTitle, Text } from '../src/shared/components/ui';
+import { Card, Chip, ListGroup, ListRow, PageHeading, Screen, SectionTitle, Text } from '../src/shared/components/ui';
+import { HelpTopicButton } from '../src/shared/components/Help';
 import { useTheme } from '../src/shared/theme/ThemeProvider';
 import { radii, spacing } from '../src/shared/theme/tokens';
 import { fonts } from '../src/shared/theme/typography';
@@ -51,8 +52,7 @@ export default function PrinciplesScreen() {
 
       {show('continuum') ? (
         <Card>
-          <SectionTitle title={t('principles.continuum.title')} />
-          <Body>{t('principles.continuum.intro')}</Body>
+          <SectionTitle title={t('principles.continuum.title')} action={<HelpTopicButton title={t('principles.continuum.title')} sections={[{ body: t('principles.continuum.intro') }, { label: t('principles.continuum.isometricsTitle'), body: t('principles.continuum.isometricsBody') }, { label: t('principles.continuum.pairedTitle'), body: t('principles.continuum.pairedBody') }]} />} />
           <View style={styles.rows}>
             {CONTINUUM_ROWS.map((row) => (
               <View key={row.key} style={[styles.tableRow, { borderColor: palette.border }]}>
@@ -64,55 +64,34 @@ export default function PrinciplesScreen() {
               </View>
             ))}
           </View>
-          <Label>{t('principles.continuum.isometricsTitle')}</Label>
-          <Body>{t('principles.continuum.isometricsBody')}</Body>
-          <Label>{t('principles.continuum.pairedTitle')}</Label>
-          <Body>{t('principles.continuum.pairedBody')}</Body>
         </Card>
       ) : null}
 
       {show('fatigue') ? (
         <Card>
-          <SectionTitle title={t('principles.fatigue.title')} />
-          <Body>{t('principles.fatigue.intro')}</Body>
+          <SectionTitle title={t('principles.fatigue.title')} action={<HelpTopicButton title={t('principles.fatigue.title')} sections={[{ body: t('principles.fatigue.intro') }, { body: t('principles.fatigue.formulaBody') }, { label: t('principles.fatigue.deloadTitle'), body: t('principles.fatigue.deloadBody') }, { label: t('principles.fatigue.overreachingTitle'), body: t('principles.fatigue.overreachingBody') }]} />} />
           <View style={[styles.callout, { borderColor: palette.border }]}>
             <Text style={[styles.formula, { color: palette.accentStrong }]}>{t('principles.fatigue.formula')}</Text>
-            <Body>{t('principles.fatigue.formulaBody')}</Body>
           </View>
-          <Label>{t('principles.fatigue.deloadTitle')}</Label>
-          <Body>{t('principles.fatigue.deloadBody')}</Body>
-          <Label>{t('principles.fatigue.overreachingTitle')}</Label>
-          <Body>{t('principles.fatigue.overreachingBody')}</Body>
         </Card>
       ) : null}
 
       {show('balance') ? (
         <Card>
-          <SectionTitle title={t('principles.balance.title')} />
-          <Body>{t('principles.balance.intro')}</Body>
-          <Label>{t('principles.balance.tissuesTitle')}</Label>
-          <Body>{t('principles.balance.tissuesBody')}</Body>
-          <Label>{t('principles.balance.hierarchyTitle')}</Label>
-          <Body>{t('principles.balance.hierarchyBody')}</Body>
-          <Label>{t('principles.balance.attributesTitle')}</Label>
-          <Body>{t('principles.balance.attributesBody')}</Body>
+          <SectionTitle title={t('principles.balance.title')} action={<HelpTopicButton title={t('principles.balance.title')} sections={[{ body: t('principles.balance.intro') }, { label: t('principles.balance.tissuesTitle'), body: t('principles.balance.tissuesBody') }, { label: t('principles.balance.hierarchyTitle'), body: t('principles.balance.hierarchyBody') }, { label: t('principles.balance.attributesTitle'), body: t('principles.balance.attributesBody') }]} />} />
         </Card>
       ) : null}
 
       {show('periodization') ? (
         <Card>
-          <SectionTitle title={t('principles.periodization.title')} />
-          <Body>{t('principles.periodization.intro')}</Body>
+          <SectionTitle title={t('principles.periodization.title')} action={<HelpTopicButton title={t('principles.periodization.title')} sections={[{ body: t('principles.periodization.intro') }, ...LEVEL_ROWS.map((level) => ({ label: t(`principles.periodization.levels.${level}.title`), body: t(`principles.periodization.levels.${level}.body`) })), { label: t('principles.periodization.bridgeTitle'), body: t('principles.periodization.bridgeBody') }]} />} />
           <View style={styles.rows}>
             {LEVEL_ROWS.map((level) => (
               <View key={level} style={[styles.levelBlock, { borderColor: palette.border }]}>
                 <Text style={[styles.rowTitle, { color: palette.text }]}>{t(`principles.periodization.levels.${level}.title`)}</Text>
-                <Body>{t(`principles.periodization.levels.${level}.body`)}</Body>
               </View>
             ))}
           </View>
-          <Label>{t('principles.periodization.bridgeTitle')}</Label>
-          <Body>{t('principles.periodization.bridgeBody')}</Body>
         </Card>
       ) : null}
 

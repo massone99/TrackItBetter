@@ -12,6 +12,7 @@ import { BandsPicker } from '../src/features/equipment/BandsPicker';
 import { bandsById, useEquipment } from '../src/features/equipment/useEquipment';
 import { RpePicker } from '../src/features/session/RpePicker';
 import { Body, Card, Label, ListGroup, ListRow, PageHeading, Screen, SectionTitle, SegmentedControl, Stepper } from '../src/shared/components/ui';
+import { HelpTopicButton } from '../src/shared/components/Help';
 import { useScaledStyles } from '../src/shared/theme/useScaledStyles';
 import { formatClock, formatNumber } from '../src/shared/utils/format';
 
@@ -146,7 +147,7 @@ export default function EstimatorScreen() {
         ) : null}
         {result.table.length > 0 ? (
           <>
-            <SectionTitle title={t('estimator.tableTitle')} />
+            <SectionTitle title={t('estimator.tableTitle')} action={<HelpTopicButton title={t('estimator.tableTitle')} sections={[{ body: t('oneRm.body') }]} />} />
             <ListGroup>
               {result.table.map((row) => (
                 <ListRow
@@ -157,7 +158,6 @@ export default function EstimatorScreen() {
                 />
               ))}
             </ListGroup>
-            <Body>{t('oneRm.body')}</Body>
           </>
         ) : null}
         <ListGroup>

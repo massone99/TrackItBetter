@@ -35,6 +35,7 @@ export interface LedgerRowProps extends LedgerCommon {
   clips?: number;
   active?: boolean;
   record?: boolean;
+  onRecordPress?: () => void;
   progression?: string | null;
   units?: string;
   rpe?: string | null;
@@ -200,7 +201,24 @@ function StaticRow(props: LedgerRowProps & { done: boolean }) {
           <Text style={[styles.figure, { color: current ? palette.accentStrong : color }]}>{props.warmup ? setText(props.label, props.side) : setText(props.label, props.side).padStart(2, '0')}</Text>
           {props.note ? <Icon name="document-text-outline" size={13} color={palette.accentStrong} /> : null}
           {props.clips && props.clips > 0 ? <Icon name="videocam-outline" size={13} color={palette.accentStrong} /> : null}
-          {props.record ? <Icon name="trophy-outline" size={13} color={palette.record} /> : null}
+          {props.record ? (
+            props.onRecordPress ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('records.prExplainAction')}
+                hitSlop={10}
+                onPress={(e) => {
+                  e.stopPropagation();
+                  tapFeedback();
+                  props.onRecordPress?.();
+                }}
+              >
+                <Icon name="trophy-outline" size={14} color={palette.record} />
+              </Pressable>
+            ) : (
+              <Icon name="trophy-outline" size={13} color={palette.record} />
+            )
+          ) : null}
         </View>
         <Text style={[styles.figure, styles.colField, { color }]}>{[props.value, props.units].filter(Boolean).join(' ')}</Text>
         {withLoad ? <View style={styles.colField}>

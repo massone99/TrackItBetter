@@ -1,5 +1,5 @@
 import { Directory, File, Paths } from 'expo-file-system';
-import type { VbtRawTrack } from '../../domain/vbt';
+import { normalizeVbtRawTrackTimestamps, type VbtRawTrack } from '../../domain/vbt';
 
 function vbtTrackDirectory(): Directory {
   return new Directory(Paths.document, 'vbt-tracks');
@@ -65,7 +65,8 @@ export interface VbtStorageSummary {
   orphanBytes: number;
 }
 
-function listFilesInDirectory(dir: Directory): { name: string; size: number; file: File }[] {
+/** Every file directly inside a directory with its size; empty when the directory is unavailable (e.g. web). Shared with the storage settings. */
+export function listFilesInDirectory(dir: Directory): { name: string; size: number; file: File }[] {
   try {
     if (!dir.exists) return [];
     const entries = typeof (dir as { list?: () => unknown[] }).list === 'function' ? dir.list() : [];
@@ -198,10 +199,17 @@ export async function readVbtTrackJson(fileName: string): Promise<VbtRawTrack | 
     const raw = await file.text();
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || !Array.isArray((parsed as VbtRawTrack).frames)) return null;
-    return parsed as VbtRawTrack;
+    return normalizeVbtRawTrackTimestamps(parsed as VbtRawTrack);
   } catch {
     return null;
   }
+}
+
+/** Prepares a persistent app-private MP4 destination for save-first live video recording. */
+export function prepareLiveVbtVideoTarget(fileName: string): { fileName: string; uri: string } {
+  prepareVbtStorage();
+  const dest = getVbtVideoFile(fileName);
+  return { fileName, uri: dest.uri };
 }
 
 export async function copyVbtVideo(sourceUri: string, fileName: string): Promise<void> {

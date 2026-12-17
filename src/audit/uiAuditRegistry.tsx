@@ -57,6 +57,7 @@ import SkillChainidScreen from '../../app/skill/[chainId]';
 import SettingsAppearanceScreen from '../../app/settings/appearance';
 import SettingsFontScreen from '../../app/settings/font';
 import SettingsSetsScreen from '../../app/settings/sets';
+import SettingsStorageScreen from '../../app/settings/storage';
 import SettingsTrainingScreen from '../../app/settings/training';
 import StatsScreen from '../../app/stats';
 import StatusScreen from '../../app/status';
@@ -257,6 +258,7 @@ export const uiAuditRegistry: AuditScreenDefinition[] = [
   { id: 'settings-appearance', render: () => wrap(<SettingsAppearanceScreen />), states },
   { id: 'settings-font', render: () => wrap(<SettingsFontScreen />), states },
   { id: 'settings-sets', render: () => wrap(<SettingsSetsScreen />), states },
+  { id: 'settings-storage', render: () => wrap(<SettingsStorageScreen />), states },
   { id: 'settings-training', render: () => wrap(<SettingsTrainingScreen />), states },
   { id: 'skill-chainId', render: () => wrap(<SkillChainidScreen />), states: withParams((ids) => ({ chainId: ids.chain })) },
   { id: 'stats', render: () => wrap(<StatsScreen />), states },

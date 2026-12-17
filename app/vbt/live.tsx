@@ -1,3 +1,4 @@
+import * as Crypto from 'expo-crypto';
 import * as ImagePicker from 'expo-image-picker';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
@@ -34,7 +35,13 @@ import {
   type StoredVbtExerciseConfig,
   type VbtCalibrationPreset,
 } from '../../src/features/vbt/repository';
-import { getVbtModelUri, vbtVisionAvailable } from '../../src/features/vbt/videoRunner';
+import { deleteVbtFiles, prepareLiveVbtVideoTarget, vbtVideoExists } from '../../src/features/vbt/storage';
+import {
+  getVbtModelUri,
+  startLiveVbtVideoRecording,
+  stopLiveVbtVideoRecording,
+  vbtVisionAvailable,
+} from '../../src/features/vbt/videoRunner';
 import { playBeep } from '../../src/shared/audio/beeps';
 import { ShowMore, usePaged } from '../../src/shared/components/paging';
 import {
@@ -100,6 +107,7 @@ export default function VbtLiveScreen() {
   const [modelUri, setModelUri] = useState<string | null>(null);
   const [cameraGranted, setCameraGranted] = useState(false);
   const [recording, setRecording] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [facingFront, setFacingFront] = useState(false);
   const [calibratingOverlay, setCalibratingOverlay] = useState(false);
   const [presetSheetOpen, setPresetSheetOpen] = useState(false);
@@ -137,6 +145,8 @@ export default function VbtLiveScreen() {
   const recordingRef = useRef(false);
   const countdownEndRef = useRef<number | null>(null);
   const savingRef = useRef(false);
+  const liveVideoFileNameRef = useRef<string | null>(null);
+  const recordingStartMsRef = useRef<number | null>(null);
 
   const ensureDetector = useCallback((cfg: VbtHandGestureConfig) => {
     if (!gestureDetectorRef.current) {
@@ -164,6 +174,16 @@ export default function VbtLiveScreen() {
       void deactivateKeepAwake(LIVE_KEEP_AWAKE_TAG).catch(() => undefined);
     };
   }, [recording, countdownSec]);
+
+  // Save-first cleanup on unexpected unmount: finalize any active MP4 so the file stays playable.
+  useEffect(() => {
+    return () => {
+      if (recordingRef.current && liveVideoFileNameRef.current) {
+        recordingRef.current = false;
+        void stopLiveVbtVideoRecording();
+      }
+    };
+  }, []);
 
   // Confirm via Sheet before discarding an active recording on hardware/header back.
   useEffect(() => {
@@ -279,13 +299,34 @@ export default function VbtLiveScreen() {
   }, []);
 
   const startLive = useCallback(async (fromGesture = false) => {
-    if (!config) return;
+    if (!config || recordingRef.current || savingRef.current) return;
     if (!cameraGranted) {
       const ok = await requestCamera();
       if (!ok) return;
     }
     cancelCountdown();
     setCalibratingOverlay(false);
+
+    // Save-first: start native MP4 capture directly into app-private storage before tracking frames.
+    const videoFileName = `live-${Crypto.randomUUID()}.mp4`;
+    let startedVideoFile: string | null = null;
+    let recOriginMs: number | null = null;
+    try {
+      const target = prepareLiveVbtVideoTarget(videoFileName);
+      const recStart = await startLiveVbtVideoRecording(target.uri);
+      if (recStart.started) {
+        startedVideoFile = target.fileName;
+        recOriginMs = recStart.recordingStartMs > 0 ? recStart.recordingStartMs : null;
+      } else if (vbtVisionAvailable && recStart.reason === 'video_capture_unavailable') {
+        setToast(t('vbt.liveVideoUnavailable'));
+      }
+    } catch {
+      startedVideoFile = null;
+      recOriginMs = null;
+    }
+    liveVideoFileNameRef.current = startedVideoFile;
+    recordingStartMsRef.current = recOriginMs;
+
     trackerRef.current = new LiveVbtTracker(calibrationInput, config);
     frameIndexRef.current = 0;
     lastRepCountRef.current = 0;
@@ -306,15 +347,35 @@ export default function VbtLiveScreen() {
   const stopAndSave = useCallback(async (options?: { trimAfterMs?: number | null; fromGesture?: boolean }) => {
     if (savingRef.current) return;
     savingRef.current = true;
+    setSaving(true);
     recordingRef.current = false;
     setRecording(false);
     setGestureProgress(0);
     setGesturePendingAction(null);
     try {
       const tracker = trackerRef.current;
+      // Save-first: ALWAYS finalize the MP4 recording first so the moov atom is flushed and playable.
+      const candidateFileName = liveVideoFileNameRef.current;
+      const fallbackOriginMs = recordingStartMsRef.current;
+      liveVideoFileNameRef.current = null;
+      recordingStartMsRef.current = null;
+
+      const stopRes = await stopLiveVbtVideoRecording();
+      const originMs = stopRes.recordingStartMs > 0 ? stopRes.recordingStartMs : fallbackOriginMs;
+      const savedVideoFileName =
+        candidateFileName && (stopRes.sizeBytes > 0 || vbtVideoExists(candidateFileName))
+          ? candidateFileName
+          : null;
+
       if (!tracker || !config) return;
-      const rawTrack = tracker.toRawTrack(options?.trimAfterMs);
-      if (rawTrack.frames.length < 6) {
+      const rawTrack = tracker.toRawTrack({
+        trimAfterMs: options?.trimAfterMs ?? null,
+        originMs,
+        videoDurationMs: stopRes.durationMs > 0 ? stopRes.durationMs : null,
+      });
+
+      // Save-first: never throw away a valid recorded video even if few pose frames were captured.
+      if (rawTrack.frames.length < 6 && !savedVideoFileName) {
         if (options?.fromGesture) {
           playBeep('soft');
           setToast(t('vbt.gestures.stoppedShortToast'));
@@ -343,12 +404,16 @@ export default function VbtLiveScreen() {
         externalLoadKg: extLoad,
         bodyweightKg: validBw,
         netLoadKg: netLoad,
+        videoFileName: savedVideoFileName,
         rawTrack,
         analysis,
       });
       router.replace({ pathname: '/vbt/session/[id]', params: { id: sessionId } } as never);
+    } catch {
+      setToast(t('vbt.liveSaveFailed'));
     } finally {
       savingRef.current = false;
+      setSaving(false);
     }
   }, [calibrationInput, config, selectedExerciseId, paramSetId, workoutId, apparatusId, externalLoadText, bodyweightText, t]);
 
@@ -492,7 +557,9 @@ export default function VbtLiveScreen() {
     <Screen
       overlay={<Toast message={toast} onHide={() => setToast(null)} />}
       footer={
-        countdownSec !== null ? (
+        saving ? (
+          <FooterAction icon="save-outline" label={t('vbt.liveSaving')} disabled onPress={() => undefined} />
+        ) : countdownSec !== null ? (
           <FooterAction icon="close" label={t('vbt.gestures.cancelCountdown', { seconds: countdownSec })} onPress={cancelCountdown} />
         ) : recording ? (
           <FooterAction icon="stop" label={t('vbt.liveStop')} onPress={() => void stopAndSave()} />
@@ -536,6 +603,8 @@ export default function VbtLiveScreen() {
           active={cameraGranted}
           modelUri={modelUri}
           facingFront={facingFront}
+          frameWidth={frameDims.width}
+          frameHeight={frameDims.height}
           onFrame={(f) => handleFrame(f as never)}
           onError={(msg) => setCameraError(msg)}
           unavailableLabel={t('vbt.liveUnavailable')}
@@ -571,13 +640,15 @@ export default function VbtLiveScreen() {
         {!cameraGranted && vbtVisionAvailable ? (
           <ActionButton icon="camera-outline" label={t('vbt.liveEnableCamera')} onPress={() => void requestCamera()} />
         ) : null}
-        <View style={styles.rowBetween}>
-          <SwitchRow
-            title={facingFront ? t('vbt.frontCamera') : t('vbt.rearCamera')}
-            value={facingFront}
-            onChange={setFacingFront}
-          />
-        </View>
+        {!recording && !saving ? (
+          <View style={styles.rowBetween}>
+            <SwitchRow
+              title={facingFront ? t('vbt.frontCamera') : t('vbt.rearCamera')}
+              value={facingFront}
+              onChange={setFacingFront}
+            />
+          </View>
+        ) : null}
       </Card>
 
       {/* Live Velocity HUD promoted directly below camera preview */}
@@ -844,6 +915,15 @@ export default function VbtLiveScreen() {
         body={t('vbt.liveDiscardBody')}
       >
         <ActionButton
+          icon="save-outline"
+          label={t('vbt.liveStop')}
+          onPress={() => {
+            setPendingLeaveAction(null);
+            void stopAndSave();
+          }}
+        />
+        <ActionButton secondary label={t('common.cancel')} onPress={() => setPendingLeaveAction(null)} />
+        <ActionButton
           variant="danger"
           label={t('vbt.liveDiscardAction')}
           onPress={() => {
@@ -851,10 +931,15 @@ export default function VbtLiveScreen() {
             setPendingLeaveAction(null);
             recordingRef.current = false;
             setRecording(false);
+            const discardedFile = liveVideoFileNameRef.current;
+            liveVideoFileNameRef.current = null;
+            recordingStartMsRef.current = null;
+            void stopLiveVbtVideoRecording().finally(() => {
+              if (discardedFile) deleteVbtFiles(null, discardedFile);
+            });
             if (action) navigation.dispatch(action as never);
           }}
         />
-        <ActionButton secondary label={t('common.cancel')} onPress={() => setPendingLeaveAction(null)} />
       </Sheet>
     </Screen>
   );

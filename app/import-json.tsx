@@ -7,6 +7,7 @@ import { applyImport, ImportApplyError, ImportError, planImport, previewImport, 
 import { listExercises } from '../src/features/exercises/repository';
 import { Paged } from '../src/shared/components/paging';
 import { ActionButton, Body, Card, FooterAction, Heading, Label, PageHeading, Screen, SectionTitle } from '../src/shared/components/ui';
+import { HelpTopicButton } from '../src/shared/components/Help';
 import { useTheme } from '../src/shared/theme/ThemeProvider';
 
 type Review = { filename: string; plan: ImportPlan; preview: ImportPreview };
@@ -72,8 +73,7 @@ export default function ImportJsonScreen() {
   ));
   return (
     <Screen footer={hasAdditions ? <FooterAction icon="checkmark" label={busy ? t('data.working') : t('importJson.confirm')} disabled={busy} onPress={() => void confirm()} /> : undefined}>
-      <PageHeading title={t('importJson.title')} />
-      {!review && !report ? <Body>{t('importJson.body')}</Body> : null}
+      <PageHeading title={t('importJson.title')} action={<HelpTopicButton title={t('importJson.title')} sections={[{ body: t('importJson.body') }]} />} />
       <ActionButton icon="document-outline" label={busy ? t('data.working') : t(review ? 'importJson.chooseOther' : 'importJson.choose')} secondary={Boolean(review || report)} disabled={busy} onPress={() => void choose()} />
       {message ? <Body accessibilityLiveRegion="polite" style={{ color: palette.warning }}>{message}</Body> : null}
       {report && (!review || report.partial) ? (

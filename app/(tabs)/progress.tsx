@@ -7,6 +7,7 @@ import { Text } from '../../src/shared/components/Text';
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
 import { ActionButton, Body, Card, Heading, Icon, Label, ListGroup, ListRow, Metric, PageHeading, Screen, SectionTitle, Tag } from '../../src/shared/components/ui';
+import { HelpTopicButton } from '../../src/shared/components/Help';
 import { AnimatedProgressFill, StaggerReveal } from '../../src/shared/components/Motion';
 import { getProgressSnapshot } from '../../src/features/analytics/repository';
 import { InolWeeklyCard } from '../../src/features/analytics/InolWeeklyCard';
@@ -129,16 +130,18 @@ export default function ProgressScreen() {
           <SectionTitle
             title={t('progress.balance')}
             action={(
-              <Pressable accessibilityRole="button" hitSlop={10} onPress={() => router.push({ pathname: '/principles', params: { section: 'balance' } })} style={styles.customize}>
-                <Icon name="book-outline" size={16} color={palette.accentStrong} />
-                <Text style={[styles.customizeText, { color: palette.accentStrong }]}>{t('principles.shortLink')}</Text>
-              </Pressable>
+              <View style={styles.balanceActions}>
+                <HelpTopicButton title={t('progress.balance')} sections={[{ body: t('progress.balanceNote') }]} />
+                <Pressable accessibilityRole="button" hitSlop={10} onPress={() => router.push({ pathname: '/principles', params: { section: 'balance' } })} style={styles.customize}>
+                  <Icon name="book-outline" size={16} color={palette.accentStrong} />
+                  <Text style={[styles.customizeText, { color: palette.accentStrong }]}>{t('principles.shortLink')}</Text>
+                </Pressable>
+              </View>
             )}
           />
           <BalanceMetric label={t('progress.pushPull')} first={snapshot.weeklyBalance.pushSets} second={snapshot.weeklyBalance.pullSets} palette={palette} />
           {(snapshot.weeklyBalance.horizontalPushSets + snapshot.weeklyBalance.horizontalPullSets) > 0 && <BalanceMetric label={t('progress.horizontal')} first={snapshot.weeklyBalance.horizontalPushSets} second={snapshot.weeklyBalance.horizontalPullSets} palette={palette} />}
           {(snapshot.weeklyBalance.verticalPushSets + snapshot.weeklyBalance.verticalPullSets) > 0 && <BalanceMetric label={t('progress.vertical')} first={snapshot.weeklyBalance.verticalPushSets} second={snapshot.weeklyBalance.verticalPullSets} palette={palette} />}
-          <Body>{t('progress.balanceNote')}</Body>
           {snapshot.weeklyBalance.showLegsNudge && <Text style={[styles.legsNudge, { color: palette.text }]}>{t('progress.legsNudge')}</Text>}
         </Card>}
         <Card>
@@ -520,6 +523,7 @@ const baseStyles = StyleSheet.create({
   zoneText: { fontFamily: fonts.mono, fontSize: 13 },
   mesocycleHeadline: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 20 },
   customize: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 48 },
+  balanceActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   customizeText: { fontWeight: '700', fontSize: 14 },
   pendingTrend: { borderTopWidth: StyleSheet.hairlineWidth, paddingVertical: 12, gap: 2 },
   volumeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

@@ -5,6 +5,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { addApparatus, renameApparatus, saveBandSet, setApparatusArchived, setBandSetArchived, type Apparatus } from '../src/features/equipment/repository';
 import { apparatusName, useEquipment } from '../src/features/equipment/useEquipment';
 import { ActionButton, Body, EmptyState, ListGroup, ListRow, PageHeading, Screen, SectionTitle, Sheet, TextField } from '../src/shared/components/ui';
+import { HelpTopicButton } from '../src/shared/components/Help';
 import { useTheme } from '../src/shared/theme/ThemeProvider';
 
 /** Apparatus (bar, rings…) and band sets, shared by every exercise. */
@@ -46,8 +47,7 @@ export default function EquipmentScreen() {
       <PageHeading title={t('equipment.title')} subtitle={t('equipment.subtitle')} />
       {error ? <Body style={{ color: palette.warning }}>{error}</Body> : null}
 
-      <SectionTitle title={t('equipment.apparatusTitle')} />
-      <Body>{t('equipment.apparatusHelp')}</Body>
+      <SectionTitle title={t('equipment.apparatusTitle')} action={<HelpTopicButton title={t('equipment.apparatusTitle')} sections={[{ body: t('equipment.apparatusHelp') }]} />} />
       <ListGroup>
         {active.map((item) => (
           <ListRow key={item.id} icon="barbell-outline" title={apparatusName(item, t)} onPress={() => { setEditing(item); setDraft(apparatusName(item, t)); }} />
