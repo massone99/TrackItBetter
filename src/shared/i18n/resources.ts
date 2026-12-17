@@ -940,6 +940,12 @@ export const resources = {
         liveLoadingModel: "Loading pose model…",
         livePoseReady: "Athlete detected",
         liveStepInFrame: "Step into frame",
+        sideViewChip: "Side view",
+        sideViewEnabledToast: "Side view ready · torso calibration active",
+        sideViewLocked: "Side view · Locked",
+        sideViewTurnPrompt: "Turn sideways (90°)",
+        sideViewAdjustFrame: "Center full body in guide",
+        sideViewAutoDetected: "Side view ready",
         liveHudTitle: "Live velocity HUD",
         lastRepMcv: "Last rep MCV",
         peakVelocity: "Peak velocity",
@@ -1017,8 +1023,12 @@ export const resources = {
           startDelayLabel: "Countdown before recording",
           instant: "Instant",
           offSummary: "Off · tap Start / Stop manually",
-          safetyNote: "Requires an asymmetric arm pose or crossed arms so bilateral pull-up dead hangs and overhead lifts never false-trigger. Trailing stop-gesture frames are trimmed on save.",
+          safetyNote: "Requires a clear single-hand or crossed-arm pose so bilateral pull-up dead hangs, dips, and overhead lifts never false-trigger. Trailing stop-gesture frames are trimmed on save.",
           presets: {
+            open_hand_camera: {
+              name: "Open palm to camera",
+              desc: "Point one open hand toward the camera to start or stop VBT.",
+            },
             one_hand_toggle: {
               name: "1 hand on / off",
               desc: "Raise one hand clearly overhead while keeping the other hand down to start or stop VBT.",
@@ -1033,11 +1043,13 @@ export const resources = {
             },
           },
           hintStart: {
+            open_hand_camera: "Point open hand to camera to start VBT",
             one_hand_toggle: "Raise 1 hand to start VBT",
             raise_and_cross: "Raise 1 hand to start VBT",
             wave_toggle: "Wave 1 hand overhead to start VBT",
           },
           hintStop: {
+            open_hand_camera: "Point open hand to camera to stop & save",
             one_hand_toggle: "Raise 1 hand to stop & save",
             raise_and_cross: "Cross arms (X) to stop & save",
             wave_toggle: "Wave 1 hand overhead to stop & save",
@@ -2299,6 +2311,12 @@ export const resources = {
         liveLoadingModel: "Caricamento modello pose…",
         livePoseReady: "Atleta rilevato",
         liveStepInFrame: "Entra nell'inquadratura",
+        sideViewChip: "Vista laterale",
+        sideViewEnabledToast: "Vista laterale attiva · calibrazione busto impostata",
+        sideViewLocked: "Vista laterale · Pronta",
+        sideViewTurnPrompt: "Girati di profilo (90°)",
+        sideViewAdjustFrame: "Centra il corpo nella guida",
+        sideViewAutoDetected: "Vista laterale pronta",
         liveHudTitle: "HUD velocità live",
         lastRepMcv: "VMC ultima rip.",
         peakVelocity: "Velocità di picco",
@@ -2376,8 +2394,12 @@ export const resources = {
           startDelayLabel: "Conto alla rovescia prima di avviare",
           instant: "Immediato",
           offSummary: "Spento · usa Avvia / Ferma manualmente",
-          safetyNote: "Richiede una posa asimmetrica o braccia incrociate così le trazioni in sospensione e le spinte sopra la testa non attivano mai falsi trigger. I fotogrammi del gesto di stop vengono tagliati al salvataggio.",
+          safetyNote: "Richiede una posa chiara a mano singola o braccia incrociate così le trazioni in sospensione, i dip e le spinte non attivano mai falsi trigger. I fotogrammi del gesto di stop vengono tagliati al salvataggio.",
           presets: {
+            open_hand_camera: {
+              name: "Mano aperta verso camera",
+              desc: "Punta una mano aperta verso la fotocamera per avviare o fermare il VBT.",
+            },
             one_hand_toggle: {
               name: "1 mano on / off",
               desc: "Alza una mano ben sopra la testa tenendo l'altra giù per avviare o fermare il VBT.",
@@ -2392,11 +2414,13 @@ export const resources = {
             },
           },
           hintStart: {
+            open_hand_camera: "Punta la mano aperta verso la camera per avviare",
             one_hand_toggle: "Alza 1 mano per avviare il VBT",
             raise_and_cross: "Alza 1 mano per avviare il VBT",
             wave_toggle: "Agita 1 mano in alto per avviare il VBT",
           },
           hintStop: {
+            open_hand_camera: "Punta la mano aperta verso la camera per fermare",
             one_hand_toggle: "Alza 1 mano per fermare e salvare",
             raise_and_cross: "Incrocia le braccia (X) per fermare e salvare",
             wave_toggle: "Agita 1 mano in alto per fermare e salvare",

@@ -259,7 +259,8 @@ describe('RPE targets', () => {
     expect(isValidPrescription(exercise({ rpe: 8.5 }))).toBe(true);
     expect(isValidPrescription(exercise({ rpe: 11 }))).toBe(false);
     expect(isValidPrescription(exercise({ rpePerSet: [7, null, 9] }))).toBe(true);
-    expect(isValidPrescription(exercise({ rpePerSet: [7, 4] }))).toBe(false);
+    expect(isValidPrescription(exercise({ rpePerSet: [7, 5] }))).toBe(true);
+    expect(isValidPrescription(exercise({ rpePerSet: [7, 0] }))).toBe(false);
   });
 
   it('carries set targets from a workout into a program', () => {

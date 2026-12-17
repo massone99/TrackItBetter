@@ -66,9 +66,18 @@ class VbtVisionModule : Module() {
     }
 
     AsyncFunction("startLiveRecording") { outputUri: String, promise: Promise ->
+      val settled = AtomicBoolean(false)
+      val safeResolve: (Map<String, Any?>) -> Unit = { payload ->
+        if (settled.compareAndSet(false, true)) {
+          try {
+            promise.resolve(payload)
+          } catch (_: Throwable) {
+          }
+        }
+      }
       val view = VbtLiveCameraView.currentInstance?.get()
       if (view == null) {
-        promise.resolve(
+        safeResolve(
           mapOf(
             "started" to false,
             "uri" to null,
@@ -78,15 +87,22 @@ class VbtVisionModule : Module() {
         )
         return@AsyncFunction
       }
-      view.startVideoRecording(outputUri) { result ->
-        promise.resolve(result)
-      }
+      view.startVideoRecording(outputUri, safeResolve)
     }
 
     AsyncFunction("stopLiveRecording") { promise: Promise ->
+      val settled = AtomicBoolean(false)
+      val safeResolve: (Map<String, Any?>) -> Unit = { payload ->
+        if (settled.compareAndSet(false, true)) {
+          try {
+            promise.resolve(payload)
+          } catch (_: Throwable) {
+          }
+        }
+      }
       val view = VbtLiveCameraView.currentInstance?.get()
       if (view == null) {
-        promise.resolve(
+        safeResolve(
           mapOf(
             "uri" to null,
             "sizeBytes" to 0.0,
@@ -97,9 +113,7 @@ class VbtVisionModule : Module() {
         )
         return@AsyncFunction
       }
-      view.stopVideoRecording { result ->
-        promise.resolve(result)
-      }
+      view.stopVideoRecording(safeResolve)
     }
 
     AsyncFunction("analyzeVideo") { videoUri: String, modelUri: String, options: Map<String, Any?>, promise: Promise ->

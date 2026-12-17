@@ -45,6 +45,7 @@ export interface LiveCameraPreviewProps {
   gestureActiveLabel?: string | null;
   gestureProgress?: number;
   countdownSec?: number | null;
+  showSideGuide?: boolean;
   calibOverlayMode?: 'none' | 'line' | 'plate';
   p1?: CalibrationPoint;
   p2?: CalibrationPoint;
@@ -70,6 +71,7 @@ export function LiveCameraPreview({
   gestureActiveLabel = null,
   gestureProgress = 0,
   countdownSec = null,
+  showSideGuide = false,
   calibOverlayMode = 'none',
   p1,
   p2,
@@ -161,6 +163,29 @@ export function LiveCameraPreview({
       <GestureDetector gesture={pan}>
         <View style={StyleSheet.absoluteFill} pointerEvents={showCalib ? 'auto' : 'none'}>
           <Canvas style={[StyleSheet.absoluteFill, styles.transparentCanvas]}>
+            {showSideGuide ? (
+              <>
+                <Line
+                  p1={vec(size.width * 0.5, size.height * 0.1)}
+                  p2={vec(size.width * 0.5, size.height * 0.9)}
+                  color={statusReady ? palette.success : palette.accent}
+                  strokeWidth={1.5}
+                />
+                <Line
+                  p1={vec(size.width * 0.36, size.height * 0.16)}
+                  p2={vec(size.width * 0.64, size.height * 0.16)}
+                  color={statusReady ? palette.success : palette.textMuted}
+                  strokeWidth={1.5}
+                />
+                <Line
+                  p1={vec(size.width * 0.36, size.height * 0.84)}
+                  p2={vec(size.width * 0.64, size.height * 0.84)}
+                  color={statusReady ? palette.success : palette.textMuted}
+                  strokeWidth={1.5}
+                />
+              </>
+            ) : null}
+
             {referenceTopNormY !== null ? (
               <Line
                 p1={vec(0, toViewY(referenceTopNormY))}

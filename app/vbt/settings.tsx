@@ -56,7 +56,7 @@ import { MIN_TOUCH_TARGET } from '../../src/shared/theme/tokens';
 import { useScaledStyles } from '../../src/shared/theme/useScaledStyles';
 
 const ARCHETYPES: VbtArchetype[] = ['pull_up', 'dip', 'push_up', 'squat', 'bench_press', 'deadlift', 'custom_vertical'];
-const GESTURE_PRESETS: readonly VbtGesturePreset[] = ['one_hand_toggle', 'raise_and_cross', 'wave_toggle'];
+const GESTURE_PRESETS: readonly VbtGesturePreset[] = ['open_hand_camera', 'one_hand_toggle', 'raise_and_cross', 'wave_toggle'];
 const HOLD_DURATION_CHOICES = [800, 1200, 1800] as const;
 const START_DELAY_CHOICES = [0, 2, 3, 5] as const;
 

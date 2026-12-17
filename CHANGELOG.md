@@ -2,6 +2,12 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.88.4 - 2026-12-17
+
+- **Live VBT hand-gesture crash fix**: Fixed native Android crashes when starting or stopping live VBT via hand gestures (`VbtLiveCameraView.kt` no longer recycles bitmaps passed to async MediaPipe `detectAsync()`, serializes `PoseLandmarker.close()` on the analyzer executor during view teardown, dispatches live events safely on the main thread, and guards CameraX `Promise` settlement; `app/vbt/live.tsx` guards `startLive` re-entrancy and frame processing during save).
+- **Open-hand-to-camera gesture trigger**: Added `open_hand_camera` as the default hands-free VBT start/stop gesture — simply point one open hand toward the camera (works in front & side views while staying immune to pull-up hangs, dips, and bilateral lifts).
+- **1-tap side-view setup**: Added a `Side view` quick chip on Live VBT that configures torso anatomical calibration in one tap, renders a subtle vertical framing guide, and displays live profile-lock status (`Turn sideways (90°)` → `Side view · Locked`).
+
 ## 0.88.3 - 2026-12-17
 
 - Added UI-thread Reanimated drag scrubbing to the Vernier RPE ruler (`RpeVernierRuler`): spring-gliding accent wash + needle, floating magnified `RPE · RIR` callout badge above the thumb while dragging, per-step haptics, and `useReducedMotion` support.

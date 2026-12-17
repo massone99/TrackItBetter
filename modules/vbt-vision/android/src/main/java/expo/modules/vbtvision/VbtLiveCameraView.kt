@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.ViewGroup
 import androidx.camera.core.CameraSelector
@@ -41,6 +43,7 @@ import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.max
 
 /**
  * Native CameraX + MediaPipe PoseLandmarker LIVE_STREAM view for causal real-time VBT.
@@ -65,6 +68,7 @@ class VbtLiveCameraView(context: Context, appContext: AppContext) : ExpoView(con
     scaleType = PreviewView.ScaleType.FILL_CENTER
   }
 
+  private val mainHandler = Handler(Looper.getMainLooper())
   private val executor = Executors.newSingleThreadExecutor()
   private var cameraProvider: ProcessCameraProvider? = null
   private var videoCapture: VideoCapture<Recorder>? = null
@@ -74,6 +78,8 @@ class VbtLiveCameraView(context: Context, appContext: AppContext) : ExpoView(con
   private var pendingStopCallback: ((Map<String, Any?>) -> Unit)? = null
   private var lastFinalizedResult: Map<String, Any?>? = null
   @Volatile private var landmarker: PoseLandmarker? = null
+  @Volatile private var isDestroyed = false
+  @Volatile private var lastDetectTsMs: Long = -1L
   private val loadingLandmarker = AtomicBoolean(false)
   private var loadedModelUri: String? = null
   private var lastEmptyEmitMs: Long = 0L
@@ -133,6 +139,7 @@ class VbtLiveCameraView(context: Context, appContext: AppContext) : ExpoView(con
 
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
+    isDestroyed = false
     currentInstance = WeakReference(this)
     if (active) {
       startCameraIfReady()
@@ -140,7 +147,7 @@ class VbtLiveCameraView(context: Context, appContext: AppContext) : ExpoView(con
   }
 
   private fun startCameraIfReady() {
-    if (!active || !isAttachedToWindow) return
+    if (isDestroyed || !active || !isAttachedToWindow) return
     val lifecycleOwner = appContext.currentActivity as? LifecycleOwner
     if (lifecycleOwner == null) {
       emitError("Camera lifecycle owner unavailable.")
@@ -154,7 +161,7 @@ class VbtLiveCameraView(context: Context, appContext: AppContext) : ExpoView(con
 
     val providerFuture = ProcessCameraProvider.getInstance(context)
     providerFuture.addListener({
-      if (!active || !isAttachedToWindow) return@addListener
+      if (isDestroyed || !active || !isAttachedToWindow) return@addListener
       try {
         val provider = providerFuture.get()
         cameraProvider = provider
@@ -207,8 +214,8 @@ class VbtLiveCameraView(context: Context, appContext: AppContext) : ExpoView(con
         try {
           provider.bindToLifecycle(lifecycleOwner, selector, preview, analysis, capture)
           videoCapture = capture
-        } catch (_: IllegalArgumentException) {
-          // Some low-tier camera hardware supports only 2 simultaneous streams; keep live tracking working.
+        } catch (_: Throwable) {
+          // Some camera hardware supports only 2 simultaneous streams; keep live tracking working.
           provider.unbindAll()
           provider.bindToLifecycle(lifecycleOwner, selector, preview, analysis)
           videoCapture = null
@@ -227,10 +234,29 @@ class VbtLiveCameraView(context: Context, appContext: AppContext) : ExpoView(con
    * or falls back safely if VideoCapture is unavailable on this device.
    */
   fun startVideoRecording(outputUriOrPath: String, callback: (Map<String, Any?>) -> Unit) {
-    post {
+    val resolved = AtomicBoolean(false)
+    val resolveOnce: (Map<String, Any?>) -> Unit = { res ->
+      if (resolved.compareAndSet(false, true)) {
+        callback(res)
+      }
+    }
+
+    mainHandler.post {
       val fallbackTs = SystemClock.elapsedRealtime().toDouble()
+      if (isDestroyed || !isAttachedToWindow) {
+        resolveOnce(
+          mapOf(
+            "started" to false,
+            "uri" to null,
+            "recordingStartMs" to fallbackTs,
+            "reason" to "camera_view_detached",
+          )
+        )
+        return@post
+      }
+
       if (activeRecording != null) {
-        callback(
+        resolveOnce(
           mapOf(
             "started" to true,
             "uri" to recordingOutputFile?.let { Uri.fromFile(it).toString() },
@@ -242,7 +268,7 @@ class VbtLiveCameraView(context: Context, appContext: AppContext) : ExpoView(con
 
       val capture = videoCapture
       if (capture == null) {
-        callback(
+        resolveOnce(
           mapOf(
             "started" to false,
             "uri" to null,
@@ -265,24 +291,21 @@ class VbtLiveCameraView(context: Context, appContext: AppContext) : ExpoView(con
         lastFinalizedResult = null
         recordingOutputFile = outFile
         recordingStartMs = SystemClock.elapsedRealtime()
-        val resolved = AtomicBoolean(false)
 
         val fileOptions = FileOutputOptions.Builder(outFile).build()
         activeRecording = capture.output
-          .prepareRecording(context, fileOptions)
+          .prepareRecording(context.applicationContext, fileOptions)
           .start(ContextCompat.getMainExecutor(context)) { event ->
             when (event) {
               is VideoRecordEvent.Start -> {
                 recordingStartMs = SystemClock.elapsedRealtime()
-                if (resolved.compareAndSet(false, true)) {
-                  callback(
-                    mapOf(
-                      "started" to true,
-                      "uri" to Uri.fromFile(outFile).toString(),
-                      "recordingStartMs" to recordingStartMs.toDouble(),
-                    )
+                resolveOnce(
+                  mapOf(
+                    "started" to true,
+                    "uri" to Uri.fromFile(outFile).toString(),
+                    "recordingStartMs" to recordingStartMs.toDouble(),
                   )
-                }
+                )
               }
               is VideoRecordEvent.Finalize -> {
                 val recFile = recordingOutputFile ?: outFile
@@ -308,16 +331,14 @@ class VbtLiveCameraView(context: Context, appContext: AppContext) : ExpoView(con
                 )
                 lastFinalizedResult = resultMap
 
-                if (resolved.compareAndSet(false, true)) {
-                  callback(
-                    mapOf(
-                      "started" to false,
-                      "uri" to resultMap["uri"],
-                      "recordingStartMs" to fallbackTs,
-                      "reason" to (resultMap["error"] ?: "finalized_before_start"),
-                    )
+                resolveOnce(
+                  mapOf(
+                    "started" to false,
+                    "uri" to resultMap["uri"],
+                    "recordingStartMs" to fallbackTs,
+                    "reason" to (resultMap["error"] ?: "finalized_before_start"),
                   )
-                }
+                )
 
                 val stopCb = pendingStopCallback
                 pendingStopCallback = null
@@ -327,22 +348,20 @@ class VbtLiveCameraView(context: Context, appContext: AppContext) : ExpoView(con
           }
 
         // Guard against devices that delay Start event; never block live start indefinitely.
-        postDelayed({
-          if (resolved.compareAndSet(false, true)) {
-            callback(
-              mapOf(
-                "started" to (activeRecording != null),
-                "uri" to Uri.fromFile(outFile).toString(),
-                "recordingStartMs" to recordingStartMs.toDouble(),
-              )
+        mainHandler.postDelayed({
+          resolveOnce(
+            mapOf(
+              "started" to (activeRecording != null),
+              "uri" to Uri.fromFile(outFile).toString(),
+              "recordingStartMs" to recordingStartMs.toDouble(),
             )
-          }
+          )
         }, 1500L)
       } catch (t: Throwable) {
         activeRecording = null
         recordingOutputFile = null
         recordingStartMs = -1L
-        callback(
+        resolveOnce(
           mapOf(
             "started" to false,
             "uri" to null,
@@ -359,12 +378,19 @@ class VbtLiveCameraView(context: Context, appContext: AppContext) : ExpoView(con
    * MP4 moov atom is flushed and guaranteed playable. Never hangs: falls back after timeout.
    */
   fun stopVideoRecording(callback: (Map<String, Any?>) -> Unit) {
-    post {
+    val completed = AtomicBoolean(false)
+    val completeOnce: (Map<String, Any?>) -> Unit = { res ->
+      if (completed.compareAndSet(false, true)) {
+        lastFinalizedResult = null
+        callback(res)
+      }
+    }
+
+    mainHandler.post {
       val current = activeRecording
       if (current == null) {
         val cached = lastFinalizedResult
-        lastFinalizedResult = null
-        callback(
+        completeOnce(
           cached ?: mapOf(
             "uri" to null,
             "sizeBytes" to 0.0,
@@ -376,14 +402,7 @@ class VbtLiveCameraView(context: Context, appContext: AppContext) : ExpoView(con
         return@post
       }
 
-      val completed = AtomicBoolean(false)
-      val safeCallback: (Map<String, Any?>) -> Unit = { res ->
-        if (completed.compareAndSet(false, true)) {
-          lastFinalizedResult = null
-          callback(res)
-        }
-      }
-      pendingStopCallback = safeCallback
+      pendingStopCallback = completeOnce
 
       val fallbackFile = recordingOutputFile
       val fallbackStartMs = recordingStartMs
@@ -393,7 +412,7 @@ class VbtLiveCameraView(context: Context, appContext: AppContext) : ExpoView(con
         pendingStopCallback = null
         activeRecording = null
         val fileOk = fallbackFile != null && fallbackFile.exists() && fallbackFile.length() > 0L
-        safeCallback(
+        completeOnce(
           mapOf(
             "uri" to if (fileOk) Uri.fromFile(fallbackFile).toString() else null,
             "sizeBytes" to if (fileOk) fallbackFile!!.length().toDouble() else 0.0,
@@ -405,11 +424,11 @@ class VbtLiveCameraView(context: Context, appContext: AppContext) : ExpoView(con
         return@post
       }
 
-      postDelayed({
-        if (completed.compareAndSet(false, true)) {
+      mainHandler.postDelayed({
+        if (!completed.get()) {
           pendingStopCallback = null
           val fileOk = fallbackFile != null && fallbackFile.exists() && fallbackFile.length() > 0L
-          callback(
+          completeOnce(
             mapOf(
               "uri" to if (fileOk) Uri.fromFile(fallbackFile).toString() else null,
               "sizeBytes" to if (fileOk) fallbackFile!!.length().toDouble() else 0.0,
@@ -424,63 +443,82 @@ class VbtLiveCameraView(context: Context, appContext: AppContext) : ExpoView(con
   }
 
   private fun ensureLandmarkerAsync(uriStr: String) {
-    if (landmarker != null && loadedModelUri == uriStr) return
+    if (isDestroyed || (landmarker != null && loadedModelUri == uriStr)) return
     if (!loadingLandmarker.compareAndSet(false, true)) return
 
-    executor.execute {
-      try {
-        val path = Uri.parse(uriStr).path ?: uriStr
-        val file = File(path)
-        if (!file.exists()) {
-          emitError("Pose model file not found.")
+    try {
+      executor.execute {
+        if (isDestroyed) {
+          loadingLandmarker.set(false)
           return@execute
         }
+        try {
+          val path = Uri.parse(uriStr).path ?: uriStr
+          val file = File(path)
+          if (!file.exists()) {
+            emitError("Pose model file not found.")
+            return@execute
+          }
 
-        val buf: ByteBuffer = FileInputStream(file).use { fis ->
-          fis.channel.map(FileChannel.MapMode.READ_ONLY, 0, fis.channel.size())
-        }
+          val buf: ByteBuffer = FileInputStream(file).use { fis ->
+            fis.channel.map(FileChannel.MapMode.READ_ONLY, 0, fis.channel.size())
+          }
 
-        fun build(delegate: Delegate): PoseLandmarker {
-          val base = BaseOptions.builder()
-            .setModelAssetBuffer(buf)
-            .setDelegate(delegate)
-            .build()
-          val opts = PoseLandmarker.PoseLandmarkerOptions.builder()
-            .setBaseOptions(base)
-            .setRunningMode(RunningMode.LIVE_STREAM)
-            .setNumPoses(1)
-            .setMinPoseDetectionConfidence(0.45f)
-            .setMinPosePresenceConfidence(0.45f)
-            .setMinTrackingConfidence(0.45f)
-            .setResultListener { result, input ->
-              emitResult(result, input.width, input.height)
+          fun build(delegate: Delegate): PoseLandmarker {
+            val base = BaseOptions.builder()
+              .setModelAssetBuffer(buf)
+              .setDelegate(delegate)
+              .build()
+            val opts = PoseLandmarker.PoseLandmarkerOptions.builder()
+              .setBaseOptions(base)
+              .setRunningMode(RunningMode.LIVE_STREAM)
+              .setNumPoses(1)
+              .setMinPoseDetectionConfidence(0.45f)
+              .setMinPosePresenceConfidence(0.45f)
+              .setMinTrackingConfidence(0.45f)
+              .setResultListener { result, input ->
+                emitResult(result, input.width, input.height)
+              }
+              .setErrorListener { error ->
+                emitError(error.message ?: "MediaPipe live inference error.")
+              }
+              .build()
+            return PoseLandmarker.createFromOptions(context.applicationContext, opts)
+          }
+
+          val created = try {
+            build(Delegate.GPU)
+          } catch (_: Throwable) {
+            buf.rewind()
+            build(Delegate.CPU)
+          }
+          if (isDestroyed) {
+            try {
+              created.close()
+            } catch (_: Throwable) {
             }
-            .setErrorListener { error ->
-              emitError(error.message ?: "MediaPipe live inference error.")
-            }
-            .build()
-          return PoseLandmarker.createFromOptions(context, opts)
+            return@execute
+          }
+          try {
+            landmarker?.close()
+          } catch (_: Throwable) {
+          }
+          landmarker = created
+          loadedModelUri = uriStr
+        } catch (t: Throwable) {
+          emitError(t.message ?: "Failed to load MediaPipe pose model.")
+        } finally {
+          loadingLandmarker.set(false)
         }
-
-        val created = try {
-          build(Delegate.GPU)
-        } catch (_: Throwable) {
-          buf.rewind()
-          build(Delegate.CPU)
-        }
-        landmarker?.close()
-        landmarker = created
-        loadedModelUri = uriStr
-      } catch (t: Throwable) {
-        emitError(t.message ?: "Failed to load MediaPipe pose model.")
-      } finally {
-        loadingLandmarker.set(false)
       }
+    } catch (_: Throwable) {
+      loadingLandmarker.set(false)
     }
   }
 
   private fun processFrame(imageProxy: ImageProxy) {
     try {
+      if (isDestroyed) return
       val lm = landmarker ?: return
       val bmp = Bitmap.createBitmap(imageProxy.width, imageProxy.height, Bitmap.Config.ARGB_8888)
       bmp.copyPixelsFromBuffer(imageProxy.planes[0].buffer)
@@ -495,10 +533,17 @@ class VbtLiveCameraView(context: Context, appContext: AppContext) : ExpoView(con
         bmp
       }
 
+      if (isDestroyed) {
+        upright.recycle()
+        return
+      }
+
+      // Do NOT recycle `upright` after detectAsync(): MediaPipe LIVE_STREAM reads the Bitmap
+      // asynchronously on its internal inference thread; recycling immediately causes SIGSEGV.
       val mpImage = BitmapImageBuilder(upright).build()
-      val tsMs = SystemClock.elapsedRealtime()
+      val tsMs = max(lastDetectTsMs + 1L, SystemClock.elapsedRealtime())
+      lastDetectTsMs = tsMs
       lm.detectAsync(mpImage, tsMs)
-      upright.recycle()
     } catch (_: Throwable) {
     } finally {
       imageProxy.close()
@@ -506,45 +551,54 @@ class VbtLiveCameraView(context: Context, appContext: AppContext) : ExpoView(con
   }
 
   private fun emitResult(result: PoseLandmarkerResult, width: Int, height: Int) {
+    if (isDestroyed || !isAttachedToWindow) return
     val pose = result.landmarks().firstOrNull()
-    if (pose == null) {
+    val payload: Map<String, Any> = if (pose == null) {
       val now = SystemClock.elapsedRealtime()
       if (now - lastEmptyEmitMs < 250L) return
       lastEmptyEmitMs = now
-      onLiveFrame(
-        mapOf(
-          "timestampMs" to result.timestampMs().toDouble(),
-          "width" to width,
-          "height" to height,
-          "landmarks" to emptyList<Map<String, Double>>(),
-        )
-      )
-      return
-    }
-    val mirrorX = facingFront
-    val landmarks = pose.map { lm ->
-      val xVal = if (mirrorX) (1.0 - lm.x().toDouble()) else lm.x().toDouble()
       mapOf(
-        "x" to xVal,
-        "y" to lm.y().toDouble(),
-        "z" to lm.z().toDouble(),
-        "visibility" to lm.visibility().orElse(1f).toDouble(),
-        "presence" to lm.presence().orElse(1f).toDouble(),
+        "timestampMs" to result.timestampMs().toDouble(),
+        "width" to width,
+        "height" to height,
+        "landmarks" to emptyList<Map<String, Double>>(),
       )
-    }
-    onLiveFrame(
+    } else {
+      val mirrorX = facingFront
+      val landmarks = pose.map { lm ->
+        val xVal = if (mirrorX) (1.0 - lm.x().toDouble()) else lm.x().toDouble()
+        mapOf(
+          "x" to xVal,
+          "y" to lm.y().toDouble(),
+          "z" to lm.z().toDouble(),
+          "visibility" to lm.visibility().orElse(1f).toDouble(),
+          "presence" to lm.presence().orElse(1f).toDouble(),
+        )
+      }
       mapOf(
         "timestampMs" to result.timestampMs().toDouble(),
         "width" to width,
         "height" to height,
         "landmarks" to landmarks,
       )
-    )
+    }
+
+    mainHandler.post {
+      if (isDestroyed || !isAttachedToWindow) return@post
+      try {
+        onLiveFrame(payload)
+      } catch (_: Throwable) {
+      }
+    }
   }
 
   private fun emitError(message: String) {
-    post {
-      onLiveError(mapOf("message" to message))
+    mainHandler.post {
+      if (isDestroyed || !isAttachedToWindow) return@post
+      try {
+        onLiveError(mapOf("message" to message))
+      } catch (_: Throwable) {
+      }
     }
   }
 
@@ -561,15 +615,27 @@ class VbtLiveCameraView(context: Context, appContext: AppContext) : ExpoView(con
   }
 
   override fun onDetachedFromWindow() {
+    isDestroyed = true
     stopCamera()
     if (currentInstance?.get() === this) {
       currentInstance = null
     }
+    // Close MediaPipe PoseLandmarker on the same single-thread executor that calls detectAsync()
+    // so native JNI close() can never race with an in-flight inference call.
     try {
-      landmarker?.close()
+      executor.execute {
+        try {
+          landmarker?.close()
+        } catch (_: Throwable) {
+        } finally {
+          landmarker = null
+          loadedModelUri = null
+        }
+      }
+      executor.shutdown()
+    } catch (_: Throwable) {
       landmarker = null
       loadedModelUri = null
-    } catch (_: Throwable) {
     }
     super.onDetachedFromWindow()
   }

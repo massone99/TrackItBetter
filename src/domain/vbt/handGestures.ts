@@ -1,9 +1,9 @@
 import { isLandmarkUsable } from './trackedPoint';
 import { MP, type NormalizedLandmark } from './types';
 
-export type VbtGesturePreset = 'one_hand_toggle' | 'raise_and_cross' | 'wave_toggle';
+export type VbtGesturePreset = 'open_hand_camera' | 'one_hand_toggle' | 'raise_and_cross' | 'wave_toggle';
 
-export type VbtDetectedGesture = 'one_hand_raised' | 'cross_arms' | 'wave_hand';
+export type VbtDetectedGesture = 'open_hand_camera' | 'one_hand_raised' | 'cross_arms' | 'wave_hand';
 
 export type VbtGestureAction = 'start' | 'stop';
 
@@ -20,7 +20,7 @@ export interface VbtHandGestureConfig {
 
 export const DEFAULT_VBT_GESTURE_CONFIG: VbtHandGestureConfig = {
   enabled: true,
-  preset: 'one_hand_toggle',
+  preset: 'open_hand_camera',
   holdDurationMs: 1200,
   startDelaySec: 2,
   cooldownMs: 3000,
@@ -237,11 +237,144 @@ export function detectCrossArms(landmarks: readonly NormalizedLandmark[]): boole
   return true;
 }
 
+export type VbtCameraViewAngle = 'front' | 'side_left' | 'side_right' | 'unknown';
+
+export interface VbtFramingStatus {
+  viewAngle: VbtCameraViewAngle;
+  isSideView: boolean;
+  nearSide: 'left' | 'right' | null;
+  inFrame: boolean;
+}
+
+/**
+ * Classifies live camera framing (front vs side profile, which side faces the camera,
+ * and whether head/shoulders/hips sit comfortably inside the frame) for 1-tap side-view setup.
+ */
+export function detectCameraFraming(landmarks: readonly NormalizedLandmark[]): VbtFramingStatus {
+  const body = extractBodyGeometry(landmarks);
+  if (!body) {
+    return { viewAngle: 'unknown', isSideView: false, nearSide: null, inFrame: false };
+  }
+
+  const ls = landmarks[MP.leftShoulder];
+  const rs = landmarks[MP.rightShoulder];
+  const lh = landmarks[MP.leftHip];
+  const rh = landmarks[MP.rightHip];
+
+  const lScore = (ls?.visibility ?? 0) * (ls?.presence ?? 0) - (ls?.z ?? 0) * 0.35;
+  const rScore = (rs?.visibility ?? 0) * (rs?.presence ?? 0) - (rs?.z ?? 0) * 0.35;
+  const nearSide: 'left' | 'right' = lScore >= rScore ? 'left' : 'right';
+
+  const rawShoulderSpan = body.bothShouldersUsable ? Math.abs(rs.x - ls.x) : 0;
+  const isSideView = !body.bothShouldersUsable || rawShoulderSpan < body.torsoHeight * 0.34;
+  const viewAngle: VbtCameraViewAngle = isSideView
+    ? nearSide === 'left'
+      ? 'side_left'
+      : 'side_right'
+    : 'front';
+
+  const keyPts = [
+    nearSide === 'left' ? ls : rs,
+    nearSide === 'left' ? (isLandmarkUsable(lh) ? lh : rh) : (isLandmarkUsable(rh) ? rh : lh),
+  ].filter((p): p is NormalizedLandmark => isLandmarkUsable(p));
+
+  const inFrame =
+    keyPts.length >= 2 &&
+    keyPts.every((p) => p.x >= 0.06 && p.x <= 0.94 && p.y >= 0.06 && p.y <= 0.94);
+
+  return { viewAngle, isSideView, nearSide, inFrame };
+}
+
+/**
+ * Detects a single open hand held up and pointed toward the camera ("stop / palm toward lens").
+ * Uses MediaPipe Pose 33-landmark depth (`z` closer to camera than shoulder), finger landmarks
+ * (index, pinky, thumb) visibility & open spread, and single-hand asymmetry so bilateral
+ * pull-up hangs, dips, push-ups, squats, and resting arms never false-trigger.
+ * Works naturally in both front and side views.
+ */
+export function detectOpenHandTowardCamera(
+  landmarks: readonly NormalizedLandmark[],
+): { side: 'left' | 'right'; wrist: NormalizedLandmark } | null {
+  const body = extractBodyGeometry(landmarks);
+  if (!body) return null;
+
+  const lw = landmarks[MP.leftWrist];
+  const rw = landmarks[MP.rightWrist];
+  const lwOk = isLandmarkUsable(lw);
+  const rwOk = isLandmarkUsable(rw);
+  if (!lwOk && !rwOk) return null;
+
+  // Never trigger during a bilateral overhead grip (e.g. pull-up dead hang / overhead press).
+  const overheadLine = body.shoulderMidY - body.torsoHeight * 0.25;
+  if (lwOk && rwOk && lw.y < overheadLine && rw.y < overheadLine) {
+    return null;
+  }
+
+  const evaluateSide = (side: 'left' | 'right'): { wrist: NormalizedLandmark; depthAdv: number } | null => {
+    const wrist = side === 'left' ? lw : rw;
+    if (!isLandmarkUsable(wrist)) return null;
+    const shoulder = side === 'left' ? body.leftShoulder : body.rightShoulder;
+    const index = landmarks[side === 'left' ? MP.leftIndex : MP.rightIndex];
+    const pinky = landmarks[side === 'left' ? MP.leftPinky : MP.rightPinky];
+    const thumb = landmarks[side === 'left' ? MP.leftThumb : MP.rightThumb];
+
+    // Hand must be raised into the active upper-torso / head camera-facing band (not hanging by hips).
+    const maxY = shoulder.y + body.torsoHeight * 0.42;
+    const minY = body.headY - body.torsoHeight * 0.55;
+    if (wrist.y > maxY || wrist.y < minY) return null;
+
+    // Require at least 2 finger landmarks clearly visible so an open palm is present.
+    const fingers = [index, pinky, thumb].filter((lm): lm is NormalizedLandmark => isSoftVisible(lm));
+    if (fingers.length < 2) return null;
+
+    // Open-hand spread: fingers must extend away from wrist (not a collapsed/occluded fist).
+    const maxFingerLen = Math.max(...fingers.map((f) => Math.hypot(f.x - wrist.x, f.y - wrist.y)));
+    const minFingerLen = Math.max(0.018, body.torsoHeight * 0.08);
+    if (maxFingerLen < minFingerLen) return null;
+
+    // When outer palm edges (pinky & thumb or index & pinky) are visible, verify palm isn't tightly closed.
+    if (isSoftVisible(pinky) && isSoftVisible(thumb)) {
+      const palmWidth = Math.hypot(pinky.x - thumb.x, pinky.y - thumb.y);
+      if (palmWidth < Math.max(0.012, body.torsoHeight * 0.045)) return null;
+    } else if (isSoftVisible(index) && isSoftVisible(pinky)) {
+      const palmWidth = Math.hypot(index.x - pinky.x, index.y - pinky.y);
+      if (palmWidth < Math.max(0.01, body.torsoHeight * 0.04)) return null;
+    }
+
+    // Hand must be pointed / extended closer to the camera than the shoulder (more negative z in MediaPipe).
+    const avgFingerZ = fingers.reduce((acc, f) => acc + f.z, 0) / fingers.length;
+    const handZ = (wrist.z + avgFingerZ) / 2;
+    const depthAdv = shoulder.z - handZ;
+    const minDepthAdv = Math.max(0.08, body.torsoHeight * 0.32);
+    if (!Number.isFinite(depthAdv) || depthAdv < minDepthAdv) return null;
+
+    return { wrist, depthAdv };
+  };
+
+  const leftMatch = evaluateSide('left');
+  const rightMatch = evaluateSide('right');
+
+  // If BOTH hands are equally extended forward (e.g. push-up / dip / front squat), reject symmetric poses.
+  if (leftMatch && rightMatch) {
+    const depthDiff = Math.abs(leftMatch.depthAdv - rightMatch.depthAdv);
+    if (depthDiff < 0.08) return null;
+    return leftMatch.depthAdv > rightMatch.depthAdv
+      ? { side: 'left', wrist: leftMatch.wrist }
+      : { side: 'right', wrist: rightMatch.wrist };
+  }
+
+  if (leftMatch) return { side: 'left', wrist: leftMatch.wrist };
+  if (rightMatch) return { side: 'right', wrist: rightMatch.wrist };
+  return null;
+}
+
 export function expectedGestureForState(
   preset: VbtGesturePreset,
   isRecording: boolean,
 ): VbtDetectedGesture {
   switch (preset) {
+    case 'open_hand_camera':
+      return 'open_hand_camera';
     case 'one_hand_toggle':
       return 'one_hand_raised';
     case 'raise_and_cross':
@@ -256,7 +389,10 @@ export function sanitizeVbtGestureConfig(raw: unknown): VbtHandGestureConfig {
   const obj = raw as Record<string, unknown>;
   const enabled = typeof obj.enabled === 'boolean' ? obj.enabled : DEFAULT_VBT_GESTURE_CONFIG.enabled;
   const preset: VbtGesturePreset =
-    obj.preset === 'one_hand_toggle' || obj.preset === 'raise_and_cross' || obj.preset === 'wave_toggle'
+    obj.preset === 'open_hand_camera' ||
+    obj.preset === 'one_hand_toggle' ||
+    obj.preset === 'raise_and_cross' ||
+    obj.preset === 'wave_toggle'
       ? obj.preset
       : DEFAULT_VBT_GESTURE_CONFIG.preset;
   const holdDurationMs =
@@ -282,8 +418,8 @@ export class VbtHandGestureDetector {
   private config: VbtHandGestureConfig;
   private cooldownUntilMs = 0;
 
-  // Hold state (one_hand_raised / cross_arms)
-  private holdGesture: 'one_hand_raised' | 'cross_arms' | null = null;
+  // Hold state (open_hand_camera / one_hand_raised / cross_arms)
+  private holdGesture: 'open_hand_camera' | 'one_hand_raised' | 'cross_arms' | null = null;
   private holdSide: 'left' | 'right' | null = null;
   private holdStartedAtMs: number | null = null;
   private holdLastSeenAtMs: number | null = null;
@@ -373,7 +509,7 @@ export class VbtHandGestureDetector {
   private processHold(
     landmarks: readonly NormalizedLandmark[],
     timestampMs: number,
-    target: 'one_hand_raised' | 'cross_arms',
+    target: 'open_hand_camera' | 'one_hand_raised' | 'cross_arms',
     pendingAction: VbtGestureAction,
   ): VbtGestureFrameStatus {
     const body = extractBodyGeometry(landmarks);
@@ -381,7 +517,14 @@ export class VbtHandGestureDetector {
     let side: 'left' | 'right' | null = null;
     let anchor: { x: number; y: number } | null = null;
 
-    if (target === 'one_hand_raised') {
+    if (target === 'open_hand_camera') {
+      const open = detectOpenHandTowardCamera(landmarks);
+      if (open) {
+        matched = true;
+        side = open.side;
+        anchor = { x: open.wrist.x, y: open.wrist.y };
+      }
+    } else if (target === 'one_hand_raised') {
       const raised = detectOneHandRaised(landmarks);
       if (raised) {
         matched = true;

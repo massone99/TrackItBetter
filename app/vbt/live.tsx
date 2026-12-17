@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 import {
   analyzeVbtTrack,
+  detectCameraFraming,
   formatTrackedPointLabel,
   LiveVbtTracker,
   resolveCalibration,
@@ -17,6 +18,7 @@ import {
   type LiveVbtSnapshot,
   type NormalizedLandmark,
   type TrackedPointSource,
+  type VbtFramingStatus,
   type VbtGesturePreset,
   type VbtHandGestureConfig,
 } from '../../src/domain/vbt';
@@ -73,7 +75,7 @@ import { useScaledStyles } from '../../src/shared/theme/useScaledStyles';
 
 const DEFAULT_P1: CalibrationPoint = { xNorm: 0.2, yNorm: 0.25 };
 const DEFAULT_P2: CalibrationPoint = { xNorm: 0.8, yNorm: 0.25 };
-const GESTURE_PRESETS: readonly VbtGesturePreset[] = ['one_hand_toggle', 'raise_and_cross', 'wave_toggle'];
+const GESTURE_PRESETS: readonly VbtGesturePreset[] = ['open_hand_camera', 'one_hand_toggle', 'raise_and_cross', 'wave_toggle'];
 const HOLD_DURATION_CHOICES = [800, 1200, 1800] as const;
 const START_DELAY_CHOICES = [0, 2, 3, 5] as const;
 const LIVE_KEEP_AWAKE_TAG = 'vbt-live-session';
@@ -109,6 +111,13 @@ export default function VbtLiveScreen() {
   const [recording, setRecording] = useState(false);
   const [saving, setSaving] = useState(false);
   const [facingFront, setFacingFront] = useState(false);
+  const [sideViewMode, setSideViewMode] = useState(false);
+  const [framing, setFraming] = useState<VbtFramingStatus>({
+    viewAngle: 'unknown',
+    isSideView: false,
+    nearSide: null,
+    inFrame: false,
+  });
   const [calibratingOverlay, setCalibratingOverlay] = useState(false);
   const [presetSheetOpen, setPresetSheetOpen] = useState(false);
 
@@ -143,6 +152,7 @@ export default function VbtLiveScreen() {
   const lastRepCountRef = useRef(0);
   const lastAlertedRepRef = useRef(0);
   const recordingRef = useRef(false);
+  const startingRef = useRef(false);
   const countdownEndRef = useRef<number | null>(null);
   const savingRef = useRef(false);
   const liveVideoFileNameRef = useRef<string | null>(null);
@@ -283,6 +293,20 @@ export default function VbtLiveScreen() {
     return true;
   }, [t]);
 
+  const toggleSideViewMode = useCallback(() => {
+    setSideViewMode((prev) => {
+      const next = !prev;
+      if (next) {
+        // Side-view 1-tap setup: anatomical torso calibration is immune to horizontal bar foreshortening.
+        setCalibMode('anatomical_fallback');
+        setAnatomicalSegment('torso');
+        setCalibratingOverlay(false);
+        setToast(t('vbt.sideViewEnabledToast'));
+      }
+      return next;
+    });
+  }, [t]);
+
   const applyPreset = (preset: VbtCalibrationPreset) => {
     setCalibMode(preset.mode as CalibrationMode);
     if (preset.p1X !== null && preset.p1Y !== null) setP1({ xNorm: preset.p1X, yNorm: preset.p1Y });
@@ -299,54 +323,61 @@ export default function VbtLiveScreen() {
   }, []);
 
   const startLive = useCallback(async (fromGesture = false) => {
-    if (!config || recordingRef.current || savingRef.current) return;
-    if (!cameraGranted) {
-      const ok = await requestCamera();
-      if (!ok) return;
-    }
-    cancelCountdown();
-    setCalibratingOverlay(false);
-
-    // Save-first: start native MP4 capture directly into app-private storage before tracking frames.
-    const videoFileName = `live-${Crypto.randomUUID()}.mp4`;
-    let startedVideoFile: string | null = null;
-    let recOriginMs: number | null = null;
+    if (!config || recordingRef.current || startingRef.current || savingRef.current) return;
+    startingRef.current = true;
     try {
-      const target = prepareLiveVbtVideoTarget(videoFileName);
-      const recStart = await startLiveVbtVideoRecording(target.uri);
-      if (recStart.started) {
-        startedVideoFile = target.fileName;
-        recOriginMs = recStart.recordingStartMs > 0 ? recStart.recordingStartMs : null;
-      } else if (vbtVisionAvailable && recStart.reason === 'video_capture_unavailable') {
-        setToast(t('vbt.liveVideoUnavailable'));
+      if (!cameraGranted) {
+        const ok = await requestCamera();
+        if (!ok) return;
       }
-    } catch {
-      startedVideoFile = null;
-      recOriginMs = null;
-    }
-    liveVideoFileNameRef.current = startedVideoFile;
-    recordingStartMsRef.current = recOriginMs;
+      cancelCountdown();
+      setCalibratingOverlay(false);
 
-    trackerRef.current = new LiveVbtTracker(calibrationInput, config);
-    frameIndexRef.current = 0;
-    lastRepCountRef.current = 0;
-    lastAlertedRepRef.current = 0;
-    recordingRef.current = true;
-    setSnapshot(null);
-    setRecording(true);
-    setGestureProgress(0);
-    setGesturePendingAction(null);
-    if (fromGesture) {
-      playBeep('go');
-      setToast(t('vbt.gestures.startedToast'));
-    } else {
-      gestureDetectorRef.current?.reset();
+      // Save-first: start native MP4 capture directly into app-private storage before tracking frames.
+      const videoFileName = `live-${Crypto.randomUUID()}.mp4`;
+      let startedVideoFile: string | null = null;
+      let recOriginMs: number | null = null;
+      try {
+        const target = prepareLiveVbtVideoTarget(videoFileName);
+        const recStart = await startLiveVbtVideoRecording(target.uri);
+        if (recStart.started) {
+          startedVideoFile = target.fileName;
+          recOriginMs = recStart.recordingStartMs > 0 ? recStart.recordingStartMs : null;
+        } else if (vbtVisionAvailable && recStart.reason === 'video_capture_unavailable') {
+          setToast(t('vbt.liveVideoUnavailable'));
+        }
+      } catch {
+        startedVideoFile = null;
+        recOriginMs = null;
+      }
+      if (savingRef.current) return;
+      liveVideoFileNameRef.current = startedVideoFile;
+      recordingStartMsRef.current = recOriginMs;
+
+      trackerRef.current = new LiveVbtTracker(calibrationInput, config);
+      frameIndexRef.current = 0;
+      lastRepCountRef.current = 0;
+      lastAlertedRepRef.current = 0;
+      recordingRef.current = true;
+      setSnapshot(null);
+      setRecording(true);
+      setGestureProgress(0);
+      setGesturePendingAction(null);
+      if (fromGesture) {
+        playBeep('go');
+        setToast(t('vbt.gestures.startedToast'));
+      } else {
+        gestureDetectorRef.current?.reset();
+      }
+    } finally {
+      startingRef.current = false;
     }
   }, [calibrationInput, cameraGranted, cancelCountdown, config, requestCamera, t]);
 
   const stopAndSave = useCallback(async (options?: { trimAfterMs?: number | null; fromGesture?: boolean }) => {
     if (savingRef.current) return;
     savingRef.current = true;
+    cancelCountdown();
     setSaving(true);
     recordingRef.current = false;
     setRecording(false);
@@ -415,7 +446,7 @@ export default function VbtLiveScreen() {
       savingRef.current = false;
       setSaving(false);
     }
-  }, [calibrationInput, config, selectedExerciseId, paramSetId, workoutId, apparatusId, externalLoadText, bodyweightText, t]);
+  }, [calibrationInput, cancelCountdown, config, selectedExerciseId, paramSetId, workoutId, apparatusId, externalLoadText, bodyweightText, t]);
 
   useEffect(() => {
     if (countdownSec === null) return;
@@ -441,7 +472,7 @@ export default function VbtLiveScreen() {
   }, [countdownSec, startLive]);
 
   const triggerGestureStart = useCallback(() => {
-    if (!config || recordingRef.current || countdownEndRef.current !== null) return;
+    if (!config || recordingRef.current || startingRef.current || savingRef.current || countdownEndRef.current !== null) return;
     const delay = gestureConfig.startDelaySec;
     if (delay > 0) {
       playBeep('tick');
@@ -453,65 +484,72 @@ export default function VbtLiveScreen() {
   }, [config, gestureConfig.startDelaySec, startLive]);
 
   const handleFrame = (frame: { timestampMs: number; width: number; height: number; landmarks: NormalizedLandmark[] }) => {
-    if (frame.width > 0 && frame.height > 0 && (frame.width !== frameDims.width || frame.height !== frameDims.height)) {
-      setFrameDims({ width: frame.width, height: frame.height });
-    }
-    const lms = frame.landmarks ?? [];
-    if (!firstFrameReceived) setFirstFrameReceived(true);
-    if (cameraError) setCameraError(null);
-    setPreviewLandmarks(lms);
-    setPoseDetected(lms.length >= 25);
+    if (savingRef.current) return;
+    try {
+      if (frame.width > 0 && frame.height > 0 && (frame.width !== frameDims.width || frame.height !== frameDims.height)) {
+        setFrameDims({ width: frame.width, height: frame.height });
+      }
+      const lms = Array.isArray(frame.landmarks) ? frame.landmarks : [];
+      if (!firstFrameReceived) setFirstFrameReceived(true);
+      if (cameraError) setCameraError(null);
+      setPreviewLandmarks(lms);
+      const detected = lms.length >= 25;
+      setPoseDetected(detected);
+      setFraming(detected ? detectCameraFraming(lms) : { viewAngle: 'unknown', isSideView: false, nearSide: null, inFrame: false });
 
-    if (gestureConfig.enabled && !calibratingOverlay && config) {
-      const detector = ensureDetector(gestureConfig);
-      const isCountingDown = countdownEndRef.current !== null;
-      const gStatus = detector.pushFrame(lms, frame.timestampMs, recordingRef.current || isCountingDown);
-      setGestureProgress(gStatus.progress);
-      setGesturePendingAction(gStatus.progress > 0.05 ? gStatus.pendingAction : null);
+      if (gestureConfig.enabled && !calibratingOverlay && !startingRef.current && config) {
+        const detector = ensureDetector(gestureConfig);
+        const isCountingDown = countdownEndRef.current !== null;
+        const gStatus = detector.pushFrame(lms, frame.timestampMs, recordingRef.current || isCountingDown);
+        setGestureProgress(gStatus.progress);
+        setGesturePendingAction(gStatus.progress > 0.05 ? gStatus.pendingAction : null);
 
-      if (gStatus.triggeredAction === 'start' && !recordingRef.current && !isCountingDown) {
-        triggerGestureStart();
-      } else if (gStatus.triggeredAction === 'stop') {
-        if (isCountingDown) {
-          cancelCountdown();
+        if (gStatus.triggeredAction === 'start' && !recordingRef.current && !isCountingDown) {
+          triggerGestureStart();
+        } else if (gStatus.triggeredAction === 'stop') {
+          if (isCountingDown) {
+            cancelCountdown();
+            playBeep('soft');
+            setToast(t('vbt.gestures.cancelledToast'));
+          } else if (recordingRef.current) {
+            void stopAndSave({ trimAfterMs: gStatus.gestureStartedAtMs, fromGesture: true });
+            return;
+          }
+        }
+      } else if (gestureProgress !== 0 || gesturePendingAction !== null) {
+        setGestureProgress(0);
+        setGesturePendingAction(null);
+      }
+
+      if (!recordingRef.current) return;
+      const tracker = trackerRef.current;
+      if (!tracker || !config) return;
+      const idx = frameIndexRef.current;
+      frameIndexRef.current += 1;
+      const next = tracker.pushFrame({
+        frameIndex: idx,
+        timestampMs: frame.timestampMs,
+        width: frame.width,
+        height: frame.height,
+        landmarks: lms,
+      });
+      setSnapshot(next);
+
+      if (next.repCount > lastRepCountRef.current) {
+        lastRepCountRef.current = next.repCount;
+        if (
+          next.latestRep &&
+          next.latestRep.repIndex > lastAlertedRepRef.current &&
+          next.velocityLossPct >= config.velocityLossThresholdPct
+        ) {
+          lastAlertedRepRef.current = next.latestRep.repIndex;
+          playBeep('sharp');
+        } else {
           playBeep('soft');
-          setToast(t('vbt.gestures.cancelledToast'));
-        } else if (recordingRef.current) {
-          void stopAndSave({ trimAfterMs: gStatus.gestureStartedAtMs, fromGesture: true });
-          return;
         }
       }
-    } else if (gestureProgress !== 0 || gesturePendingAction !== null) {
-      setGestureProgress(0);
-      setGesturePendingAction(null);
-    }
-
-    if (!recordingRef.current) return;
-    const tracker = trackerRef.current;
-    if (!tracker || !config) return;
-    const idx = frameIndexRef.current;
-    frameIndexRef.current += 1;
-    const next = tracker.pushFrame({
-      frameIndex: idx,
-      timestampMs: frame.timestampMs,
-      width: frame.width,
-      height: frame.height,
-      landmarks: lms,
-    });
-    setSnapshot(next);
-
-    if (next.repCount > lastRepCountRef.current) {
-      lastRepCountRef.current = next.repCount;
-      if (
-        next.latestRep &&
-        next.latestRep.repIndex > lastAlertedRepRef.current &&
-        next.velocityLossPct >= config.velocityLossThresholdPct
-      ) {
-        lastAlertedRepRef.current = next.latestRep.repIndex;
-        playBeep('sharp');
-      } else {
-        playBeep('soft');
-      }
+    } catch {
+      // Never let an unexpected frame payload crash the live camera session.
     }
   };
 
@@ -553,6 +591,24 @@ export default function VbtLiveScreen() {
     ? `${t(`vbt.gestures.presets.${gestureConfig.preset}.name`)}${gestureConfig.startDelaySec > 0 ? ` · ${gestureConfig.startDelaySec}s` : ''}`
     : t('vbt.gestures.offSummary');
 
+  const liveStatusLabel = !cameraGranted
+    ? null
+    : !modelUri || !firstFrameReceived
+      ? t('vbt.liveLoadingModel')
+      : !poseDetected
+        ? t('vbt.liveStepInFrame')
+        : sideViewMode
+          ? framing.isSideView
+            ? framing.inFrame
+              ? t('vbt.sideViewLocked')
+              : t('vbt.sideViewAdjustFrame')
+            : t('vbt.sideViewTurnPrompt')
+          : framing.isSideView
+            ? t('vbt.sideViewAutoDetected')
+            : t('vbt.livePoseReady');
+
+  const liveStatusReady = poseDetected && (!sideViewMode || (framing.isSideView && framing.inFrame));
+
   return (
     <Screen
       overlay={<Toast message={toast} onHide={() => setToast(null)} />}
@@ -589,6 +645,12 @@ export default function VbtLiveScreen() {
             />
           ) : null}
           <Chip
+            icon="body-outline"
+            label={t('vbt.sideViewChip')}
+            selected={sideViewMode}
+            onPress={toggleSideViewMode}
+          />
+          <Chip
             icon="options-outline"
             label={setupExpanded ? t('vbt.hideSetup') : t('vbt.showSetup')}
             selected={setupExpanded}
@@ -611,16 +673,9 @@ export default function VbtLiveScreen() {
           landmarks={previewLandmarks}
           trackedPointNorm={snapshot?.trackedPointNorm ?? null}
           referenceTopNormY={snapshot?.referenceTopNormY ?? null}
-          statusLabel={
-            cameraGranted
-              ? !modelUri || !firstFrameReceived
-                ? t('vbt.liveLoadingModel')
-                : poseDetected
-                  ? t('vbt.livePoseReady')
-                  : t('vbt.liveStepInFrame')
-              : null
-          }
-          statusReady={poseDetected}
+          statusLabel={liveStatusLabel}
+          statusReady={liveStatusReady}
+          showSideGuide={sideViewMode && !recording && !calibratingOverlay}
           phaseLabel={recording && snapshot ? t(`vbt.phases.${snapshot.phase}`) : null}
           gestureHint={gestureHint}
           gestureActiveLabel={gestureActiveLabel}

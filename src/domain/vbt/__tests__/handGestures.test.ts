@@ -1,6 +1,8 @@
 import {
+  detectCameraFraming,
   detectCrossArms,
   detectOneHandRaised,
+  detectOpenHandTowardCamera,
   sanitizeVbtGestureConfig,
   VbtHandGestureDetector,
 } from '../handGestures';
@@ -224,6 +226,84 @@ describe('VBT hand gesture detection', () => {
     expect(triggered).toBe(true);
   });
 
+  it('detects open hand pointed toward camera in front & side views while rejecting exercises and closed hands', () => {
+    const openRightHandToCamera = makePose({
+      [MP.rightElbow]: { x: 0.6, y: 0.42, z: -0.15 },
+      [MP.rightWrist]: { x: 0.58, y: 0.36, z: -0.32 },
+      [MP.rightIndex]: { x: 0.58, y: 0.31, z: -0.38 },
+      [MP.rightPinky]: { x: 0.62, y: 0.33, z: -0.36 },
+      [MP.rightThumb]: { x: 0.54, y: 0.34, z: -0.37 },
+    });
+    expect(detectOpenHandTowardCamera(openRightHandToCamera)?.side).toBe('right');
+    expect(detectOpenHandTowardCamera(makePose())).toBeNull();
+    expect(detectOpenHandTowardCamera(bothHandsDeadHang())).toBeNull();
+
+    // Closed/collapsed fist at same depth should NOT trigger
+    const closedHand = makePose({
+      [MP.rightWrist]: { x: 0.58, y: 0.36, z: -0.32 },
+      [MP.rightIndex]: { x: 0.585, y: 0.355, z: -0.33 },
+      [MP.rightPinky]: { x: 0.585, y: 0.358, z: -0.33 },
+      [MP.rightThumb]: { x: 0.58, y: 0.358, z: -0.33 },
+    });
+    expect(detectOpenHandTowardCamera(closedHand)).toBeNull();
+
+    // Bilateral symmetric arms extended forward (e.g. dip/push-up/front squat) -> rejected
+    const bothForward = makePose({
+      [MP.leftWrist]: { x: 0.42, y: 0.36, z: -0.32 },
+      [MP.leftIndex]: { x: 0.42, y: 0.31, z: -0.38 },
+      [MP.leftPinky]: { x: 0.38, y: 0.33, z: -0.36 },
+      [MP.leftThumb]: { x: 0.46, y: 0.34, z: -0.37 },
+      [MP.rightWrist]: { x: 0.58, y: 0.36, z: -0.32 },
+      [MP.rightIndex]: { x: 0.58, y: 0.31, z: -0.38 },
+      [MP.rightPinky]: { x: 0.62, y: 0.33, z: -0.36 },
+      [MP.rightThumb]: { x: 0.54, y: 0.34, z: -0.37 },
+    });
+    expect(detectOpenHandTowardCamera(bothForward)).toBeNull();
+
+    // Side view with near left open hand turned toward camera
+    const sideOpenHand = makePose({
+      [MP.leftShoulder]: { x: 0.5, y: 0.35, z: -0.04, visibility: 0.95, presence: 0.95 },
+      [MP.rightShoulder]: { x: 0.52, y: 0.36, z: 0.12, visibility: 0.2, presence: 0.2 },
+      [MP.leftWrist]: { x: 0.52, y: 0.34, z: -0.34, visibility: 0.95, presence: 0.95 },
+      [MP.leftIndex]: { x: 0.52, y: 0.29, z: -0.4, visibility: 0.9, presence: 0.9 },
+      [MP.leftPinky]: { x: 0.56, y: 0.31, z: -0.38, visibility: 0.85, presence: 0.85 },
+      [MP.leftThumb]: { x: 0.48, y: 0.32, z: -0.39, visibility: 0.85, presence: 0.85 },
+      [MP.rightWrist]: { x: 0.5, y: 0.58, z: 0.15, visibility: 0.1, presence: 0.1 },
+    });
+    expect(detectOpenHandTowardCamera(sideOpenHand)?.side).toBe('left');
+
+    // Full start -> stop lifecycle with default open_hand_camera preset
+    const detector = new VbtHandGestureDetector({ holdDurationMs: 1000, cooldownMs: 2000 });
+    expect(detector.getConfig().preset).toBe('open_hand_camera');
+    expect(detector.pushFrame(openRightHandToCamera, 1000, false).triggeredAction).toBeNull();
+    const started = detector.pushFrame(openRightHandToCamera, 2050, false);
+    expect(started.triggeredAction).toBe('start');
+    expect(detector.pushFrame(openRightHandToCamera, 5000, true).triggeredAction).toBeNull();
+    const stopped = detector.pushFrame(openRightHandToCamera, 6050, true);
+    expect(stopped.triggeredAction).toBe('stop');
+    expect(stopped.gestureStartedAtMs).toBe(5000);
+  });
+
+  it('detects front vs side camera framing and near-side lock for 1-tap side-view setup', () => {
+    const front = detectCameraFraming(makePose());
+    expect(front.viewAngle).toBe('front');
+    expect(front.isSideView).toBe(false);
+    expect(front.inFrame).toBe(true);
+
+    const sideLeft = detectCameraFraming(
+      makePose({
+        [MP.leftShoulder]: { x: 0.5, y: 0.35, z: -0.05, visibility: 0.95, presence: 0.95 },
+        [MP.rightShoulder]: { x: 0.52, y: 0.36, z: 0.15, visibility: 0.25, presence: 0.25 },
+        [MP.leftHip]: { x: 0.5, y: 0.6, z: -0.04, visibility: 0.95, presence: 0.95 },
+        [MP.rightHip]: { x: 0.51, y: 0.6, z: 0.12, visibility: 0.25, presence: 0.25 },
+      }),
+    );
+    expect(sideLeft.viewAngle).toBe('side_left');
+    expect(sideLeft.isSideView).toBe(true);
+    expect(sideLeft.nearSide).toBe('left');
+    expect(sideLeft.inFrame).toBe(true);
+  });
+
   it('sanitizes out-of-range gesture preferences safely', () => {
     const cfg = sanitizeVbtGestureConfig({
       enabled: false,
@@ -234,7 +314,7 @@ describe('VBT hand gesture detection', () => {
     });
     expect(cfg).toEqual({
       enabled: false,
-      preset: 'one_hand_toggle',
+      preset: 'open_hand_camera',
       holdDurationMs: 3000,
       startDelaySec: 0,
       cooldownMs: 1000,
