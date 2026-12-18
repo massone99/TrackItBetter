@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { formatRpe } from '../../domain/rpe';
@@ -32,6 +32,17 @@ export function RateSetStrip({ setLabel, rpe, target, form, showRpe, onRpe, onFo
   const ink = useInk();
   const [collapsed, setCollapsed] = useState(false);
   const complete = form !== null && (!showRpe || rpe !== null);
+  const prevCompleteRef = useRef(complete);
+  useEffect(() => {
+    const becameComplete = complete && !prevCompleteRef.current;
+    prevCompleteRef.current = complete;
+    if (!becameComplete || collapsed) return;
+    const timer = setTimeout(() => {
+      tapFeedback('success');
+      setCollapsed(true);
+    }, 550);
+    return () => clearTimeout(timer);
+  }, [complete, collapsed]);
   const summary = [
     showRpe && rpe !== null ? `${t('ledger.rpe')} ${formatRpe(rpe)}` : null,
     form !== null ? `${t('ledger.form')} ${form}` : null,
@@ -57,11 +68,12 @@ export function RateSetStrip({ setLabel, rpe, target, form, showRpe, onRpe, onFo
         {FORM.map((option, index) => {
           const selected = form === option;
           return (
-            <Pressable
+              <Pressable
               key={option}
               accessibilityRole="button"
               accessibilityState={{ selected }}
               accessibilityLabel={`${t('ledger.form')} ${option}`}
+              hitSlop={{ top: 4, bottom: 4 }}
               onPress={() => { tapFeedback(); onForm(selected ? null : option); }}
               style={[
                 styles.tile,
@@ -97,12 +109,12 @@ export function RateSetStrip({ setLabel, rpe, target, form, showRpe, onRpe, onFo
           onPress={() => { tapFeedback(); setCollapsed((current) => !current); }}
           style={({ pressed }) => [styles.headToggle, pressed && { opacity: 0.7 }]}
         >
-          <Text style={[styles.title, { color: palette.text }]}>{t('simple.rateSet', { set: setLabel })}</Text>
-          {summary ? <Text style={[styles.summary, { color: complete ? palette.success : palette.accentStrong }]}>{summary}</Text> : null}
+          <Text numberOfLines={1} style={[styles.title, { color: palette.text }]}>{t('simple.rateSet', { set: setLabel })}</Text>
+          {summary ? <Text numberOfLines={1} style={[styles.summary, { color: complete ? palette.success : palette.accentStrong }]}>{summary}</Text> : null}
           {complete ? <Icon name="checkmark-circle" size={15} color={palette.success} /> : null}
           <Icon name={collapsed ? 'chevron-down' : 'chevron-up'} size={16} color={palette.textMuted} />
         </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => { tapFeedback(); onMore(); }} style={styles.more}>
+        <Pressable accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }} onPress={() => { tapFeedback(); onMore(); }} style={styles.more}>
           <Text style={[styles.moreText, { color: palette.accentStrong }]}>{t('simple.more')}</Text>
         </Pressable>
       </View>
@@ -117,14 +129,14 @@ export function RateSetStrip({ setLabel, rpe, target, form, showRpe, onRpe, onFo
 }
 
 const baseStyles = StyleSheet.create({
-  strip: { paddingHorizontal: spacing.sm, paddingVertical: spacing.sm, gap: spacing.sm, borderBottomWidth: 1 },
+  strip: { paddingHorizontal: spacing.sm, paddingVertical: 6, gap: 6, borderBottomWidth: 1 },
   compactRow: { flexDirection: 'row', alignItems: 'center', minHeight: MIN_TOUCH_TARGET, gap: spacing.sm },
   flex: { flex: 1 },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, flexWrap: 'wrap' },
-  headToggle: { flexGrow: 1, flexShrink: 1, minHeight: MIN_TOUCH_TARGET, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.xs },
+  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  headToggle: { flex: 1, minWidth: 0, minHeight: 30, flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   title: { flexShrink: 1, fontFamily: fonts.monoSemibold, fontSize: 12, lineHeight: 16, letterSpacing: 0.7, textTransform: 'uppercase' },
-  summary: { fontFamily: fonts.monoSemibold, fontSize: 12, lineHeight: 16, letterSpacing: 0.5, textTransform: 'uppercase' },
-  more: { minHeight: MIN_TOUCH_TARGET, justifyContent: 'center', paddingLeft: spacing.sm },
+  summary: { flexShrink: 1, fontFamily: fonts.monoSemibold, fontSize: 12, lineHeight: 16, letterSpacing: 0.5, textTransform: 'uppercase' },
+  more: { minHeight: 30, justifyContent: 'center', paddingLeft: spacing.sm },
   moreText: { fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 0.7, textTransform: 'uppercase' },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   label: { width: 42, fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 0.7, textTransform: 'uppercase' },
@@ -137,7 +149,7 @@ const baseStyles = StyleSheet.create({
   },
   tile: {
     flex: 1,
-    minHeight: MIN_TOUCH_TARGET,
+    minHeight: 38,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 2,

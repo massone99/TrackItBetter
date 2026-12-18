@@ -94,7 +94,13 @@ export function WorkoutHeader({ title, startedAt, done, total, exercises, curren
         </View>
       )}
       {position && onBack ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={`${progressLine}. ${t('simple.allExercises')}`} onPress={() => { tapFeedback(); onBack(); }} style={styles.progress}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${progressLine}. ${t('simple.allExercises')}`}
+          hitSlop={{ top: 6, bottom: 6 }}
+          onPress={() => { tapFeedback(); onBack(); }}
+          style={({ pressed }) => [styles.progress, pressed && { opacity: 0.72 }]}
+        >
           {progress}
         </Pressable>
       ) : <View accessible accessibilityLabel={progressLine} style={styles.progress}>{progress}</View>}
@@ -103,16 +109,16 @@ export function WorkoutHeader({ title, startedAt, done, total, exercises, curren
 }
 
 const baseStyles = StyleSheet.create({
-  wrap: { gap: spacing.xs },
+  wrap: { gap: 2 },
   topRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   toolbarRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   leading: { flexDirection: 'row', flexGrow: 1, flexShrink: 1, flexBasis: 176, minWidth: 0, alignItems: 'center', gap: spacing.sm },
   trailing: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexShrink: 0 },
-  middle: { flex: 1, minWidth: 0, justifyContent: 'center', minHeight: 48 },
+  middle: { flex: 1, minWidth: 0, justifyContent: 'center', minHeight: 42 },
   middleFull: { flex: 0, width: '100%', minHeight: 36, paddingHorizontal: spacing.xs },
   menuFrame: { borderWidth: 1, borderRadius: radii.control },
-  title: { fontFamily: fonts.display, fontSize: 24, lineHeight: 28, textTransform: 'uppercase' },
-  progress: { gap: 6, paddingVertical: spacing.xs, minHeight: 48, justifyContent: 'center' },
+  title: { fontFamily: fonts.display, fontSize: 21, lineHeight: 24, textTransform: 'uppercase' },
+  progress: { gap: 4, paddingVertical: 2, minHeight: 32, justifyContent: 'center' },
   progressText: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: spacing.sm, rowGap: spacing.xs },
   progressTextStacked: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'flex-start' },
   progressLine: { flexGrow: 1, flexShrink: 1, flexBasis: 160 },

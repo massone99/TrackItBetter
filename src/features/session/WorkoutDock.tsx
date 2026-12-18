@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PanResponder, Pressable, StyleSheet, View } from 'react-native';
 import { Icon, Text, tapFeedback } from '../../shared/components/ui';
+import { HeroLivePulse } from '../../shared/components/Motion';
 import { useTheme } from '../../shared/theme/ThemeProvider';
 import { instrument, MIN_TOUCH_TARGET, spacing } from '../../shared/theme/tokens';
 import { fonts } from '../../shared/theme/typography';
@@ -75,6 +76,7 @@ export function WorkoutDockFrame({
         ]}
       >
         <View style={styles.minLeft}>
+          {activeTimer ? <HeroLivePulse color={palette.heroText} /> : null}
           {activeTimer ? <Icon name="timer-outline" size={18} color={palette.heroText} /> : null}
           <Text numberOfLines={1} style={[styles.minLabel, { color: activeTimer ? palette.heroText : palette.text }]}>
             {summaryLabel}
@@ -108,10 +110,10 @@ export function WorkoutDockFrame({
 }
 
 const baseStyles = StyleSheet.create({
-  expanded: { gap: spacing.xs },
-  handle: { minHeight: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs },
+  expanded: { gap: 2 },
+  handle: { minHeight: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs },
   pill: { width: 32, height: 4, borderRadius: 2 },
-  body: { gap: spacing.md },
+  body: { gap: spacing.sm },
   minimized: {
     minHeight: MIN_TOUCH_TARGET,
     flexDirection: 'row',

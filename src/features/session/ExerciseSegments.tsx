@@ -1,9 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
+import { AnimatedProgressFill } from '../../shared/components/Motion';
 import { useTheme } from '../../shared/theme/ThemeProvider';
 import type { SessionExercise } from './repository';
 
-/** One segment per exercise: green when finished, blue for the one in hand, filled by the sets done. */
+/** One segment per exercise: green when finished, blue for the one in hand, filled smoothly by sets done. */
 export function ExerciseSegments({ exercises, currentId, done, total }: { exercises: SessionExercise[]; currentId: string | null; done: number; total: number }) {
   const { t } = useTranslation();
   const { palette } = useTheme();
@@ -21,7 +22,14 @@ export function ExerciseSegments({ exercises, currentId, done, total }: { exerci
         const finished = share === 1;
         return (
           <View key={exercise.entryId} style={[styles.segment, { backgroundColor: palette.border }, exercise.entryId === currentId && share === 0 && { borderWidth: 1, borderColor: palette.accentStrong }]}>
-            <View style={[styles.fill, { width: `${finished ? 100 : share * 100}%`, backgroundColor: finished ? palette.success : palette.accentStrong, opacity: share > 0 ? 1 : 0 }]} />
+            {share > 0 ? (
+              <AnimatedProgressFill
+                progress={finished ? 1 : share}
+                color={finished ? palette.success : palette.accentStrong}
+                trackColor="transparent"
+                height={6}
+              />
+            ) : null}
           </View>
         );
       })}
@@ -32,5 +40,4 @@ export function ExerciseSegments({ exercises, currentId, done, total }: { exerci
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 4 },
   segment: { flex: 1, minWidth: 6, height: 6, borderRadius: 2, overflow: 'hidden' },
-  fill: { height: '100%' },
 });

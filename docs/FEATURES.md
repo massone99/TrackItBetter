@@ -43,15 +43,16 @@
 - **Exercise options**: replace exercise with undo, apparatus selection, progression rule override (`ProgressionRuleSheet.tsx`), compare-with picker (`ComparePicker.tsx`), total goal (`TotalGoalSheet.tsx`), block/group/superset assignment, exercise note, demo video link (`ReferenceLinkSheet.tsx`).
 
 ### 2.2 Minimizable Bottom Bar, Rest Timer & Ratings (`WorkoutDock.tsx`, `RateSetStrip.tsx`, `app/workout/[id].tsx`)
+- **Compact live layout & unified Overview utility bar**: Focus chrome (`WorkoutHeader`, `ExerciseSwitcherBar`, single-line empty `ExerciseInolStrip`, `ExerciseCard`, `LedgerSet`) and bottom dock controls use tight vertical spacing with ≥ 44 dp touch targets via `hitSlop`, while the All-Exercises Overview (`WorkoutOverview.tsx`) places `INOL Hub` and `EDIT` on one top bar.
 - **Minimizable bottom dock** (`WorkoutDockFrame`):
-  - Top drag/collapse handle (tap or swipe down to minimize, tap or swipe up on the minimized bar to expand) collapses the entire bottom bar into a single compact bar showing the active timer/status and live countdown/elapsed value (hero-colored during rest/hold).
+  - Top drag/collapse handle (tap or swipe down to minimize, tap or swipe up on the minimized bar to expand) collapses the entire bottom bar into a single compact bar showing a live pulse indicator (`HeroLivePulse`) and countdown/elapsed value (hero-colored during rest/hold).
   - Timers and voice cues keep running seamlessly while minimized.
   - When minimized, `ExerciseCard` receives `footerAction={false}` so the active set editor surfaces its own inline `Log set` / `Start hold` button.
 - **Independently collapsible set ratings** (`RateSetStrip.tsx`):
   - Shown above the rest timer for the last completed working set: tactile Vernier RPE ruler (`RpeVernierRuler`: single `<6` cell + `6`–`10` precision `0.5`-step ticks with thumb scrubbing, direct tap, target notch, and RIR readout in `SetSheet`) paired with a matching hairline-tiled 5-cell Form bar (`1 | 2 | 3 | 4 | 5`).
-  - Tapping its header collapses/expands the rating rows; any already-selected values render inline (e.g. `RPE 8 · FORM 4`) with a green checkmark once the set's rating is complete.
+  - Tapping its header collapses/expands the rating rows; once both RPE and Form (or Form when RPE is hidden) are rated, the strip gently auto-collapses after `550 ms` into its compact inline summary (`RPE 8 · FORM 4 ✓`) and remains 1-tap expandable for edits.
 - **Independently collapsible rest timer** (`TimerBar`):
-  - Tapping the rest readout collapses/expands the `-15s`, `+15s`, and `Skip` buttons while keeping the live countdown and voice cues running.
+  - Tapping the rest readout collapses/expands the `-15s`, `+15s`, and `Skip` buttons while keeping the live countdown, spatial draining rest progress hairline (`RestProgressStrip`), final-10s highlight, spring-press action feedback, and voice cues running.
 - **Completing a set during rest**:
   - The footer's `Log set` / `Start hold` action stays available while a rest timer is running (only hidden during an active hold).
   - **Elapsed rest recording for mini-PRs**: when a set is logged (or a hold is started) before the running rest finishes—or when free rest is running, or when rest finishes naturally—the actual elapsed rest (`elapsedRestSeconds(startedAt, now)` in `src/domain/restTimer.ts`, clamped to `1..3600s`) is saved to the previous set's `restSec`. This recorded rest feeds directly into `shorterRest` mini-PRs (`src/features/analytics/records.ts`) and "Vs last time" rest averages (`src/domain/lastTime.ts`).

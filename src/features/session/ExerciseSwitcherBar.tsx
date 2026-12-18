@@ -1,11 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { completedSetCount, groupSets } from '../../domain/setPairs';
 import { Icon, IconButton, Text, tapFeedback } from '../../shared/components/ui';
 import { useInk } from '../../shared/theme/ink';
 import { useTheme } from '../../shared/theme/ThemeProvider';
-import { MIN_TOUCH_TARGET, radii, spacing } from '../../shared/theme/tokens';
+import { radii, spacing } from '../../shared/theme/tokens';
 import { fonts } from '../../shared/theme/typography';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
 import type { SessionExercise } from './repository';
@@ -31,12 +31,16 @@ export function ExerciseSwitcherBar({ exercises, currentId, onSelect }: {
   const previous = currentIndex > 0 ? exercises[currentIndex - 1] : null;
   const next = currentIndex >= 0 && currentIndex < exercises.length - 1 ? exercises[currentIndex + 1] : null;
 
-  useEffect(() => {
-    const layout = chipLayouts.current.get(currentId);
+  const centerChip = useCallback((entryId: string, animated: boolean) => {
+    const layout = chipLayouts.current.get(entryId);
     if (!layout || viewportWidth.current <= 0) return;
     const targetX = Math.max(0, layout.x - (viewportWidth.current - layout.width) / 2);
-    scrollRef.current?.scrollTo({ x: targetX, animated: true });
-  }, [currentId]);
+    scrollRef.current?.scrollTo({ x: targetX, animated });
+  }, []);
+
+  useEffect(() => {
+    centerChip(currentId, true);
+  }, [currentId, centerChip]);
 
   if (exercises.length <= 1) return null;
 
@@ -46,6 +50,7 @@ export function ExerciseSwitcherBar({ exercises, currentId, onSelect }: {
         <IconButton
           icon="chevron-back"
           tone="plain"
+          size={36}
           label={previous ? `${t('liveWorkout.previousMovement')}: ${previous.name}` : t('liveWorkout.previousMovement')}
           disabled={!previous}
           onPress={() => { if (previous) onSelect(previous); }}
@@ -70,9 +75,11 @@ export function ExerciseSwitcherBar({ exercises, currentId, onSelect }: {
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
               accessibilityLabel={`${index + 1}. ${exercise.name}, ${t('liveWorkout.count', { done, total })}`}
+              hitSlop={{ top: 4, bottom: 4 }}
               onLayout={(event) => {
                 const { x, width } = event.nativeEvent.layout;
                 chipLayouts.current.set(exercise.entryId, { x, width });
+                if (active) centerChip(exercise.entryId, false);
               }}
               onPress={() => {
                 if (active) return;
@@ -128,6 +135,7 @@ export function ExerciseSwitcherBar({ exercises, currentId, onSelect }: {
         <IconButton
           icon="chevron-forward"
           tone="plain"
+          size={36}
           label={next ? `${t('liveWorkout.nextMovement')}: ${next.name}` : t('liveWorkout.nextMovement')}
           disabled={!next}
           onPress={() => { if (next) onSelect(next); }}
@@ -143,7 +151,7 @@ const baseStyles = StyleSheet.create({
   scroller: { flex: 1, minWidth: 0 },
   strip: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingVertical: 1 },
   chip: {
-    minHeight: MIN_TOUCH_TARGET,
+    minHeight: 36,
     maxWidth: 220,
     justifyContent: 'center',
     borderWidth: 1,

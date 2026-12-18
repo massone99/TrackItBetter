@@ -6,6 +6,9 @@ import * as Speech from 'expo-speech';
 import { useTranslation } from 'react-i18next';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Alert, BackHandler, Pressable, StyleSheet, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import { useSpringPress } from '../../src/shared/components/Motion';
+import { useAnimationSettings } from '../../src/shared/settings/AnimationProvider';
 import { groupSets, completedSetCount } from '../../src/domain/setPairs';
 import { ExercisePicker, type ExerciseChoice } from '../../src/features/exercises/ExercisePicker';
 import { ReferenceLinkSheet } from '../../src/features/exercises/ReferenceLinkSheet';
@@ -182,6 +185,10 @@ export default function WorkoutScreen() {
   const [restEndsAt, setRestEndsAt] = useState<number | null>(() => {
     const running = id ? runningRests.get(id) : undefined;
     return running && running.endsAt > Date.now() ? running.endsAt : null;
+  });
+  const [restDurationSec, setRestDurationSec] = useState<number>(() => {
+    const running = id ? runningRests.get(id) : undefined;
+    return running && running.endsAt > Date.now() ? Math.max(1, running.total) : 0;
   });
   // Hold mode chosen per set during this session; unset sets follow the current session/device preference.
   const [sessionHoldMode, setSessionHoldMode] = useState<HoldMode>(() => defaultHoldMode());
@@ -435,6 +442,7 @@ export default function WorkoutScreen() {
   const endRest = () => {
     const running = id ? runningRests.get(id) : undefined;
     setRestEndsAt(null);
+    setRestDurationSec(0);
     if (id) runningRests.delete(id);
     playBeep('done');
     if (running?.setId) {
@@ -479,6 +487,7 @@ export default function WorkoutScreen() {
         : { setId: null, startedAt: now, total: duration };
     setFreeRest(null);
     const endsAt = now + duration * 1000;
+    setRestDurationSec(duration);
     setRestEndsAt(endsAt);
     if (id) runningRests.set(id, { ...meta, endsAt });
     void scheduleRestFinishedNotification(duration, {
@@ -522,6 +531,7 @@ export default function WorkoutScreen() {
   const skipRest = () => {
     setFreeRest(null);
     setRestEndsAt(null);
+    setRestDurationSec(0);
     if (id) runningRests.delete(id);
     void cancelRestFinishedNotification().catch(() => undefined);
   };
@@ -660,6 +670,7 @@ export default function WorkoutScreen() {
     // A total goal: self-regulated rest (a clock counting up), and the next set until the total is reached.
     if (exercise?.totalTarget != null) {
       setRestEndsAt(null);
+      setRestDurationSec(0);
       void cancelRestFinishedNotification().catch(() => undefined);
       setFreeRest({ since: nowMs(), restSec: restAfter(setId), setId });
       await continueTotalGoal(exercise, setId);
@@ -1159,6 +1170,7 @@ export default function WorkoutScreen() {
                 <TimerBar
                   hold={hold.active}
                   restEndsAt={restEndsAt}
+                  restDurationSec={restDurationSec}
                   voiceCues={voiceCues}
                   onRestEnd={endRest}
                   onFinishHold={() => void finishCurrentHold()}
@@ -1176,6 +1188,7 @@ export default function WorkoutScreen() {
               <View style={styles.logAction}>
                 {focusedOpenSet ? (
                   <ActionButton
+                    compact
                     icon={focusedTimedSet ? 'play' : 'checkmark'}
                     label={focusedTimedSet ? t('simple.startHold', { set: focusedOpenLabel }) : t('simple.logSet', { set: focusedOpenLabel })}
                     accessibilityHint={canForceFocusedHold ? t('logger.holdLongPressHint') : undefined}
@@ -1188,9 +1201,9 @@ export default function WorkoutScreen() {
                     }}
                   />
                 ) : nextOther ? (
-                  <ActionButton icon="arrow-forward" label={t('simple.nextExercise', { name: nextOther.name })} onPress={() => openExercise(nextOther)} />
+                  <ActionButton compact icon="arrow-forward" label={t('simple.nextExercise', { name: nextOther.name })} onPress={() => openExercise(nextOther)} />
                 ) : (
-                  <ActionButton icon="flag" label={t('workout.finish')} onPress={() => setFinishOpen(true)} />
+                  <ActionButton compact icon="flag" label={t('workout.finish')} onPress={() => setFinishOpen(true)} />
                 )}
               </View>
             )) : actions}
@@ -1231,7 +1244,7 @@ export default function WorkoutScreen() {
         {focused ? <>
           <ExerciseSwitcherBar exercises={workout.exercises} currentId={focused.entryId} onSelect={openExercise} />
           {telemetryOn && telemetry ? (
-            <Pressable accessibilityRole="button" onPress={() => { tapFeedback(); setTelemetrySheet(true); }} style={[styles.telemetryRow, { borderColor: palette.border }]}>
+            <Pressable accessibilityRole="button" hitSlop={{ top: 4, bottom: 4 }} onPress={() => { tapFeedback(); setTelemetrySheet(true); }} style={[styles.telemetryRow, { borderColor: palette.border }]}>
               <Icon name="speedometer-outline" size={18} color={palette.textMuted} />
               <Text style={[styles.flex, styles.railLabel]}>{t('telemetry.title')}</Text>
               <Icon name="chevron-forward" size={16} color={palette.textMuted} />
@@ -1243,9 +1256,9 @@ export default function WorkoutScreen() {
             <WorkoutExerciseRow exercise={nextOther} next={nextOther.entryId === next?.entryId} onPress={() => openExercise(nextOther)} />
           </View> : null}
         </> : <>
-          <ActionButton compact secondary icon="stats-chart-outline" label={t('inol.hubTitle')} onPress={() => router.push('/inol' as never)} />
           {totalSets > 0 && completedCount === totalSets ? <Body>{t('liveWorkout.readyToFinish')}</Body> : null}
           <WorkoutOverview editing={editingOverview} onEditing={setEditingOverview}
+            leadingAction={<ActionButton compact secondary icon="stats-chart-outline" label={t('inol.hubTitle')} onPress={() => router.push('/inol' as never)} />}
             addRow={workout.exercises.length > 0 ? (
               <Pressable accessibilityRole="button" onPress={() => { tapFeedback(); setPickerOpen(true); }}
                 style={({ pressed }) => [styles.addRow, { borderColor: palette.accentStrong, backgroundColor: pressed ? palette.accentSoft : palette.surface }]}>
@@ -1830,10 +1843,12 @@ function emomBadge(phase: EmomPhase, plan: EmomPlan, t: (key: string, options?: 
   return t('emom.badgeReady', { rounds: plan.rounds });
 }
 
-function TimerBar({ hold, restEndsAt, voiceCues, onRestEnd, onFinishHold, onForceHold, onExtend, onReduce, onSkip, nextName }: {
+function TimerBar({ hold, restEndsAt, restDurationSec, voiceCues, onRestEnd, onFinishHold, onForceHold, onExtend, onReduce, onSkip, nextName }: {
   hold: ActiveHold | null;
   /** When the running rest ends; the bar counts it down and calls onRestEnd at zero. */
   restEndsAt: number | null;
+  /** Planned duration (seconds) for the current rest window, used for the draining progress bar. */
+  restDurationSec: number;
   voiceCues: boolean;
   onRestEnd: () => void;
   onFinishHold: () => void;
@@ -1896,6 +1911,37 @@ function TimerBar({ hold, restEndsAt, voiceCues, onRestEnd, onFinishHold, onForc
           </View>
         )}
       </View>
+      {!holding && restEndsAt !== null && restDurationSec > 0 ? (
+        <RestProgressStrip endsAt={restEndsAt} durationSec={restDurationSec} />
+      ) : null}
+    </View>
+  );
+}
+
+function RestProgressStrip({ endsAt, durationSec }: { endsAt: number; durationSec: number }) {
+  const styles = useScaledStyles(baseStyles);
+  const { palette } = useTheme();
+  const systemReduce = useReducedMotion();
+  const { reducedMotion, speed } = useAnimationSettings();
+  const calm = systemReduce || reducedMotion || speed === 'off';
+  const progress = useSharedValue(1);
+
+  useEffect(() => {
+    const remainingMs = Math.max(0, endsAt - Date.now());
+    const totalMs = Math.max(1000, durationSec * 1000);
+    const initial = Math.max(0, Math.min(1, remainingMs / totalMs));
+    progress.value = initial;
+    if (calm || remainingMs <= 0) return;
+    progress.value = withTiming(0, { duration: remainingMs, easing: Easing.linear });
+  }, [endsAt, durationSec, calm, progress]);
+
+  const fillStyle = useAnimatedStyle(() => ({
+    width: `${progress.value * 100}%`,
+  }));
+
+  return (
+    <View pointerEvents="none" style={[styles.timerProgressTrack, { backgroundColor: palette.heroOverlay }]}>
+      <Animated.View style={[styles.timerProgressFill, { backgroundColor: palette.heroText }, fillStyle]} />
     </View>
   );
 }
@@ -1925,7 +1971,8 @@ function RestCountdown({ endsAt, voiceCues, onEnd, compact = false }: { endsAt: 
     }, 1000);
     return () => clearInterval(timer);
   }, [endsAt, i18n.resolvedLanguage, t]);
-  return <Text style={[compact ? styles.minTimerValue : styles.timerValue, { color: palette.heroText }]}>{formatClock(seconds)}</Text>;
+  const finalTen = seconds > 0 && seconds <= 10;
+  return <Text style={[compact ? styles.minTimerValue : styles.timerValue, { color: finalTen ? palette.recordSoft : palette.heroText }]}>{formatClock(seconds)}</Text>;
 }
 
 function FreeRestElapsed({ since }: { since: number }) {
@@ -1943,20 +1990,25 @@ function TimerAction({ label, filled = false, onPress, onLongPress }: { label: s
   const styles = useScaledStyles(baseStyles);
   const { palette } = useTheme();
   const { t } = useTranslation();
+  const { animatedStyle, onPressIn, onPressOut } = useSpringPress(0.94);
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityHint={onLongPress ? t('logger.holdForceActiveHint') : undefined}
-      accessibilityActions={onLongPress ? [{ name: 'longpress', label: t('logger.markDoneNoTimer') }] : undefined}
-      onAccessibilityAction={onLongPress ? ({ nativeEvent }) => { if (nativeEvent.actionName === 'longpress') onLongPress(); } : undefined}
-      hitSlop={4}
-      onPress={() => { tapFeedback(); onPress(); }}
-      onLongPress={onLongPress}
-      delayLongPress={400}
-      style={({ pressed }) => [styles.timerAction, { backgroundColor: filled ? palette.heroText : palette.heroOverlay, opacity: pressed ? 0.8 : 1 }]}
-    >
-      <Text style={[styles.timerActionText, { color: filled ? palette.hero : palette.heroText }]}>{label}</Text>
-    </Pressable>
+    <Animated.View style={[styles.timerActionWrap, animatedStyle]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityHint={onLongPress ? t('logger.holdForceActiveHint') : undefined}
+        accessibilityActions={onLongPress ? [{ name: 'longpress', label: t('logger.markDoneNoTimer') }] : undefined}
+        onAccessibilityAction={onLongPress ? ({ nativeEvent }) => { if (nativeEvent.actionName === 'longpress') onLongPress(); } : undefined}
+        hitSlop={4}
+        onPressIn={onPressIn}
+        onPressOut={onPressOut}
+        onPress={() => { tapFeedback(); onPress(); }}
+        onLongPress={onLongPress}
+        delayLongPress={400}
+        style={({ pressed }) => [styles.timerAction, { backgroundColor: filled ? palette.heroText : palette.heroOverlay, opacity: pressed ? 0.8 : 1 }]}
+      >
+        <Text style={[styles.timerActionText, { color: filled ? palette.hero : palette.heroText }]}>{label}</Text>
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -1986,21 +2038,21 @@ function ReadinessRow({ label, value, onChange }: { label: string; value: number
 
 
 const baseStyles = StyleSheet.create({
-  telemetryRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderWidth: 1, borderRadius: radii.control },
-  logAction: { paddingTop: 4 },
+  telemetryRow: { minHeight: 38, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, borderWidth: 1, borderRadius: radii.control },
+  logAction: { paddingTop: 0 },
   addRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, borderWidth: 1, borderStyle: 'dashed', borderRadius: radii.control },
   addRowText: { fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 0.7, textTransform: 'uppercase' },
   // The blocks of the lower dock (panel, main action, rails, timer) never touch: one step of the spacing scale between them.
   overStage: { zIndex: 30, elevation: 30 },
   dockStack: { gap: spacing.md },
-  workoutColumn: { gap: spacing.lg },
+  workoutColumn: { gap: spacing.sm },
   footerStacked: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'stretch' },
   plannedRest: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, minHeight: 64, borderWidth: 1, borderRadius: 4 },
   plannedLabel: { fontSize: 12 },
   plannedValue: { fontFamily: fonts.monoBold, fontSize: 27, lineHeight: 31 },
   exerciseNavigation: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: spacing.sm },
   overviewExerciseRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  focusExerciseStack: { gap: spacing.md },
+  focusExerciseStack: { gap: spacing.xs },
   optionSection: { borderWidth: 1, borderRadius: 8, overflow: 'hidden' },
   optionHeading: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, minHeight: 48 },
   optionBody: { gap: spacing.md, padding: spacing.md, paddingTop: spacing.xs },
@@ -2022,17 +2074,20 @@ const baseStyles = StyleSheet.create({
   readinessOption: { width: 44, height: MIN_TOUCH_TARGET, borderRadius: radii.control, alignItems: 'center', justifyContent: 'center' },
   readinessValue: { fontFamily: fonts.display, fontSize: 18 },
   footerRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
-  timerBar: { borderRadius: instrument.radius, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  timerBar: { borderRadius: instrument.radius, paddingHorizontal: 12, paddingVertical: 6, overflow: 'hidden' },
+  timerProgressTrack: { marginTop: 4, marginHorizontal: -12, marginBottom: -6, height: 3 },
+  timerProgressFill: { height: '100%' },
   timerInner: { width: '100%', maxWidth: 640, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   timerLabel: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 16, opacity: 0.9 },
   timerLabelCompact: { flex: 1, minWidth: 0 },
-  timerValue: { fontFamily: fonts.monoBold, fontSize: 24, lineHeight: 28, fontVariant: ['tabular-nums'] },
+  timerValue: { fontFamily: fonts.monoBold, fontSize: 22, lineHeight: 25, fontVariant: ['tabular-nums'] },
   timerValueRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   minTimerValue: { fontFamily: fonts.monoBold, fontSize: 18, lineHeight: 22, fontVariant: ['tabular-nums'] },
   timerInnerStacked: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'stretch' },
-  timerReadout: { flexGrow: 1, flexShrink: 1, minWidth: 100, minHeight: MIN_TOUCH_TARGET, justifyContent: 'center', gap: spacing.xs },
+  timerReadout: { flexGrow: 1, flexShrink: 1, minWidth: 100, minHeight: 36, justifyContent: 'center', gap: 2 },
   timerReadoutCompact: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 36, gap: spacing.sm },
   timerActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, maxWidth: '100%' },
-  timerAction: { flexGrow: 1, minWidth: MIN_TOUCH_TARGET, minHeight: MIN_TOUCH_TARGET, borderRadius: instrument.radius, paddingHorizontal: 10, paddingVertical: 6, alignItems: 'center', justifyContent: 'center' },
+  timerActionWrap: { flexGrow: 1 },
+  timerAction: { flexGrow: 1, minWidth: 44, minHeight: 38, borderRadius: instrument.radius, paddingHorizontal: 10, paddingVertical: 4, alignItems: 'center', justifyContent: 'center' },
   timerActionText: { fontFamily: fonts.semibold, fontSize: 13 },
 });
