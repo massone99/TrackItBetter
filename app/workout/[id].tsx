@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Alert, BackHandler, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
-import { useSpringPress } from '../../src/shared/components/Motion';
+import { HeroLivePulse, useSpringPress } from '../../src/shared/components/Motion';
 import { useAnimationSettings } from '../../src/shared/settings/AnimationProvider';
 import { groupSets, completedSetCount } from '../../src/domain/setPairs';
 import { ExercisePicker, type ExerciseChoice } from '../../src/features/exercises/ExercisePicker';
@@ -1925,11 +1925,13 @@ function TimerBar({ hold, restEndsAt, restDurationSec, voiceCues, onRestEnd, onF
   const isCollapsed = !holding && collapsed;
   return (
     <View style={[styles.timerBar, { backgroundColor: palette.hero }]}>
-      <View style={[styles.timerInner, largeText && styles.timerInnerStacked]}>
+      <View style={styles.timerBody}>
         {holding ? (
-          <View style={[styles.timerReadout, largeText && styles.timerReadoutCompact]}>
-            <Text numberOfLines={2} style={[styles.timerLabel, largeText && styles.timerLabelCompact, { color: palette.heroText }]}>{label}</Text>
-            <Text style={[styles.timerValue, { color: palette.heroText }]}>{holdDisplay(hold)}</Text>
+          <View style={styles.timerHeaderRow}>
+            <View style={styles.timerHeaderLeft}>
+              <HeroLivePulse color={palette.heroText} />
+              <Text numberOfLines={1} style={[styles.timerLabel, { color: palette.heroText }]}>{label}</Text>
+            </View>
           </View>
         ) : (
           <Pressable
@@ -1938,28 +1940,38 @@ function TimerBar({ hold, restEndsAt, restDurationSec, voiceCues, onRestEnd, onF
             accessibilityState={{ expanded: !isCollapsed }}
             hitSlop={{ top: 8, bottom: 8 }}
             onPress={() => { tapFeedback(); setCollapsed((current) => !current); }}
-            style={({ pressed }) => [
-              styles.timerReadout,
-              (largeText || isCollapsed) && styles.timerReadoutCompact,
-              pressed && { opacity: 0.8 },
-            ]}
+            style={({ pressed }) => [styles.timerHeaderRow, pressed && { opacity: 0.8 }]}
           >
-            <Text numberOfLines={isCollapsed ? 1 : 2} style={[styles.timerLabel, (largeText || isCollapsed) && styles.timerLabelCompact, { color: palette.heroText }]}>{label}</Text>
+            <View style={styles.timerHeaderLeft}>
+              <HeroLivePulse color={palette.heroText} />
+              <Text numberOfLines={1} style={[styles.timerLabel, { color: palette.heroText }]}>{label}</Text>
+            </View>
             <View style={styles.timerValueRow}>
-              {restEndsAt !== null ? <RestCountdown key={restEndsAt} endsAt={restEndsAt} voiceCues={voiceCues} onEnd={onRestEnd} compact={isCollapsed} /> : null}
-              <Icon name={isCollapsed ? 'chevron-down' : 'chevron-up'} size={16} color={palette.heroText} />
+              {isCollapsed && restEndsAt !== null ? (
+                <RestCountdown key={restEndsAt} endsAt={restEndsAt} voiceCues={voiceCues} onEnd={onRestEnd} compact />
+              ) : null}
+              <Icon name={isCollapsed ? 'chevron-down' : 'chevron-up'} size={15} color={palette.heroText} />
             </View>
           </Pressable>
         )}
-        {holding ? (
-          <TimerAction label={countingDown ? t('common.cancel') : t('logger.doneHold')} filled onPress={onFinishHold} onLongPress={onForceHold} />
-        ) : isCollapsed ? null : (
-          <View style={styles.timerActions}>
-            <TimerAction label={t('logger.subtractTime')} onPress={onReduce} />
-            <TimerAction label={t('logger.addTime')} onPress={onExtend} />
-            <TimerAction label={t('logger.skip')} filled onPress={onSkip} />
+        {holding || !isCollapsed ? (
+          <View style={[styles.timerControlRow, largeText && styles.timerInnerStacked]}>
+            {holding ? (
+              <Text style={[styles.timerValue, { color: palette.heroText }]}>{holdDisplay(hold)}</Text>
+            ) : restEndsAt !== null ? (
+              <RestCountdown key={restEndsAt} endsAt={restEndsAt} voiceCues={voiceCues} onEnd={onRestEnd} />
+            ) : <View />}
+            {holding ? (
+              <TimerAction label={countingDown ? t('common.cancel') : t('logger.doneHold')} filled onPress={onFinishHold} onLongPress={onForceHold} />
+            ) : (
+              <View style={[styles.timerActions, largeText && styles.timerActionsWrap]}>
+                <TimerAction label={t('logger.subtractTime')} onPress={onReduce} />
+                <TimerAction label={t('logger.addTime')} onPress={onExtend} />
+                <TimerAction label={t('logger.skip')} filled onPress={onSkip} />
+              </View>
+            )}
           </View>
-        )}
+        ) : null}
       </View>
       {!holding && restEndsAt !== null && restDurationSec > 0 ? (
         <RestProgressStrip endsAt={restEndsAt} durationSec={restDurationSec} />
@@ -2125,20 +2137,21 @@ const baseStyles = StyleSheet.create({
   readinessOption: { width: 44, height: MIN_TOUCH_TARGET, borderRadius: radii.control, alignItems: 'center', justifyContent: 'center' },
   readinessValue: { fontFamily: fonts.display, fontSize: 18 },
   footerRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
-  timerBar: { borderRadius: instrument.radius, paddingHorizontal: 12, paddingVertical: 6, overflow: 'hidden' },
-  timerProgressTrack: { marginTop: 4, marginHorizontal: -12, marginBottom: -6, height: 3 },
+  timerBar: { borderRadius: instrument.radius, overflow: 'hidden' },
+  timerBody: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 8, gap: 6 },
+  timerHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 22 },
+  timerHeaderLeft: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  timerControlRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  timerProgressTrack: { width: '100%', height: 3 },
   timerProgressFill: { height: '100%' },
-  timerInner: { width: '100%', maxWidth: 640, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
-  timerLabel: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 16, opacity: 0.9 },
-  timerLabelCompact: { flex: 1, minWidth: 0 },
-  timerValue: { fontFamily: fonts.monoBold, fontSize: 22, lineHeight: 25, fontVariant: ['tabular-nums'] },
-  timerValueRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  timerLabel: { flex: 1, minWidth: 0, fontFamily: fonts.medium, fontSize: 12, lineHeight: 16, opacity: 0.9 },
+  timerValue: { fontFamily: fonts.monoBold, fontSize: 26, lineHeight: 30, fontVariant: ['tabular-nums'], flexShrink: 0 },
+  timerValueRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexShrink: 0 },
   minTimerValue: { fontFamily: fonts.monoBold, fontSize: 18, lineHeight: 22, fontVariant: ['tabular-nums'] },
   timerInnerStacked: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'stretch' },
-  timerReadout: { flexGrow: 1, flexShrink: 1, minWidth: 100, minHeight: 36, justifyContent: 'center', gap: 2 },
-  timerReadoutCompact: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 36, gap: spacing.sm },
-  timerActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, maxWidth: '100%' },
-  timerActionWrap: { flexGrow: 1 },
-  timerAction: { flexGrow: 1, minWidth: 44, minHeight: 38, borderRadius: instrument.radius, paddingHorizontal: 10, paddingVertical: 4, alignItems: 'center', justifyContent: 'center' },
+  timerActions: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
+  timerActionsWrap: { flexWrap: 'wrap', flexShrink: 1, maxWidth: '100%' },
+  timerActionWrap: {},
+  timerAction: { minWidth: 48, minHeight: 36, borderRadius: instrument.radius, paddingHorizontal: 10, paddingVertical: 6, alignItems: 'center', justifyContent: 'center' },
   timerActionText: { fontFamily: fonts.semibold, fontSize: 13 },
 });

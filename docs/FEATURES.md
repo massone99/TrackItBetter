@@ -51,8 +51,8 @@
 - **Independently collapsible set ratings** (`RateSetStrip.tsx`):
   - Shown above the rest timer for the last completed working set: tactile Vernier RPE ruler (`RpeVernierRuler`: single `<6` cell + `6`–`10` precision `0.5`-step ticks with thumb scrubbing, direct tap, target notch, and RIR readout in `SetSheet`) paired with a matching hairline-tiled 5-cell Form bar (`1 | 2 | 3 | 4 | 5`).
   - Tapping its header collapses/expands the rating rows; once both RPE and Form (or Form when RPE is hidden) are rated, the strip gently auto-collapses after `550 ms` into its compact inline summary (`RPE 8 · FORM 4 ✓`) and remains 1-tap expandable for edits.
-- **Independently collapsible rest timer** (`TimerBar`):
-  - Tapping the rest readout collapses/expands the `-15s`, `+15s`, and `Skip` buttons while keeping the live countdown, spatial draining rest progress hairline (`RestProgressStrip`), final-10s highlight, spring-press action feedback, and voice cues running.
+- **Independently collapsible rest timer** (`TimerBar`, `FreeRestBar`):
+  - 2-band precision instrument layout: Band 1 shows a live pulse (`HeroLivePulse`) + single-line `Rest · then …` context header (tap to collapse/expand without wrapping or clipping), Band 2 pairs the `26sp` tabular countdown with non-wrapping `-15s`, `+15s`, and `Skip` spring-press pills, and `RestProgressStrip` drains flush along the bottom edge with final-10s highlight and voice cues.
 - **Completing a set during rest**:
   - The footer's `Log set` / `Start hold` action stays available while a rest timer is running (only hidden during an active hold).
   - **Elapsed rest recording for mini-PRs**: when a set is logged (or a hold is started) before the running rest finishes—or when free rest is running, or when rest finishes naturally—the actual elapsed rest (`elapsedRestSeconds(startedAt, now)` in `src/domain/restTimer.ts`, clamped to `1..3600s`) is saved to the previous set's `restSec`. This recorded rest feeds directly into `shorterRest` mini-PRs (`src/features/analytics/records.ts`) and "Vs last time" rest averages (`src/domain/lastTime.ts`).
