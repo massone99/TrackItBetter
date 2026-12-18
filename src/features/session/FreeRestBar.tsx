@@ -24,20 +24,28 @@ export function FreeRestBar({ since, restSec, onStartRest, onClose }: { since: n
   const elapsed = formatClock(Math.max(0, Math.floor((now - since) / 1000)));
   return (
     <View style={[styles.bar, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-      <View accessible accessibilityRole="timer" accessibilityLabel={`${t('totalGoal.freeRest')} ${elapsed}`} style={styles.copy}>
-        <Text style={[styles.label, { color: palette.textMuted }]}>{t('totalGoal.freeRest')}</Text>
-        <Text style={[styles.value, { color: palette.text }]}>{elapsed}</Text>
+      <View style={styles.headerRow}>
+        <Text numberOfLines={1} style={[styles.label, { color: palette.textMuted }]}>{t('totalGoal.freeRest')}</Text>
+        <IconButton icon="close" size={32} label={t('totalGoal.closeFreeRest')} tone="plain" onPress={onClose} />
       </View>
-      <View style={styles.action}><ActionButton icon="timer-outline" label={t('totalGoal.startRest', { time: formatClock(restSec) })} secondary onPress={onStartRest} /></View>
-      <IconButton icon="close" label={t('totalGoal.closeFreeRest')} tone="plain" onPress={onClose} />
+      <View style={styles.controlRow}>
+        <View accessible accessibilityRole="timer" accessibilityLabel={`${t('totalGoal.freeRest')} ${elapsed}`} style={styles.copy}>
+          <Text style={[styles.value, { color: palette.text }]}>{elapsed}</Text>
+        </View>
+        <View style={styles.action}>
+          <ActionButton compact icon="timer-outline" label={t('totalGoal.startRest', { time: formatClock(restSec) })} secondary onPress={onStartRest} />
+        </View>
+      </View>
     </View>
   );
 }
 
 const baseStyles = StyleSheet.create({
-  bar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, borderRadius: radii.control, borderWidth: 1, padding: spacing.md },
-  copy: { flexGrow: 1, flexShrink: 1, flexBasis: 96 },
-  label: { fontFamily: fonts.medium, fontSize: 13 },
-  value: { fontFamily: fonts.display, fontSize: 32, lineHeight: 36, fontVariant: ['tabular-nums'] },
+  bar: { gap: spacing.xs, borderRadius: radii.control, borderWidth: 1, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  controlRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  copy: { flexShrink: 0 },
+  label: { flex: 1, minWidth: 0, fontFamily: fonts.medium, fontSize: 12 },
+  value: { fontFamily: fonts.monoBold, fontSize: 26, lineHeight: 30, fontVariant: ['tabular-nums'] },
   action: { flexShrink: 1, maxWidth: '100%' },
 });
