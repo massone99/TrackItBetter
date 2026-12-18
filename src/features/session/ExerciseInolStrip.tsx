@@ -137,19 +137,7 @@ export function ExerciseInolStrip({
   const modeLabel = t(mode === 'daily' ? 'inol.modeDailyShort' : 'inol.modeGlobalShort');
   const activeSummary = mode === 'daily' ? summaryDaily : summaryGlobal;
   if (completedSets.length === 0) {
-    if (pill) {
-      return (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${t('inol.hubTitle')}. ${t('inol.waitForReps')}`}
-          hitSlop={8}
-          onPress={() => router.push('/inol' as never)}
-          style={({ pressed }) => [styles.pillBtn, { backgroundColor: palette.surfaceMuted }, pressed && { opacity: 0.7 }]}
-        >
-          <Text style={[styles.pillText, { color: palette.textMuted }]}>INOL</Text>
-        </Pressable>
-      );
-    }
+    if (pill) return null;
     return (
       <Pressable
         accessibilityRole="button"

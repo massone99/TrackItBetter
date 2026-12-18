@@ -397,16 +397,17 @@ export default function PastWorkoutScreen() {
       ) : null}
 
       {/* The same sections and set rows as the workout in progress; done sets stay editable in place. */}
+      <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.border }}>
       <ReorderableList
         items={workout.exercises}
         keyOf={(item) => item.entryId}
         nameOf={(item) => item.name}
-        gap={spacing.md}
+        gap={0}
         onMove={(from, to) =>
           void edit(() => moveExerciseEntry(id, workout.exercises[from].entryId, to))
         }
         renderRow={(exercise, _index, row) => (
-          <View>
+          <View style={row.dragging ? { backgroundColor: palette.surface } : undefined}>
           <ExerciseCard
             handle={workout.exercises.length > 1 ? row.handle : undefined}
             wrapDrag={workout.exercises.length > 1 ? row.wrapDrag : undefined}
@@ -462,6 +463,7 @@ export default function PastWorkoutScreen() {
           </View>
         )}
       />
+      </View>
 
       <Sheet visible={optionsOpen} onClose={() => setOptionsOpen(false)} title={t("history.options")}>
         <MenuList>

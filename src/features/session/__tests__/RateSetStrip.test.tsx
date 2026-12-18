@@ -52,8 +52,12 @@ describe('RateSetStrip', () => {
     jest.useRealTimers();
   });
 
-  it('auto-collapses after rating both RPE and Form, and re-expands on tap', () => {
+  it('starts collapsed, expands on tap, and auto-collapses after rating both RPE and Form', () => {
     render(<Harness />);
+    expect(screen.queryByLabelText('FORM 4')).toBeNull();
+
+    // Tap header to expand
+    fireEvent.press(screen.getByLabelText('Rate 1'));
     expect(screen.getByLabelText('FORM 4')).toBeTruthy();
 
     fireEvent.press(screen.getByLabelText('RPE 8'));
@@ -70,7 +74,7 @@ describe('RateSetStrip', () => {
     expect(screen.getByText('RPE 8 · FORM 4')).toBeTruthy();
 
     // Tap header to re-expand
-    fireEvent.press(screen.getByLabelText('Rate 1 · optional'));
+    fireEvent.press(screen.getByLabelText('Rate 1'));
     expect(screen.getByLabelText('FORM 4')).toBeTruthy();
   });
 });

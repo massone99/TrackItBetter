@@ -312,7 +312,7 @@ export function LedgerActiveRow(props: LedgerActiveRowProps) {
   return props.live ? <LiveSetEditor {...props} live={props.live} /> : <ClassicLedgerActiveRow {...props} />;
 }
 
-function LiveSetEditor({ label, live, note, bands, side, valueField, valueDown, valueUp, loadField, loadDown, loadUp, withLoad, onFold, onMenu }: LedgerActiveRowProps & { live: NonNullable<LedgerActiveRowProps['live']> }) {
+function LiveSetEditor({ label, live, note, bands, bandsInUse = false, side, valueField, valueDown, valueUp, loadField, loadDown, loadUp, withLoad, onFold, onMenu }: LedgerActiveRowProps & { live: NonNullable<LedgerActiveRowProps['live']> }) {
   const { t } = useTranslation();
   const styles = useScaledStyles(baseStyles);
   const { palette, largeText } = useTheme();
@@ -343,11 +343,11 @@ function LiveSetEditor({ label, live, note, bands, side, valueField, valueDown, 
       true,
     ) : null,
     withLoad ? null : chip('load', loadOpen ? 'remove' : 'add', t('simple.load'), () => setLoadOpen(!loadOpen), loadOpen, !loadOpen),
-    bands ? chip('bands', 'git-commit-outline', bands.colors.length > 0 ? (bands.assist ? `−${bands.assist} kg` : t('bands.title')) : t('bands.title'), bands.onPress, bands.colors.length > 0, false, bands.colors) : null,
+    bands && (bands.colors.length > 0 || bandsInUse) ? chip('bands', 'git-commit-outline', bands.colors.length > 0 ? (bands.assist ? `−${bands.assist} kg` : t('bands.title')) : t('bands.title'), bands.onPress, bands.colors.length > 0, false, bands.colors) : null,
     live.rest ? chip('rest', 'timer-outline', t('logger.restChip', { value: live.rest.value }), live.rest.onPress, live.rest.filled) : null,
-    note ? chip('note', 'document-text-outline', note.text ? note.text : t('logger.noteLabel'), note.onPress, Boolean(note.text)) : null,
-    live.video ? chip('video', live.video.clips > 0 ? 'play-circle-outline' : 'videocam-outline', live.video.clips > 0 ? t('logger.clip', { count: live.video.clips }) : t('logger.videoChip'), live.video.onPress, live.video.clips > 0) : null,
-    onMenu ? chip('more', 'options-outline', t('logger.setDetailsChip'), onMenu) : null,
+    note && note.text ? chip('note', 'document-text-outline', note.text, note.onPress, true) : null,
+    live.video && live.video.clips > 0 ? chip('video', 'play-circle-outline', t('logger.clip', { count: live.video.clips }), live.video.onPress, true) : null,
+    onMenu ? chip('more', 'ellipsis-horizontal', t('logger.setDetailsChip'), onMenu) : null,
   ];
   const sideTag = (letter: 'L' | 'R') => {
     const current = side === letter;

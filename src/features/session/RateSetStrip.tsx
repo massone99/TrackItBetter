@@ -30,7 +30,7 @@ export function RateSetStrip({ setLabel, rpe, target, form, showRpe, onRpe, onFo
   const { t } = useTranslation();
   const { palette, largeText } = useTheme();
   const ink = useInk();
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(true);
   const complete = form !== null && (!showRpe || rpe !== null);
   const prevCompleteRef = useRef(complete);
   useEffect(() => {
@@ -110,7 +110,13 @@ export function RateSetStrip({ setLabel, rpe, target, form, showRpe, onRpe, onFo
           style={({ pressed }) => [styles.headToggle, pressed && { opacity: 0.7 }]}
         >
           <Text numberOfLines={1} style={[styles.title, { color: palette.text }]}>{t('simple.rateSet', { set: setLabel })}</Text>
-          {summary ? <Text numberOfLines={1} style={[styles.summary, { color: complete ? palette.success : palette.accentStrong }]}>{summary}</Text> : null}
+          {summary ? (
+            <Text numberOfLines={1} style={[styles.summary, { color: complete ? palette.success : palette.accentStrong }]}>{summary}</Text>
+          ) : collapsed ? (
+            <Text numberOfLines={1} style={[styles.summary, { color: palette.textMuted }]}>
+              {showRpe ? `${t('ledger.rpe')} · ${t('ledger.form')}` : t('ledger.form')}
+            </Text>
+          ) : null}
           {complete ? <Icon name="checkmark-circle" size={15} color={palette.success} /> : null}
           <Icon name={collapsed ? 'chevron-down' : 'chevron-up'} size={16} color={palette.textMuted} />
         </Pressable>

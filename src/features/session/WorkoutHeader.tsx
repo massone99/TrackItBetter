@@ -2,9 +2,8 @@ import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { IconButton, Text, tapFeedback } from '../../shared/components/ui';
-import { useInk } from '../../shared/theme/ink';
 import { useTheme } from '../../shared/theme/ThemeProvider';
-import { radii, spacing } from '../../shared/theme/tokens';
+import { spacing } from '../../shared/theme/tokens';
 import { fonts } from '../../shared/theme/typography';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
 import { ExerciseSegments } from './ExerciseSegments';
@@ -33,7 +32,6 @@ export function WorkoutHeader({ title, startedAt, done, total, exercises, curren
   const styles = useScaledStyles(baseStyles);
   const { t } = useTranslation();
   const { palette, largeText } = useTheme();
-  const ink = useInk();
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)/today'));
   // "Push Pull Legs · Push": the program goes above, the workout is the title.
   const split = title.indexOf(' · ');
@@ -84,9 +82,7 @@ export function WorkoutHeader({ title, startedAt, done, total, exercises, curren
             <IconButton icon="arrow-back" tone="plain" label={t(onBack ? 'liveWorkout.overview' : 'common.back')} onPress={onBack ?? goBack} />
             <View style={styles.trailing}>
               <WorkoutStopwatch startedAt={startedAt} size={15} bare />
-              <View style={[styles.menuFrame, { borderColor: ink, backgroundColor: palette.surface }]}>
-                <IconButton icon="ellipsis-horizontal" tone="plain" label={t('workout.menu')} onPress={onMenu} />
-              </View>
+              <IconButton icon="ellipsis-horizontal" tone="plain" label={t('workout.menu')} onPress={onMenu} />
             </View>
           </View>
           {titleBlock}
@@ -99,9 +95,7 @@ export function WorkoutHeader({ title, startedAt, done, total, exercises, curren
           </View>
           <View style={styles.trailing}>
             <WorkoutStopwatch startedAt={startedAt} size={15} bare />
-            <View style={[styles.menuFrame, { borderColor: ink, backgroundColor: palette.surface }]}>
-              <IconButton icon="ellipsis-horizontal" tone="plain" label={t('workout.menu')} onPress={onMenu} />
-            </View>
+            <IconButton icon="ellipsis-horizontal" tone="plain" label={t('workout.menu')} onPress={onMenu} />
           </View>
         </View>
       )}
@@ -128,7 +122,6 @@ const baseStyles = StyleSheet.create({
   trailing: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexShrink: 0 },
   middle: { flex: 1, minWidth: 0, justifyContent: 'center', minHeight: 42 },
   middleFull: { flex: 0, width: '100%', minHeight: 36, paddingHorizontal: spacing.xs },
-  menuFrame: { borderWidth: 1, borderRadius: radii.control },
   title: { fontFamily: fonts.display, fontSize: 21, lineHeight: 24, textTransform: 'uppercase' },
   progress: { gap: 4, paddingVertical: 2, minHeight: 28, justifyContent: 'center' },
   progressInlineRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },

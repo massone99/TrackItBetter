@@ -159,8 +159,32 @@ describe('LedgerActiveRow', () => {
     expect(onToggleMode).toHaveBeenCalledTimes(1);
     fireEvent.press(screen.getByLabelText('Log 0:30'));
     expect(onManual).toHaveBeenCalledTimes(1);
-    fireEvent.press(screen.getByLabelText('Set options'));
+    fireEvent.press(screen.getByLabelText('More'));
     expect(onMenu).toHaveBeenCalledTimes(1);
+  });
+
+  it('live editor hides inactive note, video, and bands chips while keeping More', () => {
+    wrap(<LedgerActiveRow {...active({
+      withLoad: false,
+      bandsInUse: false,
+      bands: { colors: [], assist: null, onPress: noop },
+      note: { text: null, onPress: noop },
+      onMenu: noop,
+      live: {
+        fieldLabel: 'Repetitions',
+        comparable: null,
+        done: false,
+        action: 'Log set 1',
+        onAction: noop,
+        rest: { value: '1:30', filled: false, onPress: noop },
+        video: { clips: 0, onPress: noop },
+      },
+    })} />);
+    expect(screen.getByLabelText('Rest 1:30')).toBeTruthy();
+    expect(screen.getByLabelText('More')).toBeTruthy();
+    expect(screen.queryByLabelText('Bands')).toBeNull();
+    expect(screen.queryByLabelText('Note')).toBeNull();
+    expect(screen.queryByLabelText('Video')).toBeNull();
   });
 
   it('live hold editor hides steppers and renders live readout while holding', () => {

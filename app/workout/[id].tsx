@@ -946,6 +946,54 @@ export default function WorkoutScreen() {
     }
   };
 
+  const setValueForExercise = async (
+    exercise: SessionExercise,
+    set: SessionSet,
+    field: 'reps' | 'durationSec' | 'distanceM' | 'addedLoadKg',
+    value: number,
+  ) => {
+    if (field === 'addedLoadKg' && value !== 0) await allowLoad(exercise);
+    await updateSet(set.id, field, value);
+    if (workout) await refresh(workout.id);
+  };
+  const addSetForExercise = async (exercise: SessionExercise) => {
+    if (exercise.entryId === emomEntryId) {
+      await addEmomRound();
+    } else {
+      await addSet(exercise.entryId);
+      if (workout) await refresh(workout.id);
+    }
+  };
+  const updateClusterForExercise = async (
+    exercise: SessionExercise,
+    set: SessionSet,
+    cluster: Parameters<typeof updateSetCluster>[1],
+    completedAll: boolean,
+  ) => {
+    await updateSetCluster(set.id, cluster, {
+      mode: exercise.metric === 'time' || exercise.metric === 'time_load' ? 'time' : 'reps',
+      complete: completedAll ? true : undefined,
+    });
+    if (workout) await refresh(workout.id);
+  };
+  const addCopiesForExercise = async (exercise: SessionExercise, count: number) => {
+    await addSet(exercise.entryId, undefined, count);
+    if (workout) await refresh(workout.id);
+  };
+  const addWarmupForExercise = async (exercise: SessionExercise) => {
+    await addWarmupSet(exercise.entryId);
+    if (workout) await refresh(workout.id);
+  };
+  const copyAllLastForExercise = async (exercise: SessionExercise) => {
+    const prev = previous.get(exercise.exerciseId);
+    const copyable = copyableSets(exercise, prev);
+    await Promise.all(copyable.map(({ set, values }) => copyValuesToSet(set.id, values)));
+    await addWarmupsFromLastTime(exercise.entryId, prev?.warmups ?? []);
+    await addWorkingSetsFromLastTime(exercise.entryId, prev?.sets ?? []);
+    if (workout) await refresh(workout.id);
+  };
+  const refreshCurrentWorkout = () => (workout ? refresh(workout.id) : Promise.resolve());
+
   if (loading) return <Screen><SkeletonCard lines={3} /><SkeletonList rows={3} /></Screen>;
   if (loadFailed) return <Screen><LoadError onRetry={() => { setLoading(true); setLoadAttempt((count) => count + 1); }} /></Screen>;
   if (!workout) return <Screen><PageHeading title={t('workout.unavailable')} subtitle={t('workout.finished')} /><ActionButton label={t('workout.backToToday')} onPress={() => router.replace('/(tabs)/today')} /></Screen>;
@@ -1027,18 +1075,25 @@ export default function WorkoutScreen() {
         focus
         liveLayout={focusMode ? 'standalone' : 'inline'}
         footerAction={!dockMinimized}
-        onOpenTelemetry={telemetryOn && telemetry ? () => { tapFeedback(); setTelemetrySheet(true); } : undefined}
+        onOpenTelemetry={
+          telemetryOn && telemetry &&
+          (telemetry.telemetry.bestComparable.status === 'candidate' || telemetry.telemetry.bestComparable.status === 'confirmed')
+            ? () => { tapFeedback(); setTelemetrySheet(true); }
+            : undefined
+        }
         inolPill={
-          <ExerciseInolStrip
-            pill
-            workoutId={workout.id}
-            exercise={exercise}
-            readiness={{
-              sleep: workout.sleep,
-              energy: workout.energy,
-              soreness: workout.soreness,
-            }}
-          />
+          exercise.sets.some((set) => set.completedAt && (set.reps ?? 0) > 0) ? (
+            <ExerciseInolStrip
+              pill
+              workoutId={workout.id}
+              exercise={exercise}
+              readiness={{
+                sleep: workout.sleep,
+                energy: workout.energy,
+                soreness: workout.soreness,
+              }}
+            />
+          ) : undefined
         }
         wrapSetEditor={(editor) => (
           <ExerciseSwipeArea previousId={previousExercise?.entryId} nextId={followingExercise?.entryId} onNavigate={swipeToExercise}>
@@ -1055,20 +1110,17 @@ export default function WorkoutScreen() {
         holdModeFor={holdModeFor}
         onHoldMode={updateHoldMode}
         onChange={changeSet}
-        onSetValue={(set, field, value) => void (field === 'addedLoadKg' && value !== 0 ? allowLoad(exercise) : Promise.resolve()).then(() => updateSet(set.id, field, value)).then(() => refresh(workout.id))}
-        onClusterChange={(set, cluster, completedAll) => void updateSetCluster(set.id, cluster, { mode: exercise.metric === 'time' || exercise.metric === 'time_load' ? 'time' : 'reps', complete: completedAll ? true : undefined }).then(() => refresh(workout.id))}
+        onSetValue={(set, field, value) => void setValueForExercise(exercise, set, field, value)}
+        onClusterChange={(set, cluster, completedAll) => void updateClusterForExercise(exercise, set, cluster, completedAll)}
         onApplyClusterSuggestion={(plan: ActionableClusterPlan) => void applyClusterSuggestion(exercise, plan)}
         onComplete={(set) => void completeHoldManually(set.id)}
         onStartHold={startHoldFor}
         onFinishHold={() => void finishCurrentHold()}
-        onAddSet={() => void (exercise.entryId === emomEntryId ? addEmomRound() : addSet(exercise.entryId).then(() => refresh(workout.id)))}
+        onAddSet={() => void addSetForExercise(exercise)}
         showRatings={showRatings}
-        onAddCopies={exercise.entryId === emomEntryId ? undefined : (count) => void addSet(exercise.entryId, undefined, count).then(() => refresh(workout.id))}
-        onAddWarmup={() => void addWarmupSet(exercise.entryId).then(() => refresh(workout.id))}
-        onCopyAllLast={canCopyAll ? () => void Promise.all(copyable.map(({ set, values }) => copyValuesToSet(set.id, values)))
-          .then(() => addWarmupsFromLastTime(exercise.entryId, prev?.warmups ?? []))
-          .then(() => addWorkingSetsFromLastTime(exercise.entryId, prev?.sets ?? []))
-          .then(() => refresh(workout.id)) : undefined}
+        onAddCopies={exercise.entryId === emomEntryId ? undefined : (count) => void addCopiesForExercise(exercise, count)}
+        onAddWarmup={() => void addWarmupForExercise(exercise)}
+        onCopyAllLast={canCopyAll ? () => void copyAllLastForExercise(exercise) : undefined}
         onSetOptions={(set, view) => openSetOptions(exercise, set, view)}
         onToggleWarmup={(set) => void toggleWarmup(set)}
         setRecords={records.sets}
@@ -1098,7 +1150,7 @@ export default function WorkoutScreen() {
         firstTimeLabel={exercise.apparatusAffectsDifficulty && exercise.apparatusId && catalog ? t('equipment.firstTimeOn', { name: apparatusName(catalog.apparatus.find((item) => item.id === exercise.apparatusId), t) }) : undefined}
         describeBands={(set) => (bandIndex ? describeSetBands(set, bandIndex, t) : null)}
         compareBands={compareBands}
-        renderBandsEditor={(set) => <SetBandsField key={set.id} exercise={exercise} set={set} onChanged={() => refresh(workout.id)} />}
+        renderBandsEditor={(set) => <SetBandsField key={set.id} exercise={exercise} set={set} onChanged={refreshCurrentWorkout} />}
         onRpe={(set, rpe) => void rateSet(set, rpe)}
         progressionRule={exerciseRules.get(exercise.exerciseId) ?? null}
         onOptions={() => setOptionsFor(exercise)}
@@ -1247,14 +1299,10 @@ export default function WorkoutScreen() {
                     onPress={() => { if (previousExercise) { tapFeedback(); openExercise(previousExercise); } }}
                     style={({ pressed }) => [
                       styles.morphNavBtn,
-                      {
-                        borderColor: previousExercise ? palette.border : palette.surfaceMuted,
-                        backgroundColor: palette.surface,
-                        opacity: !previousExercise ? 0.35 : pressed ? 0.72 : 1,
-                      },
+                      { opacity: !previousExercise ? 0.3 : pressed ? 0.6 : 1 },
                     ]}
                   >
-                    <Icon name="chevron-back" size={20} color={palette.text} />
+                    <Icon name="chevron-back" size={22} color={palette.text} />
                   </Pressable>
                 ) : null}
                 <View style={styles.flex}>
@@ -1287,14 +1335,10 @@ export default function WorkoutScreen() {
                     onPress={() => { if (followingExercise) { tapFeedback(); openExercise(followingExercise); } }}
                     style={({ pressed }) => [
                       styles.morphNavBtn,
-                      {
-                        borderColor: followingExercise ? palette.border : palette.surfaceMuted,
-                        backgroundColor: palette.surface,
-                        opacity: !followingExercise ? 0.35 : pressed ? 0.72 : 1,
-                      },
+                      { opacity: !followingExercise ? 0.3 : pressed ? 0.6 : 1 },
                     ]}
                   >
-                    <Icon name="chevron-forward" size={20} color={palette.text} />
+                    <Icon name="chevron-forward" size={22} color={palette.text} />
                   </Pressable>
                 ) : null}
               </View>
@@ -1334,13 +1378,9 @@ export default function WorkoutScreen() {
         ) : null}
 
 
-        {focused ? <>
-          {renderExercise(focused)}
-          {nextOther ? <View style={[styles.dockStack, styles.nextExerciseSection]}>
-            <Label>{t('liveWorkout.nextMovement')}</Label>
-            <WorkoutExerciseRow exercise={nextOther} next={nextOther.entryId === next?.entryId} onPress={() => openExercise(nextOther)} />
-          </View> : null}
-        </> : <>
+        {focused ? (
+          renderExercise(focused)
+        ) : <>
           {totalSets > 0 && completedCount === totalSets ? <Body>{t('liveWorkout.readyToFinish')}</Body> : null}
           {overviewContent}
           {workout.exercises.length === 0 ? <EmptyState icon="barbell-outline" title={t('workout.addFirst')} body={t('workout.savedDescription')} /> : null}
@@ -1680,6 +1720,9 @@ export default function WorkoutScreen() {
                 <MenuRow icon="open-outline" label={t('logger.openExercise')} chevron onPress={() => { const exerciseId = optionsFor.exerciseId; setOptionsFor(null); openExercisePage(exerciseId); }} />
                 <MenuRow icon="layers-outline" label={t('simple.moveGroup')} value={groups.find((group) => group.exercises.some((entry) => entry.entryId === optionsFor.entryId))?.name} chevron onPress={() => setOptionsView('setup')} />
                 <MenuRow icon="analytics-outline" label={t('simple.historyCompare')} chevron onPress={() => setOptionsView('history')} />
+                {telemetryOn && telemetry ? (
+                  <MenuRow icon="pulse-outline" label={t('telemetry.title')} chevron onPress={() => { setOptionsFor(null); setTelemetrySheet(true); }} />
+                ) : null}
               </MenuList>
               <MenuList>
                 {optionsFor.sets.length > 0 ? <MenuRow tone="danger" icon="remove-circle-outline" label={t('logger.clearSets')} onPress={() => void clearSets({ exercise: optionsFor })} /> : null}
@@ -2102,13 +2145,12 @@ function ReadinessRow({ label, value, onChange }: { label: string; value: number
 const baseStyles = StyleSheet.create({
   logAction: { paddingTop: 0 },
   morphRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  morphNavBtn: { width: 44, height: 44, borderWidth: 1, borderRadius: radii.control, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  morphNavBtn: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   addRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, borderWidth: 1, borderStyle: 'dashed', borderRadius: radii.control },
   addRowText: { fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 0.7, textTransform: 'uppercase' },
   // The blocks of the lower dock (panel, main action, rails, timer) never touch: one step of the spacing scale between them.
   overStage: { zIndex: 30, elevation: 30 },
   dockStack: { gap: spacing.sm },
-  nextExerciseSection: { marginTop: spacing.md },
   workoutColumn: { gap: spacing.sm },
   footerStacked: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'stretch' },
   plannedRest: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, minHeight: 64, borderWidth: 1, borderRadius: 4 },
