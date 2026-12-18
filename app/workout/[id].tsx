@@ -1336,7 +1336,7 @@ export default function WorkoutScreen() {
 
         {focused ? <>
           {renderExercise(focused)}
-          {nextOther ? <View style={styles.dockStack}>
+          {nextOther ? <View style={[styles.dockStack, styles.nextExerciseSection]}>
             <Label>{t('liveWorkout.nextMovement')}</Label>
             <WorkoutExerciseRow exercise={nextOther} next={nextOther.entryId === next?.entryId} onPress={() => openExercise(nextOther)} />
           </View> : null}
@@ -2107,7 +2107,8 @@ const baseStyles = StyleSheet.create({
   addRowText: { fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 0.7, textTransform: 'uppercase' },
   // The blocks of the lower dock (panel, main action, rails, timer) never touch: one step of the spacing scale between them.
   overStage: { zIndex: 30, elevation: 30 },
-  dockStack: { gap: spacing.md },
+  dockStack: { gap: spacing.sm },
+  nextExerciseSection: { marginTop: spacing.md },
   workoutColumn: { gap: spacing.sm },
   footerStacked: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'stretch' },
   plannedRest: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, minHeight: 64, borderWidth: 1, borderRadius: 4 },

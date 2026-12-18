@@ -156,7 +156,12 @@ export function ExerciseInolStrip({
         accessibilityLabel={`${t('inol.hubTitle')}. ${t('inol.waitForReps')}`}
         hitSlop={{ top: 4, bottom: 4 }}
         onPress={() => router.push('/inol' as never)}
-        style={[styles.emptyStrip, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}
+        style={[
+          styles.emptyStrip,
+          embedded
+            ? [styles.stripEmbedded, { borderTopColor: palette.border }]
+            : { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+        ]}
       >
         <Text style={[styles.monoTitle, { color: palette.text }]}>{t('inol.hubTitle')}</Text>
         <Text numberOfLines={1} style={[styles.emptyHint, { color: palette.textMuted }]}>{t('inol.waitForReps')}</Text>

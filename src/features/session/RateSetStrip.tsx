@@ -92,14 +92,14 @@ export function RateSetStrip({ setLabel, rpe, target, form, showRpe, onRpe, onFo
   // Very large text: the two scales would push the timer off screen, so one row opens the set's sheet instead.
   if (largeText) {
     return (
-      <Pressable accessibilityRole="button" onPress={() => { tapFeedback(); onMore(); }} style={[styles.strip, styles.compactRow, { backgroundColor: palette.background, borderBottomColor: palette.border }]}>
+      <Pressable accessibilityRole="button" onPress={() => { tapFeedback(); onMore(); }} style={[styles.strip, styles.compactRow, { backgroundColor: 'transparent', borderBottomColor: palette.border }]}>
         <Text style={[styles.title, styles.flex, { color: palette.accentStrong }]}>{t('simple.rateSet', { set: setLabel })}</Text>
         <Text style={[styles.moreText, { color: palette.accentStrong }]}>›</Text>
       </Pressable>
     );
   }
   return (
-    <View style={[styles.strip, { backgroundColor: palette.background, borderBottomColor: palette.border }]}>
+    <View style={[styles.strip, { backgroundColor: 'transparent', borderBottomColor: palette.border }]}>
       <View style={styles.head}>
         <Pressable
           accessibilityRole="button"

@@ -456,7 +456,9 @@ export default function PastWorkoutScreen() {
             }}
             onOptions={() => setExerciseFor(exercise)}
           />
-          <ExerciseInolStrip embedded workoutId={workout.id} exercise={exercise} readiness={workout} />
+          {exercise.sets.some((set) => set.completedAt && (set.reps ?? 0) > 0) ? (
+            <ExerciseInolStrip historical embedded workoutId={workout.id} exercise={exercise} readiness={workout} />
+          ) : null}
           </View>
         )}
       />
