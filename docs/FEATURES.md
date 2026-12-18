@@ -48,9 +48,8 @@
   - Top drag/collapse handle (tap or swipe down to minimize, tap or swipe up on the minimized bar to expand) collapses the entire bottom bar into a single compact bar showing a live pulse indicator (`HeroLivePulse`) and countdown/elapsed value (hero-colored during rest/hold).
   - Timers and voice cues keep running seamlessly while minimized.
   - When minimized, `ExerciseCard` receives `footerAction={false}` so the active set editor surfaces its own inline `Log set` / `Start hold` button.
-- **Independently collapsible set ratings** (`RateSetStrip.tsx`):
-  - Shown above the rest timer for the last completed working set: tactile Vernier RPE ruler (`RpeVernierRuler`: single `<6` cell + `6`–`10` precision `0.5`-step ticks with thumb scrubbing, direct tap, target notch, and RIR readout in `SetSheet`) paired with a matching hairline-tiled 5-cell Form bar (`1 | 2 | 3 | 4 | 5`).
-  - Starts collapsed as a 1-line bar (`Rate set N · RPE · FORM`) to keep the rest-state dock compact; tapping its header expands/collapses the rating rows, and once both RPE and Form (or Form when RPE is hidden) are rated, the strip gently auto-collapses after `550 ms` into its compact inline summary (`RPE 8 · FORM 4 ✓`).
+- **Compact set-rating shortcut** (`RateSetStrip.tsx`):
+  - Shown above the rest timer as a single 1-line shortcut (`Rate set N · More ›`) for the last completed working set, displaying any saved `RPE · FORM` summary inline and opening `SetSheet` on tap (where RPE, Form, ROM, Note, and Video are edited).
 - **Independently collapsible rest timer** (`TimerBar`, `FreeRestBar`):
   - 2-band precision instrument layout: Band 1 shows a live pulse (`HeroLivePulse`) + single-line `Rest · then …` context header (tap to collapse/expand without wrapping or clipping), Band 2 pairs the `26sp` tabular countdown with non-wrapping `-15s`, `+15s`, and `Skip` spring-press pills, and `RestProgressStrip` drains flush along the bottom edge with final-10s highlight and voice cues.
 - **Completing a set during rest**:

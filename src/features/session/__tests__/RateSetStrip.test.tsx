@@ -1,6 +1,5 @@
 import '../../../shared/i18n';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { useState } from 'react';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AnimationProvider } from '../../../shared/settings/AnimationProvider';
 import { ThemeProvider } from '../../../shared/theme/ThemeProvider';
@@ -15,10 +14,8 @@ jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   default: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }),
 }));
 
-function Harness({ showRpe = true }: { showRpe?: boolean }) {
-  const [rpe, setRpe] = useState<number | null>(null);
-  const [form, setForm] = useState<number | null>(null);
-  return (
+function renderStrip(props: { rpe?: number | null; form?: number | null; onMore?: () => void } = {}) {
+  return render(
     <SafeAreaProvider
       initialMetrics={{
         frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -29,52 +26,33 @@ function Harness({ showRpe = true }: { showRpe?: boolean }) {
         <AnimationProvider>
           <RateSetStrip
             setLabel="1"
-            rpe={rpe}
-            target={8}
-            form={form}
-            showRpe={showRpe}
-            onRpe={setRpe}
-            onForm={setForm}
-            onMore={() => undefined}
+            rpe={props.rpe ?? null}
+            form={props.form ?? null}
+            showRpe
+            onMore={props.onMore ?? (() => undefined)}
           />
         </AnimationProvider>
       </ThemeProvider>
-    </SafeAreaProvider>
+    </SafeAreaProvider>,
   );
 }
 
 describe('RateSetStrip', () => {
-  beforeEach(() => {
-    jest.useFakeTimers();
-  });
-
-  afterEach(() => {
-    jest.useRealTimers();
-  });
-
-  it('starts collapsed, expands on tap, and auto-collapses after rating both RPE and Form', () => {
-    render(<Harness />);
-    expect(screen.queryByLabelText('FORM 4')).toBeNull();
-
-    // Tap header to expand
-    fireEvent.press(screen.getByLabelText('Rate 1'));
-    expect(screen.getByLabelText('FORM 4')).toBeTruthy();
-
-    fireEvent.press(screen.getByLabelText('RPE 8'));
-    fireEvent.press(screen.getByLabelText('FORM 4'));
-
-    // Still open immediately after tap; collapses after 550ms
-    expect(screen.getByLabelText('FORM 4')).toBeTruthy();
-
-    act(() => {
-      jest.advanceTimersByTime(600);
-    });
+  it('renders a single-line shortcut without inline RPE/Form bars and opens SetSheet on press', () => {
+    const onMore = jest.fn();
+    renderStrip({ onMore });
 
     expect(screen.queryByLabelText('FORM 4')).toBeNull();
+    expect(screen.queryByLabelText('RPE 8')).toBeNull();
+    expect(screen.getByText('Rate 1')).toBeTruthy();
+    expect(screen.getByText('More')).toBeTruthy();
+
+    fireEvent.press(screen.getByLabelText('Rate 1, More'));
+    expect(onMore).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows inline RPE and Form summary when already rated', () => {
+    renderStrip({ rpe: 8, form: 4 });
     expect(screen.getByText('RPE 8 · FORM 4')).toBeTruthy();
-
-    // Tap header to re-expand
-    fireEvent.press(screen.getByLabelText('Rate 1'));
-    expect(screen.getByLabelText('FORM 4')).toBeTruthy();
   });
 });

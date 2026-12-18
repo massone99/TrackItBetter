@@ -1263,11 +1263,8 @@ export default function WorkoutScreen() {
                     key={rateTarget.set.id}
                     setLabel={rateTarget.label}
                     rpe={rateTarget.set.rpe}
-                    target={rateTarget.set.targetRpe}
                     form={rateTarget.set.formRating}
                     showRpe={showRpe}
-                    onRpe={(value) => void saveRpe(rateTarget.set, value)}
-                    onForm={(value) => void saveFormRating(rateTarget.set, value)}
                     onMore={() => openSetOptions(rateTarget.exercise, rateTarget.set)}
                   />
                 ) : null}
