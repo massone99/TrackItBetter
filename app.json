@@ -31,6 +31,7 @@
     },
     "plugins": [
       "./plugins/withMainActivityConfigChanges",
+      "./plugins/withAndroidOptimization",
       "expo-router",
       "expo-localization",
       "expo-sqlite",
@@ -53,7 +54,6 @@
           "backgroundColor": "#2F45C8"
         }
       ],
-      "react-native-fast-tflite",
       "expo-asset",
       [
         "expo-audio",
