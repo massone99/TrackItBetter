@@ -6,7 +6,7 @@ import { migrateDatabase } from './migrations';
 import { seedCatalogIfEmpty } from './seed/import';
 
 const DATABASE_NAME = 'trackitbetter.db';
-const openSync = () => SQLite.openDatabaseSync(DATABASE_NAME, { enableChangeListener: true });
+const openSync = () => SQLite.openDatabaseSync(DATABASE_NAME, { enableChangeListener: false });
 
 /**
  * On web, synchronous calls busy-wait on a worker that first has to load SQLite's WASM, and the

@@ -57,8 +57,15 @@ export interface VbtLiveStopRecordingResult {
   error?: string | null;
 }
 
+export interface VbtImagePoseResult {
+  width: number;
+  height: number;
+  keypoints: { x: number; y: number; score: number }[];
+}
+
 export interface VbtVisionNativeModule {
   extractPreviewFrame(videoUri: string, timeMs: number): Promise<VbtPreviewResult>;
+  detectImagePose?(imageUri: string, modelUri: string): Promise<VbtImagePoseResult>;
   analyzeVideo(videoUri: string, modelUri: string, options: VbtNativeAnalyzeOptions): Promise<VbtNativeAnalyzeResult>;
   cancelAnalysis(): void;
   startLiveRecording?(outputUri: string): Promise<VbtLiveStartRecordingResult>;

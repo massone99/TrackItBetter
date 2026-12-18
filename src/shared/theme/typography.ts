@@ -1,3 +1,4 @@
+import type { FontFamilyId, FontSelection } from "./fontChoices";
 import {
   Barlow_400Regular,
   Barlow_500Medium,
@@ -45,6 +46,33 @@ export const fontAssets = {
   IBMPlexMono_600SemiBold,
   IBMPlexMono_700Bold,
 };
+
+const FAMILY_ASSETS: Record<"body" | "display" | "mono", Record<FontFamilyId, Partial<typeof fontAssets>>> = {
+  body: {
+    plex: { IBMPlexSans_400Regular, IBMPlexSans_500Medium, IBMPlexSans_600SemiBold, IBMPlexSans_700Bold },
+    barlow: { Barlow_400Regular, Barlow_500Medium, Barlow_600SemiBold, Barlow_700Bold },
+    system: {},
+  },
+  display: {
+    plex: { IBMPlexSansCondensed_600SemiBold, IBMPlexSansCondensed_700Bold },
+    barlow: { BarlowCondensed_600SemiBold, BarlowCondensed_700Bold },
+    system: {},
+  },
+  mono: {
+    plex: { IBMPlexMono_400Regular, IBMPlexMono_600SemiBold, IBMPlexMono_700Bold },
+    barlow: { BarlowCondensed_600SemiBold, BarlowCondensed_700Bold },
+    system: {},
+  },
+};
+
+/** Returns only the font files needed for the active font selection so startup never blocks on unused families. */
+export function fontsForSelection(selection: FontSelection): Partial<typeof fontAssets> {
+  return {
+    ...FAMILY_ASSETS.body[selection.body],
+    ...FAMILY_ASSETS.display[selection.display],
+    ...FAMILY_ASSETS.mono[selection.mono],
+  };
+}
 
 export const fonts = {
   body: "IBMPlexSans_400Regular",

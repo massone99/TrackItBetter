@@ -325,6 +325,7 @@ export default function WorkoutScreen() {
 
 
   const previousKey = useRef<string | null>(null);
+  const rulesLoadedForRef = useRef<string | null>(null);
   const refresh = useCallback(async (workoutId: string) => {
     const next = await getActiveWorkout(workoutId);
     setWorkout(next);
@@ -332,15 +333,19 @@ export default function WorkoutScreen() {
     // "Last time" only changes when the exercises change, so it is not re-read after every set.
     const exerciseKey = `${next.id}:${next.exercises.map((exercise) => `${exercise.exerciseId}@${exercise.apparatusId ?? ''}${exercise.compareWorkoutId ? `#${exercise.compareWorkoutId}` : ''}`).join(',')}`;
     const apparatusOf = new Map(next.exercises.map((exercise) => [exercise.exerciseId, exercise.apparatusId ?? null] as const));
+    const needRules = rulesLoadedForRef.current !== next.id;
     const [previousPerformance, found, timeGoals, rules] = await Promise.all([
       previousKey.current === exerciseKey ? null : getPreviousPerformance(next.exercises.map((exercise) => exercise.exerciseId), next.id, apparatusOf),
       getSessionRecords(next.id).catch(() => null),
       // Time goals on these exercises move with every set done, so they are read each time.
       getExerciseGoals(next.exercises.map((exercise) => exercise.exerciseId)).catch(() => new Map<string, ExerciseGoalProgress>()),
-      getAllExerciseRules().catch(() => new Map()),
+      needRules ? getAllExerciseRules().catch(() => new Map()) : Promise.resolve(null),
     ]);
     setExerciseGoals(timeGoals);
-    setExerciseRules(rules);
+    if (rules) {
+      rulesLoadedForRef.current = next.id;
+      setExerciseRules(rules);
+    }
     if (previousPerformance) { previousKey.current = exerciseKey; setPrevious(previousPerformance); }
     if (!found) return;
     const bySet = new Map<string, RecordKind[]>();

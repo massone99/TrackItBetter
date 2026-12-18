@@ -5,7 +5,7 @@ import { Stack, usePathname } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useFonts } from "expo-font";
 import * as SplashScreen from "expo-splash-screen";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AppState, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { initialWindowMetrics, SafeAreaProvider } from "react-native-safe-area-context";
@@ -16,7 +16,7 @@ import { initializeDatabase } from "../src/db/client";
 import { sweepOrphanClipFiles } from "../src/features/media/formVideos";
 import { sweepTemporaryFiles } from "../src/shared/media/tempFiles";
 import { ThemeProvider, useTheme } from "../src/shared/theme/ThemeProvider";
-import { fontAssets } from "../src/shared/theme/typography";
+import { fontsForSelection } from "../src/shared/theme/typography";
 import { useTranslation } from "react-i18next";
 import { AnimationProvider, useAnimationSettings } from "../src/shared/settings/AnimationProvider";
 import { setCurrentUsageScreen, trackAppStateChange } from "../src/features/usage/tracker";
@@ -49,7 +49,7 @@ function scheduleClipSweep(): void {
 }
 
 function AppNavigator() {
-  const { mode, palette } = useTheme();
+  const { mode, palette, fontSelection } = useTheme();
   const { speed, reducedMotion } = useAnimationSettings();
   const { t } = useTranslation();
   const pathname = usePathname();
@@ -61,7 +61,8 @@ function AppNavigator() {
     const sub = AppState.addEventListener("change", trackAppStateChange);
     return () => sub.remove();
   }, []);
-  const [fontsLoaded, fontError] = useFonts(fontAssets);
+  const activeFonts = useMemo(() => fontsForSelection(fontSelection), [fontSelection]);
+  const [fontsLoaded, fontError] = useFonts(activeFonts);
   const [retry, setRetry] = useState(0);
   const [databaseResult, setDatabaseResult] = useState<{ attempt: number; status: "ready" | "error" } | null>(null);
 

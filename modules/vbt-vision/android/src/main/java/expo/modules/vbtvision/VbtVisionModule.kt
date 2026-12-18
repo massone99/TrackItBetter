@@ -1,7 +1,11 @@
 package expo.modules.vbtvision
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.net.Uri
+import android.os.Build
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.components.containers.NormalizedLandmark
 import com.google.mediapipe.tasks.core.BaseOptions
@@ -63,6 +67,87 @@ class VbtVisionModule : Module() {
       cancelled.set(true)
       activeJob?.cancel()
       null
+    }
+
+    AsyncFunction("detectImagePose") { imageUri: String, modelUri: String, promise: Promise ->
+      scope.launch {
+        var landmarker: PoseLandmarker? = null
+        var bitmap: Bitmap? = null
+        try {
+          val parsed = Uri.parse(imageUri)
+          val decoded = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val source = if (parsed.scheme == "content") {
+              ImageDecoder.createSource(context.contentResolver, parsed)
+            } else {
+              ImageDecoder.createSource(File(parsed.path ?: imageUri))
+            }
+            ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
+              decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+              decoder.isMutableRequired = false
+            }
+          } else {
+            val raw = if (parsed.scheme == "content") {
+              context.contentResolver.openInputStream(parsed)?.use { BitmapFactory.decodeStream(it) }
+            } else {
+              BitmapFactory.decodeFile(parsed.path ?: imageUri)
+            }
+            raw?.let {
+              if (it.config == Bitmap.Config.ARGB_8888) it
+              else it.copy(Bitmap.Config.ARGB_8888, false).also { copy -> if (copy !== it) it.recycle() }
+            }
+          } ?: throw IllegalStateException("Could not decode image at $imageUri")
+
+          bitmap = decoded
+          val width = decoded.width
+          val height = decoded.height
+          val modelBuffer = loadModelBuffer(modelUri)
+          val base = BaseOptions.builder()
+            .setModelAssetBuffer(modelBuffer)
+            .setDelegate(Delegate.CPU)
+            .build()
+          val opts = PoseLandmarker.PoseLandmarkerOptions.builder()
+            .setBaseOptions(base)
+            .setRunningMode(RunningMode.IMAGE)
+            .setNumPoses(1)
+            .setMinPoseDetectionConfidence(0.25f)
+            .build()
+          landmarker = PoseLandmarker.createFromOptions(context, opts)
+          val result = landmarker.detect(BitmapImageBuilder(decoded).build())
+          val pose = result.landmarks().firstOrNull()
+          val cocoIndices = intArrayOf(0, 2, 5, 7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28)
+          val keypoints = cocoIndices.map { mpIdx ->
+            if (pose != null && mpIdx < pose.size) {
+              val lm = pose[mpIdx]
+              val score = if (lm.visibility().isPresent) lm.visibility().get().toDouble() else 1.0
+              mapOf(
+                "x" to lm.x().toDouble() * width,
+                "y" to lm.y().toDouble() * height,
+                "score" to score,
+              )
+            } else {
+              mapOf("x" to 0.0, "y" to 0.0, "score" to 0.0)
+            }
+          }
+          promise.resolve(
+            mapOf(
+              "width" to width,
+              "height" to height,
+              "keypoints" to keypoints,
+            )
+          )
+        } catch (t: Throwable) {
+          promise.reject("POSE_DETECT_ERROR", t.message ?: "Pose detection failed", t)
+        } finally {
+          try {
+            landmarker?.close()
+          } catch (_: Throwable) {
+          }
+          try {
+            bitmap?.recycle()
+          } catch (_: Throwable) {
+          }
+        }
+      }
     }
 
     AsyncFunction("startLiveRecording") { outputUri: String, promise: Promise ->
