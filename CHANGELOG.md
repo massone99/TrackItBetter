@@ -2,6 +2,12 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.88.7 - 2026-12-18
+
+- **Stage & Rail ongoing workout redesign**: Single-row `WorkoutHeader` progress ribbon + slide-up Exercise Drawer (`Sheet`), borderless `ExerciseCard` with inline `INOL · Add note · VBT · Telemetry` utility strip (`ExerciseInolStrip` pill mode), transparent hairline set rows, crisp white `LiveSetEditor` focus box with 1-row chips, and flush morphing bottom bar (`[ ‹ ] [ primary CTA ] [ › ]`, collapsible when timers/ratings are active).
+- **Summary / Recap — The Podium & Expandable Ledger** (`WorkoutRecap`): Clean chalk canvas, PR podium strip leading above the fold, 4-column ink-bordered verdict strip with session-vs-last deltas, inline per-exercise PR badges & mini-PRs, and 1-tap in-place per-set expansion with history link.
+- **Cohesive workout family**: Aligned `history/[id]`, `entry/[entryId]`, `share/[id]`, and `NarrationPlayer` to the same borderless hairline Stage & Rail grammar.
+
 ## 0.88.6 - 2026-12-18
 
 - **Ongoing workout live polish**: Added `RestProgressStrip` (draining Reanimated hairline along `TimerBar`), final-10-second countdown highlight, spring-press feedback on `TimerAction` buttons, 550 ms smart auto-collapse on `RateSetStrip` once RPE + Form are rated, `HeroLivePulse` in minimized `WorkoutDockFrame`, `AnimatedProgressFill` in `ExerciseSegments` and `WorkoutOverview`, and consistent leading icons in `WorkoutMenuSheet`.
