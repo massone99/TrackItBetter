@@ -2,6 +2,13 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.88.10 - 2026-12-18
+
+- **APK size reduction (−25.3 MB, 77.0 MB → 51.7 MB) & startup optimizations**:
+  - Unified static Pose Check (`detectImagePose` in `VbtVisionModule.kt` / `detectPose.ts`) onto the already-bundled MediaPipe `PoseLandmarker` (`pose_landmarker_full.task`), removing `movenet_thunder.tflite` and `react-native-fast-tflite`.
+  - Enabled Android R8 code shrinking and resource shrinking via `plugins/withAndroidOptimization.js` (with Protobuf Lite, MediaPipe, CameraX, Media3, Skia, Nitro, SQLite, and Kotlin Metadata keep rules).
+  - Disabled unused SQLite `enableChangeListener` in `src/db/client.ts`, switched `app/_layout.tsx` to load only the active `fontSelection` weights at startup (`fontsForSelection`), and cached `getAllExerciseRules()` per workout in `app/workout/[id].tsx`.
+
 ## 0.88.9 - 2026-12-18
 
 - **Distilled workout UI & simplified rest dock**: Decluttered `LiveSetEditor` to show only contextual chips (`+ Load`, `Rest`, `More`, plus `Bands`/`Note`/`Video` when active), collapsed the `ExerciseCard` utility strip to 1 line (hiding empty `INOL` pills and moving `Telemetry` to Exercise Options unless a PR signal is active), removed duplicate `First time` / `Planned total` / bottom `Next exercise` scaffolding, made secondary icon buttons borderless with tighter EN/IT microcopy, unified the `history/[id]` editor to hairline-divided rows, and replaced inline rest-dock RPE/Form bars in `RateSetStrip` with a single-line `SetSheet` shortcut.
