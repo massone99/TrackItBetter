@@ -14,6 +14,7 @@ import { useScaledStyles } from '../../shared/theme/useScaledStyles';
  */
 export function WorkoutDockFrame({
   minimized,
+  collapsible = true,
   onToggle,
   activeTimer = false,
   summaryLabel,
@@ -21,6 +22,8 @@ export function WorkoutDockFrame({
   children,
 }: {
   minimized: boolean;
+  /** When false and not minimized, renders the action bar flush without the collapse grabber handle. */
+  collapsible?: boolean;
   onToggle: () => void;
   /** Highlights the minimized bar in hero colours while a rest or hold timer is running. */
   activeTimer?: boolean;
@@ -92,18 +95,20 @@ export function WorkoutDockFrame({
 
   return (
     <View style={styles.expanded}>
-      <Pressable
-        {...collapseSwipe.panHandlers}
-        accessibilityRole="button"
-        accessibilityLabel={t('liveWorkout.minimizeDock')}
-        accessibilityState={{ expanded: true }}
-        hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}
-        onPress={() => { tapFeedback(); onToggle(); }}
-        style={({ pressed }) => [styles.handle, pressed && { opacity: 0.6 }]}
-      >
-        <View style={[styles.pill, { backgroundColor: palette.border }]} />
-        <Icon name="chevron-down" size={16} color={palette.textMuted} />
-      </Pressable>
+      {collapsible ? (
+        <Pressable
+          {...collapseSwipe.panHandlers}
+          accessibilityRole="button"
+          accessibilityLabel={t('liveWorkout.minimizeDock')}
+          accessibilityState={{ expanded: true }}
+          hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}
+          onPress={() => { tapFeedback(); onToggle(); }}
+          style={({ pressed }) => [styles.handle, pressed && { opacity: 0.6 }]}
+        >
+          <View style={[styles.pill, { backgroundColor: palette.border }]} />
+          <Icon name="chevron-down" size={16} color={palette.textMuted} />
+        </Pressable>
+      ) : null}
       <View style={styles.body}>{children}</View>
     </View>
   );

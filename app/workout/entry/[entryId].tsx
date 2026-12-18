@@ -60,10 +60,10 @@ export default function WorkoutEntryScreen() {
   }, [entryId, workoutId, fromExercise, attempt, focused]);
 
   const back = () => (router.canGoBack() ? router.back() : router.replace({ pathname: '/workout/recap/[id]', params: { id: workoutId } }));
-  if (loading) return <Screen><SkeletonCard lines={3} /><SkeletonList rows={4} /></Screen>;
-  if (loadFailed) return <Screen><LoadError onRetry={() => { setLoadFailed(false); setLoading(true); setAttempt((count) => count + 1); }} /></Screen>;
+  if (loading) return <Screen backdrop={null}><SkeletonCard lines={3} /><SkeletonList rows={4} /></Screen>;
+  if (loadFailed) return <Screen backdrop={null}><LoadError onRetry={() => { setLoadFailed(false); setLoading(true); setAttempt((count) => count + 1); }} /></Screen>;
   const exercise = workout?.exercises.find((item) => item.entryId === entryId);
-  if (!workout || !exercise) return <Screen><Title>{t('history.unavailable')}</Title><ActionButton label={t('common.back')} onPress={back} /></Screen>;
+  if (!workout || !exercise) return <Screen backdrop={null}><Title>{t('history.unavailable')}</Title><ActionButton label={t('common.back')} onPress={back} /></Screen>;
 
   const metric = exercise.metric;
   const position = runs.findIndex((run) => run.workoutId === workoutId);
@@ -106,14 +106,14 @@ export default function WorkoutEntryScreen() {
   ];
 
   return (
-    <Screen footer={(
+    <Screen backdrop={null} footer={(
       <>
         <FooterAction icon={largeText ? undefined : 'pulse-outline'} label={t('entryRecap.wholeWorkout')} secondary onPress={() => router.push({ pathname: '/workout/recap/[id]', params: { id: workoutId } })} />
         <FooterAction icon={largeText ? undefined : 'create-outline'} label={t('recap.edit')} onPress={() => router.push({ pathname: '/workout/history/[id]', params: { id: workoutId, entry: entryId } })} />
       </>
     )}>
       <View style={styles.header}>
-        <View testID="bleed-topbar" style={styles.topBar}>
+        <View testID="bleed-topbar" style={[styles.topBar, { borderBottomColor: palette.border }]}>
           <IconButton icon="arrow-back" tone="plain" label={t('common.back')} onPress={back} />
           {position >= 0 ? (
             <View style={styles.stepper}>
@@ -136,7 +136,7 @@ export default function WorkoutEntryScreen() {
         {exercise.notes ? <Body>{exercise.notes}</Body> : null}
       </View>
 
-      <View style={[styles.tiles, { backgroundColor: palette.surface }]}>
+      <View style={[styles.tiles, { borderColor: palette.text }]}>
         {tiles.map((tile) => (
           <View key={tile.key} style={[styles.tile, largeText && styles.tileLarge]}>
             <Numeral>{tile.value}</Numeral>
@@ -146,11 +146,11 @@ export default function WorkoutEntryScreen() {
       </View>
 
       {done.some(set => (set.reps ?? 0) > 0) && (
-        <ExerciseInolStrip key={exercise.entryId} historical workoutId={workout.id} exercise={exercise} readiness={workout} />
+        <ExerciseInolStrip key={exercise.entryId} historical embedded workoutId={workout.id} exercise={exercise} readiness={workout} />
       )}
 
       <SectionTitle title={t('entryRecap.sets')} />
-      <View style={[styles.card, { backgroundColor: palette.surface }]}>
+      <View style={[styles.card, { borderTopColor: palette.border }]}>
         {done.map((set, index) => {
           const record = recordSetIds.has(set.id);
           const working = set.kind !== 'warmup';
@@ -183,7 +183,7 @@ export default function WorkoutEntryScreen() {
 
       <SectionTitle title={previous ? t('lastTime.title', { date: previous.workoutStartedAt.toLocaleDateString(i18n.language, { day: 'numeric', month: 'short' }) }) : t('entryRecap.vsLast')} />
       {last ? (
-        <View style={[styles.card, { backgroundColor: palette.surface }]}>
+        <View style={[styles.card, { borderTopColor: palette.border }]}>
           {rows.filter((row) => row.pick(now) !== null || row.pick(last) !== null).map((row, index) => {
             const today = row.pick(now);
             const before = row.pick(last);
@@ -210,7 +210,7 @@ export default function WorkoutEntryScreen() {
           <View style={styles.records}>
             {[...exerciseRecords.map((record) => ({ key: `${record.setId}:${record.kind}`, kind: record.kind, withBands: record.withBands, value: record.value, previous: record.previous })),
               ...volumeRecords.map((record, index) => ({ key: `volume:${index}`, kind: 'volume' as const, withBands: record.withBands, value: record.value, previous: record.previous }))].map((line) => (
-              <View key={line.key} style={[styles.record, { backgroundColor: palette.recordSoft }]}>
+              <View key={line.key} style={[styles.record, { backgroundColor: palette.recordSoft, borderColor: palette.record }]}>
                 <View style={[styles.recordCopy, largeText && styles.recordCopyLarge]}>
                   <Text style={[styles.recordName, { color: palette.text }]}>{t(`records.kinds.${line.kind}`)} · {t(line.withBands ? 'records.withBands' : 'records.withoutBands')}</Text>
                   <Label>{t('summary.previous', { value: formatRecordValue(line.kind, line.previous, metric, t, true) })}</Label>
@@ -232,21 +232,21 @@ export default function WorkoutEntryScreen() {
 const baseStyles = StyleSheet.create({
   header: { gap: 6 },
   goalLine: { fontFamily: fonts.semibold, fontSize: 15 },
-  topBar: { flexDirection: 'row', alignItems: 'center', marginLeft: -8 },
+  topBar: { flexDirection: 'row', alignItems: 'center', marginLeft: -8, marginRight: -8, borderBottomWidth: StyleSheet.hairlineWidth, paddingBottom: 6, marginBottom: 4 },
   stepper: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
   stepperText: { flexShrink: 1, fontFamily: fonts.medium, fontSize: 14, marginRight: 4 },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', borderRadius: radii.control, paddingVertical: 12, paddingHorizontal: 8, rowGap: 12 },
-  tile: { width: '33.3%', minWidth: 96, flexGrow: 1, gap: 2, paddingHorizontal: 8 },
-  card: { borderRadius: radii.control, overflow: 'hidden' },
-  setRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 12, paddingHorizontal: 16 },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', borderTopWidth: 1, borderBottomWidth: 1, paddingVertical: 12, rowGap: 12 },
+  tile: { width: '33.3%', minWidth: 96, flexGrow: 1, gap: 2, paddingHorizontal: 6 },
+  card: { borderTopWidth: StyleSheet.hairlineWidth },
+  setRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 12, paddingHorizontal: 4 },
   setBadge: { width: 32, height: 32, borderRadius: radii.control, alignItems: 'center', justifyContent: 'center' },
   setBadgeText: { fontFamily: fonts.display, fontSize: 16 },
   setCopy: { flex: 1, gap: 2 },
   setValueRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   setValue: { fontFamily: fonts.semibold, fontSize: 17, fontVariant: ['tabular-nums'] },
   setExtras: { fontFamily: fonts.body, fontSize: 14, lineHeight: 19 },
-  skipped: { fontFamily: fonts.body, fontSize: 14, paddingVertical: 12, paddingHorizontal: 16, borderTopWidth: StyleSheet.hairlineWidth },
-  compareRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 4, minHeight: 48, paddingVertical: 10, paddingHorizontal: 16 },
+  skipped: { fontFamily: fonts.body, fontSize: 14, paddingVertical: 12, paddingHorizontal: 4, borderTopWidth: StyleSheet.hairlineWidth },
+  compareRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 4, minHeight: 48, paddingVertical: 10, paddingHorizontal: 4 },
   compareLabel: { flexGrow: 1, flexShrink: 1, minWidth: 120, fontFamily: fonts.medium, fontSize: 15 },
   compareValues: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8, rowGap: 2 },
   compareNow: { fontFamily: fonts.semibold, fontSize: 16, fontVariant: ['tabular-nums'] },
@@ -256,7 +256,7 @@ const baseStyles = StyleSheet.create({
   // Very large text: two numbers per row, and a record's value moves under its text.
   tileLarge: { width: '50%' },
   recordCopyLarge: { flexBasis: '100%' },
-  record: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, borderRadius: radii.control, padding: 16 },
+  record: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, borderRadius: radii.control, borderWidth: 1, padding: 14 },
   recordCopy: { flexGrow: 1, flexShrink: 1, flexBasis: 160, gap: 2 },
   recordResult: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '100%' },
   recordName: { fontFamily: fonts.semibold, fontSize: 16 },
