@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { completedSetCount, groupSets } from '../../domain/setPairs';
 import { ActionButton, Body, Icon, IconButton, MenuList, MenuRow, Sheet, tapFeedback, Text, TextField, type IconName } from '../../shared/components/ui';
+import { AnimatedProgressFill } from '../../shared/components/Motion';
 import { useTheme } from '../../shared/theme/ThemeProvider';
 import { spacing } from '../../shared/theme/tokens';
 import { fonts } from '../../shared/theme/typography';
@@ -123,14 +124,11 @@ export function WorkoutExerciseRow({ exercise, next, marker, expanded, onPress, 
       {footer}
       {done > 0 && sets.length > 0 ? (
         <View style={styles.progressTrack} pointerEvents="none">
-          <View
-            style={[
-              styles.progressFill,
-              {
-                width: `${Math.min(100, Math.round((done / sets.length) * 100))}%`,
-                backgroundColor: finished ? palette.success : palette.accent,
-              },
-            ]}
+          <AnimatedProgressFill
+            progress={done / sets.length}
+            color={finished ? palette.success : palette.accent}
+            trackColor="transparent"
+            height={3}
           />
         </View>
       ) : null}
@@ -156,10 +154,12 @@ export function OverviewButton({ label, accessibilityLabel, icon, onPress, accen
   </Pressable>;
 }
 
-export function WorkoutOverview({ groups, folded, nextId, onFold, onFoldAll, onGroupSheet, renderExercise, canMove, onMove, editing, onEditing, addRow }: {
+export function WorkoutOverview({ groups, folded, nextId, onFold, onFoldAll, onGroupSheet, renderExercise, canMove, onMove, editing, onEditing, leadingAction, addRow }: {
   groups: OverviewGroup[]; folded: ReadonlySet<string>; nextId: string | null;
   /** Edit mode: fold all, groups, supersets, drag to reorder and remove. Off, the list only shows and opens. */
   editing: boolean; onEditing: (editing: boolean) => void;
+  /** Optional compact action rendered at the left of the top utility bar (e.g. INOL Hub). */
+  leadingAction?: ReactNode;
   /** The last row of the list (Add exercise). */
   addRow?: ReactNode;
   onFold: (key: string) => void; onFoldAll: (keys: string[]) => void; onGroupSheet: (sheet: GroupSheet) => void;
@@ -192,7 +192,7 @@ export function WorkoutOverview({ groups, folded, nextId, onFold, onFoldAll, onG
       <View key={key} style={nested ? [styles.nested, { borderColor: palette.border }] : styles.group}>
         <View style={[styles.groupHeader, nested && { backgroundColor: palette.surfaceMuted, borderColor: palette.border, borderBottomWidth: closed ? 0 : 1 }]}>
           <Pressable accessibilityRole="button" accessibilityLabel={group.name} accessibilityState={{ expanded: !closed }} aria-expanded={!closed}
-            accessibilityHint={t('liveWorkout.count', { done, total })} onPress={() => { tapFeedback(); onFold(key); }}
+            accessibilityHint={t('liveWorkout.count', { done, total })} hitSlop={{ top: 6, bottom: 6 }} onPress={() => { tapFeedback(); onFold(key); }}
             style={[styles.fold, nested && styles.nestedFold]}>
             <Icon name={closed ? 'chevron-forward' : 'chevron-down'} size={15} color={palette.textMuted} />
             {nested ? <Icon name="link" size={13} color={palette.textMuted} /> : null}
@@ -230,7 +230,8 @@ export function WorkoutOverview({ groups, folded, nextId, onFold, onFoldAll, onG
   return (
     <View style={styles.overview}>
       <View style={styles.editRow}>
-        <Pressable accessibilityRole="button" accessibilityState={{ selected: editing }} onPress={() => { tapFeedback(); onEditing(!editing); }} style={styles.editButton}>
+        {!editing ? leadingAction : null}
+        <Pressable accessibilityRole="button" accessibilityState={{ selected: editing }} hitSlop={{ top: 6, bottom: 6 }} onPress={() => { tapFeedback(); onEditing(!editing); }} style={styles.editButton}>
           <Text style={[styles.editText, { color: palette.accentStrong }]}>{editing ? t('simple.done') : t('simple.edit')}</Text>
         </Pressable>
       </View>
@@ -341,10 +342,10 @@ export function WorkoutGroupSheet({ sheet, groups, exercises, onClose, onChange,
 }
 
 const baseStyles = StyleSheet.create({
-  editRow: { flexDirection: 'row', justifyContent: 'flex-end', paddingBottom: spacing.xs },
-  editButton: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 12 },
+  editRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: spacing.sm },
+  editButton: { marginLeft: 'auto', minHeight: 36, justifyContent: 'center', paddingHorizontal: 12 },
   editText: { fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 0.7, textTransform: 'uppercase' },
-  overview: { gap: spacing.md },
+  overview: { gap: spacing.sm },
   orderRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   toolbar: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, paddingBottom: 8, borderBottomWidth: 1 },
   newGroup: { marginLeft: 'auto' },
@@ -356,17 +357,17 @@ const baseStyles = StyleSheet.create({
   nested: { gap: spacing.sm, padding: spacing.sm, borderWidth: 1, borderRadius: 4, overflow: 'hidden' },
   groupHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   // The set count wraps under the group name when both do not fit on one line.
-  fold: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, minHeight: 48 },
+  fold: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, minHeight: 36 },
   foldCopy: { flexGrow: 1, flexShrink: 1, flexBasis: 160 },
   nestedFold: { paddingHorizontal: 8 },
-  groupTitle: { fontFamily: fonts.display, fontSize: 21, lineHeight: 24 },
+  groupTitle: { fontFamily: fonts.display, fontSize: 18, lineHeight: 22 },
   nestedTitle: { fontFamily: fonts.semibold, fontSize: 13 },
   groupMenu: { minWidth: 48, minHeight: 48, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderRadius: 4 },
-  exerciseOuter: { borderRadius: 4, borderWidth: 1, minHeight: 61, overflow: 'hidden' },
+  exerciseOuter: { borderRadius: 4, borderWidth: 1, minHeight: 50, overflow: 'hidden' },
   exerciseRowInner: { flex: 1, flexDirection: 'row', alignItems: 'stretch' },
   progressTrack: { width: '100%', height: 3 },
   progressFill: { height: '100%' },
-  exercise: { flex: 1, minWidth: 0, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 11, paddingVertical: 10 },
+  exercise: { flex: 1, minWidth: 0, minHeight: 42, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 10, paddingVertical: 7 },
   exerciseOptionsDivider: { borderLeftWidth: StyleSheet.hairlineWidth, alignSelf: 'stretch', justifyContent: 'center', paddingHorizontal: 2 },
   flex: { flex: 1, minWidth: 0 },
   exerciseName: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 19 },

@@ -318,6 +318,7 @@ export function RpeVernierRuler({
                   }}
                   style={[
                     styles.rulerStop,
+                    compact && styles.rulerStopCompact,
                     isSubSix && { borderRightWidth: 1, borderRightColor: palette.border },
                     !selected && isTarget && { backgroundColor: palette.successSoft },
                   ]}
@@ -433,7 +434,7 @@ const baseStyles = StyleSheet.create({
     position: 'relative',
   },
   rulerTrackCompact: {
-    minHeight: MIN_TOUCH_TARGET,
+    minHeight: 40,
   },
   slidingBand: {
     position: 'absolute',
@@ -455,6 +456,11 @@ const baseStyles = StyleSheet.create({
     paddingTop: 6,
     paddingBottom: 5,
     gap: 4,
+  },
+  rulerStopCompact: {
+    paddingTop: 4,
+    paddingBottom: 3,
+    gap: 2,
   },
   tick: {
     width: 1.5,

@@ -137,14 +137,14 @@ export function ExerciseInolStrip({
     return (
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel={`${t('inol.hubTitle')}. ${t('inol.waitForReps')}`}
+        hitSlop={{ top: 4, bottom: 4 }}
         onPress={() => router.push('/inol' as never)}
-        style={[styles.strip, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}
+        style={[styles.emptyStrip, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}
       >
-        <View style={styles.stripTop}>
-          <Text style={[styles.monoTitle, { color: palette.text }]}>{t('inol.hubTitle')}</Text>
-          <Icon name="chevron-forward" size={16} color={palette.textMuted} />
-        </View>
-        <Body>{t('inol.waitForReps')}</Body>
+        <Text style={[styles.monoTitle, { color: palette.text }]}>{t('inol.hubTitle')}</Text>
+        <Text numberOfLines={1} style={[styles.emptyHint, { color: palette.textMuted }]}>{t('inol.waitForReps')}</Text>
+        <Icon name="chevron-forward" size={15} color={palette.textMuted} />
       </Pressable>
     );
   }
@@ -426,13 +426,23 @@ const baseStyles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   strip: {
-    gap: 6,
+    gap: 4,
     paddingHorizontal: 10,
-    paddingVertical: 8,
+    paddingVertical: 6,
     borderRadius: radii.control,
     borderWidth: 1,
-    marginTop: 6,
   },
+  emptyStrip: {
+    minHeight: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radii.control,
+    borderWidth: 1,
+  },
+  emptyHint: { flex: 1, minWidth: 0, fontFamily: fonts.body, fontSize: 12 },
   stripTop: {
     flexDirection: 'row',
     flexWrap: 'wrap',

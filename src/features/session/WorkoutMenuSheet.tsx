@@ -45,11 +45,11 @@ export function WorkoutMenuSheet({ visible, onClose, subtitle, position, hasNote
       <View style={styles.group}>
         <Label>{t('simple.thisWorkout')}</Label>
         <MenuList>
-          {onOverview ? <MenuRow label={t('simple.allExercises')} value={position} chevron onPress={row(onOverview)} /> : null}
-          <MenuRow label={t('workoutDetails.editAction')} value={hasNote ? undefined : t('simple.noNote')} chevron onPress={row(onDetails)} />
-          <MenuRow label={t('workout.readinessTitle')} value={rated ? undefined : t('simple.notRated')} chevron onPress={row(onCheckIn)} />
-          {canNarrate ? <MenuRow label={t('narration.start')} chevron onPress={row(onNarrate)} /> : null}
-          <MenuRow label={t('saveToProgram.action')} chevron onPress={row(onSave)} />
+          {onOverview ? <MenuRow icon="list-outline" label={t('simple.allExercises')} value={position} chevron onPress={row(onOverview)} /> : null}
+          <MenuRow icon="create-outline" label={t('workoutDetails.editAction')} value={hasNote ? undefined : t('simple.noNote')} chevron onPress={row(onDetails)} />
+          <MenuRow icon="heart-outline" label={t('workout.readinessTitle')} value={rated ? undefined : t('simple.notRated')} chevron onPress={row(onCheckIn)} />
+          {canNarrate ? <MenuRow icon="volume-high-outline" label={t('narration.start')} chevron onPress={row(onNarrate)} /> : null}
+          <MenuRow icon="bookmark-outline" label={t('saveToProgram.action')} chevron onPress={row(onSave)} />
         </MenuList>
       </View>
       <View style={styles.group}>
