@@ -2,6 +2,10 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.88.8 - 2026-12-18
+
+- **2-band unbreakable Rest Timer & FreeRestBar UI**: Redesigned `TimerBar` into a clean 2-band instrument (Band 1: `HeroLivePulse` + single-line `Rest · then …` context header; Band 2: `26sp` tabular countdown paired with non-wrapping `−15 s`, `+15 s`, and `Skip` pills) with a flush bottom `RestProgressStrip`, preventing long exercise names from pushing or clipping timer controls; aligned `FreeRestBar` to the same 2-band geometry.
+
 ## 0.88.7 - 2026-12-18
 
 - **Stage & Rail ongoing workout redesign**: Single-row `WorkoutHeader` progress ribbon + slide-up Exercise Drawer (`Sheet`), borderless `ExerciseCard` with inline `INOL · Add note · VBT · Telemetry` utility strip (`ExerciseInolStrip` pill mode), transparent hairline set rows, crisp white `LiveSetEditor` focus box with 1-row chips, and flush morphing bottom bar (`[ ‹ ] [ primary CTA ] [ › ]`, collapsible when timers/ratings are active).
