@@ -6,16 +6,23 @@ const KEEP_MARKER = "# TrackItBetter R8 keep rules";
 const KEEP_RULES = `
 ${KEEP_MARKER}
 -keep class com.google.mediapipe.** { *; }
+-keep class com.google.protobuf.** { *; }
+-keep class * extends com.google.protobuf.GeneratedMessageLite { *; }
 -keep class androidx.camera.** { *; }
+-keep class androidx.media3.** { *; }
 -keep class expo.modules.** { *; }
 -keep class com.trackitbetter.** { *; }
 -keep class com.shopify.reactnative.skia.** { *; }
 -keep class com.margelo.nitro.** { *; }
 -keep class org.sqlite.** { *; }
 -keep class com.swmansion.** { *; }
+-keep class kotlin.Metadata { *; }
+-keepattributes Signature,InnerClasses,EnclosingMethod,RuntimeVisibleAnnotations,AnnotationDefault
 -dontwarn com.google.mediapipe.**
 -dontwarn org.checkerframework.**
 -dontwarn javax.lang.model.**
+-dontwarn javax.tools.**
+-dontwarn com.google.auto.value.**
 `;
 
 function setGradleProperty(properties, key, value) {
