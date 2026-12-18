@@ -40,10 +40,13 @@ export function ExerciseInolStrip({
   readiness,
   historical = false,
   embedded = false,
+  pill = false,
 }: {
   historical?: boolean;
   /** Renders flush inside a parent exercise card with a top hairline divider instead of its own bordered box. */
   embedded?: boolean;
+  /** Renders as a compact inline pill inside the exercise utility strip (Stage & Rail). */
+  pill?: boolean;
   workoutId: string;
   exercise: SessionExercise;
   readiness?: ReadinessSnapshot | null;
@@ -134,6 +137,19 @@ export function ExerciseInolStrip({
   const modeLabel = t(mode === 'daily' ? 'inol.modeDailyShort' : 'inol.modeGlobalShort');
   const activeSummary = mode === 'daily' ? summaryDaily : summaryGlobal;
   if (completedSets.length === 0) {
+    if (pill) {
+      return (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${t('inol.hubTitle')}. ${t('inol.waitForReps')}`}
+          hitSlop={8}
+          onPress={() => router.push('/inol' as never)}
+          style={({ pressed }) => [styles.pillBtn, { backgroundColor: palette.surfaceMuted }, pressed && { opacity: 0.7 }]}
+        >
+          <Text style={[styles.pillText, { color: palette.textMuted }]}>INOL</Text>
+        </Pressable>
+      );
+    }
     return (
       <Pressable
         accessibilityRole="button"
@@ -196,8 +212,28 @@ export function ExerciseInolStrip({
   if (typeof readiness?.energy === 'number') readinessParts.push(`${t('inol.readinessEnergy')} ${readiness.energy}/5`);
   if (typeof readiness?.soreness === 'number') readinessParts.push(`${t('inol.readinessSoreness')} ${readiness.soreness}/5`);
 
+  const pillBg =
+    activeSummary.hristovBand === 'failure_cliff' || activeSummary.pmlBand === 'heavy' || activeSummary.pmlBand === 'above_heavy'
+      ? palette.recordSoft
+      : activeSummary.pmlBand === 'medium'
+        ? palette.successSoft
+        : palette.accentSoft;
+
   return (
     <>
+      {pill ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={[exercise.name, t('inol.stripA11y'), activeSummary.totalInol.toFixed(2), bestLabel].filter(Boolean).join(', ')}
+          hitSlop={8}
+          onPress={() => setSheetOpen(true)}
+          style={({ pressed }) => [styles.pillBtn, { backgroundColor: pillBg }, pressed && { opacity: 0.72 }]}
+        >
+          <Text style={[styles.pillText, { color: bandColor }]}>
+            {`INOL ${activeSummary.totalInol.toFixed(2)} ${t(`inol.pml.${activeSummary.pmlBand}`)}`}
+          </Text>
+        </Pressable>
+      ) : (
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={[exercise.name, t('inol.stripA11y'), activeSummary.totalInol.toFixed(2), bestLabel].filter(Boolean).join(', ')}
@@ -239,6 +275,7 @@ export function ExerciseInolStrip({
         </View>
         {bestLabel && <Text style={[styles.monoSub, { color: palette.text }]}>{bestLabel}</Text>}
       </Pressable>
+      )}
 
       <Sheet
         visible={sheetOpen}
@@ -443,6 +480,8 @@ const baseStyles = StyleSheet.create({
     borderWidth: 1,
   },
   emptyHint: { flex: 1, minWidth: 0, fontFamily: fonts.body, fontSize: 12 },
+  pillBtn: { paddingHorizontal: 7, paddingVertical: 3, borderRadius: radii.control, alignSelf: 'center' },
+  pillText: { fontFamily: fonts.monoBold, fontSize: 11, letterSpacing: 0.4, textTransform: 'uppercase' },
   stripTop: {
     flexDirection: 'row',
     flexWrap: 'wrap',

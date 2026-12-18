@@ -56,32 +56,35 @@ export default function ShareWorkoutScreen() {
   }, [workout, t]);
 
   const locale = i18n.language.startsWith('it') ? 'it-IT' : 'en-US';
-  if (loading) return <Screen><PageHeading title={t('shareCard.title')} subtitle={t('shareCard.loading')} /><SkeletonCard lines={4} /></Screen>;
-  if (!workout) return <Screen><PageHeading title={t('shareCard.title')} subtitle={t('shareCard.unavailable')} /><ActionButton label={t('history.back')} onPress={() => goBack('/(tabs)/log')} /></Screen>;
+  if (loading) return <Screen backdrop={null}><PageHeading title={t('shareCard.title')} subtitle={t('shareCard.loading')} /><SkeletonCard lines={4} /></Screen>;
+  if (!workout) return <Screen backdrop={null}><PageHeading title={t('shareCard.title')} subtitle={t('shareCard.unavailable')} /><ActionButton label={t('history.back')} onPress={() => goBack('/(tabs)/log')} /></Screen>;
 
   const duration = Math.max(0, Math.round((workout.endedAt.getTime() - workout.startedAt.getTime()) / 60_000));
   const completedSets = workout.exercises.flatMap((exercise) => exercise.sets).filter((set) => set.completedAt).length;
   const movements = workout.exercises.filter((exercise) => exercise.sets.some((set) => set.completedAt));
   return (
-    <Screen>
+    <Screen backdrop={null}>
       <PageHeading title={t('shareCard.title')} subtitle={t('shareCard.help')} />
-      <View ref={cardRef} collapsable={false} style={[styles.shareCanvas, { backgroundColor: palette.background }]}>
+      <View ref={cardRef} collapsable={false} style={[styles.shareCanvas, { backgroundColor: palette.surface, borderColor: palette.border }]}>
         <View style={[styles.brandMark, { backgroundColor: palette.accent }]}><Text {...CARD_TEXT} style={[styles.brandText, { color: palette.accentText }]}>TRACKITBETTER</Text></View>
         <Text {...CARD_TEXT} style={[styles.cardTitle, { color: palette.text }]}>{workout.name}</Text>
         <Text {...CARD_TEXT} style={[styles.cardDate, { color: palette.textMuted }]}>{workout.startedAt.toLocaleDateString(locale, { dateStyle: 'long' })}</Text>
-        <View style={styles.stats}>
+        <View style={[styles.stats, { borderColor: palette.text }]}>
           <Stat value={`${completedSets}`} label={t('shareCard.sets')} palette={palette} />
           <Stat value={`${movements.length}`} label={t('shareCard.movements')} palette={palette} />
           <Stat value={`${duration} ${t('history.minutes')}`} label={t('shareCard.duration')} palette={palette} />
         </View>
-        <View style={[styles.divider, { backgroundColor: palette.border }]} />
-        {movements.slice(0, 5).map((exercise) => {
-          const count = completedSetCount(exercise.sets);
-          return <View key={exercise.entryId} style={styles.movementRow}>
-            <Text {...CARD_TEXT} numberOfLines={1} style={[styles.movementName, { color: palette.text }]}>{exercise.name}</Text>
-            <Text {...CARD_TEXT} style={[styles.movementCount, { color: palette.accentStrong }]}>{count} {t('shareCard.sets')}</Text>
-          </View>;
-        })}
+        <View style={styles.movements}>
+          {movements.slice(0, 5).map((exercise, index) => {
+            const count = completedSetCount(exercise.sets);
+            return (
+              <View key={exercise.entryId} style={[styles.movementRow, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.border }]}>
+                <Text {...CARD_TEXT} numberOfLines={1} style={[styles.movementName, { color: palette.text }]}>{exercise.name}</Text>
+                <Text {...CARD_TEXT} style={[styles.movementCount, { color: palette.accentStrong }]}>{count} {t('shareCard.sets')}</Text>
+              </View>
+            );
+          })}
+        </View>
         {movements.length > 5 ? <Text {...CARD_TEXT} style={[styles.more, { color: palette.textMuted }]}>{t('shareCard.more', { count: movements.length - 5 })}</Text> : null}
         <Text {...CARD_TEXT} style={[styles.footer, { color: palette.textMuted }]}>{t('shareCard.footer')}</Text>
       </View>
@@ -101,19 +104,19 @@ function Stat({ value, label, palette }: { value: string; label: string; palette
 const CARD_TEXT = { maxFontSizeMultiplier: 1 };
 
 const baseStyles = StyleSheet.create({
-  shareCanvas: { width: '100%', padding: 24, borderRadius: radii.control, gap: 14 },
+  shareCanvas: { width: '100%', padding: 24, borderRadius: radii.control, borderWidth: 1, gap: 14 },
   brandMark: { alignSelf: 'flex-start', paddingHorizontal: 11, paddingVertical: 7, borderRadius: radii.control },
   brandText: { fontSize: 12, fontWeight: '900', letterSpacing: 1.2 },
   cardTitle: { fontSize: 28, lineHeight: 34, fontWeight: '900', marginTop: 4 },
   cardDate: { fontSize: 14 },
-  stats: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 7 },
+  stats: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4, paddingVertical: 10, borderTopWidth: 1, borderBottomWidth: 1 },
   stat: { gap: 3, flex: 1 },
-  statValue: { fontSize: 20, fontWeight: '900' },
+  statValue: { fontSize: 20, fontWeight: '900', fontVariant: ['tabular-nums'] },
   statLabel: { fontSize: 12 },
-  divider: { height: StyleSheet.hairlineWidth, marginVertical: 3 },
-  movementRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, alignItems: 'center' },
+  movements: { marginTop: 2 },
+  movementRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, alignItems: 'center', paddingVertical: 8 },
   movementName: { flex: 1, fontSize: 14, fontWeight: '700' },
-  movementCount: { fontSize: 12, fontWeight: '800' },
+  movementCount: { fontSize: 12, fontWeight: '800', fontVariant: ['tabular-nums'] },
   more: { fontSize: 12 },
   footer: { marginTop: 8, fontSize: 12 },
 });

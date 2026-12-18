@@ -196,7 +196,7 @@ function StaticRow(props: LedgerRowProps & { done: boolean }) {
       <Pressable accessibilityRole="button" accessibilityLabel={summary(t, props, done ? 'rowDone' : 'rowUpcoming', name)}
         accessibilityState={{ expanded: Boolean(props.active) }}
         onPress={() => { tapFeedback(); props.onOpen(); }} onLongPress={props.onMenu}
-        style={[styles.row, styles.liveRow, props.progression && styles.progressionRow, { borderBottomColor: palette.border, backgroundColor: current || props.progression ? palette.accentSoft : palette.surface }]}>
+        style={[styles.row, styles.liveRow, props.progression && styles.progressionRow, { borderBottomColor: palette.border, backgroundColor: current || props.progression ? palette.accentSoft : 'transparent' }]}>
         <View style={styles.liveRowNumber}>
           <Text style={[styles.figure, { color: current ? palette.accentStrong : color }]}>{props.warmup ? setText(props.label, props.side) : setText(props.label, props.side).padStart(2, '0')}</Text>
           {props.note ? <Icon name="document-text-outline" size={13} color={palette.accentStrong} /> : null}
@@ -320,8 +320,8 @@ function LiveSetEditor({ label, live, note, bands, side, valueField, valueDown, 
   const [loadOpen, setLoadOpen] = useState(false);
   const showLoad = withLoad || loadOpen;
   const chip = (key: string, icon: IconName, label: string, onPress: () => void, filled = false, dashed = false, colors?: string[]) => (
-    <Pressable key={key} accessibilityRole="button" accessibilityLabel={label} hitSlop={4} onPress={() => { tapFeedback(); onPress(); }}
-      style={({ pressed }) => [styles.editorChip, { borderColor: dashed ? palette.accentStrong : palette.text, borderStyle: dashed ? 'dashed' : 'solid', backgroundColor: filled ? palette.accentSoft : palette.surface, opacity: pressed ? 0.7 : 1 }]}>
+    <Pressable key={key} accessibilityRole="button" accessibilityLabel={label} hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }} onPress={() => { tapFeedback(); onPress(); }}
+      style={({ pressed }) => [styles.editorChip, { borderColor: dashed ? palette.accentStrong : palette.border, borderStyle: dashed ? 'dashed' : 'solid', backgroundColor: filled ? palette.accentSoft : palette.background, opacity: pressed ? 0.7 : 1 }]}>
       {colors && colors.length > 0 ? <Swatches colors={colors} /> : <Icon name={icon} size={15} color={dashed ? palette.accentStrong : palette.text} />}
       <Text style={[styles.editorChipText, { color: dashed ? palette.accentStrong : palette.text }]}>{label}</Text>
     </Pressable>
@@ -356,7 +356,7 @@ function LiveSetEditor({ label, live, note, bands, side, valueField, valueDown, 
     </View>;
   };
   return <Pressable accessible={false} accessibilityRole="none" onPress={onFold ? () => { tapFeedback(); onFold(); } : undefined} onLongPress={onMenu} delayLongPress={450}
-    style={[styles.editor, { backgroundColor: palette.accentSoft, borderColor: palette.accentStrong }]}>
+    style={[styles.editor, { backgroundColor: palette.surface, borderColor: palette.accentStrong }]}>
     {live.badge || side || onFold ? (
       <View style={styles.editorTop}>
         {live.badge ? <Text style={[styles.editorBadge, { color: palette.accentStrong }]}>{live.badge}</Text> : <View />}
@@ -409,14 +409,14 @@ function LiveField({ stacked, big = false, label, unit, down, up, children }: { 
   const { palette } = useTheme();
   const styles = useScaledStyles(baseStyles);
   return <View style={[styles.liveField, stacked ? styles.liveFieldStacked : styles.liveFieldInline]}>
-    <Text style={styles.fieldLabel}>{label}</Text>
-    <View style={[styles.liveStepper, big && styles.liveStepperBig, { backgroundColor: palette.surface, borderColor: palette.text }]}>
-      {down ? <View style={[styles.stepKey, { backgroundColor: palette.surfaceMuted }]}>{down}</View> : null}
+    {stacked || !unit ? <Text style={styles.fieldLabel}>{label}</Text> : null}
+    <View style={[styles.liveStepper, big && styles.liveStepperBig, { backgroundColor: palette.background, borderColor: palette.text }]}>
+      {down ? <View style={[styles.stepKey, { backgroundColor: palette.surface, borderColor: palette.border, borderWidth: 1 }]}>{down}</View> : null}
       <View style={styles.liveValue}>
         {children}
-        {unit ? <Text style={[styles.unit, { color: palette.text }]}>{unit}</Text> : null}
+        {unit ? <Text style={[styles.unit, { color: palette.textMuted }]}>{unit}</Text> : null}
       </View>
-      {up ? <View style={[styles.stepKey, { backgroundColor: palette.surfaceMuted }]}>{up}</View> : null}
+      {up ? <View style={[styles.stepKey, { backgroundColor: palette.surface, borderColor: palette.border, borderWidth: 1 }]}>{up}</View> : null}
     </View>
   </View>;
 }
@@ -541,12 +541,12 @@ function ClassicLedgerActiveRow(props: LedgerActiveRowProps) {
 
 const baseStyles = StyleSheet.create({
   liveHeader: { paddingHorizontal: spacing.md, paddingVertical: spacing.xs },
-  liveRow: { minHeight: 42, paddingHorizontal: spacing.md, paddingVertical: 6 },
+  liveRow: { minHeight: 42, paddingHorizontal: 4, paddingVertical: 6 },
   progressionRow: { flexWrap: 'wrap' },
   progressionLine: { flexBasis: '100%' },
   progression: { fontSize: 13, fontFamily: fonts.semibold },
   liveRowNumber: { minWidth: MIN_TOUCH_TARGET, width: 52, flexDirection: 'row', flexWrap: 'wrap', gap: 3, alignItems: 'center' },
-  editor: { borderWidth: 1, borderRadius: radii.control, margin: spacing.xs, padding: 10, gap: spacing.sm },
+  editor: { borderWidth: 1, borderRadius: radii.control, marginVertical: spacing.xs, marginHorizontal: 0, padding: 12, gap: 8 },
   editorTop: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   editorTopRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   editorFoldBtn: { minWidth: 28, minHeight: 28, alignItems: 'center', justifyContent: 'center' },
@@ -555,9 +555,9 @@ const baseStyles = StyleSheet.create({
   sideTag: { minWidth: 28, minHeight: 24, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
   sideTagText: { fontFamily: fonts.monoBold, fontSize: 12 },
   editorChips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
-  editorChip: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8, paddingVertical: 4, borderWidth: 1, borderRadius: radii.control, maxWidth: '100%' },
-  editorChipText: { fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 0.4, textTransform: 'uppercase', flexShrink: 1 },
-  liveStepperBig: { minHeight: 60 },
+  editorChip: { minHeight: 30, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 3, borderWidth: 1, borderRadius: radii.control, maxWidth: '100%' },
+  editorChipText: { fontFamily: fonts.monoSemibold, fontSize: 11, letterSpacing: 0.4, textTransform: 'uppercase', flexShrink: 1 },
+  liveStepperBig: { minHeight: 52 },
   liveMeasurements: { borderTopWidth: 1, borderBottomWidth: 1, paddingHorizontal: 13, paddingVertical: 12, gap: 10 },
   liveFields: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   // Always nowrap + stretch when stacked: flexWrap: 'wrap' with column wraps children into a clipped second column on Android Yoga.

@@ -259,7 +259,7 @@ export default function PastWorkoutScreen() {
 
   if (loading)
     return (
-      <Screen>
+      <Screen backdrop={null}>
         <PageHeading title={t("history.title")} subtitle={t("history.loading")} />
         <SkeletonCard lines={3} />
         <SkeletonList rows={3} />
@@ -267,7 +267,7 @@ export default function PastWorkoutScreen() {
     );
   if (loadError)
     return (
-      <Screen>
+      <Screen backdrop={null}>
         <PageHeading title={t("history.title")} subtitle={t("history.loadError")} />
         <ActionButton
           label={t("history.retry")}
@@ -281,7 +281,7 @@ export default function PastWorkoutScreen() {
     );
   if (!workout)
     return (
-      <Screen>
+      <Screen backdrop={null}>
         <PageHeading title={t("history.unavailable")} subtitle={t("history.unavailableBody")} />
         <ActionButton label={t("history.back")} onPress={() => goBack("/(tabs)/log")} />
       </Screen>
@@ -305,6 +305,7 @@ export default function PastWorkoutScreen() {
 
   return (
     <Screen
+      backdrop={null}
       footer={
         <>
           <FooterAction icon={largeText ? undefined : "add"} label={t("workout.addExercise")} onPress={() => setPickerOpen(true)} />
@@ -324,8 +325,11 @@ export default function PastWorkoutScreen() {
       }
     >
       <View style={styles.header}>
-        <View style={styles.topBar}>
+        <View style={[styles.topBar, { borderBottomColor: palette.border }]}>
           <IconButton icon="arrow-back" tone="plain" label={t("common.back")} onPress={() => goBack("/(tabs)/log")} />
+          <Text numberOfLines={1} style={[styles.ribbonTitle, { color: palette.textMuted }]}>
+            {t("history.title")}
+          </Text>
           <IconButton
             icon="ellipsis-vertical"
             tone="plain"
@@ -372,6 +376,7 @@ export default function PastWorkoutScreen() {
       {workout.exercises.length > 1 ? (
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel={allCollapsed ? t("common.expandAll") : t("common.collapseAll")}
           hitSlop={8}
           onPress={() => {
             tapFeedback();
@@ -451,7 +456,7 @@ export default function PastWorkoutScreen() {
             }}
             onOptions={() => setExerciseFor(exercise)}
           />
-          <ExerciseInolStrip workoutId={workout.id} exercise={exercise} readiness={workout} />
+          <ExerciseInolStrip embedded workoutId={workout.id} exercise={exercise} readiness={workout} />
           </View>
         )}
       />
@@ -809,7 +814,24 @@ function DetailsSheet({
 
 const baseStyles = StyleSheet.create({
   header: { gap: spacing.xs },
-  topBar: { flexDirection: "row", justifyContent: "space-between" },
+  topBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.xs,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingBottom: spacing.xs,
+    marginLeft: -8,
+    marginRight: -8,
+  },
+  ribbonTitle: {
+    flex: 1,
+    textAlign: "center",
+    fontFamily: fonts.monoSemibold,
+    fontSize: 12,
+    letterSpacing: 0.7,
+    textTransform: "uppercase",
+  },
   mobility: {
     flexDirection: "row",
     alignItems: "center",

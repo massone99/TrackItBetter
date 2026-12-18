@@ -1,5 +1,4 @@
 import { ExerciseSwipeArea } from '../../src/features/session/ExerciseSwipeArea';
-import { ExerciseSwitcherBar } from '../../src/features/session/ExerciseSwitcherBar';
 import { displayWorkoutName } from '../../src/features/session/workoutName';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as Speech from 'expo-speech';
@@ -168,6 +167,7 @@ export default function WorkoutScreen() {
   useEffect(() => { workoutRef.current = workout; }, [workout]);
   const [foldedGroups, setFoldedGroups] = useState<ReadonlySet<string>>(() => new Set());
   const [openExerciseId, setOpenExerciseId] = useState<string | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [groupSheet, setGroupSheet] = useState<GroupSheet | null>(null);
   const [noteTarget, setNoteTarget] = useState<NoteTarget | null>(null);
   const sections = useMemo(() => workout ? workoutSections(workout.exercises, workout.groupLayout) : [], [workout]);
@@ -627,6 +627,7 @@ export default function WorkoutScreen() {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   }, []);
   const openExerciseById = useCallback((entryId: string) => {
+    setDrawerOpen(false);
     setOpenExerciseId(entryId);
     selectEntry(entryId);
     scrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -1022,19 +1023,23 @@ export default function WorkoutScreen() {
       missingWorkingSets(exercise, prev) > 0;
     return (
       <View key={`${exercise.entryId}-${scaleKey}`} style={styles.focusExerciseStack}>
-      <ExerciseInolStrip
-        workoutId={workout.id}
-        exercise={exercise}
-        readiness={{
-          sleep: workout.sleep,
-          energy: workout.energy,
-          soreness: workout.soreness,
-        }}
-      />
       <ExerciseCard
         focus
         liveLayout={focusMode ? 'standalone' : 'inline'}
         footerAction={!dockMinimized}
+        onOpenTelemetry={telemetryOn && telemetry ? () => { tapFeedback(); setTelemetrySheet(true); } : undefined}
+        inolPill={
+          <ExerciseInolStrip
+            pill
+            workoutId={workout.id}
+            exercise={exercise}
+            readiness={{
+              sleep: workout.sleep,
+              energy: workout.energy,
+              soreness: workout.soreness,
+            }}
+          />
+        }
         wrapSetEditor={(editor) => (
           <ExerciseSwipeArea previousId={previousExercise?.entryId} nextId={followingExercise?.entryId} onNavigate={swipeToExercise}>
             {editor}
@@ -1132,6 +1137,52 @@ export default function WorkoutScreen() {
         ? <FreeRestElapsed since={freeRest.since} />
         : null;
 
+  const overviewContent = (
+    <WorkoutOverview editing={editingOverview} onEditing={setEditingOverview}
+      leadingAction={<ActionButton compact secondary icon="stats-chart-outline" label={t('inol.hubTitle')} onPress={() => { setDrawerOpen(false); router.push('/inol' as never); }} />}
+      addRow={workout.exercises.length > 0 ? (
+        <Pressable accessibilityRole="button" onPress={() => { tapFeedback(); setDrawerOpen(false); setPickerOpen(true); }}
+          style={({ pressed }) => [styles.addRow, { borderColor: palette.accentStrong, backgroundColor: pressed ? palette.accentSoft : palette.surface }]}>
+          <Icon name="add" size={18} color={palette.accentStrong} />
+          <Text style={[styles.addRowText, { color: palette.accentStrong }]}>{t('workout.addExercise')}</Text>
+        </Pressable>
+      ) : null}
+      canMove={canMove} onMove={async (exercise, target) => {
+        await changeWorkoutGroups(workout.id, { type: 'dropExercise', id: exercise.entryId, targetId: target.entryId });
+        await refresh(workout.id);
+      }} groups={groups} folded={foldedGroups} nextId={next?.entryId ?? null}
+      onFold={(key) => setFoldedGroups((current) => {
+        const updated = new Set(current);
+        if (updated.has(key)) updated.delete(key); else updated.add(key);
+        return updated;
+      })}
+      onFoldAll={(keys) => { setFoldedGroups(new Set(keys)); if (keys.length) showOverview(); }}
+      onGroupSheet={setGroupSheet}
+      renderExercise={(exercise, marker, wrapDrag) => (
+        <View style={styles.overviewExerciseRow}>
+          {(wrapDrag ?? ((content) => content))(<View collapsable={false} style={styles.flex}>
+            <WorkoutExerciseRow
+              exercise={exercise}
+              marker={marker}
+              next={exercise.entryId === next?.entryId}
+              onPress={() => openExercise(exercise)}
+              onLongPress={editingOverview || wrapDrag ? undefined : () => setOptionsFor(exercise)}
+              onOptions={editingOverview ? undefined : () => setOptionsFor(exercise)}
+              footer={
+                !editingOverview && exercise.sets.some((set) => set.completedAt && set.reps) ? (
+                  <ExerciseInolStrip embedded workoutId={workout.id} exercise={exercise} readiness={workout} />
+                ) : undefined
+              }
+            />
+          </View>)}
+          {editingOverview ? <IconButton icon="close" tone="plain" size={44} color={palette.textMuted}
+            label={t('liveWorkout.removeNamedExercise', { name: exercise.name })}
+            onPress={() => void removeExerciseOrConfirm(exercise)} /> : null}
+        </View>
+      )}
+    />
+  );
+
   return (
     <View style={[styles.root, { backgroundColor: background }]}>
       <Screen
@@ -1143,6 +1194,7 @@ export default function WorkoutScreen() {
         footerAccessory={<View key={`dock-${scaleKey}`} onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}>
           <WorkoutDockFrame
             minimized={dockMinimized}
+            collapsible={Boolean(dockActiveTimer || freeRest || timedView || emomView)}
             onToggle={() => setDockMinimized((current) => !current)}
             activeTimer={dockActiveTimer}
             summaryLabel={dockSummaryLabel}
@@ -1185,26 +1237,66 @@ export default function WorkoutScreen() {
               <FreeRestBar since={freeRest.since} restSec={freeRest.restSec} onStartRest={() => startRestTimer(freeRest.restSec, freeRest.setId)} onClose={() => setFreeRest(null)} />
             ) : null}
             {focused ? (hold.active ? null : (
-              <View style={styles.logAction}>
-                {focusedOpenSet ? (
-                  <ActionButton
-                    compact
-                    icon={focusedTimedSet ? 'play' : 'checkmark'}
-                    label={focusedTimedSet ? t('simple.startHold', { set: focusedOpenLabel }) : t('simple.logSet', { set: focusedOpenLabel })}
-                    accessibilityHint={canForceFocusedHold ? t('logger.holdLongPressHint') : undefined}
-                    longPressLabel={canForceFocusedHold ? t('logger.markDoneNoTimer') : undefined}
-                    onLongPress={canForceFocusedHold ? () => void completeHoldManually(focusedOpenSet.id) : undefined}
-                    onPress={() => {
-                      tapFeedback('success');
-                      if (focusedTimedSet) startHoldFor(focusedOpenSet);
-                      else void completeHoldManually(focusedOpenSet.id);
-                    }}
-                  />
-                ) : nextOther ? (
-                  <ActionButton compact icon="arrow-forward" label={t('simple.nextExercise', { name: nextOther.name })} onPress={() => openExercise(nextOther)} />
-                ) : (
-                  <ActionButton compact icon="flag" label={t('workout.finish')} onPress={() => setFinishOpen(true)} />
-                )}
+              <View style={[styles.logAction, workout.exercises.length > 1 && styles.morphRow]}>
+                {workout.exercises.length > 1 ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={previousExercise ? `${t('liveWorkout.previousMovement')}: ${previousExercise.name}` : t('liveWorkout.previousMovement')}
+                    disabled={!previousExercise}
+                    hitSlop={4}
+                    onPress={() => { if (previousExercise) { tapFeedback(); openExercise(previousExercise); } }}
+                    style={({ pressed }) => [
+                      styles.morphNavBtn,
+                      {
+                        borderColor: previousExercise ? palette.border : palette.surfaceMuted,
+                        backgroundColor: palette.surface,
+                        opacity: !previousExercise ? 0.35 : pressed ? 0.72 : 1,
+                      },
+                    ]}
+                  >
+                    <Icon name="chevron-back" size={20} color={palette.text} />
+                  </Pressable>
+                ) : null}
+                <View style={styles.flex}>
+                  {focusedOpenSet ? (
+                    <ActionButton
+                      compact
+                      icon={focusedTimedSet ? 'play' : 'checkmark'}
+                      label={focusedTimedSet ? t('simple.startHold', { set: focusedOpenLabel }) : t('simple.logSet', { set: focusedOpenLabel })}
+                      accessibilityHint={canForceFocusedHold ? t('logger.holdLongPressHint') : undefined}
+                      longPressLabel={canForceFocusedHold ? t('logger.markDoneNoTimer') : undefined}
+                      onLongPress={canForceFocusedHold ? () => void completeHoldManually(focusedOpenSet.id) : undefined}
+                      onPress={() => {
+                        tapFeedback('success');
+                        if (focusedTimedSet) startHoldFor(focusedOpenSet);
+                        else void completeHoldManually(focusedOpenSet.id);
+                      }}
+                    />
+                  ) : nextOther ? (
+                    <ActionButton compact icon="arrow-forward" label={t('simple.nextExercise', { name: nextOther.name })} onPress={() => openExercise(nextOther)} />
+                  ) : (
+                    <ActionButton compact icon="flag" label={t('workout.finish')} onPress={() => setFinishOpen(true)} />
+                  )}
+                </View>
+                {workout.exercises.length > 1 ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={followingExercise ? `${t('liveWorkout.nextMovement')}: ${followingExercise.name}` : t('liveWorkout.nextMovement')}
+                    disabled={!followingExercise}
+                    hitSlop={4}
+                    onPress={() => { if (followingExercise) { tapFeedback(); openExercise(followingExercise); } }}
+                    style={({ pressed }) => [
+                      styles.morphNavBtn,
+                      {
+                        borderColor: followingExercise ? palette.border : palette.surfaceMuted,
+                        backgroundColor: palette.surface,
+                        opacity: !followingExercise ? 0.35 : pressed ? 0.72 : 1,
+                      },
+                    ]}
+                  >
+                    <Icon name="chevron-forward" size={20} color={palette.text} />
+                  </Pressable>
+                ) : null}
               </View>
             )) : actions}
           </WorkoutDockFrame>
@@ -1217,6 +1309,7 @@ export default function WorkoutScreen() {
           done={completedCount}
           total={totalSets}
           onBack={focused ? showOverview : undefined}
+          onOpenExercises={focused ? () => setDrawerOpen(true) : undefined}
           onTitleLongPress={() => setDetailsOpen(true)}
           titleLongPressLabel={t('workoutDetails.editHint')}
           onMenu={() => setMenuOpen(true)}
@@ -1242,14 +1335,6 @@ export default function WorkoutScreen() {
 
 
         {focused ? <>
-          <ExerciseSwitcherBar exercises={workout.exercises} currentId={focused.entryId} onSelect={openExercise} />
-          {telemetryOn && telemetry ? (
-            <Pressable accessibilityRole="button" hitSlop={{ top: 4, bottom: 4 }} onPress={() => { tapFeedback(); setTelemetrySheet(true); }} style={[styles.telemetryRow, { borderColor: palette.border }]}>
-              <Icon name="speedometer-outline" size={18} color={palette.textMuted} />
-              <Text style={[styles.flex, styles.railLabel]}>{t('telemetry.title')}</Text>
-              <Icon name="chevron-forward" size={16} color={palette.textMuted} />
-            </Pressable>
-          ) : null}
           {renderExercise(focused)}
           {nextOther ? <View style={styles.dockStack}>
             <Label>{t('liveWorkout.nextMovement')}</Label>
@@ -1257,49 +1342,7 @@ export default function WorkoutScreen() {
           </View> : null}
         </> : <>
           {totalSets > 0 && completedCount === totalSets ? <Body>{t('liveWorkout.readyToFinish')}</Body> : null}
-          <WorkoutOverview editing={editingOverview} onEditing={setEditingOverview}
-            leadingAction={<ActionButton compact secondary icon="stats-chart-outline" label={t('inol.hubTitle')} onPress={() => router.push('/inol' as never)} />}
-            addRow={workout.exercises.length > 0 ? (
-              <Pressable accessibilityRole="button" onPress={() => { tapFeedback(); setPickerOpen(true); }}
-                style={({ pressed }) => [styles.addRow, { borderColor: palette.accentStrong, backgroundColor: pressed ? palette.accentSoft : palette.surface }]}>
-                <Icon name="add" size={18} color={palette.accentStrong} />
-                <Text style={[styles.addRowText, { color: palette.accentStrong }]}>{t('workout.addExercise')}</Text>
-              </Pressable>
-            ) : null}
-            canMove={canMove} onMove={async (exercise, target) => {
-            await changeWorkoutGroups(workout.id, { type: 'dropExercise', id: exercise.entryId, targetId: target.entryId });
-            await refresh(workout.id);
-          }} groups={groups} folded={foldedGroups} nextId={next?.entryId ?? null}
-            onFold={(key) => setFoldedGroups((current) => {
-              const updated = new Set(current);
-              if (updated.has(key)) updated.delete(key); else updated.add(key);
-              return updated;
-            })}
-            onFoldAll={(keys) => { setFoldedGroups(new Set(keys)); if (keys.length) showOverview(); }}
-            onGroupSheet={setGroupSheet}
-            renderExercise={(exercise, marker, wrapDrag) => (
-              <View style={styles.overviewExerciseRow}>
-                {(wrapDrag ?? ((content) => content))(<View collapsable={false} style={styles.flex}>
-                  <WorkoutExerciseRow
-                    exercise={exercise}
-                    marker={marker}
-                    next={exercise.entryId === next?.entryId}
-                    onPress={() => openExercise(exercise)}
-                    onLongPress={editingOverview || wrapDrag ? undefined : () => setOptionsFor(exercise)}
-                    onOptions={editingOverview ? undefined : () => setOptionsFor(exercise)}
-                    footer={
-                      !editingOverview && exercise.sets.some((set) => set.completedAt && set.reps) ? (
-                        <ExerciseInolStrip embedded workoutId={workout.id} exercise={exercise} readiness={workout} />
-                      ) : undefined
-                    }
-                  />
-                </View>)}
-                {editingOverview ? <IconButton icon="close" tone="plain" size={44} color={palette.textMuted}
-                  label={t('liveWorkout.removeNamedExercise', { name: exercise.name })}
-                  onPress={() => void removeExerciseOrConfirm(exercise)} /> : null}
-              </View>
-            )}
-          />
+          {overviewContent}
           {workout.exercises.length === 0 ? <EmptyState icon="barbell-outline" title={t('workout.addFirst')} body={t('workout.savedDescription')} /> : null}
         </>}
         </Fragment>
@@ -1371,6 +1414,13 @@ export default function WorkoutScreen() {
           }
         }}
       />
+      <Sheet visible={drawerOpen} onClose={() => setDrawerOpen(false)} title={workoutName}>
+        {overviewContent}
+        <View style={[styles.footerRow, largeText && styles.footerStacked]}>
+          {resumeExercise ? <OverviewButton label={t(completedCount === 0 ? 'liveWorkout.startExercise' : 'liveWorkout.resumeExercise', { name: resumeExercise.name })} icon="play" accent grow onPress={() => openExercise(resumeExercise)} /> : addExerciseAction}
+          <OverviewButton label={t('liveWorkout.finish')} grow={largeText} onPress={() => { setDrawerOpen(false); setFinishOpen(true); }} />
+        </View>
+      </Sheet>
       <Sheet visible={telemetrySheet} onClose={() => setTelemetrySheet(false)} title={t('telemetry.title')}>
         {telemetry ? <TelemetryPanel view={telemetry} bordered={false} /> : <Body>{t('telemetry.empty')}</Body>}
       </Sheet>
@@ -2038,8 +2088,9 @@ function ReadinessRow({ label, value, onChange }: { label: string; value: number
 
 
 const baseStyles = StyleSheet.create({
-  telemetryRow: { minHeight: 38, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, borderWidth: 1, borderRadius: radii.control },
   logAction: { paddingTop: 0 },
+  morphRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  morphNavBtn: { width: 44, height: 44, borderWidth: 1, borderRadius: radii.control, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   addRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, borderWidth: 1, borderStyle: 'dashed', borderRadius: radii.control },
   addRowText: { fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 0.7, textTransform: 'uppercase' },
   // The blocks of the lower dock (panel, main action, rails, timer) never touch: one step of the spacing scale between them.

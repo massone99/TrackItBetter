@@ -15,7 +15,7 @@ import { WorkoutStopwatch } from './WorkoutStopwatch';
  * Top of the workout: back, program and workout name, the clock and the one workout menu; under it one segment per
  * exercise. On an exercise the segments and the line under them are one button that opens all exercises.
  */
-export function WorkoutHeader({ title, startedAt, done, total, exercises, currentId, position, onBack, onTitleLongPress, titleLongPressLabel, onMenu }: {
+export function WorkoutHeader({ title, startedAt, done, total, exercises, currentId, position, onBack, onOpenExercises, onTitleLongPress, titleLongPressLabel, onMenu }: {
   title: string;
   startedAt: Date;
   done: number;
@@ -25,6 +25,7 @@ export function WorkoutHeader({ title, startedAt, done, total, exercises, curren
   /** 1-based place of the exercise in hand; set only on an exercise, where the progress opens the overview. */
   position?: number;
   onBack?: () => void;
+  onOpenExercises?: () => void;
   onTitleLongPress: () => void;
   titleLongPressLabel: string;
   onMenu: () => void;
@@ -54,17 +55,28 @@ export function WorkoutHeader({ title, startedAt, done, total, exercises, curren
       <Text numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.65} style={[styles.title, { color: palette.text }]}>{name}</Text>
     </Pressable>
   );
-  const progress = (
+  const openOutline = onOpenExercises ?? onBack;
+  const compactTrigger = `${position}/${exercises.length} · ${t('simple.allExercisesLink')}`;
+  const progress = !largeText && position && openOutline ? (
+    <View style={styles.progressInlineRow}>
+      {exercises.length > 0 ? (
+        <View style={styles.segmentsFlex}>
+          <ExerciseSegments exercises={exercises} currentId={currentId} done={done} total={total} />
+        </View>
+      ) : null}
+      <Text style={[styles.mono, styles.allLink, { color: palette.accentStrong }]}>{compactTrigger}</Text>
+    </View>
+  ) : (
     <>
       {exercises.length > 0 ? <ExerciseSegments exercises={exercises} currentId={currentId} done={done} total={total} /> : null}
       <View style={[styles.progressText, largeText && styles.progressTextStacked]}>
         <Text style={[styles.mono, styles.progressLine, { color: palette.textMuted }]}>{progressLine}</Text>
-        {position && onBack ? <Text style={[styles.mono, styles.allLink, { color: palette.accentStrong }]}>{t('simple.allExercisesLink')}</Text> : null}
+        {position && openOutline ? <Text style={[styles.mono, styles.allLink, { color: palette.accentStrong }]}>{t('simple.allExercisesLink')}</Text> : null}
       </View>
     </>
   );
   return (
-    <View style={styles.wrap}>
+    <View style={[styles.wrap, { borderBottomColor: palette.border }]}>
       {largeText ? (
         /* Large text / max UI zoom: toolbar row (back, stopwatch, menu) stays crisp and full-width title sits right below so words never split mid-syllable. */
         <>
@@ -93,12 +105,12 @@ export function WorkoutHeader({ title, startedAt, done, total, exercises, curren
           </View>
         </View>
       )}
-      {position && onBack ? (
+      {position && openOutline ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${progressLine}. ${t('simple.allExercises')}`}
-          hitSlop={{ top: 6, bottom: 6 }}
-          onPress={() => { tapFeedback(); onBack(); }}
+          hitSlop={{ top: 8, bottom: 8 }}
+          onPress={() => { tapFeedback(); openOutline(); }}
           style={({ pressed }) => [styles.progress, pressed && { opacity: 0.72 }]}
         >
           {progress}
@@ -109,7 +121,7 @@ export function WorkoutHeader({ title, startedAt, done, total, exercises, curren
 }
 
 const baseStyles = StyleSheet.create({
-  wrap: { gap: 2 },
+  wrap: { gap: 2, borderBottomWidth: StyleSheet.hairlineWidth, paddingBottom: 6 },
   topRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   toolbarRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   leading: { flexDirection: 'row', flexGrow: 1, flexShrink: 1, flexBasis: 176, minWidth: 0, alignItems: 'center', gap: spacing.sm },
@@ -118,7 +130,9 @@ const baseStyles = StyleSheet.create({
   middleFull: { flex: 0, width: '100%', minHeight: 36, paddingHorizontal: spacing.xs },
   menuFrame: { borderWidth: 1, borderRadius: radii.control },
   title: { fontFamily: fonts.display, fontSize: 21, lineHeight: 24, textTransform: 'uppercase' },
-  progress: { gap: 4, paddingVertical: 2, minHeight: 32, justifyContent: 'center' },
+  progress: { gap: 4, paddingVertical: 2, minHeight: 28, justifyContent: 'center' },
+  progressInlineRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  segmentsFlex: { flex: 1, minWidth: 0 },
   progressText: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: spacing.sm, rowGap: spacing.xs },
   progressTextStacked: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'flex-start' },
   progressLine: { flexGrow: 1, flexShrink: 1, flexBasis: 160 },

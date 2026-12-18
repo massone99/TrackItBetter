@@ -516,7 +516,7 @@ export function NarrationPlayer({
     }).start();
   }, [index, secondsLeft, paused, announcingMs, countdownSec, calm, segment, repsMode, timerPulse]);
 
-  if (!segment) return <Screen><PageHeading title={t('mobility.title')} subtitle={t('narration.nothingToDo')} /></Screen>;
+  if (!segment) return <Screen backdrop={null}><PageHeading title={t('mobility.title')} subtitle={t('narration.nothingToDo')} /></Screen>;
 
   const workSegments = segments.map((item, position) => ({ item, position })).filter(({ item }) => item.kind === 'work');
   const drill = drills[segment.stepIndex];
@@ -551,31 +551,35 @@ export function NarrationPlayer({
 
   return (
     <View style={[styles.root, { backgroundColor: background, paddingTop: Math.max(insets.top, 14) + 6, paddingBottom: insets.bottom + 18 }]}>
-      <View style={styles.topBar}>
-        <IconButton icon="close" label={t('mobility.endTitle')} tone="plain" color={ink} onPress={openEnding} />
+      <View style={[styles.ribbon, { borderBottomColor: isWork ? palette.heroOverlay : palette.border }]}>
+        <View style={styles.topBar}>
+          <IconButton icon="close" label={t('mobility.endTitle')} tone="plain" color={ink} onPress={openEnding} />
+          {largeText && showSettings ? (
+            <View style={styles.topSpacer} />
+          ) : (
+            <Text style={[styles.routineName, { color: soft }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{title}</Text>
+          )}
+          {showSettings ? <IconButton icon="options-outline" label={t('narration.settingsTitle')} tone="plain" color={ink} onPress={openSettings} /> : null}
+          <IconButton icon={voice ? 'volume-high' : 'volume-mute-outline'} label={t('mobility.voice')} tone="plain" color={ink} onPress={toggleVoice} />
+        </View>
         {largeText && showSettings ? (
-          <View style={styles.topSpacer} />
-        ) : (
-          <Text style={[styles.routineName, { color: soft }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{title}</Text>
-        )}
-        {showSettings ? <IconButton icon="options-outline" label={t('narration.settingsTitle')} tone="plain" color={ink} onPress={openSettings} /> : null}
-        <IconButton icon={voice ? 'volume-high' : 'volume-mute-outline'} label={t('mobility.voice')} tone="plain" color={ink} onPress={toggleVoice} />
-      </View>
-      {largeText && showSettings ? (
-        <Text style={[styles.routineNameFull, { color: soft }]} numberOfLines={1}>{title}</Text>
-      ) : null}
+          <Text style={[styles.routineNameFull, { color: soft }]} numberOfLines={1}>{title}</Text>
+        ) : null}
 
-      <WorkoutStopwatch startedAt={initialStart} size={20} color={soft} iconColor={soft} />
+        <View style={styles.railRow}>
+          <WorkoutStopwatch startedAt={initialStart} size={16} bare color={soft} iconColor={soft} />
+        </View>
 
-      <View style={styles.segmentsBar}>
-        {workSegments.map(({ position }) => (
-          <View key={position} style={[styles.segmentTrack, { backgroundColor: isWork ? palette.heroOverlay : palette.surfaceMuted }]}>
-            <View style={[styles.segmentFill, {
-              backgroundColor: isWork ? palette.heroText : palette.accent,
-              width: position < index ? '100%' : position === index ? `${Math.round(progress * 100)}%` : '0%',
-            }]} />
-          </View>
-        ))}
+        <View style={styles.segmentsBar}>
+          {workSegments.map(({ position }) => (
+            <View key={position} style={[styles.segmentTrack, { backgroundColor: isWork ? palette.heroOverlay : palette.surfaceMuted }]}>
+              <View style={[styles.segmentFill, {
+                backgroundColor: isWork ? palette.heroText : palette.accent,
+                width: position < index ? '100%' : position === index ? `${Math.round(progress * 100)}%` : '0%',
+              }]} />
+            </View>
+          ))}
+        </View>
       </View>
 
       <ScrollView style={styles.centerScroll} contentContainerStyle={styles.center} showsVerticalScrollIndicator={false}>
@@ -602,7 +606,7 @@ export function NarrationPlayer({
         ) : null}
         {drill?.cue && (isWork || segment.kind === 'prep') ? <Text style={[styles.cue, { color: soft }]}>{drill.cue}</Text> : null}
         {drill?.demoUrl ? (
-          <Pressable accessibilityRole="link" onPress={() => openReferenceVideo(drill.demoUrl!)} style={styles.reference}>
+          <Pressable accessibilityRole="link" accessibilityLabel={t('logger.referenceOpen')} onPress={() => openReferenceVideo(drill.demoUrl!)} style={styles.reference}>
             <Icon name="play-circle-outline" size={18} color={ink} />
             <Text style={[styles.referenceText, { color: ink }]}>{t('logger.referenceOpen')}</Text>
           </Pressable>
@@ -628,7 +632,7 @@ export function NarrationPlayer({
         )}
       </View>
       {repsMode ? <View style={styles.addTenSpacer} /> : (
-        <Pressable accessibilityRole="button" onPress={addTen} style={styles.addTen}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('mobility.addTen')} onPress={addTen} style={styles.addTen}>
           <Text style={[styles.addTenText, { color: soft }]}>{t('mobility.addTen')}</Text>
         </Pressable>
       )}
@@ -714,13 +718,15 @@ function ControlButton({ icon, label, onPress, dark }: { icon: 'play-skip-back' 
 
 const baseStyles = StyleSheet.create({
   root: { flex: 1, paddingHorizontal: 20 },
-  topBar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  ribbon: { borderBottomWidth: StyleSheet.hairlineWidth, paddingBottom: spacing.sm, gap: spacing.xs },
+  topBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginHorizontal: -8 },
   topSpacer: { flex: 1 },
-  routineName: { flex: 1, textAlign: 'center', fontFamily: fonts.semibold, fontSize: 15 },
-  routineNameFull: { textAlign: 'center', fontFamily: fonts.semibold, fontSize: 15, marginTop: spacing.xs },
-  segmentsBar: { flexDirection: 'row', gap: 4, marginTop: 14 },
-  segmentTrack: { flex: 1, height: 5, borderRadius: 3, overflow: 'hidden' },
-  segmentFill: { height: '100%', borderRadius: 3 },
+  routineName: { flex: 1, textAlign: 'center', fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 0.7, textTransform: 'uppercase' },
+  routineNameFull: { textAlign: 'center', fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 0.7, textTransform: 'uppercase' },
+  railRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  segmentsBar: { flexDirection: 'row', gap: 3, marginTop: spacing.xs },
+  segmentTrack: { flex: 1, height: 4, borderRadius: radii.small, overflow: 'hidden' },
+  segmentFill: { height: '100%', borderRadius: radii.small },
   centerScroll: { flex: 1 },
   center: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', gap: 12, paddingHorizontal: 8, paddingVertical: 16 },
   phase: { fontFamily: fonts.semibold, fontSize: 17 },
