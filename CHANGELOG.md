@@ -2,6 +2,10 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.88.9 - 2026-12-18
+
+- **Distilled workout UI & simplified rest dock**: Decluttered `LiveSetEditor` to show only contextual chips (`+ Load`, `Rest`, `More`, plus `Bands`/`Note`/`Video` when active), collapsed the `ExerciseCard` utility strip to 1 line (hiding empty `INOL` pills and moving `Telemetry` to Exercise Options unless a PR signal is active), removed duplicate `First time` / `Planned total` / bottom `Next exercise` scaffolding, made secondary icon buttons borderless with tighter EN/IT microcopy, unified the `history/[id]` editor to hairline-divided rows, and replaced inline rest-dock RPE/Form bars in `RateSetStrip` with a single-line `SetSheet` shortcut.
+
 ## 0.88.8 - 2026-12-18
 
 - **2-band unbreakable Rest Timer & FreeRestBar UI**: Redesigned `TimerBar` into a clean 2-band instrument (Band 1: `HeroLivePulse` + single-line `Rest · then …` context header; Band 2: `26sp` tabular countdown paired with non-wrapping `−15 s`, `+15 s`, and `Skip` pills) with a flush bottom `RestProgressStrip`, preventing long exercise names from pushing or clipping timer controls; aligned `FreeRestBar` to the same 2-band geometry.
