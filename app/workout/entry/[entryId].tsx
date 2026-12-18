@@ -150,7 +150,7 @@ export default function WorkoutEntryScreen() {
       )}
 
       <SectionTitle title={t('entryRecap.sets')} />
-      <View style={[styles.card, { borderTopColor: palette.border }]}>
+      <View style={styles.card}>
         {done.map((set, index) => {
           const record = recordSetIds.has(set.id);
           const working = set.kind !== 'warmup';
@@ -183,7 +183,7 @@ export default function WorkoutEntryScreen() {
 
       <SectionTitle title={previous ? t('lastTime.title', { date: previous.workoutStartedAt.toLocaleDateString(i18n.language, { day: 'numeric', month: 'short' }) }) : t('entryRecap.vsLast')} />
       {last ? (
-        <View style={[styles.card, { borderTopColor: palette.border }]}>
+        <View style={styles.card}>
           {rows.filter((row) => row.pick(now) !== null || row.pick(last) !== null).map((row, index) => {
             const today = row.pick(now);
             const before = row.pick(last);
@@ -237,7 +237,7 @@ const baseStyles = StyleSheet.create({
   stepperText: { flexShrink: 1, fontFamily: fonts.medium, fontSize: 14, marginRight: 4 },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', borderTopWidth: 1, borderBottomWidth: 1, paddingVertical: 12, rowGap: 12 },
   tile: { width: '33.3%', minWidth: 96, flexGrow: 1, gap: 2, paddingHorizontal: 6 },
-  card: { borderTopWidth: StyleSheet.hairlineWidth },
+  card: {},
   setRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 12, paddingHorizontal: 4 },
   setBadge: { width: 32, height: 32, borderRadius: radii.control, alignItems: 'center', justifyContent: 'center' },
   setBadgeText: { fontFamily: fonts.display, fontSize: 16 },

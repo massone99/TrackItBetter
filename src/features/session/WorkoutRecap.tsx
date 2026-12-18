@@ -360,7 +360,7 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
       {!hasRecords && betterLines.length === 0 ? <Body style={styles.noRecords}>{t('summary.noRecords')}</Body> : null}
 
       <SectionTitle title={t('recap.exercises')} />
-      <View style={[styles.exerciseList, { borderTopColor: palette.border }]}>
+      <View style={styles.exerciseList}>
         {stats.map(({ exercise, stats: item }, index) => {
           const comparison = comparisons.get(exercise.entryId)!;
           const total = comparison.total;
@@ -537,7 +537,7 @@ const baseStyles = StyleSheet.create({
   recordName: { fontFamily: fonts.semibold, fontSize: 16 },
   recordValue: { flexShrink: 1, fontFamily: fonts.display, fontSize: 26, lineHeight: 30, fontVariant: ['tabular-nums'] },
   noRecords: { textAlign: 'center', paddingHorizontal: 12 },
-  exerciseList: { borderTopWidth: StyleSheet.hairlineWidth },
+  exerciseList: {},
   // The trailing values wrap under the name when both do not fit on one line (long names, large text).
   exerciseRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, minHeight: 60, paddingVertical: 12, paddingHorizontal: 2 },
   exerciseCopy: { flexGrow: 1, flexShrink: 1, flexBasis: 180, gap: 4 },

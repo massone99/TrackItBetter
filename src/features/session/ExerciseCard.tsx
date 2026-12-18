@@ -861,6 +861,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
         <SwipeableSetRow
           key={`${set.id}-${mode}-${layoutScale}-${textIsLarge ? 1 : 0}`}
           done={done}
+          onPage={liveLayout === 'standalone'}
           completeLabel={t('logger.swipeComplete')}
           reopenLabel={t('logger.swipeReopen')}
           removeLabel={t('logger.swipeRemove')}
@@ -932,7 +933,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
               bandsInUse={bandsInUse}
               live={{
                 fieldLabel: t(timed ? 'liveWorkout.hold' : distance ? 'liveWorkout.distance' : 'liveWorkout.reps'),
-                unit: distance ? 'm' : undefined,
+                unit: distance ? 'm' : !timed ? t('history.units.reps') : undefined,
                 comparable, bandsText: described?.label ?? described?.text, done, holding, disabled: emomLocked,
                 action: done ? t('logger.swipeReopen') : timed && onStartHold
                   ? holding ? t('logger.doneHold') : t('logger.startHold') : t('liveWorkout.registerSet', { number }),
@@ -1295,7 +1296,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
           <Label>{t('totalGoal.projected')} · {goalAmount(goal.projected)} / {goalAmount(goal.target)}{goalUnit}</Label>
           <ProgressMeter value={goal.done} total={goal.target} label={`${goalAmount(goal.done)} / ${goalAmount(goal.target)}${goalUnit}`} tone={goal.reached ? 'success' : 'accent'} />
         </View>
-      ) : !editDone && exercise.sets.some((set) => set.kind === 'working' && !set.completedAt) ? (
+      ) : !editDone && liveLayout !== 'standalone' && exercise.sets.some((set) => set.kind === 'working' && !set.completedAt) ? (
         <Label>{t('totalGoal.projected')} · {goalAmount(progress.projected)}{goalUnit}</Label>
       ) : null}
 
@@ -1326,9 +1327,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
     const editorNumber = editor ? groupSets(exercise.sets.filter((item) => item.kind === 'working' && item.index <= editor.index)).length : 0;
     const inlineHasLoad = withLoad && (exercise.metric.endsWith('_load') || exercise.sets.some((item) => item.addedLoadKg !== 0));
     const optionsButton = (label: string) => (
-      <View style={[styles.optionsFrame, { borderColor: ink, backgroundColor: palette.surfaceMuted }]}>
-        <IconButton icon="options-outline" label={label} tone="plain" onPress={onOptions} />
-      </View>
+      <IconButton icon="options-outline" label={label} tone="plain" onPress={onOptions} />
     );
     const title = <View style={[styles.liveTitle, !standalone && styles.liveInlineTitle, textIsLarge && styles.liveTitleWrap]}>
       <View style={[styles.flex, textIsLarge && styles.liveNameWide]}>
@@ -1380,78 +1379,88 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
         apparatusLabel,
       ].filter(Boolean).join(' · ');
       const borderless = liveLayout === 'standalone';
+      const quickItems: ReactNode[] = [];
+      if (inolPill) quickItems.push(<View key="inol">{inolPill}</View>);
+      if (onOpenExerciseNote) {
+        quickItems.push(
+          <Pressable
+            key="note"
+            accessibilityRole="button"
+            accessibilityLabel={exercise.notes ? t('liveWorkout.exerciseNote') : t('liveWorkout.addNote')}
+            hitSlop={10}
+            onPress={() => { tapFeedback(); onOpenExerciseNote(); }}
+            style={({ pressed }) => [styles.liveQuickBtn, pressed && { opacity: 0.65 }]}
+          >
+            <Icon name="document-text-outline" size={13} color={exercise.notes ? palette.accentStrong : palette.textMuted} />
+            <Text numberOfLines={1} style={[styles.liveQuickText, { color: exercise.notes ? palette.accentStrong : palette.textMuted }]}>
+              {exercise.notes ? exercise.notes : t('liveWorkout.addNote')}
+            </Text>
+          </Pressable>,
+        );
+      }
+      if (onOpenVbt) {
+        quickItems.push(
+          <Pressable
+            key="vbt"
+            accessibilityRole="button"
+            accessibilityLabel={t('vbt.workoutQuickOpen')}
+            hitSlop={10}
+            onPress={() => { tapFeedback(); onOpenVbt(editor ?? exercise.sets.find((item) => !item.completedAt) ?? exercise.sets.at(-1)); }}
+            style={({ pressed }) => [styles.liveQuickBtn, pressed && { opacity: 0.65 }]}
+          >
+            <Icon name="speedometer-outline" size={13} color={vbtActive ? palette.accentStrong : palette.textMuted} />
+            <Text style={[styles.liveQuickText, { color: vbtActive ? palette.accentStrong : palette.textMuted }]}>
+              {t('vbt.shortLabel')}
+            </Text>
+          </Pressable>,
+        );
+      }
+      if (onOpenTelemetry) {
+        quickItems.push(
+          <Pressable
+            key="telemetry"
+            accessibilityRole="button"
+            accessibilityLabel={t('telemetry.title')}
+            hitSlop={10}
+            onPress={() => { tapFeedback(); onOpenTelemetry(); }}
+            style={({ pressed }) => [styles.liveQuickBtn, pressed && { opacity: 0.65 }]}
+          >
+            <Icon name="pulse-outline" size={13} color={palette.accentStrong} />
+            <Text style={[styles.liveQuickText, { color: palette.accentStrong }]}>
+              {t('telemetry.title')}
+            </Text>
+          </Pressable>,
+        );
+      }
+      const quickRow = quickItems.length > 0 ? (
+        <View style={[styles.liveQuickRow, borderless && [styles.liveQuickRowBorderless, { borderBottomColor: palette.border }]]}>
+          {quickItems.flatMap((item, index) =>
+            index > 0
+              ? [<Text key={`dot-${index}`} style={[styles.liveQuickDot, { color: palette.border }]}>·</Text>, item]
+              : [item],
+          )}
+        </View>
+      ) : null;
       return <View style={styles.liveCard}>
         <View style={[styles.liveFrame, borderless ? styles.liveFrameBorderless : { borderColor: ink, backgroundColor: palette.surface }]}>
-          {wrap(<View style={[styles.liveHead, borderless && styles.liveHeadBorderless]}>
-            <View style={styles.flex}>
-              <Pressable accessibilityLabel={exercise.name} accessibilityRole="header" onLongPress={() => openExercisePage(exercise.exerciseId)}>
-                <Text style={styles.liveExerciseName}>{exercise.name}</Text>
-              </Pressable>
-              {targetLine ? <Text style={[styles.liveTarget, { color: palette.textMuted }]}>{targetLine}</Text> : null}
-              {inolPill || onOpenExerciseNote || onOpenVbt || onOpenTelemetry ? (
-                <View style={[styles.liveQuickRow, borderless && [styles.liveQuickRowBorderless, { borderBottomColor: palette.border }]]}>
-                  {inolPill}
-                  {inolPill && (onOpenExerciseNote || onOpenVbt || onOpenTelemetry) ? (
-                    <Text style={[styles.liveQuickDot, { color: palette.border }]}>·</Text>
-                  ) : null}
-                  {onOpenExerciseNote ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={exercise.notes ? t('liveWorkout.exerciseNote') : t('liveWorkout.addNote')}
-                      hitSlop={10}
-                      onPress={() => { tapFeedback(); onOpenExerciseNote(); }}
-                      style={({ pressed }) => [styles.liveQuickBtn, pressed && { opacity: 0.65 }]}
-                    >
-                      <Icon name="document-text-outline" size={13} color={exercise.notes ? palette.accentStrong : palette.textMuted} />
-                      <Text numberOfLines={1} style={[styles.liveQuickText, { color: exercise.notes ? palette.accentStrong : palette.textMuted }]}>
-                        {exercise.notes ? exercise.notes : t('liveWorkout.addNote')}
-                      </Text>
-                    </Pressable>
-                  ) : null}
-                  {onOpenExerciseNote && (onOpenVbt || onOpenTelemetry) ? (
-                    <Text style={[styles.liveQuickDot, { color: palette.border }]}>·</Text>
-                  ) : null}
-                  {onOpenVbt ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={t('vbt.workoutQuickOpen')}
-                      hitSlop={10}
-                      onPress={() => { tapFeedback(); onOpenVbt(editor ?? exercise.sets.find((item) => !item.completedAt) ?? exercise.sets.at(-1)); }}
-                      style={({ pressed }) => [styles.liveQuickBtn, pressed && { opacity: 0.65 }]}
-                    >
-                      <Icon name="speedometer-outline" size={13} color={vbtActive ? palette.accentStrong : palette.textMuted} />
-                      <Text style={[styles.liveQuickText, { color: vbtActive ? palette.accentStrong : palette.textMuted }]}>
-                        {t('vbt.shortLabel')}
-                      </Text>
-                    </Pressable>
-                  ) : null}
-                  {onOpenVbt && onOpenTelemetry ? (
-                    <Text style={[styles.liveQuickDot, { color: palette.border }]}>·</Text>
-                  ) : null}
-                  {onOpenTelemetry ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={t('telemetry.title')}
-                      hitSlop={10}
-                      onPress={() => { tapFeedback(); onOpenTelemetry(); }}
-                      style={({ pressed }) => [styles.liveQuickBtn, pressed && { opacity: 0.65 }]}
-                    >
-                      <Icon name="pulse-outline" size={13} color={palette.textMuted} />
-                      <Text style={[styles.liveQuickText, { color: palette.textMuted }]}>
-                        {t('telemetry.title')}
-                      </Text>
-                    </Pressable>
-                  ) : null}
-                </View>
-              ) : null}
-              {emomBadgeLabel ? <Label accessibilityLiveRegion="polite" style={{ color: palette.accentStrong }}>{emomBadgeLabel}</Label> : null}
+          {wrap(<View style={borderless ? styles.liveHeadColumn : undefined}>
+            <View style={[styles.liveHead, borderless && styles.liveHeadBorderless]}>
+              <View style={styles.flex}>
+                <Pressable accessibilityLabel={exercise.name} accessibilityRole="header" onLongPress={() => openExercisePage(exercise.exerciseId)}>
+                  <Text style={styles.liveExerciseName}>{exercise.name}</Text>
+                </Pressable>
+                {targetLine ? <Text style={[styles.liveTarget, { color: palette.textMuted }]}>{targetLine}</Text> : null}
+                {!borderless ? quickRow : null}
+                {emomBadgeLabel ? <Label accessibilityLiveRegion="polite" style={{ color: palette.accentStrong }}>{emomBadgeLabel}</Label> : null}
+              </View>
+              <View style={styles.liveHeadActions}>
+                {exercise.demoUrl ? <IconButton icon="play-circle-outline" label={t('logger.referenceOpen')} tone="plain" onPress={() => openReferenceVideo(exercise.demoUrl!)} /> : null}
+                {optionsButton(t('simple.exerciseMenu', { name: exercise.name }))}
+              </View>
             </View>
-            <View style={styles.liveHeadActions}>
-              {exercise.demoUrl ? <IconButton icon="play-circle-outline" label={t('logger.referenceOpen')} tone="plain" onPress={() => openReferenceVideo(exercise.demoUrl!)} /> : null}
-              {optionsButton(t('simple.exerciseMenu', { name: exercise.name }))}
-            </View>
+            {borderless ? quickRow : null}
           </View>)}
-          {compare ? (
+          {compare && (previous || formattedStep || progression) ? (
             <View style={[styles.liveLast, borderless ? [styles.liveLastBorderless, { borderBottomColor: palette.border }] : { backgroundColor: palette.background }]}>
               <View style={styles.liveLastHeader}>
                 <Label style={styles.liveLastLabel}>{previous ? t('simple.lastLabel', { date: previous.workoutStartedAt.toLocaleDateString(i18n.language, { month: 'short', day: 'numeric' }) }) : firstTimeLabel ?? t('simple.firstTime')}</Label>
@@ -1520,8 +1529,12 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
   );
   return (
     <View
-      // Always an opaque card: the dot grid stays outside the exercises and their sets, at every text size.
-      style={[styles.exerciseCard, { backgroundColor: palette.surface, borderColor: nowLabel ? palette.accentStrong : ink }]}
+      // Always an opaque card in live workouts; history editor uses hairline-divided rows to match WorkoutRecap.
+      style={
+        editDone
+          ? [styles.pastExerciseSection, { borderBottomColor: palette.border }]
+          : [styles.exerciseCard, { backgroundColor: palette.surface, borderColor: nowLabel ? palette.accentStrong : ink }]
+      }
     >
       {editDone ? null : <RegistrationMarks />}
       {nowLabel ? <View pointerEvents="none" style={[styles.halo, { borderColor: palette.accentSoft }]} /> : null}
@@ -1741,7 +1754,6 @@ const baseStyles = StyleSheet.create({
   liveHead: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.md },
   liveHeadActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexShrink: 0 },
   liveNoteInset: { paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
-  optionsFrame: { borderWidth: 1, borderRadius: radii.control },
   liveTitleActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexWrap: 'wrap' },
   inlineNav: { flexDirection: 'row', alignItems: 'center' },
   liveAddGroup: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
@@ -1752,7 +1764,7 @@ const baseStyles = StyleSheet.create({
   liveQuickText: { fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 0.4, flexShrink: 1 },
   liveQuickDot: { fontSize: 12, marginHorizontal: 2 },
   liveLast: { gap: spacing.xs, marginHorizontal: spacing.md, marginBottom: spacing.sm, paddingHorizontal: 10, paddingVertical: 7, borderRadius: radii.control, minHeight: 34 },
-  liveLastBorderless: { backgroundColor: 'transparent', marginHorizontal: 0, marginBottom: spacing.xs, paddingHorizontal: 2, paddingVertical: 6, borderRadius: 0, borderBottomWidth: 1, borderStyle: 'dashed' },
+  liveLastBorderless: { backgroundColor: 'transparent', marginHorizontal: 0, marginBottom: 4, paddingHorizontal: 2, paddingVertical: 4, minHeight: 28, borderRadius: 0, borderBottomWidth: 1, borderStyle: 'dashed' },
   liveLastHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: spacing.sm },
   liveLastLabel: { flexShrink: 1 },
   liveLastValue: { fontFamily: fonts.body, fontSize: 15, lineHeight: 22 },
@@ -1768,7 +1780,8 @@ const baseStyles = StyleSheet.create({
   copyForm: { gap: spacing.sm },
   liveFrame: { overflow: 'hidden', borderWidth: 1, borderRadius: 5 },
   liveFrameBorderless: { borderWidth: 0, borderRadius: 0, backgroundColor: 'transparent' },
-  liveHeadBorderless: { paddingHorizontal: 0, paddingTop: spacing.xs },
+  liveHeadBorderless: { paddingHorizontal: 0, paddingTop: spacing.xs, paddingBottom: 2 },
+  liveHeadColumn: { width: '100%' },
   liveTitle: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.sm, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 6 },
   liveInlineTitle: { paddingHorizontal: 0, paddingVertical: spacing.xs },
   liveTitleWrap: { flexWrap: 'wrap' },
@@ -1855,6 +1868,7 @@ const baseStyles = StyleSheet.create({
   summaryText: { flex: 1, fontFamily: fonts.semibold, fontSize: 15 },
   // 12 at the sides (not 16): the ledger's fields need the width more than the card needs the margin.
   exerciseCard: { borderRadius: instrument.radius, borderWidth: instrument.line, paddingHorizontal: spacing.md, paddingVertical: spacing.md, gap: spacing.sm },
+  pastExerciseSection: { borderBottomWidth: StyleSheet.hairlineWidth, backgroundColor: 'transparent', paddingHorizontal: 0, paddingVertical: spacing.md, gap: spacing.sm },
   halo: { position: 'absolute', top: -4, left: -4, right: -4, bottom: -4, borderWidth: 3, borderRadius: instrument.radius + 3 },
   nowRow: { paddingHorizontal: spacing.xs },
   // Reaches the card's top and side edges (negative margins cancel the card padding) so the whole header block is a tap target.

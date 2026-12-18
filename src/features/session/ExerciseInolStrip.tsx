@@ -137,26 +137,19 @@ export function ExerciseInolStrip({
   const modeLabel = t(mode === 'daily' ? 'inol.modeDailyShort' : 'inol.modeGlobalShort');
   const activeSummary = mode === 'daily' ? summaryDaily : summaryGlobal;
   if (completedSets.length === 0) {
-    if (pill) {
-      return (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${t('inol.hubTitle')}. ${t('inol.waitForReps')}`}
-          hitSlop={8}
-          onPress={() => router.push('/inol' as never)}
-          style={({ pressed }) => [styles.pillBtn, { backgroundColor: palette.surfaceMuted }, pressed && { opacity: 0.7 }]}
-        >
-          <Text style={[styles.pillText, { color: palette.textMuted }]}>INOL</Text>
-        </Pressable>
-      );
-    }
+    if (pill) return null;
     return (
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${t('inol.hubTitle')}. ${t('inol.waitForReps')}`}
         hitSlop={{ top: 4, bottom: 4 }}
         onPress={() => router.push('/inol' as never)}
-        style={[styles.emptyStrip, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}
+        style={[
+          styles.emptyStrip,
+          embedded
+            ? [styles.stripEmbedded, { borderTopColor: palette.border }]
+            : { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
+        ]}
       >
         <Text style={[styles.monoTitle, { color: palette.text }]}>{t('inol.hubTitle')}</Text>
         <Text numberOfLines={1} style={[styles.emptyHint, { color: palette.textMuted }]}>{t('inol.waitForReps')}</Text>

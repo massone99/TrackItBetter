@@ -61,30 +61,21 @@ describe('WorkoutDockFrame', () => {
 });
 
 describe('RateSetStrip', () => {
-  it('collapses and re-expands the rating rows while showing selected values inline', () => {
+  it('shows selected rating values inline and opens SetSheet on press', () => {
     const onMore = jest.fn();
     wrap(
       <RateSetStrip
         setLabel="Set 1"
         rpe={8}
-        target={8}
         form={4}
         showRpe
-        onRpe={jest.fn()}
-        onForm={jest.fn()}
         onMore={onMore}
       />,
     );
-    expect(screen.getByLabelText('FORM 4')).toBeTruthy();
-    const toggle = screen.getByLabelText('Rate Set 1 · optional');
-    expect(toggle.props.accessibilityState).toMatchObject({ expanded: true });
-
-    fireEvent.press(toggle);
     expect(screen.queryByLabelText('FORM 4')).toBeNull();
     expect(screen.getByText('RPE 8 · FORM 4')).toBeTruthy();
-    expect(screen.getByLabelText('Rate Set 1 · optional').props.accessibilityState).toMatchObject({ expanded: false });
 
-    fireEvent.press(screen.getByLabelText('Rate Set 1 · optional'));
-    expect(screen.getByLabelText('FORM 4')).toBeTruthy();
+    fireEvent.press(screen.getByLabelText('Rate Set 1, More'));
+    expect(onMore).toHaveBeenCalledTimes(1);
   });
 });
