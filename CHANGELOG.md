@@ -2,6 +2,11 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.88.6 - 2026-12-18
+
+- **Ongoing workout live polish**: Added `RestProgressStrip` (draining Reanimated hairline along `TimerBar`), final-10-second countdown highlight, spring-press feedback on `TimerAction` buttons, 550 ms smart auto-collapse on `RateSetStrip` once RPE + Form are rated, `HeroLivePulse` in minimized `WorkoutDockFrame`, `AnimatedProgressFill` in `ExerciseSegments` and `WorkoutOverview`, and consistent leading icons in `WorkoutMenuSheet`.
+- **Compact ongoing workout UI**: Tightened header, switcher bar, telemetry row, single-line empty `ExerciseInolStrip`, exercise card, live set editor (`LedgerSet`), `WorkoutDockFrame`, `RateSetStrip` (single-row header with non-wrapping `MORE`), `RpeVernierRuler` (`40 dp` compact height), and `TimerBar`, while unifying `INOL Hub` and `EDIT` onto one top bar in All-Exercises Overview (`WorkoutOverview`).
+
 ## 0.88.5 - 2026-12-17
 
 - **Log Set hold-latch fix**: Holding down the Log Set / primary action button now fires at most once per physical touch and will not approve subsequent sets until you lift your finger (`ActionButton`, `PrimaryActionBar`).
