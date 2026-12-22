@@ -7,6 +7,18 @@ import { readBooleanPreference, readPreference, writePreference } from '../../sh
 
 export const VBT_FAST_MODE_KEY = 'vbt.fastMode30Fps';
 export const VBT_HAND_GESTURES_KEY = 'vbt.handGestures';
+export const VBT_LIVE_CAMERA_KEY = 'vbt.liveCamera';
+
+export type LiveCamera = 'rear' | 'front';
+
+/** The camera last used in Live VBT: whoever films themselves in front of the screen picks it once. */
+export function readLiveCamera(): LiveCamera {
+  return readPreference(VBT_LIVE_CAMERA_KEY) === 'front' ? 'front' : 'rear';
+}
+
+export function writeLiveCamera(camera: LiveCamera): void {
+  writePreference(VBT_LIVE_CAMERA_KEY, camera);
+}
 
 export function readVbtFastMode(): boolean {
   return readBooleanPreference(VBT_FAST_MODE_KEY, false);

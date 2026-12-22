@@ -27,7 +27,7 @@ import { listExercises } from '../../src/features/exercises/repository';
 import { BodyPartSelector } from '../../src/features/vbt/components/BodyPartSelector';
 import { GuidedCalibrationPanel } from '../../src/features/vbt/components/GuidedCalibrationPanel';
 import { LiveCameraPreview } from '../../src/features/vbt/components/LiveCameraPreview';
-import { readVbtGestureConfig, writeVbtGestureConfig } from '../../src/features/vbt/preferences';
+import { readLiveCamera, readVbtGestureConfig, writeLiveCamera, writeVbtGestureConfig, type LiveCamera } from '../../src/features/vbt/preferences';
 import {
   getSetVbtContext,
   getVbtExerciseConfig,
@@ -60,6 +60,7 @@ import {
   PageHeading,
   Screen,
   SectionTitle,
+  SegmentedControl,
   Sheet,
   SwitchRow,
   Tag,
@@ -110,7 +111,8 @@ export default function VbtLiveScreen() {
   const [cameraGranted, setCameraGranted] = useState(false);
   const [recording, setRecording] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [facingFront, setFacingFront] = useState(false);
+  const [camera, setCamera] = useState<LiveCamera>(readLiveCamera);
+  const facingFront = camera === 'front';
   const [sideViewMode, setSideViewMode] = useState(false);
   const [framing, setFraming] = useState<VbtFramingStatus>({
     viewAngle: 'unknown',
@@ -696,11 +698,12 @@ export default function VbtLiveScreen() {
           <ActionButton icon="camera-outline" label={t('vbt.liveEnableCamera')} onPress={() => void requestCamera()} />
         ) : null}
         {!recording && !saving ? (
-          <View style={styles.rowBetween}>
-            <SwitchRow
-              title={facingFront ? t('vbt.frontCamera') : t('vbt.rearCamera')}
-              value={facingFront}
-              onChange={setFacingFront}
+          <View style={styles.cameraChoice}>
+            <Label>{t('vbt.cameraChoice')}</Label>
+            <SegmentedControl<LiveCamera>
+              value={camera}
+              onChange={(next) => { setCamera(next); writeLiveCamera(next); }}
+              options={[{ value: 'rear', label: t('vbt.rearCamera') }, { value: 'front', label: t('vbt.frontCamera') }]}
             />
           </View>
         ) : null}
@@ -1002,6 +1005,7 @@ export default function VbtLiveScreen() {
 
 const baseStyles = StyleSheet.create({
   cardGap: { gap: spacing.md },
+  cameraChoice: { gap: spacing.xs },
   rowBetween: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   halfField: { flexGrow: 1, flexShrink: 1, flexBasis: 140 },
