@@ -20,7 +20,7 @@ import {
 } from '../../src/features/exercises/exerciseForm';
 import { MOBILITY_MODES } from '../../src/features/exercises/mobilityMode';
 import { ApparatusField } from '../../src/features/equipment/ApparatusField';
-import { Body, Chip, FooterAction, Label, PageHeading, Screen, TextField, tapFeedback } from '../../src/shared/components/ui';
+import { Body, Chip, FooterAction, Label, PageHeading, Screen, TextField, ListGroup, SwitchRow, tapFeedback } from '../../src/shared/components/ui';
 import { addExerciseToCompletedWorkout, addExerciseToWorkout, replaceEntryExercise } from '../../src/features/session/repository';
 import { getExerciseById } from '../../src/features/exercises/repository';
 import { setPendingExercise } from '../../src/features/programs/pendingExercise';
@@ -146,7 +146,7 @@ export default function NewExerciseRoute() {
       <View style={styles.field}>
         <Controller control={control} name="unilateral" render={({ field: { onChange, value } }) => {
           const label = t('customExercise.unilateral', { defaultValue: i18n.language.startsWith('it') ? 'Monolaterale' : 'Unilateral' });
-          return <Chip label={label} accessibilityLabel={label} selected={value === true} onPress={() => onChange(value !== true)} />;
+          return <ListGroup><SwitchRow title={label} value={value === true} onChange={onChange} /></ListGroup>;
         }} />
       </View>
 

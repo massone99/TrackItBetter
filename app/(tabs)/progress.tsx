@@ -6,7 +6,7 @@ import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../../src/shared/components/Text';
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
-import { ActionButton, Body, Card, Heading, Icon, Label, ListGroup, ListRow, Metric, PageHeading, Screen, SectionTitle, SegmentedControl, SkeletonCard, Tag } from '../../src/shared/components/ui';
+import { ActionButton, Body, Card, Heading, Icon, Label, ListGroup, ListRow, Metric, PageHeading, Screen, SectionTitle, SegmentedControl, SkeletonCard, tapFeedback } from '../../src/shared/components/ui';
 import { LoadError } from '../../src/shared/components/LoadError';
 import { HelpTopicButton } from '../../src/shared/components/Help';
 import { AnimatedProgressFill, StaggerReveal } from '../../src/shared/components/Motion';
@@ -23,6 +23,8 @@ import { useScaledStyles } from '../../src/shared/theme/useScaledStyles';
 import { openExercisePage } from '../../src/features/exercises/openExercise';
 import { radii } from '../../src/shared/theme/tokens';
 import { pressable } from '../../src/shared/components/pressable';
+import { Sparkline } from '../../src/shared/components/Sparkline';
+import { Chevron, Unfold } from '../../src/shared/components/Unfold';
 
 
 type ProgressTab = 'overview' | 'analytics' | 'records';
@@ -111,9 +113,6 @@ export default function ProgressScreen() {
                   </View>
                 ) : null}
               </Card></StaggerReveal>
-              <StaggerReveal delay={40}>
-                <InolWeeklyCard />
-              </StaggerReveal>
               {snapshot.mesocycle ? (
                 <StaggerReveal delay={60}>
                   <Card style={snapshot.mesocycle.state === 'deload_window' ? { borderColor: palette.warning } : undefined}>
@@ -143,7 +142,7 @@ export default function ProgressScreen() {
                   </Card>
                 </StaggerReveal>
               ) : null}
-              <Card>
+              <StaggerReveal delay={80}><Card>
                 <SectionTitle
                   title={t('progress.trends')}
                   action={<Pressable accessibilityRole="button" hitSlop={10} onPress={() => setTrendSettingsOpen(true)} style={pressable(styles.customize)}>
@@ -151,15 +150,18 @@ export default function ProgressScreen() {
                     <Text style={[styles.customizeText, { color: palette.accentStrong }]}>{t('trendSettings.customize')}</Text>
                   </Pressable>}
                 />
-                {slots.length ? slots.map((slot) => slot.trend ? (
-                  <TrendCard key={slot.exerciseId} trend={slot.trend} label={t(`progress.trendKind.${slot.trend.kind}`)} palette={palette} locale={i18n.language} />
+                {slots.length ? slots.map((slot, index) => slot.trend ? (
+                  <TrendCard key={slot.exerciseId} first={index === 0} trend={slot.trend} label={t(`progress.trendKind.${slot.trend.kind}`)} palette={palette} locale={i18n.language} />
                 ) : (
                   <Pressable key={slot.exerciseId} accessibilityRole="button" onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: slot.exerciseId } })} onLongPress={() => openExercisePage(slot.exerciseId)} style={pressable([styles.pendingTrend, { borderTopColor: palette.border }])}>
                     <Text numberOfLines={1} style={[styles.exerciseName, { color: palette.text }]}>{exerciseNames.get(slot.exerciseId) ?? ''}</Text>
                     <Body>{t('trendSettings.notEnough')}</Body>
                   </Pressable>
                 )) : <Body>{t('progress.trendEmpty')}</Body>}
-              </Card>
+              </Card></StaggerReveal>
+              <StaggerReveal delay={120}>
+                <InolWeeklyCard />
+              </StaggerReveal>
             </>
           ) : null}
 
@@ -296,9 +298,11 @@ function computeTrendStats(values: readonly number[]): TrendStats {
   return { min, max, avg, first, latest, delta, deltaPct, peakIndex, movingAvg, regStart, regEnd, direction };
 }
 
-function TrendCard({ trend, label, palette, locale }: { trend: ExerciseTrend; label: string; palette: ReturnType<typeof useTheme>['palette']; locale: string }) {
+/** One exercise on one row: which way it goes, its shape and its latest value. The full chart opens under it. */
+function TrendCard({ first, trend, label, palette, locale }: { first: boolean; trend: ExerciseTrend; label: string; palette: ReturnType<typeof useTheme>['palette']; locale: string }) {
   const styles = useScaledStyles(baseStyles);
   const { t } = useTranslation();
+  const { largeText } = useTheme();
   // Estimates are per workout; line them up with the logged points by workout date.
   const estimateByDate = new Map((trend.estimate ?? []).map((point) => [point.date.getTime(), point.value]));
   const estimate = trend.estimate?.length ? trend.points.map((point) => estimateByDate.get(point.date.getTime()) ?? null) : undefined;
@@ -309,6 +313,10 @@ function TrendCard({ trend, label, palette, locale }: { trend: ExerciseTrend; la
   const deltaSign = stats.delta > 0 ? '+' : '';
   const pctText = stats.deltaPct !== null ? ` (${stats.deltaPct > 0 ? '+' : ''}${stats.deltaPct}%)` : '';
   const deltaText = `${deltaSign}${formatNumber(stats.delta)}${unit}${pctText}`;
+  // The direction is the slope of every session, the change is first against last: when one bad (or good) day makes
+  // them disagree, only the direction is said.
+  const agrees = stats.direction === 'rising' ? stats.delta > 0 : stats.direction === 'dipping' ? stats.delta < 0 : stats.delta === 0;
+  const summary = [t(`progress.trendDir_${stats.direction}`), agrees && stats.delta !== 0 ? deltaText : null].filter(Boolean).join(' · ');
   const directionColor =
     stats.direction === 'rising'
       ? palette.success
@@ -316,21 +324,29 @@ function TrendCard({ trend, label, palette, locale }: { trend: ExerciseTrend; la
         ? palette.warning
         : palette.textMuted;
   const metric = latestEstimate != null ? (trend.kind === 'hold' ? 'estMaxHold' : 'estMaxReps') : TREND_METRIC[trend.kind];
-  const open = () => router.push({ pathname: '/stats', params: { exerciseId: trend.exerciseId, metric } });
+  const [open, setOpen] = useState(false);
+  const openStats = () => router.push({ pathname: '/stats', params: { exerciseId: trend.exerciseId, metric } });
   const midIndex = trend.points.length >= 3 ? Math.floor((trend.points.length - 1) / 2) : null;
 
-  return <Pressable accessibilityRole="button" accessibilityLabel={`${trend.exerciseName} · ${label}`} onPress={open} onLongPress={() => openExercisePage(trend.exerciseId)} style={pressable([styles.trendCard, { borderTopColor: palette.border }])}>
-    <View style={styles.trendHeader}>
+  return <View style={[styles.trendCard, first && styles.trendCardFirst, { borderTopColor: palette.border }]}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ expanded: open }}
+      accessibilityLabel={`${trend.exerciseName} · ${label}: ${formatNumber(stats.latest)}${unit}, ${summary}`}
+      onPress={() => { tapFeedback('selection'); setOpen((value) => !value); }}
+      onLongPress={() => openExercisePage(trend.exerciseId)}
+      style={pressable(styles.trendHeader)}
+    >
       <View style={styles.bestText}>
-        <Text numberOfLines={1} style={[styles.exerciseName, { color: palette.text }]}>{trend.exerciseName}</Text>
-        <Body>{label}</Body>
+        <Text numberOfLines={2} style={[styles.exerciseName, { color: palette.text }]}>{trend.exerciseName}</Text>
+        <Text style={[styles.trendDelta, { color: directionColor }]}>{summary}</Text>
       </View>
-      <View style={styles.trendLatest}>
-        <Tag color={directionColor}>{t(`progress.trendDir_${stats.direction}`)}</Tag>
-        <Text style={[styles.bestValue, { color: palette.accentStrong }]}>{formatNumber(stats.latest)}{unit}</Text>
-        <Text style={[styles.trendDelta, { color: stats.delta > 0 ? palette.success : stats.delta < 0 ? palette.warning : palette.textMuted }]}>{deltaText}</Text>
-      </View>
-    </View>
+      {largeText ? null : <Sparkline values={values} color={directionColor} />}
+      <Text style={[styles.bestValue, { color: palette.text }]}>{formatNumber(stats.latest)}<Text style={[styles.trendUnit, { color: palette.textMuted }]}>{unit}</Text></Text>
+      <Chevron open={open} color={palette.textMuted} />
+    </Pressable>
+    {open ? <Unfold style={styles.trendDetail}>
+    <Body>{label}</Body>
     <View style={styles.trendStatsStrip}>
       <Text style={[styles.trendStatText, { color: palette.textMuted }]}>
         {`${t('progress.trendStatBest')}: ${formatNumber(stats.max)}${unit}`}
@@ -383,7 +399,12 @@ function TrendCard({ trend, label, palette, locale }: { trend: ExerciseTrend; la
         </View>
       ) : null}
     </View>
-  </Pressable>;
+    <Pressable accessibilityRole="button" onPress={openStats} style={pressable(styles.trendLink)}>
+      <Text style={[styles.customizeText, { color: palette.accentStrong }]}>{t('progress.openStats')}</Text>
+      <Icon name="chevron-forward" size={16} color={palette.accentStrong} />
+    </Pressable>
+    </Unfold> : null}
+  </View>;
 }
 
 /** Multi-layer trend chart: logged values, peak/latest markers, 3-session moving average, linear regression, and optional RPE estimate. */
@@ -575,10 +596,13 @@ const baseStyles = StyleSheet.create({
   bestBrand: { fontSize: 12, fontWeight: '900', letterSpacing: 1 },
   shareControl: { gap: 4 },
   shareBestButton: { minHeight: 48, borderRadius: radii.control, alignItems: 'center', justifyContent: 'center' },
-  trendCard: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 12, paddingBottom: 8, gap: 8 },
+  trendCard: { borderTopWidth: StyleSheet.hairlineWidth },
+  trendCardFirst: { borderTopWidth: 0 },
+  trendDetail: { gap: 8, paddingBottom: 8 },
+  trendUnit: { fontFamily: fonts.body, fontSize: 13 },
+  trendLink: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 48, alignSelf: 'flex-start' },
   // The value wraps under the exercise name when both do not fit on one line.
-  trendHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  trendLatest: { alignItems: 'flex-end', gap: 3 },
+  trendHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 60, paddingVertical: 8 },
   trendDelta: { fontSize: 12, fontWeight: '700' },
   trendStatsStrip: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 4 },
   trendStatText: { fontFamily: fonts.mono, fontSize: 12 },
@@ -602,7 +626,7 @@ const baseStyles = StyleSheet.create({
   trendLegendDot: { width: 7, height: 7, borderRadius: 4 },
   trendLegendLine: { width: 12, height: 2, borderRadius: 1 },
   trendLegendText: { fontSize: 12 },
-  bestText: { flexGrow: 1, flexShrink: 1, flexBasis: 160, gap: 3 },
+  bestText: { flexGrow: 1, flexShrink: 1, flexBasis: 128, gap: 2 },
   exerciseName: { fontSize: 15, fontWeight: '700' },
   bestValue: { fontFamily: fonts.display, fontSize: 24, lineHeight: 30, fontVariant: ['tabular-nums'] },
   empty: { gap: 6, paddingVertical: 10 },

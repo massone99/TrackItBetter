@@ -137,6 +137,8 @@ export function ExerciseInolStrip({
   const referenceKg = mode === 'daily' ? dailyEst.oneRmKg : global1Rm;
   const modeLabel = t(mode === 'daily' ? 'inol.modeDailyShort' : 'inol.modeGlobalShort');
   const activeSummary = mode === 'daily' ? summaryDaily : summaryGlobal;
+  // A finished exercise with nothing INOL can count (no load, no max) has no score to show: "0.00" would read as one.
+  if (historical && summaryDaily.countedSets === 0 && summaryGlobal.countedSets === 0) return null;
   if (completedSets.length === 0) {
     if (pill) return null;
     return (

@@ -8,7 +8,7 @@ import { getActiveWorkout, listWorkoutsBetween, listWorkoutsPage, listWorkoutSta
 import type { WorkoutHistoryItem } from '../../src/features/session/repository';
 import { WorkoutLogRow } from '../../src/features/session/WorkoutLogRow';
 import { displayWorkoutName } from '../../src/features/session/workoutName';
-import { ActionButton, Body, Card, Chip, EmptyState, Heading, IconButton, Label, PageHeading, Screen, SkeletonCard, SkeletonList, TextField, tapFeedback } from '../../src/shared/components/ui';
+import { ActionButton, ActionCell, ActionRow, Body, Card, Chip, EmptyState, Heading, IconButton, Label, PageHeading, Screen, SkeletonCard, SkeletonList, TextField, tapFeedback } from '../../src/shared/components/ui';
 import { LOG_BAREBONE_KEY } from '../../src/shared/settings/preferences';
 import { useBooleanPreference } from '../../src/shared/settings/useBooleanPreference';
 import { useTheme } from '../../src/shared/theme/ThemeProvider';
@@ -98,19 +98,14 @@ export default function LogScreen() {
   return (
     <Screen>
       <PageHeading title={t('log.title')} subtitle={t('log.subtitle')} />
-      <View style={[styles.actions, !largeText && styles.actionsRow]}>
-        <View style={!largeText ? styles.actionCell : undefined}>
-          <ActionButton icon={activeWorkoutId ? 'play' : 'add'} label={t(activeWorkoutId ? 'common.resumeWorkout' : 'common.startWorkout')} onPress={() => router.push({ pathname: '/workout/[id]', params: { id: activeWorkoutId ?? 'new' } })} />
-        </View>
-        <View style={!largeText ? styles.actionCell : undefined}>
-          <ActionButton
-            icon="time-outline"
-            label={selectedDate && !selectedIsFuture ? t('log.addPastOnDate', { date: new Date(`${selectedDate}T12:00:00`).toLocaleDateString(locale, { day: 'numeric', month: 'short' }) }) : t('log.addPast')}
-            secondary
-            onPress={() => setPastOpen(true)}
-          />
-        </View>
-      </View>
+      <ActionRow>
+        <ActionCell icon={activeWorkoutId ? 'play' : 'add'} label={t(activeWorkoutId ? 'common.resumeWorkout' : 'common.startWorkout')} onPress={() => router.push({ pathname: '/workout/[id]', params: { id: activeWorkoutId ?? 'new' } })} />
+        <ActionCell
+          label={selectedDate && !selectedIsFuture ? t('log.addPastOnShort', { date: new Date(`${selectedDate}T12:00:00`).toLocaleDateString(locale, { day: 'numeric', month: 'short' }) }) : t('log.addPastShort')}
+          secondary
+          onPress={() => setPastOpen(true)}
+        />
+      </ActionRow>
       {workouts.length === 0 && loading ? (
         <>
           <SkeletonCard lines={3} />
@@ -210,16 +205,23 @@ export default function LogScreen() {
               action={<ActionButton secondary label={t('compare.clearFilters')} onPress={() => setQuery('')} />}
             />
           ) : null}
-          {shown.length > 0 ? (
-            <View style={styles.viewBar}>
-              <Chip icon="list-outline" label={t('programsList.barebone')} selected={barebone} onPress={() => toggleBarebone()} />
-            </View>
-          ) : null}
-          {months.map((month) => (
+          {months.map((month, position) => (
             <View key={month.label} style={styles.month}>
-              <Label style={styles.monthLabel}>{month.label}</Label>
-              <View style={[styles.rows, { borderTopColor: palette.border }]}>
-                {month.items.map((workout, index) => <WorkoutLogRow key={workout.id} workout={workout} locale={locale} first={index === 0} barebone={barebone} />)}
+              <View style={styles.monthHead}>
+                <Label style={styles.monthLabel}>{month.label}</Label>
+                {position === 0 ? <Chip icon="list-outline" label={t('programsList.barebone')} selected={barebone} onPress={() => toggleBarebone()} /> : null}
+              </View>
+              <View style={[styles.rows, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                {month.items.map((workout, index) => (
+                  <WorkoutLogRow
+                    key={workout.id}
+                    workout={workout}
+                    locale={locale}
+                    first={index === 0}
+                    sameDay={index > 0 && dateKey(month.items[index - 1].startedAt) === dateKey(workout.startedAt)}
+                    barebone={barebone}
+                  />
+                ))}
               </View>
             </View>
           ))}
@@ -234,9 +236,6 @@ export default function LogScreen() {
 const DAY_HIT_SLOP = { left: 3, right: 3 };
 
 const baseStyles = StyleSheet.create({
-  actions: { gap: 8 },
-  actionsRow: { flexDirection: 'row', alignItems: 'stretch' },
-  actionCell: { flex: 1, minWidth: 0 },
   center: { textAlign: 'center' },
   calendar: { gap: 8, paddingVertical: 12 },
   calendarHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
@@ -255,9 +254,10 @@ const baseStyles = StyleSheet.create({
   emptyDay: { gap: 10 },
   clear: { fontFamily: fonts.semibold, fontSize: 14 },
   month: { gap: 6 },
-  viewBar: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  monthHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   monthLabel: { textTransform: 'capitalize', paddingHorizontal: 4 },
-  rows: { borderTopWidth: StyleSheet.hairlineWidth },
+  // Rows sit on a surface, not on the dot grid: a list this long has to be easy to scan.
+  rows: { borderWidth: 1, borderRadius: radii.surface, overflow: 'hidden' },
 });
 
 /** Consecutive workouts of the same month under one label, newest month first. */

@@ -4,7 +4,7 @@ import type { PhysicalStatusAnalysis, RecoveryVerdict } from '../../domain/physi
 import { ActionButton, Body, Card, SectionTitle, Tag, Text } from '../../shared/components/ui';
 import { useTheme } from '../../shared/theme/ThemeProvider';
 import { fonts } from '../../shared/theme/typography';
-import { radii, spacing } from '../../shared/theme/tokens';
+import { spacing } from '../../shared/theme/tokens';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
 
 function verdictColor(
@@ -28,7 +28,7 @@ export function TodayStatusCard({
 }) {
   const styles = useScaledStyles(baseStyles);
   const { t } = useTranslation();
-  const { palette } = useTheme();
+  const { palette, largeText } = useTheme();
   const color = verdictColor(analysis.verdict, palette);
 
   const topFactor = [...analysis.factors].sort((a, b) => a.score - b.score)[0] ?? null;
@@ -52,9 +52,10 @@ export function TodayStatusCard({
             ? `${t(topFactor.labelKey)}: ${t(topFactor.reasonKey, topFactor.reasonParams)}`
             : t('status.checkedInToday')}
         </Body>
-      ) : (
+      ) : analysis.score === null ? (
+        // With a score from training alone the card already answers; the Check in button says the rest.
         <Body>{t('status.promptCheckIn')}</Body>
-      )}
+      ) : null}
 
       <View style={styles.groupRow}>
         {analysis.groupRecovery.map((item) => {
@@ -69,17 +70,15 @@ export function TodayStatusCard({
           return (
             <View
               key={item.group}
-              style={[
-                styles.groupPill,
-                { borderColor: palette.border, backgroundColor: palette.surfaceMuted },
-              ]}
+              accessible
+              accessibilityLabel={`${t(`status.group_${item.group}`)}: ${item.status === 'untrained' ? t('status.groupStatus_untrained') : `${item.percent}%`}`}
+              style={[styles.groupPill, largeText && styles.groupPillLarge]}
             >
-              <View style={[styles.dot, { backgroundColor: pillColor }]} />
-              <Text style={[styles.groupText, { color: palette.text }]}>
-                {t(`status.group_${item.group}`)}
-              </Text>
               <Text style={[styles.groupPct, { color: pillColor }]}>
                 {item.status === 'untrained' ? '—' : `${item.percent}%`}
+              </Text>
+              <Text style={[styles.groupText, { color: palette.textMuted }]}>
+                {t(`status.group_${item.group}`)}
               </Text>
             </View>
           );
@@ -115,35 +114,11 @@ const baseStyles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: spacing.xs,
   },
-  groupPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    borderRadius: radii.control,
-    borderWidth: 1,
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: 145,
-  },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  groupText: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    fontWeight: '600',
-    flexShrink: 1,
-  },
-  groupPct: {
-    fontFamily: fonts.mono,
-    fontSize: 12,
-    fontWeight: '700',
-    marginLeft: 'auto',
-  },
+  // Four groups on one line, the number first: the one that lags is found at a glance.
+  groupPill: { flexGrow: 1, flexShrink: 1, flexBasis: 56, gap: 2, paddingVertical: spacing.xs },
+  groupPillLarge: { flexBasis: 120 },
+  groupPct: { fontFamily: fonts.display, fontSize: 20, lineHeight: 24, fontVariant: ['tabular-nums'] },
+  groupText: { fontFamily: fonts.body, fontSize: 13, lineHeight: 18 },
   actions: {
     flexDirection: 'row',
     flexWrap: 'wrap',

@@ -423,7 +423,7 @@ export default function TodayScreen() {
                 <View style={[styles.quickIconBox, { backgroundColor: palette.accentSoft }]}>
                   <Icon name={tool.icon} size={18} color={palette.accentStrong} />
                 </View>
-                <Text numberOfLines={1} style={[styles.quickTitle, { color: palette.text }]}>{tool.title}</Text>
+                <Text numberOfLines={2} style={[styles.quickTitle, { color: palette.text }]}>{tool.title}</Text>
                 <Text numberOfLines={2} style={[styles.quickSubtitle, { color: palette.textMuted }]}>{tool.subtitle}</Text>
               </View>
             </SpringPress>

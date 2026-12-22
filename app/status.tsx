@@ -191,20 +191,23 @@ export default function StatusScreen() {
               />
               <View style={styles.heroMetrics}>
                 <Metric
+                  compact
                   label={t('status.scoreLabel')}
-                  value={analysis.score !== null ? `${analysis.score}/100` : '—'}
+                  value={analysis.score ?? '—'}
                 />
                 {largeText ? null : <View style={[styles.divider, { backgroundColor: palette.border }]} />}
                 <Metric
+                  compact
                   label={t('status.sinceWorkout')}
                   value={
                     analysis.hoursSinceLastWorkout !== null
-                      ? `${analysis.hoursSinceLastWorkout} h`
+                      ? `${Math.round(analysis.hoursSinceLastWorkout)} h`
                       : '—'
                   }
                 />
                 {largeText ? null : <View style={[styles.divider, { backgroundColor: palette.border }]} />}
                 <Metric
+                  compact
                   label={t('status.confidenceLabel')}
                   value={t(`status.confidence_${analysis.confidence}`)}
                 />
@@ -238,12 +241,12 @@ export default function StatusScreen() {
                 <Body>{t('status.noFactorsBody')}</Body>
               ) : (
                 <View style={styles.factorList}>
-                  {analysis.factors.map((factor) => {
+                  {analysis.factors.map((factor, index) => {
                     const color = impactColor(factor.impact, palette);
                     return (
                       <View
                         key={factor.id}
-                        style={[styles.factorRow, { borderTopColor: palette.border }]}
+                        style={[styles.factorRow, index === 0 && styles.factorRowFirst, { borderTopColor: palette.border }]}
                       >
                         <View style={styles.factorTop}>
                           <Text style={[styles.factorLabel, { color: palette.text }]}>
@@ -326,7 +329,7 @@ export default function StatusScreen() {
                       {item.hoursSinceLast !== null ? (
                         <Label>
                           {t('status.groupDetail', {
-                            hours: item.hoursSinceLast,
+                            hours: Math.round(item.hoursSinceLast),
                             sets: item.setsLast72h,
                           })}
                         </Label>
@@ -367,11 +370,12 @@ export default function StatusScreen() {
                 }
               />
               <View style={styles.heroMetrics}>
-                <Metric label={t('status.acute7d')} value={analysis.workload.acute7d} />
+                <Metric compact label={t('status.acute7d')} value={analysis.workload.acute7d} />
                 {largeText ? null : <View style={[styles.divider, { backgroundColor: palette.border }]} />}
-                <Metric label={t('status.chronic28d')} value={analysis.workload.chronic28dWeeklyAvg} />
+                <Metric compact label={t('status.chronic28d')} value={analysis.workload.chronic28dWeeklyAvg} />
                 {largeText ? null : <View style={[styles.divider, { backgroundColor: palette.border }]} />}
                 <Metric
+                  compact
                   label={t('status.acwrLabel')}
                   value={analysis.workload.acwr !== null ? `${analysis.workload.acwr}×` : '—'}
                 />
@@ -404,6 +408,7 @@ export default function StatusScreen() {
                 <>
                   <View style={styles.heroMetrics}>
                     <Metric
+                  compact
                       label={t('status.mobility7d')}
                       value={analysis.mobility.sets7d}
                       detail={
@@ -413,9 +418,9 @@ export default function StatusScreen() {
                       }
                     />
                     {largeText ? null : <View style={[styles.divider, { backgroundColor: palette.border }]} />}
-                    <Metric label={t('status.mobilityPrev7d')} value={analysis.mobility.setsPrev7d} />
+                    <Metric compact label={t('status.mobilityPrev7d')} value={analysis.mobility.setsPrev7d} />
                     {largeText ? null : <View style={[styles.divider, { backgroundColor: palette.border }]} />}
-                    <Metric label={t('status.mobility28dAvg')} value={analysis.mobility.weeklyAvg28d} />
+                    <Metric compact label={t('status.mobility28dAvg')} value={analysis.mobility.weeklyAvg28d} />
                   </View>
                   <Body>
                     {t('status.mobilitySummary', {
@@ -515,7 +520,7 @@ const baseStyles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.md,
-    alignItems: 'center',
+    alignItems: 'flex-start',
   },
   divider: {
     width: 1,
@@ -535,6 +540,7 @@ const baseStyles = StyleSheet.create({
     paddingTop: spacing.sm,
     gap: spacing.xs,
   },
+  factorRowFirst: { borderTopWidth: 0, paddingTop: 0 },
   factorTop: {
     flexDirection: 'row',
     flexWrap: 'wrap',

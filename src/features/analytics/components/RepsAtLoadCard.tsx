@@ -109,9 +109,9 @@ export function RepsAtLoadCard({ groups }: { groups: readonly RepsAtLoadGroup[] 
         {selected ? <View style={styles.detail}>
           <Label>{selected.startedAt.toLocaleDateString(i18n.language, { day: 'numeric', month: 'long', year: 'numeric' })}</Label>
           <View style={styles.metrics}>
-            <Metric value={selected.bestReps} label={t('repsAtLoad.best')} />
-            <Metric value={selected.totalReps} label={t('repsAtLoad.total')} />
-            <Metric value={selected.reps.length} label={t('stats.metrics.sets')} />
+            <Metric compact value={selected.bestReps} label={t('repsAtLoad.best')} />
+            <Metric compact value={selected.totalReps} label={t('repsAtLoad.total')} />
+            <Metric compact value={selected.reps.length} label={t('stats.metrics.sets')} />
           </View>
           <Text style={[styles.change, { color: change != null && change > 0 ? palette.success : palette.textMuted }]}>
             {change == null ? t('repsAtLoad.first') : change === 0 ? t('repsAtLoad.same') : t('repsAtLoad.change', { change: signed(change), metric: t(metric === 'best' ? 'repsAtLoad.best' : 'repsAtLoad.total').toLowerCase() })}

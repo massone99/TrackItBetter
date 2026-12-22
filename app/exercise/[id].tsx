@@ -223,7 +223,7 @@ export default function ExerciseRoute() {
     <Screen
       footer={(
         <>
-          <FooterAction icon="create-outline" label={t('exercise.edit')} secondary onPress={() => router.push({ pathname: '/exercise/new', params: { edit: exercise.id } })} />
+          <FooterAction icon="create-outline" label={t('exercise.editShort')} secondary onPress={() => router.push({ pathname: '/exercise/new', params: { edit: exercise.id } })} />
           <FooterAction icon="add" label={t('exercise.addToWorkout')} disabled={busy} onPress={() => void beginWithExercise()} />
         </>
       )}
@@ -241,47 +241,6 @@ export default function ExerciseRoute() {
         }
       />
 
-      <ExerciseImagesSection key={`images-${exercise.id}`} exerciseId={exercise.id} />
-
-      <ListGroup>
-        <ListRow
-          icon="layers-outline"
-          title={t('movement.classification')}
-          subtitle={`${t('movement.groupTitle')}: ${exercise.movementGroup ? t(`movement.groups.${exercise.movementGroup}`) : t('movement.none')} · ${t('exerciseGrouping.tagsTitle')}: ${movementTags.length ? movementTags.map((tag) => movementTagLabel(tag, t)).join(', ') : t('movement.none')}`}
-          onPress={() => router.push({ pathname: '/exercise/new', params: { edit: exercise.id } })}
-        />
-        {exercise.demoUrl ? (
-          <ListRow
-            icon="play-circle"
-            title={t('logger.referenceOpen')}
-            subtitle={linkHost(exercise.demoUrl)}
-            onPress={() => openReferenceVideo(exercise.demoUrl!)}
-            trailing={<IconButton icon="create-outline" label={t('logger.reference')} tone="plain" size={36} onPress={() => setEditingReference(true)} />}
-          />
-        ) : (
-          <ListRow icon="link" title={t('exercise.addReference')} subtitle={t('logger.referenceHint')} onPress={() => setEditingReference(true)} />
-        )}
-        {exercise.chainId ? (
-          <ListRow icon="git-branch-outline" title={t('exercise.viewProgression')} onPress={() => router.push({ pathname: '/skill/[chainId]', params: { chainId: exercise.chainId! } })} />
-        ) : null}
-        <ListRow icon="speedometer-outline" title={t('vbt.historyAction')} onPress={() => router.push({ pathname: '/vbt/exercise/[exerciseId]', params: { exerciseId: exercise.id } } as never)} />
-      </ListGroup>
-
-      {history.length > 0 ? (
-        <ListGroup>
-          <ListRow
-            icon="time-outline"
-            title={t('exerciseManage.history')}
-            subtitle={`${t('exerciseManage.allHistory', { count: sessionCount })} · ${t('exerciseManage.lastTrained', { date: history[0].startedAt.toLocaleDateString(i18n.language, { day: 'numeric', month: 'short' }) })}`}
-            onPress={() => router.push({ pathname: '/exercise/history/[id]', params: { id: exercise.id } })}
-          />
-        </ListGroup>
-      ) : null}
-
-      {exercise.metric === 'time' || exercise.metric === 'time_load' ? <ExerciseGoalsSection key={`goals-${exercise.id}`} exerciseId={exercise.id} exerciseName={exercise.name} /> : null}
-
-      <ExerciseProgressionsSection key={`progressions-${exercise.id}`} exerciseId={exercise.id} exerciseName={exercise.name} metric={exercise.metric} />
-
       {lateral ? <View style={styles.section}>
         <SectionTitle title={scopeTitle} />
         <SegmentedControl<PairScope>
@@ -290,27 +249,6 @@ export default function ExerciseRoute() {
           onChange={changeScope}
         />
       </View> : null}
-
-      {cues.length > 0 ? (
-        <View style={styles.section}>
-          <SectionTitle title={t('exercise.coaching')} />
-          <View style={[styles.cues, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-            {cues.map((cue) => (
-              <View key={cue} style={styles.cue}>
-                <Icon name="checkmark-circle-outline" size={18} color={palette.accentStrong} />
-                <Body style={styles.cueText}>{cue}</Body>
-              </View>
-            ))}
-          </View>
-        </View>
-      ) : null}
-
-      {muscles.length > 0 || equipment.length > 0 ? (
-        <View style={styles.tags}>
-          {muscles.map((muscle) => <Tag key={`m-${muscle}`} icon="body-outline" label={muscle.replaceAll('-', ' ')} />)}
-          {equipment.map((item) => <Tag key={`e-${item}`} icon="construct-outline" label={item.replaceAll('-', ' ')} />)}
-        </View>
-      ) : null}
 
       {cycle ? (
         <View style={styles.section}>
@@ -368,18 +306,22 @@ export default function ExerciseRoute() {
               <Paged items={records.assisted} pageSize={4} resetKey={`${exercise.id}:${pairScope}`}>
                 {(groups) => {
                   const byId = catalog ? bandsById(catalog) : new Map();
-                  return groups.map((group) => (
-                    <RecordStats
-                      key={group.key}
-                      name={group.conditions.map((condition) => (
-                        condition.bands.length === 0 ? t('records.withoutBands')
-                          : condition.assistKg !== null ? t('bands.assist', { value: formatNumber(condition.assistKg) })
-                            : describeSetBands(condition, byId, t)!.text
-                      )).join(' / ')}
-                      records={group}
-                      metric={exercise.metric}
-                    />
-                  ));
+                  return (
+                    <ListGroup>
+                      {groups.map((group) => (
+                        <AssistedRecordRow
+                          key={group.key}
+                          name={group.conditions.map((condition) => (
+                            condition.bands.length === 0 ? t('records.withoutBands')
+                              : condition.assistKg !== null ? t('bands.assist', { value: formatNumber(condition.assistKg) })
+                                : describeSetBands(condition, byId, t)!.text
+                          )).join(' / ')}
+                          records={group}
+                          metric={exercise.metric}
+                        />
+                      ))}
+                    </ListGroup>
+                  );
                 }}
               </Paged>
             </>
@@ -388,6 +330,34 @@ export default function ExerciseRoute() {
       ) : null}
 
       {exercise.metric === 'reps' || exercise.metric === 'reps_load' ? <RepsAtLoadCard key={exercise.id} groups={loadProgress} /> : null}
+
+      <View style={styles.section}>
+        <SectionTitle title={t('exerciseManage.history')} />
+        {history.length > 0 ? (
+          <View style={[styles.history, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            {history.slice(0, HISTORY_SHOWN).map((session, index) => (
+              <HistoryRow key={session.workoutId} session={session} older={history[index + 1]} exerciseId={exercise.id} metric={exercise.metric} locale={i18n.language} first={index === 0} />
+            ))}
+            {sessionCount > HISTORY_SHOWN ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => router.push({ pathname: '/exercise/history/[id]', params: { id: exercise.id } })}
+                style={({ pressed }) => [styles.historyMore, { borderTopColor: palette.border, opacity: pressed ? 0.6 : 1 }]}
+              >
+                <Text style={[styles.historyMoreText, { color: palette.accentStrong }]}>{t('exerciseManage.allHistory', { count: sessionCount })}</Text>
+                <Icon name="chevron-forward" size={16} color={palette.accentStrong} />
+              </Pressable>
+            ) : null}
+          </View>
+        ) : <Body>{t('exerciseManage.historyEmpty')}</Body>}
+        {history.length > 0 ? (
+          <ListGroup>
+            <ListRow icon="analytics-outline" title={t('exerciseManage.fullAnalysis')} subtitle={t('exerciseManage.fullAnalysisBody')} onPress={() => router.push({ pathname: '/stats', params: { exerciseId: exercise.id, pairScope } })} />
+            {lateral ? <ListRow icon="git-branch-outline" title={compareTitle} subtitle={compareBody} onPress={() => router.push({ pathname: '/stats', params: { exerciseId: exercise.id, pairScope: 'comparison' } })} /> : null}
+          </ListGroup>
+        ) : null}
+
+      </View>
 
       {estimate ? (
         <View style={styles.section}>
@@ -471,6 +441,44 @@ export default function ExerciseRoute() {
         </View>
       ) : null}
 
+      {exercise.metric === 'time' || exercise.metric === 'time_load' ? <ExerciseGoalsSection key={`goals-${exercise.id}`} exerciseId={exercise.id} exerciseName={exercise.name} /> : null}
+
+      <ExerciseProgressionsSection key={`progressions-${exercise.id}`} exerciseId={exercise.id} exerciseName={exercise.name} metric={exercise.metric} />
+
+      <View style={styles.section}>
+        <SectionTitle title={t('exercise.form')} />
+        {cues.length > 0 ? (
+            <View style={[styles.cues, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+              {cues.map((cue) => (
+                <View key={cue} style={styles.cue}>
+                  <Icon name="checkmark-circle-outline" size={18} color={palette.accentStrong} />
+                  <Body style={styles.cueText}>{cue}</Body>
+                </View>
+              ))}
+            </View>
+        ) : null}
+        {muscles.length > 0 || equipment.length > 0 ? (
+          <View style={styles.tags}>
+            {muscles.map((muscle) => <Tag key={`m-${muscle}`} icon="body-outline" label={muscle.replaceAll('-', ' ')} />)}
+            {equipment.map((item) => <Tag key={`e-${item}`} icon="construct-outline" label={item.replaceAll('-', ' ')} />)}
+          </View>
+        ) : null}
+        <ListGroup>
+          {exercise.demoUrl ? (
+            <ListRow
+              icon="play-circle"
+              title={t('logger.referenceOpen')}
+              subtitle={linkHost(exercise.demoUrl)}
+              onPress={() => openReferenceVideo(exercise.demoUrl!)}
+              trailing={<IconButton icon="create-outline" label={t('logger.reference')} tone="plain" size={36} onPress={() => setEditingReference(true)} />}
+            />
+          ) : (
+            <ListRow icon="link" title={t('exercise.addReference')} subtitle={t('exercise.referenceBody')} onPress={() => setEditingReference(true)} />
+          )}
+        </ListGroup>
+        <ExerciseImagesSection key={`images-${exercise.id}`} exerciseId={exercise.id} />
+      </View>
+
       {/* Pose analyses of this exercise: open them to compare or manage, or add one already linked. */}
       {poseDetectionAvailable || poseCount > 0 ? (
         <View style={styles.section}>
@@ -487,36 +495,18 @@ export default function ExerciseRoute() {
       ) : null}
 
       <View style={styles.section}>
-        <SectionTitle title={t('exerciseManage.history')} />
-        {history.length > 0 ? (
-          <View style={[styles.history, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-            {history.slice(0, HISTORY_SHOWN).map((session, index) => (
-              <HistoryRow key={session.workoutId} session={session} older={history[index + 1]} exerciseId={exercise.id} metric={exercise.metric} locale={i18n.language} first={index === 0} />
-            ))}
-            {sessionCount > HISTORY_SHOWN ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => router.push({ pathname: '/exercise/history/[id]', params: { id: exercise.id } })}
-                style={({ pressed }) => [styles.historyMore, { borderTopColor: palette.border, opacity: pressed ? 0.6 : 1 }]}
-              >
-                <Text style={[styles.historyMoreText, { color: palette.accentStrong }]}>{t('exerciseManage.allHistory', { count: sessionCount })}</Text>
-                <Icon name="chevron-forward" size={16} color={palette.accentStrong} />
-              </Pressable>
-            ) : null}
-          </View>
-        ) : <Body>{t('exerciseManage.historyEmpty')}</Body>}
-        {history.length > 0 ? (
-          <ListGroup>
-            <ListRow icon="analytics-outline" title={t('exerciseManage.fullAnalysis')} subtitle={t('exerciseManage.fullAnalysisBody')} onPress={() => router.push({ pathname: '/stats', params: { exerciseId: exercise.id, pairScope } })} />
-            {lateral ? <ListRow icon="git-branch-outline" title={compareTitle} subtitle={compareBody} onPress={() => router.push({ pathname: '/stats', params: { exerciseId: exercise.id, pairScope: 'comparison' } })} /> : null}
-          </ListGroup>
-        ) : null}
-
-      </View>
-
-      <View style={styles.section}>
         <SectionTitle title={t('exerciseManage.manage')} />
         <ListGroup>
+          <ListRow
+            icon="layers-outline"
+            title={t('movement.classification')}
+            subtitle={`${t('movement.groupTitle')}: ${exercise.movementGroup ? t(`movement.groups.${exercise.movementGroup}`) : t('movement.none')} · ${t('exerciseGrouping.tagsTitle')}: ${movementTags.length ? movementTags.map((tag) => movementTagLabel(tag, t)).join(', ') : t('movement.none')}`}
+            onPress={() => router.push({ pathname: '/exercise/new', params: { edit: exercise.id } })}
+          />
+          {exercise.chainId ? (
+            <ListRow icon="git-branch-outline" title={t('exercise.viewProgression')} onPress={() => router.push({ pathname: '/skill/[chainId]', params: { chainId: exercise.chainId! } })} />
+          ) : null}
+          <ListRow icon="speedometer-outline" title={t('vbt.historyAction')} onPress={() => router.push({ pathname: '/vbt/exercise/[exerciseId]', params: { exerciseId: exercise.id } } as never)} />
           <ListRow icon="git-merge-outline" title={t('exerciseManage.transfer')} subtitle={t('exerciseManage.transferBody')} onPress={() => setTransferOpen(true)} />
           <ListRow icon="trash-outline" tint={palette.warning} title={t('exerciseManage.remove')} subtitle={t('exerciseManage.removeBody')} onPress={() => setRemoval('choose')} />
         </ListGroup>
@@ -616,7 +606,7 @@ function RecordStats({ name, records, metric }: { name: string; records: Exercis
   return (
     <Card>
       <Label>{name}</Label>
-      <StatRow>
+      <StatRow flat>
         <StatTile
           value={formatRecordValue(metric === 'time' || metric === 'time_load' ? 'holdAtLoad' : 'repsAtLoad', records.bestAmount, metric, t)}
           label={t('records.bestAmount')}
@@ -631,7 +621,28 @@ function RecordStats({ name, records, metric }: { name: string; records: Exercis
   );
 }
 
+/** The records at one level of help, on one row: levels are compared by reading down the column of best sets. */
+function AssistedRecordRow({ name, records, metric }: { name: string; records: ExerciseRecordSummary; metric: string }) {
+  const styles = useScaledStyles(baseStyles);
+  const { t } = useTranslation();
+  const { palette } = useTheme();
+  if (records.bestAmount === null) return null;
+  const details = [
+    records.bestVolume !== null ? `${t('records.bestVolume')} ${formatRecordValue('volume', records.bestVolume, metric, t)}` : null,
+    records.bestE1rm !== null ? `${t('records.bestE1rm')} ${formatRecordValue('e1rm', records.bestE1rm, metric, t)}` : null,
+    records.repMaxes.length > 0 ? `${t('records.repMaxes')}: ${records.repMaxes.map((item) => t('records.repMax', { reps: item.reps, load: formatNumber(item.loadKg) })).join(' · ')}` : null,
+  ].filter(Boolean).join('\n');
+  return (
+    <ListRow
+      title={name}
+      subtitle={details || undefined}
+      trailing={<Text style={[styles.assistedBest, { color: palette.text }]}>{formatRecordValue(metric === 'time' || metric === 'time_load' ? 'holdAtLoad' : 'repsAtLoad', records.bestAmount, metric, t)}</Text>}
+    />
+  );
+}
+
 const baseStyles = StyleSheet.create({
+  assistedBest: { fontFamily: fonts.display, fontSize: 22, lineHeight: 28, fontVariant: ['tabular-nums'] },
   estimateChips: { flexDirection: 'row', gap: 8, paddingRight: 8 },
   section: { gap: 10 },
   flex: { flex: 1 },

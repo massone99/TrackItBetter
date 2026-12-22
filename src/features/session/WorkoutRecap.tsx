@@ -327,7 +327,7 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
 
       <View style={[styles.stats, { borderColor: palette.text }]}>
         {statTiles.map((tile) => (
-          <View key={tile.key} style={[styles.stat, largeText && styles.tileLarge]}>
+          <View key={tile.key} style={[styles.stat, statTiles.length > 4 && styles.statThird, largeText && styles.tileLarge]}>
             <Numeral>{tile.value}</Numeral>
             <Label>{tile.label}</Label>
             {tile.delta ? (
@@ -339,7 +339,8 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
         ))}
       </View>
 
-      {betterLines.length > 0 ? (
+      {/* Only right after finishing: later the same lines are read on each exercise below. */}
+      {mode === 'finish' && betterLines.length > 0 ? (
         <>
           <SectionTitle title={t('lastTime.summaryTitle')} />
           <ListGroup>
@@ -513,6 +514,8 @@ const baseStyles = StyleSheet.create({
   subtitle: { fontSize: 16, textAlign: 'center' },
   stats: { flexDirection: 'row', flexWrap: 'wrap', borderTopWidth: 1, borderBottomWidth: 1, paddingVertical: 10, rowGap: 10 },
   stat: { flex: 1, minWidth: 72, gap: 2, paddingHorizontal: 4 },
+  // Five or six numbers: rows of three, so the last one never stands alone on a wide line.
+  statThird: { flexGrow: 0, flexShrink: 0, flexBasis: '33.33%' },
   statDelta: { fontFamily: fonts.monoSemibold, fontSize: 11.5 },
   podiumWrap: { gap: 8 },
   podiumRow: { flexDirection: 'row', gap: 10, paddingVertical: 2 },
@@ -530,7 +533,7 @@ const baseStyles = StyleSheet.create({
   historyLinkText: { fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 0.4, textTransform: 'uppercase' },
   records: { gap: 10 },
   // Very large text: two numbers per row, and a record's value moves under its text.
-  tileLarge: { width: '50%' },
+  tileLarge: { flexGrow: 0, flexBasis: '50%' },
   recordCopyLarge: { flexBasis: '100%' },
   record: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, borderRadius: radii.control, borderWidth: 1, padding: 14 },
   recordCopy: { flexGrow: 1, flexShrink: 1, flexBasis: 160, gap: 2 },

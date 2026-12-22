@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
-import { ActionButton, Body, Card, Chip, Icon, IconButton, Label, ListGroup, ListRow, SectionTitle, Sheet, Text } from '../../shared/components/ui';
+import { ActionButton, ActionCell, ActionRow, Body, Card, Chip, Icon, IconButton, Label, ListGroup, ListRow, SectionTitle, Sheet, Text } from '../../shared/components/ui';
 import { useTheme } from '../../shared/theme/ThemeProvider';
 import { fonts } from '../../shared/theme/typography';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
@@ -202,10 +202,10 @@ export function ExerciseProgressionsSection({ exerciseId, exerciseName, metric =
         </Card>
       ) : null}
       {message ? <Body accessibilityLiveRegion="polite" style={{ color: palette.textMuted }}>{message}</Body> : null}
-      <View style={styles.actions}>
-        <View style={styles.action}><ActionButton icon="add" label={t('chains.addLink')} secondary onPress={() => { setMessage(null); setEditing('new'); }} /></View>
-        <View style={styles.action}><ActionButton icon="git-commit-outline" label={t('chains.addToChain')} secondary onPress={() => void listChains().then(setAddingToChain)} /></View>
-      </View>
+      <ActionRow>
+        <ActionCell icon="add" label={t('chains.addLink')} secondary onPress={() => { setMessage(null); setEditing('new'); }} />
+        <ActionCell icon="git-commit-outline" label={t('chains.addToChain')} secondary onPress={() => void listChains().then(setAddingToChain)} />
+      </ActionRow>
       <ActionButton icon="git-branch-outline" variant="ghost" label={t('chains.createHere')} onPress={() => void createHere()} />
 
       {editing ? (

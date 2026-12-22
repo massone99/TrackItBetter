@@ -122,15 +122,26 @@ const FOOTER_MAX_SHARE = 0.5;
 const HALF_WIDTH_WORD = 9;
 
 /**
- * One action in a `Screen` footer; cells share the row equally. A label with a long word
- * ("allenamento") takes the whole row instead, and the row wraps, so the word is never cut.
+ * One of two buttons side by side: each gets room for its own label ("Edit" is narrow, "Repeat workout" wide), so
+ * both stay on one line. A label with a long word ("allenamento") takes the whole row instead, and the row wraps,
+ * so the word is never cut.
  */
-export function FooterAction(props: Parameters<typeof ActionButton>[0]) {
+export function ActionCell(props: Parameters<typeof ActionButton>[0]) {
   const styles = useScaledStyles(baseStyles);
   const { largeText } = useTheme();
   const longWord = Math.max(...props.label.split(/\s+/).map((word) => word.length)) > HALF_WIDTH_WORD;
   // Stacked (large text) cells take their own height; flex: 1 would size them from zero in a column.
-  return <View style={largeText ? null : longWord ? styles.footerCellFull : styles.footerCell}><ActionButton {...props} /></View>;
+  return <View style={largeText ? null : longWord ? styles.footerCellFull : [styles.footerCell, !props.icon && styles.footerCellPlain, { flexGrow: props.label.length }]}><ActionButton {...props} /></View>;
+}
+
+/** One action in a `Screen` footer. */
+export const FooterAction = ActionCell;
+
+/** A row of `ActionCell`s inside a page; with large text they stack. */
+export function ActionRow({ children }: PropsWithChildren) {
+  const styles = useScaledStyles(baseStyles);
+  const { largeText } = useTheme();
+  return <View style={[styles.actionRow, largeText && styles.footerColumnStacked]}>{children}</View>;
 }
 
 /** Small supporting label in sentence case. */
@@ -230,10 +241,12 @@ export function SectionTitle({ title, action }: { title: string; action?: ReactN
 }
 
 /** A real count or measurement, with its label kept beside the value in the reading order. */
-export function Metric({ value, label, detail }: { value: string | number; label: string; detail?: string }) {
+export function Metric({ value, label, detail, compact = false }: { value: string | number; label: string; detail?: string; /** Three in a row on a phone. */ compact?: boolean }) {
   const styles = useScaledStyles(baseStyles);
-  return <View style={styles.metric}>
-    <Numeral style={styles.metricValue}>{value}</Numeral>
+  const { largeText } = useTheme();
+  const small = compact && !largeText;
+  return <View style={[styles.metric, small && styles.metricCompact]}>
+    <Numeral style={[styles.metricValue, small && styles.metricValueCompact]}>{value}</Numeral>
     <Label>{label}</Label>
     {detail ? <Body>{detail}</Body> : null}
   </View>;
@@ -1337,7 +1350,10 @@ const baseStyles = StyleSheet.create({
   footer: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: spacing.md, paddingHorizontal: spacing.page, alignItems: "center" },
   footerColumn: { width: "100%", maxWidth: 640, flexDirection: "row", flexWrap: "wrap", gap: spacing.md },
   footerColumnStacked: { flexDirection: "column", flexWrap: "nowrap", alignItems: "stretch" },
-  footerCell: { flexGrow: 1, flexShrink: 1, flexBasis: 120 },
+  // The basis is what a button needs around its label; the rest of the row is shared by label length.
+  footerCell: { flexShrink: 1, flexBasis: 56 },
+  footerCellPlain: { flexBasis: 28 },
+  actionRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   footerCellFull: { flexBasis: "100%" },
   footerScroll: { width: "100%", flexGrow: 0 },
   footerColumnFirst: { marginBottom: spacing.md },
@@ -1408,6 +1424,8 @@ const baseStyles = StyleSheet.create({
   // Metrics share a row and wrap one per line when their labels would not fit side by side.
   metric: { flexGrow: 1, flexShrink: 1, flexBasis: 120, gap: spacing.xs },
   metricValue: { fontSize: 32, lineHeight: 36 },
+  metricCompact: { flexBasis: 72 },
+  metricValueCompact: { fontSize: 26, lineHeight: 32 },
   progressTrack: { height: 12, borderRadius: radii.pill, borderWidth: 1, overflow: "hidden" },
   progressTick: { position: "absolute", top: 0, bottom: 0, width: StyleSheet.hairlineWidth },
   progressFill: { height: "100%", borderRadius: radii.pill },
@@ -1415,10 +1433,10 @@ const baseStyles = StyleSheet.create({
   // An action that does not fit beside the heading wraps under it.
   sectionTitle: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: spacing.md, marginTop: spacing.xs, paddingBottom: spacing.xs, borderBottomWidth: 1 },
   sectionHeading: { flexGrow: 1, flexShrink: 1, flexBasis: 160, fontFamily: fonts.monoSemibold, fontSize: 13, lineHeight: 20, letterSpacing: 1.4, textTransform: "uppercase" },
-  button: { minHeight: 48, borderRadius: radii.control, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 9 },
+  button: { minHeight: 48, borderRadius: radii.control, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 9 },
   buttonStacked: { flexDirection: "column", gap: 4 },
   buttonTextLarge: { textTransform: "none", letterSpacing: 0, alignSelf: "stretch" },
-  buttonText: { flexShrink: 1, textAlign: "center", fontFamily: fonts.display, fontSize: 17, lineHeight: 20, letterSpacing: 1.2, textTransform: "uppercase" },
+  buttonText: { flexShrink: 1, textAlign: "center", fontFamily: fonts.display, fontSize: 17, lineHeight: 20, letterSpacing: 0.6, textTransform: "uppercase" },
   iconButton: { alignItems: "center", justifyContent: "center" },
   listGroup: { borderRadius: radii.surface, borderWidth: 1 },
   listRowOuter: { flexDirection: "row", alignItems: "center" },
@@ -1430,7 +1448,7 @@ const baseStyles = StyleSheet.create({
   listTitle: { fontFamily: fonts.semibold, fontSize: 16, lineHeight: 22 },
   listTitleSelected: { fontFamily: fonts.semibold },
   listCheck: { width: 22, alignItems: "center" },
-  listSubtitle: { fontFamily: fonts.mono, fontSize: 12, lineHeight: 18 },
+  listSubtitle: { fontFamily: fonts.body, fontSize: 13, lineHeight: 18 },
   chip: { minHeight: 44, paddingHorizontal: 14, paddingVertical: 10, borderRadius: radii.control, borderWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
   chipText: { flexShrink: 1, fontFamily: fonts.monoSemibold, fontSize: 12, lineHeight: 20, textTransform: "uppercase" },
   empty: { borderWidth: 1, borderRadius: radii.surface, padding: spacing.lg, alignItems: "center", gap: spacing.md },

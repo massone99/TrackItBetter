@@ -63,12 +63,15 @@ export function LibraryView() {
     setItems(results);
   };
 
+  // The library holds a few movements twice (on their own and as a step of a progression): the kind tells them apart.
+  const repeated = repeatedNames(items);
+  const kindOf = (exercise: Exercise) => (exercise.level ? t('progression.level', { number: exercise.level }) : t(exercise.isCustom ? 'exercise.custom' : 'exercise.foundation'));
   const exerciseRow = (exercise: Exercise) => (
     <ListRow
       key={exercise.id}
       icon={barebone ? undefined : iconForCategory(exercise.category)}
       title={exercise.name}
-      subtitle={barebone ? undefined : [t(`library.category.${exercise.category}`), t(`metric.${exercise.metric}`), exercise.level ? t('progression.level', { number: exercise.level }) : null, exerciseMovementTags(exercise).map((tag) => movementTagLabel(tag, t)).join(', ')].filter(Boolean).join(' · ')}
+      subtitle={barebone ? (repeated.has(exercise.name) ? kindOf(exercise) : undefined) : [t(`library.category.${exercise.category}`), t(`metric.${exercise.metric}`), exercise.level ? t('progression.level', { number: exercise.level }) : null, exerciseMovementTags(exercise).map((tag) => movementTagLabel(tag, t)).join(', ')].filter(Boolean).join(' · ')}
       onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: exercise.id } })}
       trailing={barebone ? undefined : (
         <Pressable accessibilityRole="button" accessibilityLabel={exercise.favourite ? t('library.removeFavourite') : t('library.addFavourite')} onPress={() => void toggleFavourite(exercise)} hitSlop={12} style={pressable(styles.star)}>
@@ -121,6 +124,14 @@ export function LibraryView() {
       )}
     </>
   );
+}
+
+/** Names carried by more than one exercise of the list. */
+function repeatedNames(items: readonly Exercise[]): ReadonlySet<string> {
+  const seen = new Set<string>();
+  const twice = new Set<string>();
+  for (const { name } of items) (seen.has(name) ? twice : seen).add(name);
+  return twice;
 }
 
 const baseStyles = StyleSheet.create({

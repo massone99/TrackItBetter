@@ -268,9 +268,9 @@ export default function StatsScreen() {
           {KINDS.map((kind) => <Chip key={kind} label={t(`stats.kind.${kind}`)} selected={scope.kind === kind} onPress={() => changeScope({ kind })} />)}
         </View>
         <View style={styles.chips}>
-          <Chip icon="layers-outline" label={scope.category ? categoryLabel(scope.category) : `${t('stats.category')}: ${t('stats.any')}`} selected={Boolean(scope.category)} onPress={() => setSheet('category')} />
-          <Chip icon="git-branch-outline" label={scope.pattern ? patternLabel(scope.pattern) : `${t('stats.pattern')}: ${t('stats.any')}`} selected={Boolean(scope.pattern)} onPress={() => setSheet('pattern')} />
-          <Chip icon="barbell-outline" label={exerciseName ?? `${t('stats.exercise')}: ${t('stats.any')}`} selected={Boolean(scope.exerciseId)} onPress={() => setSheet('exercise')} />
+          <Chip icon={scope.category ? 'layers-outline' : undefined} label={scope.category ? categoryLabel(scope.category) : t('stats.category')} accessibilityLabel={`${t('stats.category')}: ${scope.category ? categoryLabel(scope.category) : t('stats.any')}`} selected={Boolean(scope.category)} onPress={() => setSheet('category')} />
+          <Chip icon={scope.pattern ? 'git-branch-outline' : undefined} label={scope.pattern ? patternLabel(scope.pattern) : t('stats.pattern')} accessibilityLabel={`${t('stats.pattern')}: ${scope.pattern ? patternLabel(scope.pattern) : t('stats.any')}`} selected={Boolean(scope.pattern)} onPress={() => setSheet('pattern')} />
+          <Chip icon={scope.exerciseId ? 'barbell-outline' : undefined} label={exerciseName ?? t('stats.exercise')} accessibilityLabel={`${t('stats.exercise')}: ${exerciseName ?? t('stats.any')}`} selected={Boolean(scope.exerciseId)} onPress={() => setSheet('exercise')} />
         </View>
         {scope.exerciseId && pairOptions.length > 1 ? (
           <View style={styles.pairScope}>
