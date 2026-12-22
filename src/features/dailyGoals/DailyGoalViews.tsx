@@ -10,6 +10,8 @@ import { MIN_TOUCH_TARGET, radii } from '../../shared/theme/tokens';
 import { targetMax } from '../../domain/dailyGoals';
 import { useGoalT } from './period';
 import { goalAmount, goalKeyLabel } from './labels';
+import { pressable } from '../../shared/components/pressable';
+import { Chevron, Unfold } from '../../shared/components/Unfold';
 
 export const GOAL_STEPS = { minutes: 15, reps: 5 } as const;
 
@@ -120,7 +122,7 @@ export function GoalRow({ period = 'day', progress, expanded, divider, canMoveUp
             <Text style={[styles.status, largeText && styles.alignStart, { color: reached ? palette.success : palette.accentStrong }]}>{reached ? text.over ?? t('dailyGoals.reachedShort') : text.remaining}</Text>
           </View>
           <View style={largeText && styles.rowChevronLarge}>
-            <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={palette.textMuted} />
+            <Chevron open={expanded} size={18} color={palette.textMuted} />
           </View>
         </View>
         {reached ? null : (
@@ -130,7 +132,7 @@ export function GoalRow({ period = 'day', progress, expanded, divider, canMoveUp
         )}
       </Pressable>
       {expanded ? (
-        <View style={styles.panel}>
+        <Unfold style={styles.panel}>
           <Stepper
             label={tg('perDay')}
             layout="row"
@@ -149,7 +151,7 @@ export function GoalRow({ period = 'day', progress, expanded, divider, canMoveUp
             <RowAction icon="arrow-down" label={t('dailyGoals.moveDown')} disabled={!canMoveDown} onPress={() => onMove(1)} />
             <RowAction icon="trash-outline" label={t('dailyGoals.delete')} tone="danger" onPress={onDelete} />
           </View>
-        </View>
+        </Unfold>
       ) : null}
     </View>
   );
@@ -179,7 +181,7 @@ export function DailyGoalsSummary({ period = 'day', progress, onPress }: { perio
   const count = t('dailyGoals.reachedOf', { done: reached, total: progress.length });
   const missing = open.map((item) => { const text = goalText(item); return `${text.name} ${text.amount}`; }).join(' · ');
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${count}`} onPress={() => { tapFeedback(); onPress(); }}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${count}`} onPress={() => { tapFeedback(); onPress(); }} style={pressable()}>
       <Card style={styles.summary}>
         <View style={styles.summaryHead}>
           <Text style={[styles.count, { color: reached === progress.length ? palette.success : palette.accentStrong }]}>{`${reached}/${progress.length}`}</Text>

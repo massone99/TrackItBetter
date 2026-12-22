@@ -3,15 +3,14 @@ import { StyleProp, StyleSheet, View, ViewStyle } from "react-native";
 import Animated, {
   Easing,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withRepeat,
   withTiming,
 } from "react-native-reanimated";
-import { useAnimationSettings } from "../settings/AnimationProvider";
 import { useTheme } from "../theme/ThemeProvider";
 import { useInk } from "../theme/ink";
 import { radii, spacing } from "../theme/tokens";
+import { useMotion } from "./useMotion";
 
 /**
  * Calm, reduced-motion-aware loading placeholder matching TrackItBetter's squared geometry.
@@ -26,9 +25,7 @@ export function Skeleton({
   style?: StyleProp<ViewStyle>;
 }) {
   const { palette } = useTheme();
-  const systemReduce = useReducedMotion();
-  const { reducedMotion, speed } = useAnimationSettings();
-  const calm = systemReduce || reducedMotion || speed === "off";
+  const { calm, fast } = useMotion();
   const opacity = useSharedValue(calm ? 0.65 : 0.45);
 
   useEffect(() => {
@@ -38,13 +35,13 @@ export function Skeleton({
     }
     opacity.value = withRepeat(
       withTiming(0.85, {
-        duration: speed === "fast" ? 650 : 900,
+        duration: fast ? 650 : 900,
         easing: Easing.inOut(Easing.ease),
       }),
       -1,
       true,
     );
-  }, [calm, speed, opacity]);
+  }, [calm, fast, opacity]);
 
   const animatedStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
 

@@ -6,12 +6,14 @@ import type { DailyGoal, DaySet, GoalPeriod } from '../../domain/dailyGoals';
 import { periodResults, periodStarts, streaks, type PeriodResult } from '../../domain/goalHistory';
 import { ActionButton, Body, Card, EmptyState, Icon, IconButton, ListGroup, ListRow, PageHeading, Screen, SectionTitle, SegmentedControl, Text, tapFeedback } from '../../shared/components/ui';
 import { ShowMore, usePaged } from '../../shared/components/paging';
-import { MIN_TOUCH_TARGET, radii } from '../../shared/theme/tokens';
+import { MIN_TOUCH_TARGET, radii, spacing } from '../../shared/theme/tokens';
 import { useTheme } from '../../shared/theme/ThemeProvider';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
 import { fonts } from '../../shared/theme/typography';
 import { GoalSegments, useGoalText } from './DailyGoalViews';
 import { listSetsSince, goalsOf } from './repository';
+import { pressable } from '../../shared/components/pressable';
+import { Chevron, Unfold } from '../../shared/components/Unfold';
 
 /** Half a year of days and weeks: what is loaded, so moving between months never waits. */
 const WEEKS = 26;
@@ -150,11 +152,11 @@ export function HistoryPage({ initialPeriod }: { initialPeriod: GoalPeriod }) {
                         disabled={!result || result.future}
                         hitSlop={4}
                         onPress={() => { tapFeedback(); setSelected(isSelected ? null : cell); }}
-                        style={[styles.day, {
+                        style={pressable([styles.day, {
                           backgroundColor: filled ? palette.success : partial ? palette.accentSoft : 'transparent',
                           borderColor: isSelected ? palette.accentStrong : result?.current ? palette.text : 'transparent',
                           opacity: !result || result.future ? 0.35 : 1,
-                        }]}
+                        }])}
                       >
                         <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.dayNumber, { color: filled ? palette.successText : partial ? palette.accentStrong : palette.text }]}>{cell.getDate()}</Text>
                         {filled ? <Icon name="checkmark" size={12} color={palette.successText} /> : partial && result ? <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.dayCount, { color: palette.accentStrong }]}>{`${result.reached}/${result.total}`}</Text> : null}
@@ -168,11 +170,11 @@ export function HistoryPage({ initialPeriod }: { initialPeriod: GoalPeriod }) {
                 <LegendDot color={palette.accentSoft} label={t('dailyGoals.legendSome')} />
               </View>
               {selectedResult && selected ? (
-                <>
+                <Unfold key={dayKey(selected)} style={styles.unfold}>
                   <SectionTitle title={dayLabel(selected)} />
                   <GoalSegments progress={selectedResult.progress} />
                   {detail(selectedResult)}
-                </>
+                </Unfold>
               ) : (
                 <Body>{t('dailyGoals.pickDay')}</Body>
               )}
@@ -199,11 +201,11 @@ export function HistoryPage({ initialPeriod }: { initialPeriod: GoalPeriod }) {
                           {result.current ? <Text style={[styles.tileLabel, { color: palette.textMuted }]}>{t('dailyGoals.thisWeek')}</Text> : null}
                         </View>
                         <Text style={[styles.weekCount, { color: tone }]}>{`${result.reached}/${result.total}`}</Text>
-                        <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={palette.textMuted} />
+                        <Chevron open={expanded} size={18} color={palette.textMuted} />
                       </View>
                       <GoalSegments progress={result.progress} />
                     </Pressable>
-                    {expanded ? detail(result) : null}
+                    {expanded ? <Unfold>{detail(result)}</Unfold> : null}
                   </View>
                 );
               })}
@@ -228,6 +230,7 @@ function LegendDot({ color, label }: { color: string; label: string }) {
 }
 
 const baseStyles = StyleSheet.create({
+  unfold: { gap: spacing.md },
   tiles: { flexDirection: 'row', gap: 12 },
   tile: { flex: 1, gap: 2 },
   tileValue: { flexDirection: 'row', alignItems: 'center', gap: 8 },

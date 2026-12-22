@@ -17,6 +17,7 @@ import { useTheme } from '../../shared/theme/ThemeProvider';
 import { fonts } from '../../shared/theme/typography';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
 import { MIN_TOUCH_TARGET, radii, spacing } from '../../shared/theme/tokens';
+import { pressable } from '../../shared/components/pressable';
 
 const SPRING_CONFIG = { damping: 22, stiffness: 360, mass: 0.7 };
 const CALLOUT_WIDTH = 96;
@@ -61,7 +62,7 @@ export function ScaleRow({ label, hint, values, value, onChange, half = false, h
               disabled={halfDisabled}
               hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
               onPress={() => { if (whole === null) return; tapFeedback(); onChange(isHalf ? whole : whole + 0.5); }}
-              style={[styles.half, { borderColor: isHalf ? palette.accentStrong : ink, backgroundColor: isHalf ? palette.accentSoft : 'transparent', opacity: halfDisabled ? 0.4 : 1 }]}
+              style={pressable([styles.half, { borderColor: isHalf ? palette.accentStrong : ink, backgroundColor: isHalf ? palette.accentSoft : 'transparent', opacity: halfDisabled ? 0.4 : 1 }])}
             >
               <Text style={[styles.halfText, { color: isHalf ? palette.accentStrong : palette.text }]}>+½</Text>
             </Pressable>
@@ -316,12 +317,12 @@ export function RpeVernierRuler({
                     tapFeedback();
                     onChange(selected ? null : stop);
                   }}
-                  style={[
+                  style={pressable([
                     styles.rulerStop,
                     compact && styles.rulerStopCompact,
                     isSubSix && { borderRightWidth: 1, borderRightColor: palette.border },
                     !selected && isTarget && { backgroundColor: palette.successSoft },
-                  ]}
+                  ])}
                 >
                   <View
                     style={[

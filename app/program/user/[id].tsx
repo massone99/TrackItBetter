@@ -29,6 +29,7 @@ import { goBack } from '../../../src/shared/navigation/goBack';
 import { useTheme } from '../../../src/shared/theme/ThemeProvider';
 import { fonts } from '../../../src/shared/theme/typography';
 import { useScaledStyles } from '../../../src/shared/theme/useScaledStyles';
+import { pressable } from '../../../src/shared/components/pressable';
 
 export default function UserProgramScreen() {
   const styles = useScaledStyles(baseStyles);
@@ -247,7 +248,7 @@ export default function UserProgramScreen() {
         <SectionTitle
           title={t('simple.rotation')}
           action={program.sessions.length > 1 ? (
-            <Pressable accessibilityRole="button" hitSlop={8} style={styles.toggleAllTarget} onPress={() => { tapFeedback(); setOpened(allCollapsed ? new Set(program.sessions.map((session) => session.id)) : new Set()); }}>
+            <Pressable accessibilityRole="button" hitSlop={8} style={pressable(styles.toggleAllTarget)} onPress={() => { tapFeedback(); setOpened(allCollapsed ? new Set(program.sessions.map((session) => session.id)) : new Set()); }}>
               <Text style={[styles.toggleAll, { color: palette.accentStrong }]}>{allCollapsed ? t('userProgram.expandAll') : t('userProgram.collapseAll')}</Text>
             </Pressable>
           ) : undefined}

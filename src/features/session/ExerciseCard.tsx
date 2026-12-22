@@ -41,6 +41,8 @@ import { formatLoad, LOAD_STEP_KG, StepButton } from './SetEntry';
 import { DoneTint, PopOnActivate, SwipeableSetRow } from './SwipeableSetRow';
 import type { ActiveHold } from './useHoldTimer';
 import type { HoldMode } from '../../domain/holdTimer';
+import { pressable } from '../../shared/components/pressable';
+import { Chevron } from '../../shared/components/Unfold';
 
 /** Narrowest screen width, in dp, that lists the sets as table rows. */
 const TABLE_MIN_WIDTH = 300;
@@ -494,7 +496,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
           onPress={() => onToggleWarmup(set)}
           onLongPress={openMenu}
           delayLongPress={450}
-          style={[styles.setBadge, { backgroundColor: palette.surfaceMuted }, set.kind === 'warmup' && { borderWidth: 1, borderStyle: 'dashed', borderColor: palette.textMuted }]}
+          style={pressable([styles.setBadge, { backgroundColor: palette.surfaceMuted }, set.kind === 'warmup' && { borderWidth: 1, borderStyle: 'dashed', borderColor: palette.textMuted }])}
         >
           <Text style={[styles.setBadgeText, { color: set.kind === 'warmup' ? palette.textMuted : palette.text }]}>{set.kind === 'warmup' ? 'W' : workingNumber}</Text>
           {set.side === 'left' || set.side === 'right' ? <Text style={[styles.setBadgeSide, { color: palette.textMuted }]}>{set.side === 'left' ? 'L' : 'R'}</Text> : null}
@@ -522,7 +524,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
         onPress={() => { tapFeedback(); onPress(); }}
         style={({ pressed }) => [styles.menuButton, pressed && { opacity: 0.6 }]}
       >
-        <Icon name={isUp ? 'chevron-up' : 'chevron-down'} size={22} color={color} />
+        <Chevron open={isUp} size={22} color={color} />
       </Pressable>
     );
     // Title of the open set's strip, with its state under it; a tap folds the set.
@@ -532,7 +534,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
         accessibilityLabel={`${title}, ${t('logger.foldSet')}`}
         onPress={() => { tapFeedback(); toggleFold(set.id); }}
         hitSlop={spacing.sm}
-        style={[styles.largeTitleTap, textIsLarge && styles.largeTitleFull]}
+        style={pressable([styles.largeTitleTap, textIsLarge && styles.largeTitleFull])}
       >
         {/* Title and state stacked: side by side they overlapped on a phone-width card. */}
         <View style={styles.stripTitles}>
@@ -657,7 +659,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
               onPress={() => { tapFeedback(); onToggleWarmup(set); }}
               onLongPress={openMenu}
               delayLongPress={450}
-              style={[styles.stripBadge, { backgroundColor: palette.surfaceMuted }, set.kind === 'warmup' && { borderWidth: 1, borderStyle: 'dashed', borderColor: palette.textMuted }]}
+              style={pressable([styles.stripBadge, { backgroundColor: palette.surfaceMuted }, set.kind === 'warmup' && { borderWidth: 1, borderStyle: 'dashed', borderColor: palette.textMuted }])}
             >
               <Text style={[styles.setBadgeText, { color: set.kind === 'warmup' ? palette.textMuted : palette.text }]}>{set.kind === 'warmup' ? 'W' : workingNumber}</Text>
             </Pressable>
@@ -766,7 +768,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
           else if (timed && onStartHold) openOnly(set.id);
           else complete(set);
         }}
-        style={[styles.tableCheck, tableCheckBox, { borderColor: done ? palette.success : current ? palette.accentStrong : ink, borderWidth: current && !done ? 3 : 1.5 }, done && { backgroundColor: palette.success }]}
+        style={pressable([styles.tableCheck, tableCheckBox, { borderColor: done ? palette.success : current ? palette.accentStrong : ink, borderWidth: current && !done ? 3 : 1.5 }, done && { backgroundColor: palette.success }])}
       >
         {done ? <Icon name="checkmark" size={22} color={palette.successText} /> : null}
       </Pressable>
@@ -783,7 +785,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
           onPress={() => { tapFeedback(); onToggleWarmup(set); }}
           onLongPress={openMenu}
           delayLongPress={450}
-          style={styles.tableBadgeCol}
+          style={pressable(styles.tableBadgeCol)}
         >
           <Text style={[styles.tableNumber, { color: stateColor }, set.kind === 'warmup' && styles.tableNumberWarmup]}>
             {`${set.kind === 'warmup' ? 'W' : workingNumber}${set.side === 'left' ? 'L' : set.side === 'right' ? 'R' : ''}`}
@@ -811,7 +813,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
                     accessibilityRole="button"
                     accessibilityLabel={t('records.prExplainAction')}
                     hitSlop={10}
-                    onPress={(e) => { e.stopPropagation(); tapFeedback(); onPressRecord(set); }}
+                    onPress={(e) => { e.stopPropagation(); tapFeedback(); onPressRecord(set); }} style={pressable()}
                   >
                     <Icon name="trophy" size={14} color={palette.record} />
                   </Pressable>
@@ -1170,21 +1172,21 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
                 accessibilityLabel={setRecords.get(set.id)!.map((kind) => t(`records.kinds.${kind}`)).join(', ')}
                 hitSlop={8}
                 onPress={() => { tapFeedback(); if (onPressRecord) onPressRecord(set); else onSetOptions(set); }}
-                style={[styles.clipChip, { backgroundColor: palette.recordSoft }]}
+                style={pressable([styles.clipChip, { backgroundColor: palette.recordSoft }])}
               >
                 <Icon name="trophy" size={13} color={palette.record} />
                 <Text style={[styles.clipChipText, { color: palette.record }]}>{t(set.bands.length ? 'records.prWithBands' : 'records.pr')}</Text>
               </Pressable>
             ) : null}
             {set.clipCount > 0 ? (
-              <Pressable accessibilityRole="button" hitSlop={8} onPress={() => { tapFeedback(); router.push({ pathname: '/form-check/[setId]', params: { setId: set.id } }); }} style={[styles.clipChip, { backgroundColor: palette.surface }]}>
+              <Pressable accessibilityRole="button" hitSlop={8} onPress={() => { tapFeedback(); router.push({ pathname: '/form-check/[setId]', params: { setId: set.id } }); }} style={pressable([styles.clipChip, { backgroundColor: palette.surface }])}>
                 <Icon name="videocam" size={13} color={palette.accentStrong} />
                 <Text style={[styles.clipChipText, { color: palette.accentStrong }]}>{t('logger.clip', { count: set.clipCount })}</Text>
               </Pressable>
             ) : null}
             {table && isOpen && !folds ? menu : null}
             {(set.poseCount ?? 0) > 0 ? (
-              <Pressable accessibilityRole="button" accessibilityLabel={t('poseLink.setActionCount', { count: set.poseCount })} hitSlop={8} onPress={() => onSetOptions(set)} style={[styles.clipChip, { backgroundColor: palette.surface }]}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('poseLink.setActionCount', { count: set.poseCount })} hitSlop={8} onPress={() => onSetOptions(set)} style={pressable([styles.clipChip, { backgroundColor: palette.surface }])}>
                 <Icon name="scan-outline" size={13} color={palette.accentStrong} />
                 <Text style={[styles.clipChipText, { color: palette.accentStrong }]}>{set.poseCount}</Text>
               </Pressable>
@@ -1463,9 +1465,9 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
             <View style={[styles.liveLast, borderless ? [styles.liveLastBorderless, { borderBottomColor: palette.border }] : { backgroundColor: palette.background }]}>
               <View style={styles.liveLastHeader}>
                 <Label style={styles.liveLastLabel}>{previous ? t('simple.lastLabel', { date: previous.workoutStartedAt.toLocaleDateString(i18n.language, { month: 'short', day: 'numeric' }) }) : firstTimeLabel ?? t('simple.firstTime')}</Label>
-                {onCopyAllLast ? <Pressable accessibilityRole="button" accessibilityLabel={t('logger.copyAllPrevious')} onPress={() => { tapFeedback(); onCopyAllLast(); }} style={styles.liveCopy}>
+                {onCopyAllLast ? <Pressable accessibilityRole="button" accessibilityLabel={t('logger.copyAllPrevious')} onPress={() => { tapFeedback(); onCopyAllLast(); }} style={pressable(styles.liveCopy)}>
                   <Text style={[styles.liveCopyText, { color: palette.accentStrong }]}>{t('simple.copy')}</Text>
-                </Pressable> : onClearPrefilled ? <Pressable accessibilityRole="button" accessibilityLabel={t('logger.clearPrefilled')} onPress={() => { tapFeedback(); onClearPrefilled(); }} style={styles.liveCopy}>
+                </Pressable> : onClearPrefilled ? <Pressable accessibilityRole="button" accessibilityLabel={t('logger.clearPrefilled')} onPress={() => { tapFeedback(); onClearPrefilled(); }} style={pressable(styles.liveCopy)}>
                   <Text style={[styles.liveCopyText, { color: palette.accentStrong }]}>{t('simple.clear')}</Text>
                 </Pressable> : null}
               </View>
@@ -1562,7 +1564,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
           delayLongPress={wrapDrag ? 240 : undefined}
           accessibilityActions={wrapDrag ? undefined : [{ name: 'longpress', label: t('logger.openExercise') }]}
           onAccessibilityAction={wrapDrag ? undefined : (event) => { if (event.nativeEvent.actionName === 'longpress') openExercisePage(exercise.exerciseId); }}
-          style={styles.flex}
+          style={pressable(styles.flex)}
         >
           {editDone ? (
             <Heading style={styles.pastExerciseName}>{exercise.name}</Heading>
@@ -1572,7 +1574,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
             </View>
           )}
           <View style={styles.progressRow}>
-            {editDone ? <Icon name={collapsed ? 'chevron-down' : 'chevron-up'} size={16} color={palette.textMuted} /> : null}
+            {editDone ? <Chevron open={!collapsed} size={16} color={palette.textMuted} /> : null}
             <Icon name={allDone ? 'checkmark-circle' : 'ellipse-outline'} size={14} color={allDone ? palette.success : palette.textMuted} />
             {goal ? (
               <Label style={goal.reached ? { color: palette.success } : undefined}>{`${t('totalGoal.label')} · ${t('totalGoal.setsDone', { count: doneSets })}`}</Label>
@@ -1720,13 +1722,13 @@ function ValueChip({ label, icon, filled, open = false, grow = false, lines = 1,
       accessibilityState={{ expanded: open }}
       hitSlop={6}
       onPress={onPress}
-      style={[
+      style={pressable([
         styles.valueChip,
         grow && styles.valueChipGrow,
         flat
           ? { backgroundColor: open ? ink : palette.surface, borderColor: ink, borderWidth: 1, borderRadius: instrument.radius }
           : filled ? { backgroundColor: palette.accentSoft, borderColor: open ? palette.accentStrong : 'transparent' } : { borderColor: open ? palette.accentStrong : palette.border, borderStyle: open ? 'solid' : 'dashed' },
-      ]}
+      ])}
     >
       {colors?.map((color, index) => <View key={`${color}-${index}`} style={[styles.bandDot, { backgroundColor: color, borderColor: palette.border }]} />)}
       {icon && !colors?.length ? <Icon name={icon} size={14} color={flat ? (open ? palette.surface : palette.textMuted) : filled ? palette.accentStrong : palette.textMuted} /> : null}

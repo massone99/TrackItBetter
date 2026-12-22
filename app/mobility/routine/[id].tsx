@@ -38,6 +38,7 @@ import { useSaveOnLeave } from '../../../src/shared/forms/useSaveOnLeave';
 import { DurationField, HoldDurationField } from '../../../src/shared/components/DateTimePickers';
 import { formatClock } from '../../../src/shared/utils/format';
 import { radii } from '../../../src/shared/theme/tokens';
+import { pressable } from '../../../src/shared/components/pressable';
 
 type ExerciseInfo = { name: string; metric: string };
 
@@ -254,7 +255,7 @@ export default function RoutineBuilderScreen() {
                   onPress={() => setExpanded(expanded === step.id ? null : step.id)}
                   onLongPress={steps.length > 1 ? (() => {}) : undefined}
                   delayLongPress={steps.length > 1 ? 240 : undefined}
-                  style={styles.stepTitle}
+                  style={pressable(styles.stepTitle)}
                 >
                   <Text style={styles.stepName} numberOfLines={2}>{exerciseInfo.get(step.exerciseId)?.name ?? '…'}</Text>
                   {expanded === step.id ? null : <Text style={[styles.stepSummary, { color: palette.textMuted }]}>{drillSummary(step)}</Text>}
@@ -295,7 +296,7 @@ export default function RoutineBuilderScreen() {
       {lastAdded && steps.some((step) => step.id === lastAdded.stepId) ? (
         <View style={[styles.toast, { backgroundColor: palette.successSoft }]} accessibilityLiveRegion="polite">
           <Text style={[styles.toastText, { color: palette.success }]}>{t('mobilityHub.added', { name: lastAdded.name })}</Text>
-          <Pressable accessibilityRole="button" hitSlop={8} onPress={() => { setSteps((current) => current.filter((step) => step.id !== lastAdded.stepId)); setLastAdded(null); }} style={styles.toastAction}>
+          <Pressable accessibilityRole="button" hitSlop={8} onPress={() => { setSteps((current) => current.filter((step) => step.id !== lastAdded.stepId)); setLastAdded(null); }} style={pressable(styles.toastAction)}>
             <Text style={styles.toastUndo}>{t('mobilityHub.undo')}</Text>
           </Pressable>
         </View>

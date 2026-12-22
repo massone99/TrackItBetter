@@ -5,6 +5,7 @@ import { useTheme } from '../../shared/theme/ThemeProvider';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
 import { MIN_TOUCH_TARGET } from '../../shared/theme/tokens';
 import type { StatsBar } from './trainingStats';
+import { pressable } from '../../shared/components/pressable';
 
 const CHART_HEIGHT = 56;
 const MIN_COLUMNS = 8;
@@ -41,7 +42,7 @@ export function PeriodBars({ bars, selectedId, onSelect, describe, firstLabel, l
         {bars.map((bar) => {
           const selected = bar.id === selectedId;
           const height = bar.sets === 0 ? 2 : Math.max(4, Math.round((bar.sets / max) * chartHeight));
-          return <Pressable key={bar.id} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={describe(bar)} onPress={() => onSelect(bar.id)} style={styles.column}>
+          return <Pressable key={bar.id} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={describe(bar)} onPress={() => onSelect(bar.id)} style={pressable(styles.column)}>
             <View style={[styles.bar, { height, backgroundColor: bar.sets === 0 ? (selected ? palette.accentStrong : palette.border) : selected ? palette.accentStrong : palette.accentSoft }]} />
           </Pressable>;
         })}

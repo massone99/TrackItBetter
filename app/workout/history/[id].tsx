@@ -81,6 +81,7 @@ import {
 import { ReorderableList } from "../../../src/shared/components/ReorderableList";
 import { goBack } from "../../../src/shared/navigation/goBack";
 import { radii, spacing } from '../../../src/shared/theme/tokens';
+import { pressable } from "../../../src/shared/components/pressable";
 
 type SetTarget = { exercise: SessionExercise; set: SessionSet };
 
@@ -386,7 +387,7 @@ export default function PastWorkoutScreen() {
                 : new Set(workout.exercises.map((item) => item.entryId)),
             );
           }}
-          style={styles.foldAll}
+          style={pressable(styles.foldAll)}
         >
           <Text style={[styles.foldAllText, { color: palette.accentStrong }]}>
             {allCollapsed

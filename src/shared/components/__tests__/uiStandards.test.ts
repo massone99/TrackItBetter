@@ -3,6 +3,7 @@ import ts from 'typescript';
 /**
  * Formal interface checks run over every screen and component:
  * - every Pressable announces what it is (accessibilityRole);
+ * - every tappable Pressable answers the finger;
  * - every TextInput has an accessible name;
  * - accessible names are translated, never hard-coded English;
  * - destructive confirmations use the app's Sheet, not a native Alert;
@@ -44,6 +45,13 @@ function inspect(path: string): Finding[] {
         // The Sheet's inner surface only stops taps from closing it; it is not a control.
         const onPress = attribute('onPress')?.initializer?.getText(source);
         if (onPress !== '{() => undefined}') findings.push(`${where(node)} Pressable without accessibilityRole`);
+      }
+      // A tap must be felt: a pressed style, a spring press, or pressable(). Backdrops and surfaces to point at do not dim.
+      const style = attribute('style')?.initializer?.getText(source) ?? '';
+      const answers = /pressed|pressable\(/.test(style) || attribute('onPressIn') || attribute('accessible')?.initializer?.getText(source) === '{false}';
+      const surface = /absoluteFill|styles\.(plotBox|timelineHitBox)\b/.test(style) || path.endsWith('Canvas.web.tsx');
+      if (tag === 'Pressable' && !spread && attribute('onPress') && !answers && !surface) {
+        findings.push(`${where(node)} Pressable without press feedback: wrap its style in pressable()`);
       }
       if (tag === 'TextInput' && !spread && !attribute('accessibilityLabel')) {
         findings.push(`${where(node)} TextInput without accessibilityLabel`);

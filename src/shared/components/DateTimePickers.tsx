@@ -8,6 +8,7 @@ import { ActionButton, Chip, Icon, IconButton, NumberEdit, Sheet, Text, tapFeedb
 import { Wheel } from './Wheel';
 import { formatClock } from '../utils/format';
 import { radii, spacing } from '../theme/tokens';
+import { pressable } from './pressable';
 
 const dayStart = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
 const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
@@ -23,7 +24,7 @@ export function FieldRow({ label, value, icon, open, disabled = false, onToggle 
       accessibilityState={{ expanded: open, disabled }}
       disabled={disabled}
       onPress={() => { tapFeedback(); onToggle(); }}
-      style={styles.row}
+      style={pressable(styles.row)}
     >
       <Text style={styles.rowLabel}>{label}</Text>
       <View style={[styles.rowValue, { backgroundColor: open ? palette.accentSoft : palette.surfaceMuted }]}>
@@ -94,7 +95,7 @@ export function DateField({ label, value, locale, maxDate, onChange }: {
                   accessibilityState={{ selected, disabled }}
                   disabled={disabled}
                   onPress={() => pick(day)}
-                  style={[styles.cell, selected && { backgroundColor: palette.accent }, !selected && sameDay(day, today) && { borderWidth: 1, borderColor: palette.accentStrong }]}
+                  style={pressable([styles.cell, selected && { backgroundColor: palette.accent }, !selected && sameDay(day, today) && { borderWidth: 1, borderColor: palette.accentStrong }])}
                 >
                   <Text style={[styles.cellText, { color: selected ? palette.accentText : palette.text, opacity: disabled ? 0.3 : inMonth ? 1 : 0.4 }]}>{day.getDate()}</Text>
                 </Pressable>

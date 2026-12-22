@@ -5,9 +5,9 @@ import * as Speech from 'expo-speech';
 import { useTranslation } from 'react-i18next';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Alert, BackHandler, Pressable, StyleSheet, View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { HeroLivePulse, useSpringPress } from '../../src/shared/components/Motion';
-import { useAnimationSettings } from '../../src/shared/settings/AnimationProvider';
+import { useMotion } from '../../src/shared/components/useMotion';
 import { groupSets, completedSetCount } from '../../src/domain/setPairs';
 import { ExercisePicker, type ExerciseChoice } from '../../src/features/exercises/ExercisePicker';
 import { ReferenceLinkSheet } from '../../src/features/exercises/ReferenceLinkSheet';
@@ -148,6 +148,8 @@ import { useTheme } from '../../src/shared/theme/ThemeProvider';
 import { fonts } from '../../src/shared/theme/typography';
 import { formatClock } from '../../src/shared/utils/format';
 import { useScaledStyles } from '../../src/shared/theme/useScaledStyles';
+import { pressable } from '../../src/shared/components/pressable';
+import { Chevron } from '../../src/shared/components/Unfold';
 
 const VOICE_CUES_KEY = 'workout.voice_cues.enabled';
 // Prefer the standalone editor when entering an exercise. The workout itself always opens in overview.
@@ -2029,7 +2031,7 @@ function TimerBar({ hold, restEndsAt, restDurationSec, voiceCues, onRestEnd, onF
               {isCollapsed && restEndsAt !== null ? (
                 <RestCountdown key={restEndsAt} endsAt={restEndsAt} voiceCues={voiceCues} onEnd={onRestEnd} compact />
               ) : null}
-              <Icon name={isCollapsed ? 'chevron-down' : 'chevron-up'} size={15} color={palette.heroText} />
+              <Chevron open={!isCollapsed} size={15} color={palette.heroText} />
             </View>
           </Pressable>
         )}
@@ -2062,9 +2064,7 @@ function TimerBar({ hold, restEndsAt, restDurationSec, voiceCues, onRestEnd, onF
 function RestProgressStrip({ endsAt, durationSec }: { endsAt: number; durationSec: number }) {
   const styles = useScaledStyles(baseStyles);
   const { palette } = useTheme();
-  const systemReduce = useReducedMotion();
-  const { reducedMotion, speed } = useAnimationSettings();
-  const calm = systemReduce || reducedMotion || speed === 'off';
+  const { calm } = useMotion();
   const progress = useSharedValue(1);
 
   useEffect(() => {
@@ -2170,7 +2170,7 @@ function ReadinessRow({ label, value, onChange }: { label: string; value: number
           accessibilityState={{ selected }}
           onPress={() => { tapFeedback(); onChange(rating); }}
           hitSlop={{ left: 2, right: 2 }}
-          style={[styles.readinessOption, { backgroundColor: selected ? palette.accent : palette.surfaceMuted }]}
+          style={pressable([styles.readinessOption, { backgroundColor: selected ? palette.accent : palette.surfaceMuted }])}
         ><Text style={[styles.readinessValue, { color: selected ? palette.accentText : palette.text }]}>{rating}</Text></Pressable>;
       })}
     </View>

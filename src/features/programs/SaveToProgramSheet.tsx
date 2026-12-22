@@ -14,6 +14,7 @@ import { saveWorkoutToProgram } from './saveWorkout';
 import { listUserPrograms } from './userPrograms';
 import { MAX_FONT_SCALE } from '../../shared/theme/scale';
 import { radii } from '../../shared/theme/tokens';
+import { pressable } from '../../shared/components/pressable';
 
 type Choice = 'new' | string;
 
@@ -124,7 +125,7 @@ export function SaveToProgramSheet({ visible, defaultName, workoutId, exercises,
             style={[styles.searchInput, { color: palette.text }]}
           />
           {query ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={t('common.clear')} hitSlop={8} onPress={() => setQuery('')}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('common.clear')} hitSlop={8} onPress={() => setQuery('')} style={pressable()}>
               <Icon name="close-circle" size={18} color={palette.textMuted} />
             </Pressable>
           ) : null}
@@ -161,7 +162,7 @@ function Option({ icon, title, body, selected, onPress }: { icon: 'add-circle' |
       accessibilityLabel={`${title}. ${body}`}
       accessibilityState={{ selected }}
       onPress={() => { tapFeedback(); onPress(); }}
-      style={[styles.option, { backgroundColor: selected ? palette.accentSoft : palette.surface, borderColor: selected ? palette.accent : palette.border, borderWidth: selected ? 2 : 1 }]}
+      style={pressable([styles.option, { backgroundColor: selected ? palette.accentSoft : palette.surface, borderColor: selected ? palette.accent : palette.border, borderWidth: selected ? 2 : 1 }])}
     >
       <View style={[styles.optionIcon, { backgroundColor: selected ? palette.accent : palette.surfaceMuted }]}>
         <Icon name={icon} size={20} color={selected ? palette.accentText : palette.accentStrong} />

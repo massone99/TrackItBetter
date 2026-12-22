@@ -1,35 +1,22 @@
 import { useEffect, type PropsWithChildren } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, {
-  Easing,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withDelay,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { useAnimationSettings } from '../settings/AnimationProvider';
 import { useTheme } from '../theme/ThemeProvider';
-import { radii } from '../theme/tokens';
-
-const easeOutExpo = () => Easing.bezier?.(0.22, 1, 0.36, 1) ?? Easing.out(Easing.cubic);
-const ARRIVE_SPRING = { damping: 26, stiffness: 280, mass: 0.85 } as const;
-
-function useArriveConfig() {
-  const systemReduce = useReducedMotion();
-  const { reducedMotion, speed } = useAnimationSettings();
-  const calm = systemReduce || reducedMotion || speed === 'off';
-  const factor = speed === 'fast' ? 0.6 : 1;
-  return { calm, factor };
-}
+import { motion, radii } from '../theme/tokens';
+import { settleEasing, useMotion } from './useMotion';
 
 /**
  * Architectural entrance for earned moments: settles into place with a crisp fade, subtle lift,
  * and critically damped spring. Instant when reduced motion or speed "off" is active.
  */
 export function Arrive({ children, delay = 0 }: PropsWithChildren<{ delay?: number }>) {
-  const { calm, factor } = useArriveConfig();
+  const { calm, factor } = useMotion();
   const opacity = useSharedValue(calm ? 1 : 0);
   const translateY = useSharedValue(calm ? 0 : 10);
   const scale = useSharedValue(calm ? 1 : 0.985);
@@ -42,9 +29,9 @@ export function Arrive({ children, delay = 0 }: PropsWithChildren<{ delay?: numb
       return;
     }
     const wait = Math.round(delay * factor);
-    const fade = withTiming(1, { duration: Math.round(180 * factor), easing: easeOutExpo() });
-    const slide = withSpring(0, ARRIVE_SPRING);
-    const settle = withSpring(1, ARRIVE_SPRING);
+    const fade = withTiming(1, { duration: Math.round(motion.enter * factor), easing: settleEasing() });
+    const slide = withSpring(0, motion.settle);
+    const settle = withSpring(1, motion.settle);
     opacity.value = wait > 0 ? withDelay(wait, fade) : fade;
     translateY.value = wait > 0 ? withDelay(wait, slide) : slide;
     scale.value = wait > 0 ? withDelay(wait, settle) : settle;
@@ -67,7 +54,7 @@ export function RecordReveal({
   delay = 0,
   active = true,
 }: PropsWithChildren<{ delay?: number; active?: boolean }>) {
-  const { calm, factor } = useArriveConfig();
+  const { calm, factor } = useMotion();
   const { palette } = useTheme();
   const shouldAnimate = active && !calm;
   const opacity = useSharedValue(shouldAnimate ? 0 : 1);
@@ -84,10 +71,10 @@ export function RecordReveal({
       return;
     }
     const wait = Math.round(delay * factor);
-    const fade = withTiming(1, { duration: Math.round(200 * factor), easing: easeOutExpo() });
-    const slide = withSpring(0, ARRIVE_SPRING);
-    const settle = withSpring(1, ARRIVE_SPRING);
-    const sweep = withTiming(2, { duration: Math.round(650 * factor), easing: easeOutExpo() });
+    const fade = withTiming(1, { duration: Math.round(200 * factor), easing: settleEasing() });
+    const slide = withSpring(0, motion.settle);
+    const settle = withSpring(1, motion.settle);
+    const sweep = withTiming(2, { duration: Math.round(650 * factor), easing: settleEasing() });
 
     opacity.value = wait > 0 ? withDelay(wait, fade) : fade;
     translateY.value = wait > 0 ? withDelay(wait, slide) : slide;

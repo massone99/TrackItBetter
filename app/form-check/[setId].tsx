@@ -15,6 +15,7 @@ import { useTheme } from '../../src/shared/theme/ThemeProvider';
 import { useScaledStyles } from '../../src/shared/theme/useScaledStyles';
 import { goBack } from '../../src/shared/navigation/goBack';
 import { radii } from '../../src/shared/theme/tokens';
+import { pressable } from '../../src/shared/components/pressable';
 
 const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
 
@@ -118,7 +119,7 @@ export default function FormCheckScreen() {
                   <Text style={[styles.clipDate, { color: palette.text }]}>{dateLabel(video)}</Text>
                   <Body>{t('formCheck.clipSub', { workout: video.workoutName, set: video.setIndex })}</Body>
                 </View>
-                <Pressable accessibilityRole="button" onPress={() => setCompareId(isCurrent || isCompared ? null : video.id)} style={[styles.compareButton, { backgroundColor: palette.surfaceMuted }]}>
+                <Pressable accessibilityRole="button" onPress={() => setCompareId(isCurrent || isCompared ? null : video.id)} style={pressable([styles.compareButton, { backgroundColor: palette.surfaceMuted }])}>
                   <Text style={{ color: palette.accentStrong, fontWeight: '700' }}>{isCompared ? t('formCheck.selected') : isCurrent ? t('formCheck.play') : t('formCheck.compare')}</Text>
                 </Pressable>
                 {Platform.OS === 'web' ? null : (
@@ -126,12 +127,12 @@ export default function FormCheckScreen() {
                     accessibilityRole="button"
                     accessibilityLabel={t('formCheck.analysePose')}
                     onPress={() => router.push({ pathname: '/pose/new', params: { positionId: 'free', videoUri: video.uri, durationMs: String(video.durationMs), setId: video.setId } })}
-                    style={styles.iconButton}
+                    style={pressable(styles.iconButton)}
                   >
                     <Icon name="scan-outline" size={19} color={palette.accentStrong} />
                   </Pressable>
                 )}
-                <Pressable accessibilityRole="button" accessibilityLabel={t('formCheck.delete')} onPress={() => confirmDelete(video)} style={styles.iconButton}>
+                <Pressable accessibilityRole="button" accessibilityLabel={t('formCheck.delete')} onPress={() => confirmDelete(video)} style={pressable(styles.iconButton)}>
                   <Icon name="trash-outline" size={18} color={palette.warning} />
                 </Pressable>
               </Card>
@@ -164,7 +165,7 @@ function VideoPanel({ video, compact }: { video: FormCheckVideo; compact: boolea
   return (
     <View style={[styles.videoPanel, compact ? styles.compactPanel : null]}>
       <VideoView player={player} nativeControls contentFit="contain" style={[styles.video, { backgroundColor: palette.mediaBackdrop }]} />
-      <Pressable accessibilityRole="button" onPress={setSlow} style={[styles.slowButton, { backgroundColor: palette.surfaceMuted }]}>
+      <Pressable accessibilityRole="button" onPress={setSlow} style={pressable([styles.slowButton, { backgroundColor: palette.surfaceMuted }])}>
         <Text style={{ color: palette.accentStrong, fontWeight: '700' }}>{slowMotion ? t('formCheck.normalSpeed') : t('formCheck.slowMotion')}</Text>
       </Pressable>
     </View>

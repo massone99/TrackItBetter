@@ -14,6 +14,7 @@ import { useTheme } from '../../shared/theme/ThemeProvider';
 import { fonts } from '../../shared/theme/typography';
 import { MIN_TOUCH_TARGET, radii, spacing } from '../../shared/theme/tokens';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
+import { pressable } from '../../shared/components/pressable';
 
 function parseOptionalNumber(raw: string): number | null {
   const normalized = raw.trim().replace(',', '.');
@@ -55,13 +56,13 @@ function ScaleSelector({
               accessibilityState={{ selected }}
               accessibilityLabel={`${label} ${n}`}
               onPress={() => onChange(selected ? null : n)}
-              style={[
+              style={pressable([
                 styles.scaleButton,
                 {
                   borderColor: selected ? palette.accent : palette.border,
                   backgroundColor: selected ? palette.accentSoft : palette.surfaceMuted,
                 },
-              ]}
+              ])}
             >
               <Text
                 style={[

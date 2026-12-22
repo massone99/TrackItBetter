@@ -30,6 +30,7 @@ import { useScaledStyles } from '../../shared/theme/useScaledStyles';
 import { averageRpe, formatRpe } from '../../domain/rpe';
 import { openExercisePage } from '../exercises/openExercise';
 import { radii } from '../../shared/theme/tokens';
+import { Chevron, Unfold } from '../../shared/components/Unfold';
 
 /**
  * The recap of one finished workout: its numbers, records, what beat last time and every exercise
@@ -426,10 +427,10 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
                 </View>
                 {recordExercises.has(exercise.exerciseId) ? <Icon name="trophy" size={16} color={palette.record} /> : null}
                 {trend ? <Text style={[styles.trend, { color: trend.color }]}>{trend.text}</Text> : null}
-                <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={palette.textMuted} />
+                <Chevron open={expanded} size={18} color={palette.textMuted} />
               </Pressable>
               {expanded ? (
-                <View style={[styles.expandedSets, { borderTopColor: palette.border }]}>
+                <Unfold style={[styles.expandedSets, { borderTopColor: palette.border }]}>
                   {doneSets.map((set) => {
                     const working = set.kind !== 'warmup';
                     const number = groupSets(doneSets.filter((s) => s.kind !== 'warmup' && s.index <= set.index)).length;
@@ -468,7 +469,7 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
                     <Text style={[styles.historyLinkText, { color: palette.accentStrong }]}>{t('entryRecap.history')}</Text>
                     <Icon name="chevron-forward" size={14} color={palette.accentStrong} />
                   </Pressable>
-                </View>
+                </Unfold>
               ) : null}
               {exercise.sets.some(set => set.completedAt && (set.reps ?? 0) > 0) && (
                 <ExerciseInolStrip historical embedded workoutId={workout.id} exercise={exercise} readiness={workout} />

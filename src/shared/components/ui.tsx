@@ -1,25 +1,26 @@
 import * as Haptics from "expo-haptics";
 import { router, useSegments } from "expo-router";
-import { Children, PropsWithChildren, ReactNode, Ref, createContext, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { Children, Component, PropsWithChildren, ReactNode, Ref, createContext, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { Image, Modal, Platform, Pressable, ScrollView, StyleProp, StyleSheet, Switch, TextInputProps, TextProps, TextStyle, useWindowDimensions, View, ViewProps } from "react-native";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
-import Animated, { Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming, type SharedValue } from "react-native-reanimated";
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from "react-native-reanimated";
 import { KeyboardLift, KeyboardScroll, useKeyboardVisible, type ScrollHandle } from "./keyboard";
 import { useAppInsets } from "../layout/useAppInsets";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "../theme/ThemeProvider";
-import { useAnimationSettings } from "../settings/AnimationProvider";
 import { trackUsage } from "../../features/usage/tracker";
 import { useSpringPress } from "./Motion";
+import { settleEasing, useMotion } from "./useMotion";
 import { fonts } from "../theme/typography";
 import { TextInput } from "./AppTextInput";
 import { useInk } from "../theme/ink";
-import { instrument, MIN_TOUCH_TARGET, radii, spacing, typeScale } from "../theme/tokens";
+import { instrument, MIN_TOUCH_TARGET, motion, radii, spacing, typeScale } from "../theme/tokens";
 import { Icon, IconName } from "./Icon";
 import { Text } from "./Text";
 import { useScaledStyles } from "../theme/useScaledStyles";
 import { parseNumberInput, sanitizeNumberInput } from "../utils/format";
 import { MAX_FONT_SCALE } from '../theme/scale';
+import { pressable } from "./pressable";
 
 export { Text } from "./Text";
 export { Icon } from "./Icon";
@@ -209,8 +210,7 @@ export function useSurfaceDepth() {
  * app asks for reduced motion, where only the colour/opacity change remains.
  */
 export function usePressScale(amount = 0.94) {
-  const { reducedMotion, speed } = useAnimationSettings();
-  const calm = reducedMotion || speed === "off";
+  const { calm } = useMotion();
   return (pressed: boolean) => (calm || !pressed ? undefined : { transform: [{ scale: amount }] });
 }
 
@@ -243,17 +243,16 @@ export function Metric({ value, label, detail }: { value: string | number; label
 export function ProgressMeter({ value, total, label, tone = "accent" }: { value: number; total: number; label: string; tone?: "accent" | "success" }) {
   const styles = useScaledStyles(baseStyles);
   const { palette } = useTheme();
-  const systemReduce = useReducedMotion();
-  const { reducedMotion, speed } = useAnimationSettings();
-  const calm = systemReduce || reducedMotion || speed === "off";
+  const { calm, ms } = useMotion();
   const max = Number.isFinite(total) ? Math.max(0, total) : 0;
   const now = Number.isFinite(value) ? Math.min(max, Math.max(0, value)) : 0;
   const pct = max > 0 ? (now / max) * 100 : 0;
+  const fillMs = ms(motion.fill);
   const fill = useSharedValue(calm ? pct : 0);
   useEffect(() => {
     if (calm) { fill.value = pct; return; }
-    fill.value = withTiming(pct, { duration: speed === "fast" ? 200 : 360, easing: Easing.bezier(0.22, 1, 0.36, 1) });
-  }, [calm, pct, speed, fill]);
+    fill.value = withTiming(pct, { duration: fillMs, easing: settleEasing() });
+  }, [calm, pct, fillMs, fill]);
   const fillStyle = useAnimatedStyle(() => ({ width: `${fill.value}%` }));
   return <View
     accessibilityRole="progressbar"
@@ -732,9 +731,7 @@ export function EmptyState({ icon, title, body, action }: { icon: IconName; titl
 export function SegmentedControl<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string }[]; onChange: (value: T) => void }) {
   const styles = useScaledStyles(baseStyles);
   const { palette, largeText } = useTheme();
-  const systemReduce = useReducedMotion();
-  const { reducedMotion, speed } = useAnimationSettings();
-  const calm = systemReduce || reducedMotion || speed === "off";
+  const { calm } = useMotion();
   // Large text: options wrap two per row (or one per row when only two) and their labels may wrap too.
   // More than five options never fit one row at 48 dp each: they wrap four per row at any size.
   const many = options.length > 5;
@@ -750,7 +747,7 @@ export function SegmentedControl<T extends string>({ value, options, onChange }:
   useEffect(() => {
     if (!useSlidingPill) return;
     const target = activeIndex * (optionWidth + gap);
-    indicatorX.value = calm ? target : withSpring(target, { damping: 24, stiffness: 320, mass: 0.8 });
+    indicatorX.value = calm ? target : withSpring(target, motion.slide);
   }, [useSlidingPill, activeIndex, optionWidth, calm, indicatorX]);
   const indicatorStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: indicatorX.value }],
@@ -840,12 +837,10 @@ export function MenuRow({ icon, label, onPress, tone = "default", value, chevron
 export function MenuSwitchRow({ label, value, onChange }: { label: string; value: boolean; onChange: (value: boolean) => void }) {
   const styles = useScaledStyles(baseStyles);
   const { palette } = useTheme();
-  const systemReduce = useReducedMotion();
-  const { reducedMotion, speed } = useAnimationSettings();
-  const calm = systemReduce || reducedMotion || speed === "off";
+  const { calm } = useMotion();
   const progress = useSharedValue(value ? 1 : 0);
   useEffect(() => {
-    progress.value = calm ? (value ? 1 : 0) : withSpring(value ? 1 : 0, { damping: 22, stiffness: 360, mass: 0.7 });
+    progress.value = calm ? (value ? 1 : 0) : withSpring(value ? 1 : 0, motion.slide);
   }, [value, calm, progress]);
   const knobStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: progress.value * 16 }],
@@ -893,6 +888,15 @@ export function MenuTile({ icon, label, onPress }: { icon: IconName; label: stri
   );
 }
 
+/**
+ * Keeps what it showed last once `open` is off. Screens clear a sheet's data to close it, so without this the sheet
+ * would empty itself while it leaves.
+ */
+class WhileOpen extends Component<PropsWithChildren<{ open: boolean }>> {
+  shouldComponentUpdate(next: { open: boolean }) { return next.open; }
+  render() { return this.props.children; }
+}
+
 /** Bottom sheet for confirmations and short choices; works the same on web and native. */
 export function Sheet({ visible, onClose, title, subtitle, headerAction, body, children, compact = false }: PropsWithChildren<{ compact?: boolean; visible: boolean; onClose: () => void; title: string; /** A quiet line under the title (mono, muted). */ subtitle?: string; /** One control beside the close button (e.g. a "more" menu). */ headerAction?: ReactNode; body?: string }>) {
   const styles = useScaledStyles(baseStyles);
@@ -900,21 +904,24 @@ export function Sheet({ visible, onClose, title, subtitle, headerAction, body, c
   const { palette } = useTheme();
   const ink = useInk();
   const insets = useAppInsets();
-  const systemReduce = useReducedMotion();
-  const { speed, reducedMotion } = useAnimationSettings();
-  const calm = systemReduce || reducedMotion || speed === "off";
+  const { calm, fast, ms } = useMotion();
   const dragY = useSharedValue(0);
   const enterY = useSharedValue(calm ? 0 : 120);
   const backdropOpacity = useSharedValue(calm ? 1 : 0);
   const [wasVisible, setWasVisible] = useState(visible);
   const [dismissed, setDismissed] = useState(false);
+  // Closed but still on its way out. Dragged off, it is already gone; calm, it just disappears.
+  const [leaving, setLeaving] = useState(false);
   if (visible !== wasVisible) {
     setWasVisible(visible);
+    setLeaving(!visible && !calm && !dismissed);
     if (visible) {
       setDismissed(false);
       trackUsage("sheet", title);
     }
   }
+  const enterMs = ms(motion.enter);
+  const exitMs = ms(motion.exit);
   useEffect(() => {
     if (!visible) return;
     dragY.value = 0;
@@ -924,12 +931,22 @@ export function Sheet({ visible, onClose, title, subtitle, headerAction, body, c
       return;
     }
     backdropOpacity.value = 0;
-    backdropOpacity.value = withTiming(1, { duration: speed === "fast" ? 120 : 180, easing: Easing.out(Easing.cubic) });
+    backdropOpacity.value = withTiming(1, { duration: enterMs, easing: settleEasing() });
     enterY.value = 120;
-    enterY.value = speed === "fast"
-      ? withTiming(0, { duration: 140, easing: Easing.out(Easing.cubic) })
-      : withSpring(0, { damping: 26, stiffness: 320, mass: 0.85 });
-  }, [visible, calm, speed, dragY, enterY, backdropOpacity]);
+    enterY.value = fast ? withTiming(0, { duration: enterMs, easing: settleEasing() }) : withSpring(0, motion.settle);
+  }, [visible, calm, fast, enterMs, dragY, enterY, backdropOpacity]);
+  useEffect(() => {
+    if (!leaving) return;
+    const done = () => setLeaving(false);
+    setShared(enterY, withTiming(80, { duration: exitMs, easing: Easing.in(Easing.cubic) }));
+    setShared(backdropOpacity, withTiming(0, { duration: exitMs, easing: Easing.out(Easing.cubic) }, () => {
+      "worklet";
+      runOnJS(done)();
+    }));
+    // An invisible sheet would swallow every tap: it goes even if the animation never reports its end.
+    const timer = setTimeout(done, exitMs + 200);
+    return () => clearTimeout(timer);
+  }, [leaving, exitMs, enterY, backdropOpacity]);
   useEffect(() => {
     if (dismissed && visible) onClose();
   }, [dismissed, visible, onClose]);
@@ -950,14 +967,14 @@ export function Sheet({ visible, onClose, title, subtitle, headerAction, body, c
             runOnJS(dismiss)();
             return;
           }
-          setShared(dragY, withTiming(420, { duration: 150, easing: Easing.out(Easing.cubic) }, (finished) => {
+          setShared(dragY, withTiming(420, { duration: exitMs, easing: Easing.out(Easing.cubic) }, (finished) => {
             if (finished) runOnJS(dismiss)();
           }));
         } else {
-          setShared(dragY, calm ? 0 : withSpring(0, { damping: 24, stiffness: 320 }));
+          setShared(dragY, calm ? 0 : withSpring(0, motion.settle));
         }
       })
-  ), [calm, dragY, dismiss]);
+  ), [calm, exitMs, dragY, dismiss]);
   const sheetAnimatedStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: enterY.value + dragY.value }],
   }));
@@ -966,29 +983,33 @@ export function Sheet({ visible, onClose, title, subtitle, headerAction, body, c
   }));
   return (
     // Translucent bars give the keyboard controller correct coordinates inside an edge-to-edge Modal.
-    <Modal visible={visible} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+    <Modal visible={visible || leaving} transparent animationType="none" onRequestClose={leaving ? undefined : onClose} statusBarTranslucent navigationBarTranslucent>
       <GestureHandlerRootView style={styles.flexFill}>
         <KeyboardLift style={styles.flexFill}>
-          <Animated.View style={[styles.sheetBackdrop, compact && styles.compactSheetBackdrop, { paddingTop: insets.top + 12 }, backdropAnimatedStyle]}>
+          <Animated.View pointerEvents={leaving ? "none" : "auto"} style={[styles.sheetBackdrop, compact && styles.compactSheetBackdrop, { paddingTop: insets.top + 12 }, backdropAnimatedStyle]}>
             {/* A sibling of the sheet, not its parent: content inside a button breaks screen readers and web. */}
             <Pressable accessibilityRole="button" accessibilityLabel={t("common.close")} style={StyleSheet.absoluteFill} onPress={onClose} />
             <Animated.View style={[styles.sheet, { backgroundColor: palette.surface, borderTopColor: ink, paddingBottom: insets.bottom + 20, maxHeight: "100%" }, sheetAnimatedStyle]}>
               <GestureDetector gesture={panGesture}>
                 <View collapsable={false}>
                   {compact ? null : <View style={[styles.sheetHandle, { backgroundColor: palette.border }]} />}
-                  <View style={styles.sheetHeading}>
-                    <View style={styles.sheetTitleBlock}>
-                      <Heading style={[styles.sheetTitle, compact && styles.compactSheetTitle]}>{title}</Heading>
-                      {subtitle ? <Text style={[styles.sheetSubtitle, compact && styles.compactSheetSubtitle, { color: palette.textMuted }]}>{subtitle}</Text> : null}
+                  <WhileOpen open={visible}>
+                    <View style={styles.sheetHeading}>
+                      <View style={styles.sheetTitleBlock}>
+                        <Heading style={[styles.sheetTitle, compact && styles.compactSheetTitle]}>{title}</Heading>
+                        {subtitle ? <Text style={[styles.sheetSubtitle, compact && styles.compactSheetSubtitle, { color: palette.textMuted }]}>{subtitle}</Text> : null}
+                      </View>
+                      {headerAction}
+                      {compact ? null : <IconButton icon="close" label={t("common.close")} tone="plain" onPress={onClose} />}
                     </View>
-                    {headerAction}
-                    {compact ? null : <IconButton icon="close" label={t("common.close")} tone="plain" onPress={onClose} />}
-                  </View>
+                  </WhileOpen>
                 </View>
               </GestureDetector>
               <ScrollView nestedScrollEnabled bounces={false} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.sheetContent}>
-                {body ? <Body>{body}</Body> : null}
-                <View style={styles.sheetActions}>{children}</View>
+                <WhileOpen open={visible}>
+                  {body ? <Body>{body}</Body> : null}
+                  <View style={styles.sheetActions}>{children}</View>
+                </WhileOpen>
               </ScrollView>
             </Animated.View>
           </Animated.View>
@@ -1123,7 +1144,7 @@ export function NumberEdit({ value, display, label, onCommit, onLongPress, initi
       onLongPress={onLongPress}
       delayLongPress={450}
       // The value is the touch target: at least 48 dp tall whatever its text size (hitSlop adds the width).
-      style={styles.numberEditTarget}
+      style={pressable(styles.numberEditTarget)}
     >
       <Text
         numberOfLines={fitDisplay ? 1 : undefined}
@@ -1152,15 +1173,21 @@ export function Toast({ message, actionLabel, onAction, onHide, bottomOffset = 0
   const styles = useScaledStyles(baseStyles);
   const { palette } = useTheme();
   const insets = useAppInsets();
-  const systemReduce = useReducedMotion();
-  const { reducedMotion, speed } = useAnimationSettings();
-  const calm = systemReduce || reducedMotion || speed === "off";
+  const { calm, ms } = useMotion();
   // Dismissed (swiped, timed out or escaped) for the message on screen; a new message starts fresh. This is state,
   // not a call to onHide: screens pass a new onHide on every render (a running clock renders four times a second),
   // and depending on it would restart the timer and rebuild the swipe mid-drag.
   const [shown, setShown] = useState(message);
   const [gone, setGone] = useState(false);
-  if (message !== shown) { setShown(message); setGone(false); }
+  // What a toast on its way out still says: the screen has already cleared the message.
+  const [last, setLast] = useState<{ message: string; actionLabel?: string } | null>(null);
+  if (message !== shown) {
+    setLast(message === null && shown !== null && !calm ? { message: shown, actionLabel } : null);
+    setShown(message);
+    setGone(false);
+  }
+  const enterMs = ms(motion.enter);
+  const exitMs = ms(motion.exit);
   useEffect(() => { if (gone && message !== null) onHide(); }, [gone, message, onHide]);
   useEffect(() => {
     if (message === null) return;
@@ -1173,8 +1200,8 @@ export function Toast({ message, actionLabel, onAction, onHide, bottomOffset = 0
   const enterY = useSharedValue(calm ? 0 : 16);
   const enterOpacity = useSharedValue(calm ? 1 : 0);
   useEffect(() => {
-    dragX.value = 0;
     if (message === null) return;
+    dragX.value = 0;
     if (calm) {
       enterY.value = 0;
       enterOpacity.value = 1;
@@ -1182,9 +1209,20 @@ export function Toast({ message, actionLabel, onAction, onHide, bottomOffset = 0
     }
     enterY.value = 16;
     enterOpacity.value = 0;
-    enterY.value = withSpring(0, { damping: 24, stiffness: 320 });
-    enterOpacity.value = withTiming(1, { duration: 160, easing: Easing.out(Easing.cubic) });
-  }, [message, calm, dragX, enterY, enterOpacity]);
+    enterY.value = withSpring(0, motion.settle);
+    enterOpacity.value = withTiming(1, { duration: enterMs, easing: settleEasing() });
+  }, [message, calm, enterMs, dragX, enterY, enterOpacity]);
+  useEffect(() => {
+    if (!last) return;
+    const done = () => setLast(null);
+    setShared(enterY, withTiming(12, { duration: exitMs, easing: Easing.in(Easing.cubic) }));
+    setShared(enterOpacity, withTiming(0, { duration: exitMs, easing: Easing.out(Easing.cubic) }, () => {
+      "worklet";
+      runOnJS(done)();
+    }));
+    const timer = setTimeout(done, exitMs + 200);
+    return () => clearTimeout(timer);
+  }, [last, exitMs, enterY, enterOpacity]);
   const dismiss = useCallback(() => {
     setGone(true);
   }, []);
@@ -1204,31 +1242,34 @@ export function Toast({ message, actionLabel, onAction, onHide, bottomOffset = 0
             return;
           }
           const dir = event.translationX !== 0 ? Math.sign(event.translationX) : Math.sign(event.velocityX || 1);
-          setShared(dragX, withTiming(dir * 500, { duration: 150, easing: Easing.out(Easing.cubic) }, (finished) => {
+          setShared(dragX, withTiming(dir * 500, { duration: exitMs, easing: Easing.out(Easing.cubic) }, (finished) => {
             if (finished) runOnJS(dismiss)();
           }));
         } else {
-          setShared(dragX, calm ? 0 : withSpring(0, { damping: 24, stiffness: 320 }));
+          setShared(dragX, calm ? 0 : withSpring(0, motion.settle));
         }
       })
-  ), [calm, dragX, dismiss]);
+  ), [calm, exitMs, dragX, dismiss]);
   const toastAnimatedStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: dragX.value }, { translateY: enterY.value }],
     opacity: enterOpacity.value * Math.max(0.2, 1 - (Math.abs(dragX.value) / 300) * 0.8),
   }));
-  if (message === null) return null;
+  const text = message ?? last?.message;
+  if (text === undefined) return null;
+  const action = message === null ? last?.actionLabel : actionLabel;
   return (
     <GestureDetector gesture={panGesture}>
       <Animated.View
+        pointerEvents={message === null ? "none" : "auto"}
         accessibilityLiveRegion="polite"
         accessibilityActions={[{ name: "escape", label: "dismiss" }]}
         onAccessibilityEscape={() => setGone(true)}
         style={[styles.toast, { bottom: insets.bottom + 16 + bottomOffset, backgroundColor: palette.text, borderColor: palette.surface }, toastAnimatedStyle]}
       >
-        <Text style={[styles.toastText, { color: palette.background }]}>{message}</Text>
-        {actionLabel && onAction ? (
-          <Pressable accessibilityRole="button" hitSlop={10} onPress={() => { tapFeedback("light"); onAction(); onHide(); }} style={styles.toastAction}>
-            <Text style={[styles.toastActionText, { color: palette.accentSoft }]}>{actionLabel}</Text>
+        <Text style={[styles.toastText, { color: palette.background }]}>{text}</Text>
+        {action && onAction ? (
+          <Pressable accessibilityRole="button" hitSlop={10} onPress={() => { tapFeedback("light"); onAction(); onHide(); }} style={pressable(styles.toastAction)}>
+            <Text style={[styles.toastActionText, { color: palette.accentSoft }]}>{action}</Text>
           </Pressable>
         ) : null}
       </Animated.View>

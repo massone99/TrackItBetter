@@ -20,6 +20,7 @@ import { groupExercises } from './groupExercises';
 import { ExerciseGroupingControls, ExerciseGroupingHeader, useExerciseGrouping } from './ExerciseGrouping';
 import { MAX_FONT_SCALE } from '../../shared/theme/scale';
 import { radii, spacing } from '../../shared/theme/tokens';
+import { pressable } from '../../shared/components/pressable';
 
 const categories = ['all', ...EXERCISE_CATEGORIES] as const;
 type CategoryFilter = (typeof categories)[number];
@@ -70,7 +71,7 @@ export function LibraryView() {
       subtitle={barebone ? undefined : [t(`library.category.${exercise.category}`), t(`metric.${exercise.metric}`), exercise.level ? t('progression.level', { number: exercise.level }) : null, exerciseMovementTags(exercise).map((tag) => movementTagLabel(tag, t)).join(', ')].filter(Boolean).join(' · ')}
       onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: exercise.id } })}
       trailing={barebone ? undefined : (
-        <Pressable accessibilityRole="button" accessibilityLabel={exercise.favourite ? t('library.removeFavourite') : t('library.addFavourite')} onPress={() => void toggleFavourite(exercise)} hitSlop={12} style={styles.star}>
+        <Pressable accessibilityRole="button" accessibilityLabel={exercise.favourite ? t('library.removeFavourite') : t('library.addFavourite')} onPress={() => void toggleFavourite(exercise)} hitSlop={12} style={pressable(styles.star)}>
           <Icon name={exercise.favourite ? 'star' : 'star-outline'} size={20} color={exercise.favourite ? palette.record : palette.textMuted} />
         </Pressable>
       )}

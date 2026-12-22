@@ -32,6 +32,7 @@ import {
 import { useTheme } from '../../shared/theme/ThemeProvider';
 import { fonts } from '../../shared/theme/typography';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
+import { pressable } from '../../shared/components/pressable';
 
 /** Dedicated page for either Strength programs or Mobility programs, with custom clusters and quick cross-navigation. */
 export function ProgramsDisciplineScreen({ discipline }: { discipline: ProgramDiscipline }) {
@@ -178,7 +179,7 @@ export function ProgramsDisciplineScreen({ discipline }: { discipline: ProgramDi
             accessibilityState={{ expanded: showTemplates }}
             accessibilityLabel={t('programsList.templates', { count: programTemplates.length })}
             onPress={() => { tapFeedback(); setShowTemplates(!showTemplates); }}
-            style={[styles.templatesLink, { borderTopColor: palette.border }]}
+            style={pressable([styles.templatesLink, { borderTopColor: palette.border }])}
           >
             <Tag color={palette.textMuted}>{t('programsList.templates', { count: programTemplates.length })}</Tag>
             <Icon name={showTemplates ? 'chevron-down' : 'arrow-forward'} size={16} color={palette.textMuted} />

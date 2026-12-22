@@ -7,6 +7,7 @@ import { useInk } from '../theme/ink';
 import { useTheme } from '../theme/ThemeProvider';
 import { instrument, MIN_TOUCH_TARGET, radii, spacing } from '../theme/tokens';
 import { useScaledStyles } from '../theme/useScaledStyles';
+import { pressable } from '../components/pressable';
 
 /** Sample weight of each role's tile: the weight that role mostly uses in the app. */
 const SAMPLE: Record<FontRole, { weight: 400 | 600 | 700; text: string; size: number }> = {
@@ -72,7 +73,7 @@ export function FontSettings() {
                     accessibilityState={{ selected }}
                     accessibilityLabel={`${t(`profile.fontRole.${role}`)}: ${t(`profile.fontFamily.${family}`)}`}
                     onPress={() => setFontFamily(role, family)}
-                    style={[styles.tile, { borderColor: ink, backgroundColor: selected ? ink : palette.surface }]}
+                    style={pressable([styles.tile, { borderColor: ink, backgroundColor: selected ? ink : palette.surface }])}
                   >
                     <Text fixedFont style={[sampleFont(role, family, SAMPLE[role].weight), { fontSize: SAMPLE[role].size, lineHeight: SAMPLE[role].size + 6, color: selected ? palette.surface : palette.text }]}>{SAMPLE[role].text}</Text>
                     <Text fixedFont style={[sampleFont('mono', 'plex', 600), styles.tileName, { color: selected ? palette.surface : palette.textMuted }]}>{t(`profile.fontFamily.${family}`)}</Text>

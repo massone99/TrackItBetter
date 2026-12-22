@@ -6,6 +6,7 @@ import { Text } from './Text';
 import { tapFeedback } from './ui';
 import { MIN_TOUCH_TARGET, radii } from '../theme/tokens';
 import { cappedTextGrowth } from '../theme/scale';
+import { pressable } from './pressable';
 
 const VISIBLE = 5;
 /** Size of the selected value; the others are drawn at 20. */
@@ -208,7 +209,7 @@ export function Wheel({ items, value, label, width = 84, onChange }: {
               accessibilityLabel={`${label} ${item.label}`}
               accessibilityState={{ selected: index === selectedIndex }}
               onPress={() => commitIndex(index)}
-              style={[styles.item, { height: rowHeight }]}
+              style={pressable([styles.item, { height: rowHeight }])}
             >
               <Text style={[styles.text, { color: distance === 0 ? palette.accentStrong : palette.text, opacity: distance === 0 ? 1 : distance === 1 ? 0.55 : 0.25, fontSize: distance === 0 ? SELECTED_FONT : 20 }]}>{item.label}</Text>
             </Pressable>

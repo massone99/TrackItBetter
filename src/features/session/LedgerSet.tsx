@@ -8,6 +8,7 @@ import { useScaledStyles } from '../../shared/theme/useScaledStyles';
 import { useTheme } from '../../shared/theme/ThemeProvider';
 import { fonts } from '../../shared/theme/typography';
 import { MIN_TOUCH_TARGET, radii, spacing } from '../../shared/theme/tokens';
+import { pressable } from '../../shared/components/pressable';
 
 /** Band swatches and the assistance ("15" kg, shown as "−15"); `assist` is null while unknown. */
 export interface LedgerBands { colors: string[]; assist: string | null }
@@ -196,7 +197,7 @@ function StaticRow(props: LedgerRowProps & { done: boolean }) {
       <Pressable accessibilityRole="button" accessibilityLabel={summary(t, props, done ? 'rowDone' : 'rowUpcoming', name)}
         accessibilityState={{ expanded: Boolean(props.active) }}
         onPress={() => { tapFeedback(); props.onOpen(); }} onLongPress={props.onMenu}
-        style={[styles.row, styles.liveRow, props.progression && styles.progressionRow, { borderBottomColor: palette.border, backgroundColor: current || props.progression ? palette.accentSoft : 'transparent' }]}>
+        style={pressable([styles.row, styles.liveRow, props.progression && styles.progressionRow, { borderBottomColor: palette.border, backgroundColor: current || props.progression ? palette.accentSoft : 'transparent' }])}>
         <View style={styles.liveRowNumber}>
           <Text style={[styles.figure, { color: current ? palette.accentStrong : color }]}>{props.warmup ? setText(props.label, props.side) : setText(props.label, props.side).padStart(2, '0')}</Text>
           {props.note ? <Icon name="document-text-outline" size={13} color={palette.accentStrong} /> : null}
@@ -211,7 +212,7 @@ function StaticRow(props: LedgerRowProps & { done: boolean }) {
                   e.stopPropagation();
                   tapFeedback();
                   props.onRecordPress?.();
-                }}
+                }} style={pressable()}
               >
                 <Icon name="trophy-outline" size={14} color={palette.record} />
               </Pressable>
@@ -243,7 +244,7 @@ function StaticRow(props: LedgerRowProps & { done: boolean }) {
       onPress={() => { tapFeedback(); props.onOpen(); }}
       onLongPress={() => { tapFeedback(); props.onMenu(); }}
       delayLongPress={450}
-      style={[styles.row, { borderBottomColor: palette.border }, next && [styles.railed, { backgroundColor: palette.accentSoft, borderLeftColor: palette.accentStrong }]]}
+      style={pressable([styles.row, { borderBottomColor: palette.border }, next && [styles.railed, { backgroundColor: palette.accentSoft, borderLeftColor: palette.accentStrong }]])}
     >
       <View style={styles.colSet}>
         {next
@@ -286,7 +287,7 @@ function Chip({ label, filled, open, onPress, colors }: { label: string; filled:
       accessibilityState={{ expanded: open ?? false }}
       hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
       onPress={() => { tapFeedback(); onPress(); }}
-      style={[styles.chip, filled ? { borderColor: ink, borderStyle: 'solid' } : { borderColor: palette.textMuted, borderStyle: 'dashed' }, open && { backgroundColor: palette.surface }]}
+      style={pressable([styles.chip, filled ? { borderColor: ink, borderStyle: 'solid' } : { borderColor: palette.textMuted, borderStyle: 'dashed' }, open && { backgroundColor: palette.surface }])}
     >
       {colors && colors.length > 0 ? <Swatches colors={colors} /> : null}
       <Text numberOfLines={1} style={[styles.chipText, { color: filled ? palette.text : palette.textMuted }]}>{label}</Text>
@@ -432,7 +433,7 @@ function ClassicLedgerActiveRow(props: LedgerActiveRowProps) {
       accessibilityLabel={t('ledger.complete')}
       hitSlop={6}
       onPress={() => { tapFeedback('success'); props.onComplete(); }}
-      style={[styles.completeBtn, largeText && styles.completeStacked, { backgroundColor: palette.accent }]}
+      style={pressable([styles.completeBtn, largeText && styles.completeStacked, { backgroundColor: palette.accent }])}
     >
       <Icon name="checkmark" size={24} color={palette.accentText} />
       {largeText ? <Text style={[styles.completeText, { color: palette.accentText }]}>{t('ledger.complete')}</Text> : null}

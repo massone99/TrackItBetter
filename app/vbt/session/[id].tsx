@@ -72,8 +72,10 @@ import { LIST_COMPRESSED_KEY } from '../../../src/shared/settings/preferences';
 import { useBooleanPreference } from '../../../src/shared/settings/useBooleanPreference';
 import { useTheme } from '../../../src/shared/theme/ThemeProvider';
 import { fonts } from '../../../src/shared/theme/typography';
-import { radii } from '../../../src/shared/theme/tokens';
+import { radii, spacing } from '../../../src/shared/theme/tokens';
 import { useScaledStyles } from '../../../src/shared/theme/useScaledStyles';
+import { pressable } from '../../../src/shared/components/pressable';
+import { Unfold } from '../../../src/shared/components/Unfold';
 
 type SessionSection = 'summary' | 'charts' | 'reps';
 
@@ -591,7 +593,7 @@ export default function VbtSessionDetailScreen() {
       />
 
       {activeTab === 'summary' ? (
-        <Card style={styles.cardGap}>
+        <Unfold><Card style={styles.cardGap}>
           <View style={styles.rowBetween}>
             <SectionTitle title={t('vbt.summaryTitle')} />
             <ActionButton compact secondary label={t('vbt.repRulesButton')} onPress={openRulesSheet} />
@@ -668,11 +670,11 @@ export default function VbtSessionDetailScreen() {
           {session.setId ? (
             <ActionButton icon="checkmark-done" label={t('vbt.applyToSet')} onPress={() => void applyToWorkoutSet()} />
           ) : null}
-        </Card>
+        </Card></Unfold>
       ) : null}
 
       {activeTab === 'charts' && analysis ? (
-        <Card style={styles.cardGap}>
+        <Unfold><Card style={styles.cardGap}>
           <SectionTitle title={t('vbt.chartsTitle')} />
           <PositionVelocityCurve
             series={analysis.series}
@@ -689,11 +691,11 @@ export default function VbtSessionDetailScreen() {
             onSelectRep={(r) => setCurrentTimeMs(r.concentricStartMs)}
           />
           <RomAndDurationChart reps={reps} isMetric={isMetric} />
-        </Card>
+        </Card></Unfold>
       ) : null}
 
       {activeTab === 'reps' ? (
-        <>
+        <Unfold key="reps" style={styles.unfold}>
           <Card style={styles.cardGap}>
             <View style={styles.rowBetween}>
               <SectionTitle title={t('vbt.repsTitle')} />
@@ -739,7 +741,7 @@ export default function VbtSessionDetailScreen() {
                       classification: t(`vbt.classifications.${rep.classification}`),
                     })}
                     onPress={() => setCurrentTimeMs(rep.concentricStartMs)}
-                    style={styles.repInfo}
+                    style={pressable(styles.repInfo)}
                   >
                     <View style={styles.tagRow}>
                       <Text style={[styles.repTitle, { color: palette.text }]}>
@@ -817,7 +819,7 @@ export default function VbtSessionDetailScreen() {
               />
             </View>
           </Card>
-        </>
+        </Unfold>
       ) : null}
 
       <RepBoundarySheet
@@ -948,6 +950,7 @@ export default function VbtSessionDetailScreen() {
 }
 
 const baseStyles = StyleSheet.create({
+  unfold: { gap: spacing.md },
   cardGap: { gap: 12 },
   kpiCard: { padding: 12 },
   kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

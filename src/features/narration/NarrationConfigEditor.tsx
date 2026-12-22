@@ -15,6 +15,7 @@ import {
   type NarrationSettings,
   type SpeechRate,
 } from './settings';
+import { Chevron } from '../../shared/components/Unfold';
 
 type VolumeKey = '0' | '0.5' | '0.75' | '1';
 
@@ -77,7 +78,7 @@ export function NarrationSectionToggle({ icon, title, summary, expanded, onToggl
         <Text style={[styles.sectionToggleTitle, { color: palette.text }]}>{title}</Text>
         <Text style={[styles.sectionToggleValue, { color: palette.textMuted }]}>{summary}</Text>
       </View>
-      <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={palette.textMuted} />
+      <Chevron open={expanded} size={18} color={palette.textMuted} />
     </Pressable>
   );
 }

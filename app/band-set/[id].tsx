@@ -15,6 +15,7 @@ import { useScaledStyles } from '../../src/shared/theme/useScaledStyles';
 import { useSaveOnLeave } from '../../src/shared/forms/useSaveOnLeave';
 import { parseNumberInput, sanitizeNumberInput } from '../../src/shared/utils/format';
 import { radii } from '../../src/shared/theme/tokens';
+import { pressable } from '../../src/shared/components/pressable';
 
 /** A band set: its name and its bands, lightest first. */
 export default function BandSetScreen() {
@@ -77,7 +78,7 @@ export default function BandSetScreen() {
           <View collapsable={false}>
             <Card style={styles.bandRow}>
               {active.length > 1 ? row.handle : null}
-              <Pressable accessibilityRole="button" accessibilityLabel={`${t('equipment.renameBandLabel', { name: band.name })} ${bandRange(band)}`.trim()} onPress={() => setEditing(band)} onLongPress={active.length > 1 ? (() => {}) : undefined} delayLongPress={active.length > 1 ? 240 : undefined} style={styles.bandMain}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`${t('equipment.renameBandLabel', { name: band.name })} ${bandRange(band)}`.trim()} onPress={() => setEditing(band)} onLongPress={active.length > 1 ? (() => {}) : undefined} delayLongPress={active.length > 1 ? 240 : undefined} style={pressable(styles.bandMain)}>
                 <View style={[styles.swatch, { backgroundColor: band.color, borderColor: palette.border }]} />
                 <View style={styles.flex}>
                   <Text style={styles.bandName}>{t('equipment.bandRank', { position: index + 1, name: band.name })}</Text>
@@ -146,7 +147,7 @@ function BandSheet({ band, onClose, onSave, onRemove, onMoveUp, onMoveDown }: { 
             accessibilityState={{ selected: swatch === color }}
             hitSlop={4}
             onPress={() => { tapFeedback(); setColor(swatch); }}
-            style={[styles.colorOption, { backgroundColor: swatch, borderColor: swatch === color ? palette.accentStrong : palette.border, borderWidth: swatch === color ? 3 : 1 }]}
+            style={pressable([styles.colorOption, { backgroundColor: swatch, borderColor: swatch === color ? palette.accentStrong : palette.border, borderWidth: swatch === color ? 3 : 1 }])}
           />
         ))}
       </View>

@@ -22,6 +22,7 @@ import { formatBestValue, formatDuration, formatNumber } from '../../src/shared/
 import { useScaledStyles } from '../../src/shared/theme/useScaledStyles';
 import { openExercisePage } from '../../src/features/exercises/openExercise';
 import { radii } from '../../src/shared/theme/tokens';
+import { pressable } from '../../src/shared/components/pressable';
 
 
 type ProgressTab = 'overview' | 'analytics' | 'records';
@@ -119,7 +120,7 @@ export default function ProgressScreen() {
                     <SectionTitle
                       title={t('progress.mesocycleTitle')}
                       action={(
-                        <Pressable accessibilityRole="button" hitSlop={10} onPress={() => router.push({ pathname: '/principles', params: { section: 'fatigue' } })} style={styles.customize}>
+                        <Pressable accessibilityRole="button" hitSlop={10} onPress={() => router.push({ pathname: '/principles', params: { section: 'fatigue' } })} style={pressable(styles.customize)}>
                           <Icon name="book-outline" size={16} color={palette.accentStrong} />
                           <Text style={[styles.customizeText, { color: palette.accentStrong }]}>{t('principles.shortLink')}</Text>
                         </Pressable>
@@ -145,7 +146,7 @@ export default function ProgressScreen() {
               <Card>
                 <SectionTitle
                   title={t('progress.trends')}
-                  action={<Pressable accessibilityRole="button" hitSlop={10} onPress={() => setTrendSettingsOpen(true)} style={styles.customize}>
+                  action={<Pressable accessibilityRole="button" hitSlop={10} onPress={() => setTrendSettingsOpen(true)} style={pressable(styles.customize)}>
                     <Icon name="options-outline" size={16} color={palette.accentStrong} />
                     <Text style={[styles.customizeText, { color: palette.accentStrong }]}>{t('trendSettings.customize')}</Text>
                   </Pressable>}
@@ -153,7 +154,7 @@ export default function ProgressScreen() {
                 {slots.length ? slots.map((slot) => slot.trend ? (
                   <TrendCard key={slot.exerciseId} trend={slot.trend} label={t(`progress.trendKind.${slot.trend.kind}`)} palette={palette} locale={i18n.language} />
                 ) : (
-                  <Pressable key={slot.exerciseId} accessibilityRole="button" onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: slot.exerciseId } })} onLongPress={() => openExercisePage(slot.exerciseId)} style={[styles.pendingTrend, { borderTopColor: palette.border }]}>
+                  <Pressable key={slot.exerciseId} accessibilityRole="button" onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: slot.exerciseId } })} onLongPress={() => openExercisePage(slot.exerciseId)} style={pressable([styles.pendingTrend, { borderTopColor: palette.border }])}>
                     <Text numberOfLines={1} style={[styles.exerciseName, { color: palette.text }]}>{exerciseNames.get(slot.exerciseId) ?? ''}</Text>
                     <Body>{t('trendSettings.notEnough')}</Body>
                   </Pressable>
@@ -178,7 +179,7 @@ export default function ProgressScreen() {
                     action={(
                       <View style={styles.balanceActions}>
                         <HelpTopicButton title={t('progress.balance')} sections={[{ body: t('progress.balanceNote') }]} />
-                        <Pressable accessibilityRole="button" hitSlop={10} onPress={() => router.push({ pathname: '/principles', params: { section: 'balance' } })} style={styles.customize}>
+                        <Pressable accessibilityRole="button" hitSlop={10} onPress={() => router.push({ pathname: '/principles', params: { section: 'balance' } })} style={pressable(styles.customize)}>
                           <Icon name="book-outline" size={16} color={palette.accentStrong} />
                           <Text style={[styles.customizeText, { color: palette.accentStrong }]}>{t('principles.shortLink')}</Text>
                         </Pressable>
@@ -318,7 +319,7 @@ function TrendCard({ trend, label, palette, locale }: { trend: ExerciseTrend; la
   const open = () => router.push({ pathname: '/stats', params: { exerciseId: trend.exerciseId, metric } });
   const midIndex = trend.points.length >= 3 ? Math.floor((trend.points.length - 1) / 2) : null;
 
-  return <Pressable accessibilityRole="button" accessibilityLabel={`${trend.exerciseName} · ${label}`} onPress={open} onLongPress={() => openExercisePage(trend.exerciseId)} style={[styles.trendCard, { borderTopColor: palette.border }]}>
+  return <Pressable accessibilityRole="button" accessibilityLabel={`${trend.exerciseName} · ${label}`} onPress={open} onLongPress={() => openExercisePage(trend.exerciseId)} style={pressable([styles.trendCard, { borderTopColor: palette.border }])}>
     <View style={styles.trendHeader}>
       <View style={styles.bestText}>
         <Text numberOfLines={1} style={[styles.exerciseName, { color: palette.text }]}>{trend.exerciseName}</Text>
@@ -538,7 +539,7 @@ function BestRow({ best, label, palette }: { best: PersonalBest; label: string; 
       <Text style={[styles.bestValue, { color: palette.accentStrong }]}>{formatBestValue(best)}</Text>
     </View>
     <View style={styles.shareControl}>
-      <Pressable accessibilityRole="button" onPress={() => void share()} style={[styles.shareBestButton, { backgroundColor: palette.surfaceMuted }]}><Text style={{ color: palette.accentStrong, fontWeight: '800' }}>{t('progress.shareBest')}</Text></Pressable>
+      <Pressable accessibilityRole="button" onPress={() => void share()} style={pressable([styles.shareBestButton, { backgroundColor: palette.surfaceMuted }])}><Text style={{ color: palette.accentStrong, fontWeight: '800' }}>{t('progress.shareBest')}</Text></Pressable>
       {error ? <Body style={{ color: palette.warning }}>{Platform.OS === 'web' ? t('progress.shareUnavailable') : t('progress.shareError')}</Body> : null}
     </View>
   </View>;

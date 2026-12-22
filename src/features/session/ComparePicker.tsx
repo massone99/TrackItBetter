@@ -12,6 +12,7 @@ import { useTheme } from '../../shared/theme/ThemeProvider';
 import { instrument, MIN_TOUCH_TARGET, radii, spacing } from '../../shared/theme/tokens';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
 import { fonts } from '../../shared/theme/typography';
+import { pressable } from '../../shared/components/pressable';
 
 type View_ = 'list' | 'chart' | 'calendar';
 const PAGE = 20;
@@ -171,7 +172,7 @@ export function ComparePicker({ visible, onClose, sessions, metric, exerciseId, 
                 accessibilityLabel={`${item.startedAt.toLocaleDateString(locale, { day: 'numeric', month: 'short' })}: ${describeSets(item.sets, metric)}`}
                 hitSlop={{ top: 8, bottom: 8 }}
                 onPress={() => setChartIndex(index)}
-                style={styles.barSlot}
+                style={pressable(styles.barSlot)}
               >
                 <View style={[styles.bar, { height: `${Math.max(6, (figuresOf(item, metric).total / barMax) * 100)}%`, backgroundColor: index === barIndex ? palette.accentStrong : item.workoutId === pickedId ? palette.success : palette.textMuted }]} />
               </Pressable>
@@ -206,7 +207,7 @@ export function ComparePicker({ visible, onClose, sessions, metric, exerciseId, 
                   accessibilityLabel={`${cell.day}${has ? `, ${t('compare.daySessions', { count: cell.sessions.length })}` : ''}`}
                   disabled={!has}
                   onPress={() => { tapFeedback(); setDay(cell.day); }}
-                  style={[styles.cell, has && { borderColor: ink, borderWidth: instrument.line, backgroundColor: selected ? palette.accentStrong : palette.surface }]}
+                  style={pressable([styles.cell, has && { borderColor: ink, borderWidth: instrument.line, backgroundColor: selected ? palette.accentStrong : palette.surface }])}
                 >
                   <Text style={[styles.cellText, { color: selected ? palette.accentText : has ? palette.text : palette.textMuted }]}>{cell.day}</Text>
                   {has ? <View style={[styles.dot, { backgroundColor: selected ? palette.accentText : isPicked ? palette.success : palette.accentStrong }]} /> : null}

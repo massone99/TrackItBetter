@@ -7,10 +7,11 @@ import { getActiveWorkout } from "../../src/features/session/repository";
 import { prescriptionsFromTemplate } from "../../src/features/programs/templatePrescriptions";
 import { startPrescribedWorkout } from "../../src/features/programs/startUserSession";
 import { findProgram, ProgramExercise } from "../../src/features/programs/catalog";
-import { ActionButton, Body, Card, Heading, Icon, Label, PageHeading, Screen, SectionTitle, tapFeedback } from "../../src/shared/components/ui";
+import { ActionButton, Body, Card, Heading, Label, PageHeading, Screen, SectionTitle, tapFeedback } from "../../src/shared/components/ui";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "../../src/shared/theme/ThemeProvider";
 import { useScaledStyles } from "../../src/shared/theme/useScaledStyles";
+import { Chevron, Unfold } from "../../src/shared/components/Unfold";
 
 export default function ProgramRoute() {
   const styles = useScaledStyles(baseStyles);
@@ -68,15 +69,15 @@ export default function ProgramRoute() {
           >
             <View style={styles.sessionTitle}><Label>{session.day[language]}</Label><Heading>{session.name[language]}</Heading></View>
             <Label>{t("templateProgram.exercises", { count: session.exercises.length })}</Label>
-            <Icon name={opened.has(session.id) ? "chevron-up" : "chevron-down"} size={20} color={palette.textMuted} />
+            <Chevron open={opened.has(session.id)} size={20} color={palette.textMuted} />
           </Pressable>
-          {opened.has(session.id) ? session.exercises.map((prescription) => {
+          {opened.has(session.id) ? <Unfold style={styles.unfold}>{session.exercises.map((prescription) => {
             const exercise = catalogExerciseName(prescription.exerciseId, language);
             const target = prescription.target.reps !== undefined
               ? `${prescription.sets} × ${prescription.target.reps}`
               : `${prescription.sets} × ${prescription.target.seconds}s`;
             return <View key={prescription.exerciseId} style={[styles.exerciseRow, { borderColor: palette.border }]}><Text style={[styles.exerciseName, { color: palette.text }]}>{exercise}</Text><Text style={[styles.target, { color: palette.textMuted }]}>{target}</Text></View>;
-          }) : (
+          })}</Unfold> : (
             <Text numberOfLines={2} style={[styles.target, { color: palette.textMuted, textAlign: "left" }]}>
               {session.exercises.map((prescription) => catalogExerciseName(prescription.exerciseId, language)).join(" · ")}
             </Text>
@@ -135,6 +136,7 @@ function catalogExerciseName(id: string, language: "en" | "it"): string {
 }
 
 const baseStyles = StyleSheet.create({
+  unfold: { gap: 14 },
   intro: { padding: 20 },
   session: { gap: 14 },
   // The exercise count and chevron wrap under the day and name when they do not fit beside them.

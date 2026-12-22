@@ -12,6 +12,7 @@ import type { SessionExercise } from './repository';
 import { DEFAULT_TIMED_CONFIG, readTimedConfig } from './timedMethodPlan';
 import { TimedCuesEditor, toneLabelKey } from './TimedCuesEditor';
 import type { TimedStart } from './useTimedMethod';
+import { Chevron, Unfold } from '../../shared/components/Unfold';
 
 /** Exercises measured in time run holds; rep exercises run work intervals (with or without load). */
 export const timedMethodFits = (metric: string) => metric === 'time' || metric === 'time_load' || metric === 'reps' || metric === 'reps_load';
@@ -116,9 +117,9 @@ function Fields({ exercise, onStart, onNarrate }: { exercise: SessionExercise; o
             <Text style={[styles.cuesToggleTitle, { color: palette.text }]}>{t('timedMethod.customizeBeeps')}</Text>
             <Text style={[styles.cuesToggleValue, { color: palette.textMuted }]}>{cuesSummary}</Text>
           </View>
-          <Icon name={cuesOpen ? 'chevron-up' : 'chevron-down'} size={18} color={palette.textMuted} />
+          <Chevron open={cuesOpen} size={18} color={palette.textMuted} />
         </Pressable>
-        {cuesOpen ? <TimedCuesEditor cues={cues} onChange={setCues} reps={reps} /> : null}
+        {cuesOpen ? <Unfold><TimedCuesEditor cues={cues} onChange={setCues} reps={reps} /></Unfold> : null}
       </View>
       <Body>{summary}</Body>
       {reps ? (

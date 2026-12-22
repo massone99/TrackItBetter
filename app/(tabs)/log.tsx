@@ -16,6 +16,7 @@ import { useScaledStyles } from '../../src/shared/theme/useScaledStyles';
 import { fonts } from '../../src/shared/theme/typography';
 import { dateKey } from '../../src/shared/utils/date';
 import { radii } from '../../src/shared/theme/tokens';
+import { pressable } from '../../src/shared/components/pressable';
 
 /** Workouts read from the database per page, so years of training load as fast as a week. */
 const PAGE_SIZE = 30;
@@ -164,12 +165,12 @@ export default function LogScreen() {
                 ) : <View />}
                 <View style={styles.calendarFooterActions}>
                   {!todayVisible ? (
-                    <Pressable accessibilityRole="button" hitSlop={12} onPress={() => { setAnchor(new Date()); setSelectedDate(null); }}>
+                    <Pressable accessibilityRole="button" hitSlop={12} onPress={() => { setAnchor(new Date()); setSelectedDate(null); }} style={pressable()}>
                       <Text style={[styles.clear, { color: palette.accentStrong }]}>{t('log.jumpToday')}</Text>
                     </Pressable>
                   ) : null}
                   {selectedDate ? (
-                    <Pressable accessibilityRole="button" hitSlop={12} onPress={() => setSelectedDate(null)}>
+                    <Pressable accessibilityRole="button" hitSlop={12} onPress={() => setSelectedDate(null)} style={pressable()}>
                       <Text style={[styles.clear, { color: palette.accentStrong }]}>{t('log.clearDate')}</Text>
                     </Pressable>
                   ) : null}

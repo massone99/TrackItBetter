@@ -59,6 +59,7 @@ import { useTheme } from '../src/shared/theme/ThemeProvider';
 import { fonts } from '../src/shared/theme/typography';
 import { useScaledStyles } from '../src/shared/theme/useScaledStyles';
 import { formatMinutes } from '../src/shared/utils/format';
+import { pressable } from '../src/shared/components/pressable';
 
 type Draft = { name: string; category: string | null; author: string | null; discipline: ProgramDiscipline; clusters: string[]; sessions: UserProgramSession[]; groups: ProgramGroup[] };
 
@@ -334,7 +335,7 @@ export default function ProgramEditorScreen() {
                   onPress={() => void openWorkout(session.id)}
                   onLongPress={sessions.length > 1 ? (() => {}) : undefined}
                   delayLongPress={sessions.length > 1 ? 240 : undefined}
-                  style={styles.workoutMain}
+                  style={pressable(styles.workoutMain)}
                 >
                   <Text style={[styles.number, { color: palette.accentStrong }]}>{String(index + 1).padStart(2, '0')}</Text>
                   <View style={styles.flex}>

@@ -13,6 +13,7 @@ import { HelpTopicButton } from '../src/shared/components/Help';
 import { useTheme } from '../src/shared/theme/ThemeProvider';
 import { useScaledStyles } from '../src/shared/theme/useScaledStyles';
 import { radii } from '../src/shared/theme/tokens';
+import { pressable } from '../src/shared/components/pressable';
 
 function photoDateFromExif(value?: string): Date {
   if (!value) return new Date();
@@ -102,7 +103,7 @@ export default function ProgressPhotosScreen() {
         <Card>
           <View style={styles.compareHeader}>
             <Heading>{t('photos.compare.title')}</Heading>
-            <Pressable accessibilityRole="button" onPress={() => { setCompareIds([]); setComparePercent(50); }} style={styles.textButton}><Text style={{ color: palette.accentStrong, fontWeight: '800' }}>{t('photos.compare.clear')}</Text></Pressable>
+            <Pressable accessibilityRole="button" onPress={() => { setCompareIds([]); setComparePercent(50); }} style={pressable(styles.textButton)}><Text style={{ color: palette.accentStrong, fontWeight: '800' }}>{t('photos.compare.clear')}</Text></Pressable>
           </View>
           <View onLayout={(event) => setCompareWidth(event.nativeEvent.layout.width)} style={[styles.comparison, { backgroundColor: palette.mediaBackdrop }]}>
             <Image source={{ uri: comparePhotos[0].uri }} accessibilityLabel={t('photos.compare.earlier')} style={[styles.comparisonImage, { width: compareWidth || '100%' }]} resizeMode="cover" />
@@ -116,9 +117,9 @@ export default function ProgressPhotosScreen() {
             <Body>{comparePhotos[1].takenAt.toLocaleDateString()}</Body>
           </View>
           <View style={[styles.sliderTrack, { backgroundColor: palette.surfaceMuted }]} onLayout={(event) => setCompareWidth((width) => width || event.nativeEvent.layout.width)}>
-            <Pressable accessibilityRole="button" accessibilityLabel={t('photos.compare.less')} onPress={() => setComparePercent((percent) => Math.max(5, percent - 5))} style={[styles.sliderButton, { backgroundColor: palette.surface }]}><Text style={{ color: palette.text }}>−</Text></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('photos.compare.less')} onPress={() => setComparePercent((percent) => Math.max(5, percent - 5))} style={pressable([styles.sliderButton, { backgroundColor: palette.surface }])}><Text style={{ color: palette.text }}>−</Text></Pressable>
             <View style={[styles.sliderFill, { width: `${comparePercent}%`, backgroundColor: palette.accentStrong }]} />
-            <Pressable accessibilityRole="button" accessibilityLabel={t('photos.compare.more')} onPress={() => setComparePercent((percent) => Math.min(95, percent + 5))} style={[styles.sliderButton, { backgroundColor: palette.surface }]}><Text style={{ color: palette.text }}>＋</Text></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('photos.compare.more')} onPress={() => setComparePercent((percent) => Math.min(95, percent + 5))} style={pressable([styles.sliderButton, { backgroundColor: palette.surface }])}><Text style={{ color: palette.text }}>＋</Text></Pressable>
           </View>
         </Card>
       ) : null}
@@ -130,7 +131,7 @@ export default function ProgressPhotosScreen() {
               <Text style={[styles.date, { color: palette.text }]}>{photo.takenAt.toLocaleDateString()}</Text>
               {photo.note ? <Body>{photo.note}</Body> : null}
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel={t('photos.delete')} onPress={() => confirmDelete(photo)} style={styles.textButton}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('photos.delete')} onPress={() => confirmDelete(photo)} style={pressable(styles.textButton)}>
               <Text style={{ color: palette.warning, fontWeight: '700' }}>{t('photos.delete')}</Text>
             </Pressable>
           </View>
@@ -139,7 +140,7 @@ export default function ProgressPhotosScreen() {
             accessibilityLabel={`${t('photos.compare.select')}: ${photo.takenAt.toLocaleDateString()}`}
             accessibilityState={{ selected: compareIds.includes(photo.id) }}
             onPress={() => setCompareIds((ids) => ids.includes(photo.id) ? ids.filter((id) => id !== photo.id) : ids.length >= 2 ? [ids[1], photo.id] : [...ids, photo.id])}
-            style={[styles.compareButton, { backgroundColor: compareIds.includes(photo.id) ? palette.accent : palette.surfaceMuted }]}
+            style={pressable([styles.compareButton, { backgroundColor: compareIds.includes(photo.id) ? palette.accent : palette.surfaceMuted }])}
           ><Text style={{ color: compareIds.includes(photo.id) ? palette.accentText : palette.text, fontWeight: '800' }}>{compareIds.includes(photo.id) ? t('photos.compare.selected') : t('photos.compare.select')}</Text></Pressable> : null}
         </Card>
       ))}</Paged>}

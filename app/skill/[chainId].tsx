@@ -10,6 +10,7 @@ import { useTheme } from '../../src/shared/theme/ThemeProvider';
 import { useScaledStyles } from '../../src/shared/theme/useScaledStyles';
 import { radii } from '../../src/shared/theme/tokens';
 import { formatNumber } from '../../src/shared/utils/format';
+import { pressable } from '../../src/shared/components/pressable';
 
 type Chain = Awaited<ReturnType<typeof getProgressionChain>>;
 
@@ -102,7 +103,7 @@ export default function SkillScreen() {
               <View style={[styles.marker, { backgroundColor: palette.accent }]}><Text style={{ color: palette.accentText, fontSize: 12, fontWeight: '900' }}>{levelNumber}</Text></View>
                 {index < chain.levels.length - 1 && <View style={[styles.connector, { backgroundColor: palette.border }]} />}
               </View>
-              <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: level.id } })} style={styles.levelContent}>
+              <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: level.id } })} style={pressable(styles.levelContent)}>
                 <Card style={styles.levelCard}>
                   <Label>{t('progression.level', { number: levelNumber })}</Label>
                   <View style={styles.levelTitle}><Heading style={styles.exerciseName}>{level.name}</Heading><Icon name="chevron-forward" size={18} color={palette.textMuted} /></View>

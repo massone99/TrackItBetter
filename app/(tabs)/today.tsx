@@ -30,6 +30,7 @@ import type { PhysicalStatusAnalysis } from "../../src/domain/physicalStatus";
 import { getPerfTestConfig, getPhysicalStatusAnalysis, toDateKey, type PerfTestConfig } from "../../src/features/status/repository";
 import { TodayStatusCard } from "../../src/features/status/TodayStatusCard";
 import { StatusCheckInSheet } from "../../src/features/status/StatusCheckInSheet";
+import { Unfold } from "../../src/shared/components/Unfold";
 
 type Planned = { program: UserProgram; session: UserProgramSession; seconds: number };
 
@@ -431,7 +432,7 @@ export default function TodayScreen() {
         {secondaryTools.length > 0 ? (
           <>
             {moreToolsOpen ? (
-              <ListGroup>
+              <Unfold><ListGroup>
                 {secondaryTools.map((tool) => (
                   <ListRow
                     key={tool.key}
@@ -441,7 +442,7 @@ export default function TodayScreen() {
                     onPress={tool.onPress}
                   />
                 ))}
-              </ListGroup>
+              </ListGroup></Unfold>
             ) : null}
             <ActionButton
               variant="ghost"

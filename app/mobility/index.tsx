@@ -22,6 +22,8 @@ import { useTheme } from '../../src/shared/theme/ThemeProvider';
 import { fonts } from '../../src/shared/theme/typography';
 import { useScaledStyles } from '../../src/shared/theme/useScaledStyles';
 import { radii } from '../../src/shared/theme/tokens';
+import { pressable } from '../../src/shared/components/pressable';
+import { Chevron, Unfold } from '../../src/shared/components/Unfold';
 
 const NO_PROGRAM = 'none';
 
@@ -124,7 +126,7 @@ export default function MobilityHubScreen() {
           {createOpen ? (
             <View testID="fab-create-menu" style={[styles.createMenu, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}>
               {createItems.map((item) => (
-                <Pressable key={item.label} accessibilityRole="button" onPress={() => { closeCreate(); item.go(); }} style={styles.createItem}>
+                <Pressable key={item.label} accessibilityRole="button" onPress={() => { closeCreate(); item.go(); }} style={pressable(styles.createItem)}>
                   <Icon name={item.icon} size={20} color={palette.accentStrong} />
                   <Text style={styles.createItemText}>{item.label}</Text>
                 </Pressable>
@@ -183,7 +185,7 @@ export default function MobilityHubScreen() {
             accessibilityRole="button"
             accessibilityLabel={t('mobilityHub.goalTitle')}
             onPress={() => setGoalOpen(true)}
-            style={styles.goal}
+            style={pressable(styles.goal)}
           >
             {goalMin > 0 ? (
               <>
@@ -208,7 +210,7 @@ export default function MobilityHubScreen() {
             <Chip icon="star-outline" label={t('mobilityHub.filterFavourites')} selected={filter === 'favourites'} onPress={() => setFilter('favourites')} />
           </View>
           {groups.length > 1 ? (
-            <Pressable accessibilityRole="button" onPress={toggleAll} style={styles.textAction}>
+            <Pressable accessibilityRole="button" onPress={toggleAll} style={pressable(styles.textAction)}>
               <Text style={[styles.textActionText, { color: palette.accentStrong }]}>{allCollapsed ? t('mobilityHub.expandAll') : t('mobilityHub.collapseAll')}</Text>
             </Pressable>
           ) : null}
@@ -236,21 +238,21 @@ export default function MobilityHubScreen() {
               accessibilityState={{ expanded: open }}
               accessibilityLabel={t(open ? 'mobilityHub.collapseGroup' : 'mobilityHub.expandGroup', { name })}
               onPress={() => toggleGroup(key)}
-              style={styles.groupHead}
+              style={pressable(styles.groupHead)}
             >
-              <Icon name={open ? 'chevron-down' : 'chevron-forward'} size={20} color={palette.textMuted} />
+              <Chevron open={open} from="forward" size={20} color={palette.textMuted} />
               <Text style={styles.groupName}>{name}</Text>
               <Text style={[styles.meta, styles.groupMeta, { color: palette.textMuted }]}>{t('mobilityHub.groupMeta', { count: group.routines.length, time: formatMinutes(seconds) })}</Text>
             </Pressable>
             {open ? (
-              <View style={[styles.rows, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+              <Unfold style={[styles.rows, { backgroundColor: palette.surface, borderColor: palette.border }]}>
                 {group.routines.map((routine, index) => (
                   <View key={routine.id} style={[styles.row, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.border }]}>
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={`${t('mobility.edit')} ${routine.name}`}
                       onPress={() => router.push({ pathname: '/mobility/routine/[id]', params: { id: routine.id } })}
-                      style={styles.rowCopy}
+                      style={pressable(styles.rowCopy)}
                     >
                       <View style={styles.nameRow}>
                         <Text style={styles.rowName}>{routine.name}</Text>
@@ -271,7 +273,7 @@ export default function MobilityHubScreen() {
                     <IconButton icon="ellipsis-vertical" tone="plain" size={48} label={t('mobilityHub.more', { name: routine.name })} onPress={() => setMenuFor(routine)} />
                   </View>
                 ))}
-              </View>
+              </Unfold>
             ) : null}
           </View>
         );
@@ -284,14 +286,14 @@ export default function MobilityHubScreen() {
             accessibilityState={{ expanded: cyclesOpen }}
             accessibilityLabel={t(cyclesOpen ? 'mobilityHub.collapseGroup' : 'mobilityHub.expandGroup', { name: t('exerciseCycle.hubTitle') })}
             onPress={() => setCyclesOpen(!cyclesOpen)}
-            style={styles.groupHead}
+            style={pressable(styles.groupHead)}
           >
-            <Icon name={cyclesOpen ? 'chevron-down' : 'chevron-forward'} size={20} color={palette.textMuted} />
+            <Chevron open={cyclesOpen} from="forward" size={20} color={palette.textMuted} />
             <Text style={styles.groupName}>{t('exerciseCycle.hubTitle')}</Text>
             <Text style={[styles.meta, { color: palette.textMuted }]}>{cycles.length}</Text>
           </Pressable>
           {cyclesOpen ? (
-            <ListGroup>
+            <Unfold><ListGroup>
               {cycles.map((cycle) => (
                 <ListRow
                   key={cycle.exerciseId}
@@ -305,7 +307,7 @@ export default function MobilityHubScreen() {
                   onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: cycle.exerciseId } })}
                 />
               ))}
-            </ListGroup>
+            </ListGroup></Unfold>
           ) : null}
         </>
       ) : null}

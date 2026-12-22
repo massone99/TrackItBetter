@@ -22,6 +22,7 @@ import { useTheme } from '../../../shared/theme/ThemeProvider';
 import { fonts } from '../../../shared/theme/typography';
 import { MIN_TOUCH_TARGET, radii } from '../../../shared/theme/tokens';
 import { useScaledStyles } from '../../../shared/theme/useScaledStyles';
+import { pressable } from '../../../shared/components/pressable';
 
 const SKELETON_EDGES: readonly [number, number][] = [
   [MP.leftShoulder, MP.rightShoulder],
@@ -830,7 +831,7 @@ export function VbtVideoOverlay({
             accessibilityRole="button"
             accessibilityLabel={t('vbt.prevRep')}
             onPress={() => jumpToRep(-1)}
-            style={styles.deckBtn}
+            style={pressable(styles.deckBtn)}
           >
             <Icon name="chevron-back" size={20} color={palette.text} />
           </Pressable>
@@ -839,7 +840,7 @@ export function VbtVideoOverlay({
           accessibilityRole="button"
           accessibilityLabel={t('vbt.prevFrame')}
           onPress={() => seekToFrame(frameIndex - 1)}
-          style={styles.deckBtn}
+          style={pressable(styles.deckBtn)}
         >
           <Icon name="play-skip-back" size={18} color={palette.text} />
         </Pressable>
@@ -847,7 +848,7 @@ export function VbtVideoOverlay({
           accessibilityRole="button"
           accessibilityLabel={playing ? t('vbt.pause') : t('vbt.play')}
           onPress={togglePlay}
-          style={[styles.playBtn, { backgroundColor: palette.accent }]}
+          style={pressable([styles.playBtn, { backgroundColor: palette.accent }])}
         >
           <Icon name={playing ? 'pause' : 'play'} size={22} color={palette.accentText} />
         </Pressable>
@@ -855,7 +856,7 @@ export function VbtVideoOverlay({
           accessibilityRole="button"
           accessibilityLabel={t('vbt.nextFrame')}
           onPress={() => seekToFrame(frameIndex + 1)}
-          style={styles.deckBtn}
+          style={pressable(styles.deckBtn)}
         >
           <Icon name="play-skip-forward" size={18} color={palette.text} />
         </Pressable>
@@ -864,7 +865,7 @@ export function VbtVideoOverlay({
             accessibilityRole="button"
             accessibilityLabel={t('vbt.nextRep')}
             onPress={() => jumpToRep(1)}
-            style={styles.deckBtn}
+            style={pressable(styles.deckBtn)}
           >
             <Icon name="chevron-forward" size={20} color={palette.text} />
           </Pressable>
@@ -881,13 +882,13 @@ export function VbtVideoOverlay({
               accessibilityLabel={`${s}×`}
               accessibilityState={{ selected: speed === s }}
               onPress={() => selectSpeed(s)}
-              style={[
+              style={pressable([
                 styles.speedBtn,
                 {
                   backgroundColor: speed === s ? palette.accentSoft : palette.surfaceMuted,
                   borderColor: speed === s ? palette.accent : palette.border,
                 },
-              ]}
+              ])}
             >
               <Text style={[styles.mono, { color: speed === s ? palette.accentStrong : palette.text }]}>{`${s}×`}</Text>
             </Pressable>
@@ -901,13 +902,13 @@ export function VbtVideoOverlay({
               accessibilityLabel={t('vbt.loopActiveRep')}
               accessibilityState={{ selected: loopRep }}
               onPress={() => setLoopRep((v) => !v)}
-              style={[
+              style={pressable([
                 styles.ctrlBtn,
                 {
                   backgroundColor: loopRep ? palette.accentSoft : palette.surfaceMuted,
                   borderColor: loopRep ? palette.accent : palette.border,
                 },
-              ]}
+              ])}
             >
               <Icon name="repeat" size={18} color={loopRep ? palette.accentStrong : palette.text} />
             </Pressable>
@@ -917,7 +918,7 @@ export function VbtVideoOverlay({
               accessibilityRole="button"
               accessibilityLabel={muted ? t('vbt.unmute') : t('vbt.mute')}
               onPress={toggleMute}
-              style={[styles.ctrlBtn, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}
+              style={pressable([styles.ctrlBtn, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }])}
             >
               <Icon name={muted ? 'volume-mute-outline' : 'volume-high-outline'} size={18} color={palette.text} />
             </Pressable>
@@ -927,13 +928,13 @@ export function VbtVideoOverlay({
             accessibilityLabel={t('vbt.showAdvanced')}
             accessibilityState={{ selected: layersOpen }}
             onPress={() => setLayersOpen((v) => !v)}
-            style={[
+            style={pressable([
               styles.ctrlBtn,
               {
                 backgroundColor: layersOpen ? palette.accentSoft : palette.surfaceMuted,
                 borderColor: layersOpen ? palette.accent : palette.border,
               },
-            ]}
+            ])}
           >
             <Icon name="layers-outline" size={18} color={layersOpen ? palette.accentStrong : palette.text} />
           </Pressable>
@@ -941,7 +942,7 @@ export function VbtVideoOverlay({
             accessibilityRole="button"
             accessibilityLabel={isModal ? t('vbt.collapsePlayer') : t('vbt.expandPlayer')}
             onPress={() => setExpanded((v) => !v)}
-            style={[styles.ctrlBtn, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}
+            style={pressable([styles.ctrlBtn, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }])}
           >
             <Icon name={isModal ? 'contract-outline' : 'expand-outline'} size={18} color={palette.text} />
           </Pressable>
@@ -980,7 +981,7 @@ export function VbtVideoOverlay({
               accessibilityRole="button"
               accessibilityLabel={t('vbt.collapsePlayer')}
               onPress={() => setExpanded(false)}
-              style={[styles.ctrlBtn, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}
+              style={pressable([styles.ctrlBtn, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }])}
             >
               <Icon name="close" size={20} color={palette.text} />
             </Pressable>

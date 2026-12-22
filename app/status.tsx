@@ -43,6 +43,7 @@ import { useTheme } from '../src/shared/theme/ThemeProvider';
 import { MIN_TOUCH_TARGET, radii, spacing } from '../src/shared/theme/tokens';
 import { fonts } from '../src/shared/theme/typography';
 import { useScaledStyles } from '../src/shared/theme/useScaledStyles';
+import { pressable } from '../src/shared/components/pressable';
 
 function verdictColor(verdict: RecoveryVerdict, palette: ReturnType<typeof useTheme>['palette']): string {
   if (verdict === 'ready') return palette.success;
@@ -451,7 +452,7 @@ export default function StatusScreen() {
                             <Pressable
                               accessibilityRole="button"
                               onPress={() => openCheckIn(entry.dateKey, entry)}
-                              style={styles.historyMain}
+                              style={pressable(styles.historyMain)}
                             >
                               <Text style={[styles.historyDate, { color: palette.text }]}>
                                 {entry.dateKey}

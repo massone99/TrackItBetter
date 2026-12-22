@@ -12,6 +12,7 @@ import { formatNumber } from '../../shared/utils/format';
 import { RenameBandSheet } from './RenameBandSheet';
 import { bandRange, bandsById, useEquipment } from './useEquipment';
 import { MIN_TOUCH_TARGET, radii, spacing } from '../../shared/theme/tokens';
+import { pressable } from '../../shared/components/pressable';
 
 const TENSIONS: Tension[] = [1, 2, 3];
 
@@ -143,7 +144,7 @@ function BandRow({ name, meta, color, tension, tensionLabel, onToggle, onTension
                 accessibilityState={{ selected }}
                 hitSlop={{ top: 8, bottom: 8 }}
                 onPress={() => { tapFeedback(); onTension(value); }}
-                style={[styles.tension, index > 0 && { borderLeftWidth: 1, borderLeftColor: palette.border }, { backgroundColor: selected ? palette.accentStrong : palette.surface }]}
+                style={pressable([styles.tension, index > 0 && { borderLeftWidth: 1, borderLeftColor: palette.border }, { backgroundColor: selected ? palette.accentStrong : palette.surface }])}
               >
                 <Text style={[styles.tensionText, { color: selected ? palette.accentText : palette.text }]}>{value}</Text>
               </Pressable>

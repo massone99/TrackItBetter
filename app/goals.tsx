@@ -11,6 +11,7 @@ import { useTheme } from '../src/shared/theme/ThemeProvider';
 import { useScaledStyles } from '../src/shared/theme/useScaledStyles';
 import { fonts } from '../src/shared/theme/typography';
 import { radii } from '../src/shared/theme/tokens';
+import { pressable } from '../src/shared/components/pressable';
 
 const ACHIEVEMENTS = ['first-session', 'five-sessions', 'ten-sessions', 'week-goal', 'three-day-streak', 'seven-day-streak'] as const;
 
@@ -51,8 +52,8 @@ export default function GoalsScreen() {
     }
   };
 
-  const decrease = snapshot ? <Pressable accessibilityRole="button" accessibilityLabel={t('goals.decreaseTarget')} accessibilityState={{ disabled: snapshot.weeklyTarget <= 1 || saving }} disabled={snapshot.weeklyTarget <= 1 || saving} onPress={() => void changeTarget(-1)} style={[styles.adjustButton, { backgroundColor: palette.surfaceMuted, opacity: snapshot.weeklyTarget <= 1 ? 0.45 : 1 }]}><Text style={[styles.adjustText, { color: palette.text }]}>−</Text></Pressable> : null;
-  const increase = snapshot ? <Pressable accessibilityRole="button" accessibilityLabel={t('goals.increaseTarget')} accessibilityState={{ disabled: snapshot.weeklyTarget >= 7 || saving }} disabled={snapshot.weeklyTarget >= 7 || saving} onPress={() => void changeTarget(1)} style={[styles.adjustButton, { backgroundColor: palette.surfaceMuted, opacity: snapshot.weeklyTarget >= 7 ? 0.45 : 1 }]}><Text style={[styles.adjustText, { color: palette.text }]}>+</Text></Pressable> : null;
+  const decrease = snapshot ? <Pressable accessibilityRole="button" accessibilityLabel={t('goals.decreaseTarget')} accessibilityState={{ disabled: snapshot.weeklyTarget <= 1 || saving }} disabled={snapshot.weeklyTarget <= 1 || saving} onPress={() => void changeTarget(-1)} style={pressable([styles.adjustButton, { backgroundColor: palette.surfaceMuted, opacity: snapshot.weeklyTarget <= 1 ? 0.45 : 1 }])}><Text style={[styles.adjustText, { color: palette.text }]}>−</Text></Pressable> : null;
+  const increase = snapshot ? <Pressable accessibilityRole="button" accessibilityLabel={t('goals.increaseTarget')} accessibilityState={{ disabled: snapshot.weeklyTarget >= 7 || saving }} disabled={snapshot.weeklyTarget >= 7 || saving} onPress={() => void changeTarget(1)} style={pressable([styles.adjustButton, { backgroundColor: palette.surfaceMuted, opacity: snapshot.weeklyTarget >= 7 ? 0.45 : 1 }])}><Text style={[styles.adjustText, { color: palette.text }]}>+</Text></Pressable> : null;
 
   return (
     <Screen>

@@ -14,6 +14,7 @@ import { useTheme } from '../../../shared/theme/ThemeProvider';
 import { fonts } from '../../../shared/theme/typography';
 import { radii } from '../../../shared/theme/tokens';
 import { useScaledStyles } from '../../../shared/theme/useScaledStyles';
+import { pressable } from '../../../shared/components/pressable';
 
 /**
  * Global floating status banner for background VBT video processing.
@@ -91,7 +92,7 @@ export function VbtProcessingBanner() {
                 router.push('/vbt' as never);
               }
             }}
-            style={styles.textCol}
+            style={pressable(styles.textCol)}
           >
             <Text style={[styles.title, { color: palette.text }]} numberOfLines={1}>
               {focusJob.status === 'done'

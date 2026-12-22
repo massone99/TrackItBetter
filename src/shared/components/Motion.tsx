@@ -4,7 +4,6 @@ import Animated, {
   Easing,
   cancelAnimation,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withDelay,
   withRepeat,
@@ -12,21 +11,9 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
-import { useAnimationSettings } from '../settings/AnimationProvider';
-import { radii } from '../theme/tokens';
+import { motion, radii } from '../theme/tokens';
 import { tapFeedback } from './ui';
-
-const easeOutExpo = () => Easing.bezier?.(0.22, 1, 0.36, 1) ?? Easing.out(Easing.cubic);
-const PRESS_SPRING = { damping: 22, stiffness: 420, mass: 0.55 } as const;
-const REVEAL_SPRING = { damping: 26, stiffness: 280, mass: 0.85 } as const;
-
-function useMotionConfig() {
-  const systemReduce = useReducedMotion();
-  const { speed, reducedMotion } = useAnimationSettings();
-  const calm = systemReduce || reducedMotion || speed === 'off';
-  const factor = speed === 'fast' ? 0.55 : 1;
-  return { calm, factor };
-}
+import { settleEasing, useMotion } from './useMotion';
 
 function setShared<V>(shared: SharedValue<V>, value: V): void {
   shared.value = value;
@@ -37,12 +24,12 @@ function setShared<V>(shared: SharedValue<V>, value: V): void {
  * Returns static identity when reduced motion or animation speed "off" is active.
  */
 export function useSpringPress(scaleTo = 0.975) {
-  const { calm } = useMotionConfig();
+  const { calm } = useMotion();
   const scale = useSharedValue(1);
 
   const onPressIn = useCallback(() => {
     if (calm) return;
-    setShared(scale, withSpring(scaleTo, PRESS_SPRING));
+    setShared(scale, withSpring(scaleTo, motion.press));
   }, [calm, scale, scaleTo]);
 
   const onPressOut = useCallback(() => {
@@ -50,7 +37,7 @@ export function useSpringPress(scaleTo = 0.975) {
       setShared(scale, 1);
       return;
     }
-    setShared(scale, withSpring(1, PRESS_SPRING));
+    setShared(scale, withSpring(1, motion.press));
   }, [calm, scale]);
 
   const animatedStyle = useAnimatedStyle(() => ({
@@ -70,7 +57,7 @@ export function StaggerReveal({
   distance = 14,
   style,
 }: PropsWithChildren<{ delay?: number; distance?: number; style?: StyleProp<ViewStyle> }>) {
-  const { calm, factor } = useMotionConfig();
+  const { calm, factor } = useMotion();
   const opacity = useSharedValue(calm ? 1 : 0);
   const translateY = useSharedValue(calm ? 0 : distance);
   const scale = useSharedValue(calm ? 1 : 0.985);
@@ -83,9 +70,9 @@ export function StaggerReveal({
       return;
     }
     const wait = Math.round(delay * factor);
-    const fade = withTiming(1, { duration: Math.round(240 * factor), easing: easeOutExpo() });
-    const slide = withSpring(0, REVEAL_SPRING);
-    const settle = withSpring(1, REVEAL_SPRING);
+    const fade = withTiming(1, { duration: Math.round(motion.reveal * factor), easing: settleEasing() });
+    const slide = withSpring(0, motion.settle);
+    const settle = withSpring(1, motion.settle);
     opacity.value = wait > 0 ? withDelay(wait, fade) : fade;
     translateY.value = wait > 0 ? withDelay(wait, slide) : slide;
     scale.value = wait > 0 ? withDelay(wait, settle) : settle;
@@ -117,7 +104,7 @@ export function AnimatedProgressFill({
   height?: number;
   delay?: number;
 }) {
-  const { calm, factor } = useMotionConfig();
+  const { calm, factor } = useMotion();
   const clamped = Number.isFinite(progress) ? Math.max(0, Math.min(1, progress)) : 0;
   const fill = useSharedValue(calm ? clamped : 0);
 
@@ -127,7 +114,7 @@ export function AnimatedProgressFill({
       return;
     }
     const wait = Math.round(delay * factor);
-    const anim = withTiming(clamped, { duration: Math.round(440 * factor), easing: easeOutExpo() });
+    const anim = withTiming(clamped, { duration: Math.round(motion.fill * factor), easing: settleEasing() });
     fill.value = wait > 0 ? withDelay(wait, anim) : anim;
   }, [calm, factor, clamped, delay, fill]);
 
@@ -144,7 +131,7 @@ export function AnimatedProgressFill({
 
 /** Concentric live pulse indicator for an active workout in progress. */
 export function HeroLivePulse({ color }: { color: string }) {
-  const { calm } = useMotionConfig();
+  const { calm } = useMotion();
   const progress = useSharedValue(0);
 
   useEffect(() => {
@@ -199,7 +186,7 @@ export function AnimatedDayBadge({
   borderColor: string;
   children?: ReactNode;
 }) {
-  const { calm, factor } = useMotionConfig();
+  const { calm, factor } = useMotion();
   const scale = useSharedValue(calm ? 1 : 0.9);
   const opacity = useSharedValue(calm ? 1 : 0);
 
@@ -210,8 +197,8 @@ export function AnimatedDayBadge({
       return;
     }
     const wait = Math.round(index * 40 * factor);
-    const spring = withSpring(1, { damping: 20, stiffness: 260, mass: 0.75 });
-    const fade = withTiming(1, { duration: Math.round(180 * factor), easing: easeOutExpo() });
+    const spring = withSpring(1, motion.settle);
+    const fade = withTiming(1, { duration: Math.round(motion.enter * factor), easing: settleEasing() });
     scale.value = wait > 0 ? withDelay(wait, spring) : spring;
     opacity.value = wait > 0 ? withDelay(wait, fade) : fade;
   }, [calm, factor, index, scale, opacity]);

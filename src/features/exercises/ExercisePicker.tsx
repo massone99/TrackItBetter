@@ -20,6 +20,7 @@ import { ExerciseGroupingControls, ExerciseGroupingHeader, useExerciseGrouping }
 import { useAnimationSettings } from '../../shared/settings/AnimationProvider';
 import { MAX_FONT_SCALE } from '../../shared/theme/scale';
 import { radii } from '../../shared/theme/tokens';
+import { pressable } from '../../shared/components/pressable';
 
 export type ExerciseChoice = {
   id: string; name: string; metric: string; category: string; extraCategories: string; level: number | null;
@@ -146,7 +147,7 @@ export function ExercisePicker({ visible, title, subtitle, initialCategory = nul
                   accessibilityRole="button"
                   accessibilityLabel={t('logger.addNamed', { name: exercise.name })}
                   hitSlop={10}
-                  onPress={leave(() => { tapFeedback(); onChoose(exercise); })}
+                  onPress={leave(() => { tapFeedback(); onChoose(exercise); })} style={pressable()}
                 >
                   <Icon name="add-circle" size={28} color={palette.accentStrong} />
                 </Pressable>

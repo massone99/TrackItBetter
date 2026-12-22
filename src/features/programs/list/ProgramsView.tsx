@@ -24,6 +24,7 @@ import { ProgramActionsSheet, type ProgramAction } from './ProgramActionsSheet';
 import { ProgramHero } from './ProgramHero';
 import { ProgramRow } from './ProgramRow';
 import { ProgramSortSheet } from './ProgramSortSheet';
+import { pressable } from '../../../shared/components/pressable';
 
 /** Search appears once there are enough programs to need it. */
 export const SEARCH_FROM = 6;
@@ -211,7 +212,7 @@ export function ProgramsView({ programs, savedClusters = [], recentNames, starti
           accessibilityRole="button"
           accessibilityLabel={t('simple.view')}
           onPress={() => { tapFeedback(); setViewOpen(true); }}
-          style={styles.viewButton}
+          style={pressable(styles.viewButton)}
         >
           <Icon name="options-outline" size={18} color={palette.accentStrong} />
           <Text style={[styles.viewText, { color: palette.accentStrong }]}>{t('simple.view')}</Text>

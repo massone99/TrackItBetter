@@ -13,6 +13,8 @@ import { formatClock, formatNumber } from '../../shared/utils/format';
 import type { SessionExercise, SessionSet, WorkoutGroupChange } from './repository';
 import { formatLoad } from './SetEntry';
 import type { WorkoutGroupLayout, WorkoutSection } from './workoutGroups';
+import { pressable } from '../../shared/components/pressable';
+import { Chevron, Unfold } from '../../shared/components/Unfold';
 
 export type OverviewGroup = {
   id: string | null;
@@ -113,7 +115,7 @@ export function WorkoutExerciseRow({ exercise, next, marker, expanded, onPress, 
               <View key={set[0].id} style={[styles.tick, { backgroundColor: set.every((side) => side.completedAt) ? palette.success : next && set.some(({ id }) => id === open?.id) ? palette.accentStrong : palette.border }]} />
             ))}</View> : null}
           </View>
-          {onOptions ? null : <Icon name={expanded ? 'chevron-up' : 'chevron-forward'} size={15} color={palette.textMuted} />}
+          {onOptions ? null : <Chevron open={Boolean(expanded)} from="forward" size={15} color={palette.textMuted} />}
         </Pressable>
         {onOptions ? (
           <View style={[styles.exerciseOptionsDivider, { borderLeftColor: palette.border }]}>
@@ -193,8 +195,8 @@ export function WorkoutOverview({ groups, folded, nextId, onFold, onFoldAll, onG
         <View style={[styles.groupHeader, nested && { backgroundColor: palette.surfaceMuted, borderColor: palette.border, borderBottomWidth: closed ? 0 : 1 }]}>
           <Pressable accessibilityRole="button" accessibilityLabel={group.name} accessibilityState={{ expanded: !closed }} aria-expanded={!closed}
             accessibilityHint={t('liveWorkout.count', { done, total })} hitSlop={{ top: 6, bottom: 6 }} onPress={() => { tapFeedback(); onFold(key); }}
-            style={[styles.fold, nested && styles.nestedFold]}>
-            <Icon name={closed ? 'chevron-forward' : 'chevron-down'} size={15} color={palette.textMuted} />
+            style={pressable([styles.fold, nested && styles.nestedFold])}>
+            <Chevron open={!closed} from="forward" size={15} color={palette.textMuted} />
             {nested ? <Icon name="link" size={13} color={palette.textMuted} /> : null}
             <View style={styles.foldCopy}>
               <Text style={nested ? styles.nestedTitle : styles.groupTitle}>{group.name}</Text>
@@ -205,12 +207,12 @@ export function WorkoutOverview({ groups, folded, nextId, onFold, onFoldAll, onG
           {editing && (group.id !== null || group.exercises.length >= 2) ? (
             <Pressable accessibilityRole="button" accessibilityLabel={t('liveWorkout.groupOptions', { name: group.name })}
               onPress={() => { tapFeedback(); onGroupSheet({ view: 'options', group }); }}
-              style={[styles.groupMenu, { borderColor: palette.border, backgroundColor: nested ? palette.surfaceMuted : palette.surface }]}>
+              style={pressable([styles.groupMenu, { borderColor: palette.border, backgroundColor: nested ? palette.surfaceMuted : palette.surface }])}>
               <Icon name="ellipsis-horizontal" size={16} color={palette.text} />
             </Pressable>
           ) : null}
         </View>
-        {closed ? null : group.exercises.map((exercise, index, entries) => {
+        {closed ? null : <Unfold style={styles.unfold}>{group.exercises.map((exercise, index, entries) => {
           const child = group.nested?.find((item) => item.id === exercise.groupId);
           if (child) return child.exercises[0].entryId === exercise.entryId ? section(child) : null;
           if (index > 0 && canMove(exercise, -1)) return null;
@@ -223,7 +225,7 @@ export function WorkoutOverview({ groups, folded, nextId, onFold, onFoldAll, onG
             keyOf={(item) => item.entryId} nameOf={(item) => item.name}
             onMove={(from, to) => void move(run[from], run[to])}
             renderRow={(item, position, row) => renderExercise(item, nested ? `${group.marker ?? ''}${index + position + 1}` : undefined, row.wrapDrag)} />;
-        })}
+        })}</Unfold>}
       </View>
     );
   };
@@ -231,7 +233,7 @@ export function WorkoutOverview({ groups, folded, nextId, onFold, onFoldAll, onG
     <View style={styles.overview}>
       <View style={styles.editRow}>
         {!editing ? leadingAction : null}
-        <Pressable accessibilityRole="button" accessibilityState={{ selected: editing }} hitSlop={{ top: 6, bottom: 6 }} onPress={() => { tapFeedback(); onEditing(!editing); }} style={styles.editButton}>
+        <Pressable accessibilityRole="button" accessibilityState={{ selected: editing }} hitSlop={{ top: 6, bottom: 6 }} onPress={() => { tapFeedback(); onEditing(!editing); }} style={pressable(styles.editButton)}>
           <Text style={[styles.editText, { color: palette.accentStrong }]}>{editing ? t('simple.done') : t('simple.edit')}</Text>
         </Pressable>
       </View>
@@ -322,7 +324,7 @@ export function WorkoutGroupSheet({ sheet, groups, exercises, onClose, onChange,
                 if (next.has(entry.entryId)) next.delete(entry.entryId); else next.add(entry.entryId);
                 return next;
               });
-            }} style={[styles.checkboxRow, { borderColor: palette.border }]}>
+            }} style={pressable([styles.checkboxRow, { borderColor: palette.border }])}>
             <View style={[styles.checkbox, { borderColor: checked ? palette.accentStrong : palette.textMuted, backgroundColor: checked ? palette.accent : palette.surface }]}>
               {checked ? <Icon name="checkmark" size={14} color={palette.accentText} /> : null}
             </View>
@@ -342,6 +344,7 @@ export function WorkoutGroupSheet({ sheet, groups, exercises, onClose, onChange,
 }
 
 const baseStyles = StyleSheet.create({
+  unfold: { gap: spacing.sm },
   editRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: spacing.sm },
   editButton: { marginLeft: 'auto', minHeight: 36, justifyContent: 'center', paddingHorizontal: 12 },
   editText: { fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 0.7, textTransform: 'uppercase' },

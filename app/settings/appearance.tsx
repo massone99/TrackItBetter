@@ -12,6 +12,7 @@ import { useAnimationSettings } from "../../src/shared/settings/AnimationProvide
 import { fonts } from "../../src/shared/theme/typography";
 import { MIN_TOUCH_TARGET, radii, spacing } from "../../src/shared/theme/tokens";
 import { useScaledStyles } from "../../src/shared/theme/useScaledStyles";
+import { pressable } from "../../src/shared/components/pressable";
 
 /** One labelled setting: its label above, the control below. */
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -39,7 +40,7 @@ export default function AppearanceScreen() {
     const disabled = UI_SCALES[index + delta] === undefined;
     return (
       <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={() => step(delta)}
-        style={[styles.sizeButton, { borderColor: ink, backgroundColor: palette.surface, opacity: disabled ? 0.4 : 1 }]}>
+        style={pressable([styles.sizeButton, { borderColor: ink, backgroundColor: palette.surface, opacity: disabled ? 0.4 : 1 }])}>
         <Text style={[styles.sizeButtonText, { color: palette.text }]}>{text}</Text>
       </Pressable>
     );

@@ -26,3 +26,22 @@ export const MIN_TOUCH_TARGET = 48;
 
 /** Instrument look (workout): square-cornered sheets drawn with thin ink lines. */
 export const instrument = { radius: radii.control, line: 1, mark: 8, gauge: 14 } as const;
+
+/**
+ * Movement, one set for the whole app: durations in ms (scaled by `useMotion`), springs that do not bounce, and how far
+ * things travel (dp). Only opacity and transform move, never sizes: a size relayouts the screen on every frame.
+ */
+export const motion = {
+  enter: 180,
+  exit: 140,
+  reveal: 240,
+  fill: 400,
+  shift: 8,
+  fastFactor: 0.55,
+  press: { damping: 22, stiffness: 420, mass: 0.55 },
+  settle: { damping: 26, stiffness: 300, mass: 0.85 },
+  slide: { damping: 24, stiffness: 340, mass: 0.75 },
+} as const;
+
+/** Opacity of a control under the finger. */
+export const PRESSED_OPACITY = 0.65;

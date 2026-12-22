@@ -19,6 +19,7 @@ import { useTheme } from '../../shared/theme/ThemeProvider';
 import { fonts } from '../../shared/theme/typography';
 import { MIN_TOUCH_TARGET, radii } from '../../shared/theme/tokens';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
+import { pressable } from '../../shared/components/pressable';
 
 const currentTimestampMs = () => Date.now();
 
@@ -151,13 +152,13 @@ export function ClusterSetInline({
                 accessibilityLabel={t('cluster.miniSetLabel', { index: idx + 1, value: val })}
                 disabled={readOnly}
                 onPress={() => handleTapMiniSet(idx)}
-                style={[
+                style={pressable([
                   styles.pill,
                   {
                     backgroundColor: done ? palette.success : isNext ? palette.accent : palette.surface,
                     borderColor: done ? palette.success : isNext ? palette.accentStrong : palette.border,
                   },
-                ]}
+                ])}
               >
                 <Text
                   style={[

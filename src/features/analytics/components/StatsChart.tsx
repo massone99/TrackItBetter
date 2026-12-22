@@ -5,6 +5,7 @@ import { useTheme } from '../../../shared/theme/ThemeProvider';
 import { useScaledStyles } from '../../../shared/theme/useScaledStyles';
 import { MIN_TOUCH_TARGET } from '../../../shared/theme/tokens';
 import { cappedTextGrowth, MIN_FONT_SIZE } from '../../../shared/theme/scale';
+import { pressable } from '../../../shared/components/pressable';
 
 export interface StatsChartProps {
   /** Primary metric per bucket, drawn as bars. */
@@ -109,7 +110,7 @@ export function StatsChart({ values, secondary, labels, selected, onSelect, form
                       accessibilityState={{ selected: active }}
                       accessibilityLabel={accessibilityLabel(index)}
                       onPress={() => onSelect(index)}
-                      style={[styles.slot, active && { backgroundColor: palette.accentSoft }]}
+                      style={pressable([styles.slot, active && { backgroundColor: palette.accentSoft }])}
                     >
                       <View style={[styles.bar, { height, backgroundColor: active || selected == null ? palette.accent : palette.accentStrong, opacity: active || selected == null ? 1 : 0.55 }]} />
                     </Pressable>

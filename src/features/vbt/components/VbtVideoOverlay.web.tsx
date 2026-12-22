@@ -18,6 +18,7 @@ import { useTheme } from '../../../shared/theme/ThemeProvider';
 import { fonts } from '../../../shared/theme/typography';
 import { MIN_TOUCH_TARGET, radii } from '../../../shared/theme/tokens';
 import { useScaledStyles } from '../../../shared/theme/useScaledStyles';
+import { pressable } from '../../../shared/components/pressable';
 
 const SKELETON_EDGES: [number, number][] = [
   [MP.leftShoulder, MP.rightShoulder],
@@ -367,21 +368,21 @@ export function VbtVideoOverlay({
 
       <View style={styles.controlsRow}>
         {reps.length > 0 ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={t('vbt.prevRep')} onPress={() => jumpToRep(-1)} style={[styles.ctrlBtn, { backgroundColor: palette.surfaceMuted }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('vbt.prevRep')} onPress={() => jumpToRep(-1)} style={pressable([styles.ctrlBtn, { backgroundColor: palette.surfaceMuted }])}>
             <Icon name="chevron-back" size={18} color={palette.text} />
           </Pressable>
         ) : null}
-        <Pressable accessibilityRole="button" accessibilityLabel={t('vbt.prevFrame')} onPress={() => seekToFrame(frameIndex - 1)} style={[styles.ctrlBtn, { backgroundColor: palette.surfaceMuted }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('vbt.prevFrame')} onPress={() => seekToFrame(frameIndex - 1)} style={pressable([styles.ctrlBtn, { backgroundColor: palette.surfaceMuted }])}>
           <Icon name="play-skip-back" size={18} color={palette.text} />
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={playing ? t('vbt.pause') : t('vbt.play')} onPress={togglePlay} style={[styles.ctrlBtn, { backgroundColor: palette.accent }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={playing ? t('vbt.pause') : t('vbt.play')} onPress={togglePlay} style={pressable([styles.ctrlBtn, { backgroundColor: palette.accent }])}>
           <Icon name={playing ? 'pause' : 'play'} size={18} color={palette.accentText} />
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('vbt.nextFrame')} onPress={() => seekToFrame(frameIndex + 1)} style={[styles.ctrlBtn, { backgroundColor: palette.surfaceMuted }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('vbt.nextFrame')} onPress={() => seekToFrame(frameIndex + 1)} style={pressable([styles.ctrlBtn, { backgroundColor: palette.surfaceMuted }])}>
           <Icon name="play-skip-forward" size={18} color={palette.text} />
         </Pressable>
         {reps.length > 0 ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={t('vbt.nextRep')} onPress={() => jumpToRep(1)} style={[styles.ctrlBtn, { backgroundColor: palette.surfaceMuted }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('vbt.nextRep')} onPress={() => jumpToRep(1)} style={pressable([styles.ctrlBtn, { backgroundColor: palette.surfaceMuted }])}>
             <Icon name="chevron-forward" size={18} color={palette.text} />
           </Pressable>
         ) : null}
@@ -390,7 +391,7 @@ export function VbtVideoOverlay({
             accessibilityRole="button"
             accessibilityLabel={t('vbt.loopActiveRep')}
             onPress={() => setLoopRep((v) => !v)}
-            style={[styles.ctrlBtn, { backgroundColor: loopRep ? palette.accentSoft : palette.surfaceMuted }]}
+            style={pressable([styles.ctrlBtn, { backgroundColor: loopRep ? palette.accentSoft : palette.surfaceMuted }])}
           >
             <Icon name="repeat" size={18} color={loopRep ? palette.accentStrong : palette.text} />
           </Pressable>

@@ -9,6 +9,7 @@ import { fonts } from '../../../shared/theme/typography';
 import { radii, spacing } from '../../../shared/theme/tokens';
 import { formatMinutes } from '../../../shared/utils/format';
 import { useScaledStyles } from '../../../shared/theme/useScaledStyles';
+import { pressable } from '../../../shared/components/pressable';
 
 const NO_METRICS: ReadonlyMap<string, string> = new Map();
 
@@ -30,7 +31,7 @@ export function ProgramHero({ program, next, starting, onOpen, onStart }: {
   return (
     <StaggerReveal delay={0}>
       <View style={[styles.hero, { backgroundColor: palette.hero }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={`${program.name}, ${t('programsList.openProgram')}`} onPress={() => { tapFeedback(); onOpen(); }} style={styles.top}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`${program.name}, ${t('programsList.openProgram')}`} onPress={() => { tapFeedback(); onOpen(); }} style={pressable(styles.top)}>
           <View style={[styles.eyebrowPill, { backgroundColor: palette.heroOverlay }]}>
             <Text style={[styles.eyebrow, { color: palette.heroText }]}>{t('simple.upNextProgram', { program: program.name, current: Math.max(1, position), total: program.sessions.length })}</Text>
             <Icon name="chevron-forward" size={14} color={palette.heroTextMuted} />

@@ -20,6 +20,7 @@ import {
   writeNarrationSettings,
   type NarrationSettings,
 } from './settings';
+import { Unfold } from '../../shared/components/Unfold';
 
 const FIRST_PREP_PRESETS = [0, 5, 10, 15, 20];
 const PREP_PRESETS = [0, 3, 5, 10];
@@ -110,7 +111,7 @@ function NarrationSetupBody({ exerciseId, onStart }: { exerciseId?: string; onSt
         expanded={voiceOpen}
         onToggle={() => setVoiceOpen((open) => !open)}
       />
-      {voiceOpen ? <NarrationVoiceEditor settings={settings} onChange={patch} /> : null}
+      {voiceOpen ? <Unfold><NarrationVoiceEditor settings={settings} onChange={patch} /></Unfold> : null}
 
       <NarrationSectionToggle
         icon="options-outline"
@@ -119,7 +120,7 @@ function NarrationSetupBody({ exerciseId, onStart }: { exerciseId?: string; onSt
         expanded={audioOpen}
         onToggle={() => setAudioOpen((open) => !open)}
       />
-      {audioOpen ? <NarrationAudioEditor settings={settings} onChange={patch} /> : null}
+      {audioOpen ? <Unfold><NarrationAudioEditor settings={settings} onChange={patch} /></Unfold> : null}
     </View>
   );
 }

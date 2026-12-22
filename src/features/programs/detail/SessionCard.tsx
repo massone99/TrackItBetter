@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { estimateSessionSeconds, sessionSetCount, type UserProgramSession } from '../../../domain/userProgram';
-import { ActionButton, Card, Icon, IconButton, Label, Text } from '../../../shared/components/ui';
+import { ActionButton, Card, IconButton, Label, Text } from '../../../shared/components/ui';
 import { radii } from '../../../shared/theme/tokens';
 import { useTheme } from '../../../shared/theme/ThemeProvider';
 import { fonts } from '../../../shared/theme/typography';
@@ -11,6 +11,8 @@ import { formatMinutes } from '../../../shared/utils/format';
 import { openExercisePage } from '../../exercises/openExercise';
 import { readDefaultRest } from '../../session/restDefaults';
 import { describePrescription } from '../describe';
+import { pressable } from '../../../shared/components/pressable';
+import { Chevron, Unfold } from '../../../shared/components/Unfold';
 
 export type ExerciseInfo = { name: string; metric: string };
 
@@ -48,7 +50,7 @@ export function SessionCard({ session, number, isNext, open, starting, info, met
           accessibilityHint={t('workoutDetails.editHint')}
           accessibilityActions={[{ name: 'longpress', label: t('workoutDetails.editHint') }]}
           onAccessibilityAction={(event) => { if (event.nativeEvent.actionName === 'longpress') onMenu(); }}
-          style={styles.sessionHead}
+          style={pressable(styles.sessionHead)}
         >
           <View style={styles.flex}>
             <Label style={isNext ? { color: palette.accentStrong } : undefined}>
@@ -61,7 +63,7 @@ export function SessionCard({ session, number, isNext, open, starting, info, met
           {/* Large text: the chevron gives its width to the name (the row still says "Show" / "Hide"). */}
           {largeText ? null : (
             <View style={styles.headMeta}>
-              <Icon name={open ? 'chevron-up' : 'chevron-down'} size={20} color={palette.textMuted} />
+              <Chevron open={open} size={20} color={palette.textMuted} />
             </View>
           )}
         </Pressable>
@@ -71,7 +73,7 @@ export function SessionCard({ session, number, isNext, open, starting, info, met
         )}
       </View>
       {session.notes?.trim() ? <Text style={[styles.target, { color: palette.text }]}>{session.notes.trim()}</Text> : null}
-      {open ? session.exercises.map((prescription) => (
+      {open ? <Unfold style={styles.unfold}>{session.exercises.map((prescription) => (
         <Pressable
           key={prescription.id}
           accessibilityRole="button"
@@ -86,7 +88,7 @@ export function SessionCard({ session, number, isNext, open, starting, info, met
           <Text style={[styles.target, { color: palette.textMuted }]}>{describePrescription(prescription, metricById.get(prescription.exerciseId), t)}</Text>
           {prescription.note?.trim() ? <Text style={[styles.target, { color: palette.text }]}>{prescription.note.trim()}</Text> : null}
         </Pressable>
-      )) : (
+      ))}</Unfold> : (
         <Text numberOfLines={2} style={[styles.target, { color: palette.textMuted }]}>{session.exercises.map((prescription) => nameOf(prescription.exerciseId)).join(' · ')}</Text>
       )}
       {open ? (
@@ -116,7 +118,7 @@ export function CompactSession({ session, isNext, starting, onToggle, onMenu, on
         accessibilityHint={t('workoutDetails.editHint')}
         accessibilityActions={[{ name: 'longpress', label: t('workoutDetails.editHint') }]}
         onAccessibilityAction={(event) => { if (event.nativeEvent.actionName === 'longpress') onMenu(); }}
-        style={styles.compactMain}
+        style={pressable(styles.compactMain)}
       >
         {isNext ? <Label style={{ color: palette.accentStrong }}>{t('programDetail.suggested')}</Label> : null}
         <Text style={styles.compactName}>{session.name}</Text>
@@ -154,6 +156,7 @@ export function BareboneSessionRow({ session, isNext, bordered = true, onToggle,
 }
 
 const baseStyles = StyleSheet.create({
+  unfold: { gap: 12 },
   flex: { flex: 1, gap: 4 },
   session: { gap: 12 },
   sessionTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },

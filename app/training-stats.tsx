@@ -18,6 +18,7 @@ import { readPreference, writePreference } from '../src/shared/settings/preferen
 import { useTheme } from '../src/shared/theme/ThemeProvider';
 import { useScaledStyles } from '../src/shared/theme/useScaledStyles';
 import { formatDuration, formatNumber } from '../src/shared/utils/format';
+import { pressable } from '../src/shared/components/pressable';
 
 
 type StatsView = 'pattern' | 'exercise';
@@ -86,7 +87,7 @@ export default function StatsScreen() {
       {mainScope === 'mobility' && <View style={styles.quietToggle}>
         {(['all', 'active', 'passive'] as const).map((kind, index) => <View key={kind} style={styles.quietItem}>
           {index > 0 && <Text style={{ color: palette.textMuted }}>·</Text>}
-          <Pressable accessibilityRole="button" accessibilityState={{ selected: mobilityKind === kind }} hitSlop={10} style={styles.quietTarget} onPress={() => remember<MobilityKind>('stats.mobilityKind', setMobilityKind)(kind)}>
+          <Pressable accessibilityRole="button" accessibilityState={{ selected: mobilityKind === kind }} hitSlop={10} style={pressable(styles.quietTarget)} onPress={() => remember<MobilityKind>('stats.mobilityKind', setMobilityKind)(kind)}>
             <Text style={[styles.quietText, { color: mobilityKind === kind ? palette.text : palette.textMuted, fontFamily: mobilityKind === kind ? fonts.semibold : undefined }]}>{kind === 'all' ? t('trainingStats.modeAll') : kind === 'active' ? t('trainingStats.modeActive') : t('trainingStats.modePassive')}</Text>
           </Pressable>
         </View>)}
@@ -95,7 +96,7 @@ export default function StatsScreen() {
       {view === 'pattern' && <View style={styles.quietToggle}>
         {(['group', 'tag'] as const).map((kind, index) => <View key={kind} style={styles.quietItem}>
           {index > 0 && <Text style={{ color: palette.textMuted }}>·</Text>}
-          <Pressable accessibilityRole="button" accessibilityState={{ selected: patternKind === kind }} hitSlop={10} style={styles.quietTarget} onPress={() => remember<PatternKind>('stats.patternKind', setPatternKind)(kind)}>
+          <Pressable accessibilityRole="button" accessibilityState={{ selected: patternKind === kind }} hitSlop={10} style={pressable(styles.quietTarget)} onPress={() => remember<PatternKind>('stats.patternKind', setPatternKind)(kind)}>
             <Text style={[styles.quietText, { color: patternKind === kind ? palette.text : palette.textMuted, fontFamily: patternKind === kind ? fonts.semibold : undefined }]}>{kind === 'group' ? t('trainingStats.groups') : t('trainingStats.tags')}</Text>
           </Pressable>
         </View>)}
@@ -124,7 +125,7 @@ export default function StatsScreen() {
           <Text numberOfLines={1} accessibilityLiveRegion="polite" style={[styles.periodLabel, { color: palette.text }]}>{formatPeriod(stats.period, periodKind, locale)}</Text>
           <IconButton icon="chevron-forward" label={t('trainingStats.next')} disabled={!stats.newerId} onPress={() => stats.newerId && setAnchor(stats.newerId)} />
         </View>
-        {stats.newerId && <Pressable accessibilityRole="button" onPress={() => setAnchor(null)} style={styles.latest}>
+        {stats.newerId && <Pressable accessibilityRole="button" onPress={() => setAnchor(null)} style={pressable(styles.latest)}>
           <Text style={[styles.latestText, { color: palette.accentStrong }]}>{periodKind === 'session' ? t('trainingStats.latestSession') : t('trainingStats.today')}</Text>
         </Pressable>}
         <PeriodBars

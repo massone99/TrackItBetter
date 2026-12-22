@@ -21,7 +21,9 @@ import { JointPicker, useJointSelection } from '../../src/features/pose/JointPic
 import { useTheme } from '../../src/shared/theme/ThemeProvider';
 import { fonts } from '../../src/shared/theme/typography';
 import { useScaledStyles } from '../../src/shared/theme/useScaledStyles';
-import { radii } from '../../src/shared/theme/tokens';
+import { radii, spacing } from '../../src/shared/theme/tokens';
+import { pressable } from '../../src/shared/components/pressable';
+import { Chevron, Unfold } from '../../src/shared/components/Unfold';
 
 /** The message with the technical cause in brackets, so a failure on a phone can be reported. */
 const FRAME_WIDTH = 76;
@@ -231,22 +233,22 @@ export default function NewPoseCheckScreen() {
 
       {hasMedia ? (
         // With a frame on screen the setup folds to one line; "Change" opens it again.
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: setupOpen }} onPress={() => { tapFeedback(); setSetupOpen((open) => !open); }} style={[styles.setupSummary, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: setupOpen }} onPress={() => { tapFeedback(); setSetupOpen((open) => !open); }} style={pressable([styles.setupSummary, { backgroundColor: palette.surface, borderColor: palette.border }])}>
           <View style={styles.flex}>
             <Label>{t('pose.position')}</Label>
             <Text style={styles.setupName} numberOfLines={1}>{t(`pose.positions.${positionId}.name`)}{position.sideAware ? ` · ${side === 'left' ? t('pose.sideLeft') : t('pose.sideRight')}` : ''}</Text>
           </View>
           <Text style={[styles.setupChange, { color: palette.accentStrong }]}>{t('pose.changeAction')}</Text>
-          <Icon name={setupOpen ? 'chevron-up' : 'chevron-down'} size={18} color={palette.textMuted} />
+          <Chevron open={setupOpen} size={18} color={palette.textMuted} />
         </Pressable>
       ) : null}
       {!hasMedia || setupOpen ? (
-        <>
+        <Unfold style={styles.unfold}>
           <PositionPicker value={position} onChange={(id) => { setPositionId(id); setFocused(null); }} />
           {position.sideAware ? (
             <SegmentedControl<PoseSide> value={side} onChange={setSide} options={[{ value: 'left', label: t('pose.sideLeft') }, { value: 'right', label: t('pose.sideRight') }]} />
           ) : null}
-        </>
+        </Unfold>
       ) : null}
 
       {hasMedia ? (
@@ -282,7 +284,7 @@ export default function NewPoseCheckScreen() {
           </View>
           <ScrollView ref={strip} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.frameStrip}>
             {frames.map((frame, index) => (
-              <Pressable key={frame.timeMs} accessibilityRole="button" accessibilityState={{ selected: selectedFrame === index }} accessibilityLabel={t('pose.frameAt', { seconds: (frame.timeMs / 1000).toFixed(1) })} onPress={() => void chooseFrame(index)}>
+              <Pressable key={frame.timeMs} accessibilityRole="button" accessibilityState={{ selected: selectedFrame === index }} accessibilityLabel={t('pose.frameAt', { seconds: (frame.timeMs / 1000).toFixed(1) })} onPress={() => void chooseFrame(index)} style={pressable()}>
                 <Image source={{ uri: frame.uri }} style={[styles.frame, { borderColor: selectedFrame === index ? palette.accent : 'transparent' }]} />
                 <Text style={[styles.frameTime, { color: selectedFrame === index ? palette.accentStrong : palette.textMuted }]}>{(frame.timeMs / 1000).toFixed(1)}s</Text>
               </Pressable>
@@ -347,12 +349,12 @@ export default function NewPoseCheckScreen() {
               accessibilityRole="button"
               accessibilityState={{ expanded: layersOpen }}
               onPress={() => { tapFeedback(); setLayersOpen((open) => !open); }}
-              style={styles.layersToggle}
+              style={pressable(styles.layersToggle)}
             >
               <Label style={styles.flex}>{t('pose.display')}</Label>
-              <Icon name={layersOpen ? 'chevron-up' : 'chevron-down'} size={18} color={palette.textMuted} />
+              <Chevron open={layersOpen} size={18} color={palette.textMuted} />
             </Pressable>
-            {layersOpen ? <OverlayLegend angles={legendAngles} settings={overlay} focused={focused} onSettings={setOverlay} onFocus={setFocused} hideAngles /> : null}
+            {layersOpen ? <Unfold><OverlayLegend angles={legendAngles} settings={overlay} focused={focused} onSettings={setOverlay} onFocus={setFocused} hideAngles /></Unfold> : null}
           </Card>
 
           {position.generic ? (
@@ -409,6 +411,7 @@ function SourceButton({ icon, label, onPress }: { icon: 'camera-outline' | 'imag
 }
 
 const baseStyles = StyleSheet.create({
+  unfold: { gap: spacing.md },
   editRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   setupSummary: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, paddingHorizontal: 14, paddingVertical: 8, borderRadius: radii.control, borderWidth: 1 },
   setupName: { fontFamily: fonts.display, fontSize: 18, lineHeight: 22 },

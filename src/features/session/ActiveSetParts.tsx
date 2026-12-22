@@ -6,6 +6,7 @@ import { useInk } from '../../shared/theme/ink';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
 import { useTheme } from '../../shared/theme/ThemeProvider';
 import { instrument, MIN_TOUCH_TARGET, spacing } from '../../shared/theme/tokens';
+import { Chevron, Unfold } from '../../shared/components/Unfold';
 
 /** "Previous matching set": what the same set was last time, with its RPE on the right; one line that wraps when narrow. */
 export function PreviousSetBox({ label, value, rpeLabel, rpeValue, sideLabel }: { label: string; value: string; rpeLabel: string | null; rpeValue: string | null; sideLabel: string }) {
@@ -109,10 +110,10 @@ export function RatingCells({ title, counter, cells, open, onToggle }: { title: 
       <Tag>{title}</Tag>
       <View style={styles.ratingsCount}>
         <Text style={[styles.workText, { color: palette.textMuted }]}>{counter}</Text>
-        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={18} color={palette.textMuted} />
+        <Chevron open={open} size={18} color={palette.textMuted} />
       </View>
     </Pressable>
-    {open ? <View style={[styles.cells, !largeText && styles.cellsRow]}>
+    {open ? <Unfold style={[styles.cells, !largeText && styles.cellsRow]}>
       {cells.map((cell) => (
         <Pressable
           key={cell.id}
@@ -130,7 +131,7 @@ export function RatingCells({ title, counter, cells, open, onToggle }: { title: 
           {cell.hint ? <Text style={[styles.cellHint, { color: palette.textMuted }]}>{cell.hint}</Text> : null}
         </Pressable>
       ))}
-    </View> : null}
+    </Unfold> : null}
     </View>
   );
 }
@@ -149,7 +150,7 @@ export function BandsStrip({ title, tag, assistLabel, assistValue, assistUnit, a
       <Pressable accessibilityRole="button" accessibilityLabel={foldLabel} accessibilityState={{ expanded: !folded }} onPress={() => { tapFeedback(); onToggleFolded(); }} style={({ pressed }) => [styles.bandsTop, pressed && { opacity: 0.7 }]}>
         <Text style={[styles.workText, styles.detailsText, { color: palette.textMuted }]}>{title}</Text>
         {folded ? null : <View style={[styles.bandsTag, { borderColor: palette.accentStrong }]}><Text style={[styles.workText, { color: palette.accentStrong }]}>{tag}</Text></View>}
-        <Icon name={folded ? 'chevron-down' : 'chevron-up'} size={20} color={palette.textMuted} />
+        <Chevron open={!folded} size={20} color={palette.textMuted} />
       </Pressable>
       {folded ? (
         <View style={styles.bandsFolded}>
@@ -165,7 +166,7 @@ export function BandsStrip({ title, tag, assistLabel, assistValue, assistUnit, a
           </Pressable>
         </View>
       ) : (
-        <View style={styles.bandsBody}>
+        <Unfold style={styles.bandsBody}>
           <View style={styles.assist} accessible accessibilityLabel={`${assistLabel} ${assistValue} ${assistUnit ?? ''}. ${assistFoot}`}>
             <Text style={[styles.workText, { color: palette.textMuted }]}>{assistLabel}</Text>
             <View style={styles.assistFigure}>
@@ -181,7 +182,7 @@ export function BandsStrip({ title, tag, assistLabel, assistValue, assistUnit, a
             </View>
             <Text style={[styles.workText, { color: palette.accentStrong }]}>{`${actionLabel} ${open ? '↑' : '↓'}`}</Text>
           </Pressable>
-        </View>
+        </Unfold>
       )}
     </View>
   );

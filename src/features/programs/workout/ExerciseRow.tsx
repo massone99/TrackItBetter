@@ -5,6 +5,7 @@ import { Icon, IconButton, Text } from '../../../shared/components/ui';
 import { useTheme } from '../../../shared/theme/ThemeProvider';
 import { fonts } from '../../../shared/theme/typography';
 import { useScaledStyles } from '../../../shared/theme/useScaledStyles';
+import { pressable } from '../../../shared/components/pressable';
 
 /** One exercise of the workout: name over its prescription in mono. Grip, tap to edit, three dots for the rest. */
 export function ExerciseRow({ name, line, hasNote, invalid, selecting, picked, handle, wrapDrag, onPress, onMenu, onOpenExercise }: {
@@ -37,7 +38,7 @@ export function ExerciseRow({ name, line, hasNote, invalid, selecting, picked, h
         delayLongPress={wrapDrag ? 240 : undefined}
         accessibilityActions={wrapDrag ? undefined : [{ name: 'longpress', label: t('logger.openExercise') }]}
         onAccessibilityAction={wrapDrag ? undefined : (event) => { if (event.nativeEvent.actionName === 'longpress') onOpenExercise(); }}
-        style={styles.main}
+        style={pressable(styles.main)}
       >
         <Text style={styles.name} numberOfLines={2}>{name}</Text>
         <View style={styles.lineRow}>

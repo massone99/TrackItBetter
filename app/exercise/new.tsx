@@ -20,7 +20,7 @@ import {
 } from '../../src/features/exercises/exerciseForm';
 import { MOBILITY_MODES } from '../../src/features/exercises/mobilityMode';
 import { ApparatusField } from '../../src/features/equipment/ApparatusField';
-import { Body, Chip, FooterAction, Icon, Label, PageHeading, Screen, TextField, tapFeedback } from '../../src/shared/components/ui';
+import { Body, Chip, FooterAction, Label, PageHeading, Screen, TextField, tapFeedback } from '../../src/shared/components/ui';
 import { addExerciseToCompletedWorkout, addExerciseToWorkout, replaceEntryExercise } from '../../src/features/session/repository';
 import { getExerciseById } from '../../src/features/exercises/repository';
 import { setPendingExercise } from '../../src/features/programs/pendingExercise';
@@ -28,6 +28,8 @@ import { useTheme } from '../../src/shared/theme/ThemeProvider';
 import { useScaledStyles } from '../../src/shared/theme/useScaledStyles';
 import { useSaveOnLeave } from '../../src/shared/forms/useSaveOnLeave';
 import { goBack } from '../../src/shared/navigation/goBack';
+import { Chevron, Unfold } from '../../src/shared/components/Unfold';
+import { spacing } from '../../src/shared/theme/tokens';
 
 export default function NewExerciseRoute() {
   const styles = useScaledStyles(baseStyles);
@@ -209,11 +211,11 @@ export default function NewExerciseRoute() {
         style={({ pressed }) => [styles.detailsToggle, { borderColor: palette.border }, pressed && { opacity: 0.7 }]}
       >
         <Label>{t('customExercise.details')}</Label>
-        <Icon name={detailsOpen || detailErrors ? 'chevron-up' : 'chevron-down'} size={18} color={palette.textMuted} />
+        <Chevron open={detailsOpen || detailErrors} size={18} color={palette.textMuted} />
       </Pressable>
 
       {detailsOpen || detailErrors ? (
-        <>
+        <Unfold style={styles.unfold}>
           <Controller control={control} name="equipment" render={({ field: { onChange, onBlur, value } }) => (
             <TextField
               label={t('customExercise.equipment')}
@@ -250,7 +252,7 @@ export default function NewExerciseRoute() {
               error={errors.demoUrl ? t('logger.referenceInvalid') : null}
             />
           )} />
-        </>
+        </Unfold>
       ) : null}
 
       {saveError !== null ? <Body accessibilityRole="alert" style={{ color: palette.warning }}>{`${t('customExercise.errors.save')} (${saveError})`}</Body> : null}
@@ -259,6 +261,7 @@ export default function NewExerciseRoute() {
 }
 
 const baseStyles = StyleSheet.create({
+  unfold: { gap: spacing.md },
   field: { gap: 8 },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   detailsToggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 48, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 12 },

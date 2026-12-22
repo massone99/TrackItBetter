@@ -6,7 +6,6 @@ import Animated, {
   FadeIn,
   interpolate,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withSequence,
   withSpring,
@@ -17,7 +16,7 @@ import { Icon, Text, tapFeedback, type IconName } from '../../shared/components/
 import { useTheme } from '../../shared/theme/ThemeProvider';
 import { fonts } from '../../shared/theme/typography';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
-import { useAnimationSettings } from '../../shared/settings/AnimationProvider';
+import { useMotion } from '../../shared/components/useMotion';
 
 /** How far a row must travel before letting go triggers its action. */
 const TRIGGER = 64;
@@ -103,17 +102,15 @@ function SwipeAction({ progress, align, color, icon, label }: {
 
 /** Springs its child up and back whenever `active` turns on (not on first render). */
 export function PopOnActivate({ active, children }: PropsWithChildren<{ active: boolean }>) {
-  const systemReduceMotion = useReducedMotion();
-  const { reducedMotion, speed } = useAnimationSettings();
-  const reduceMotion = systemReduceMotion || reducedMotion || speed === 'off';
+  const { calm: reduceMotion, fast } = useMotion();
   const scale = useSharedValue(1);
   const previous = useRef(active);
   useEffect(() => {
     if (active && !previous.current && !reduceMotion) {
-      scale.value = withSequence(withTiming(1.28, { duration: speed === 'fast' ? 80 : 110 }), withSpring(1, { damping: 9, stiffness: 220 }));
+      scale.value = withSequence(withTiming(1.28, { duration: fast ? 80 : 110 }), withSpring(1, { damping: 9, stiffness: 220 }));
     }
     previous.current = active;
-  }, [active, reduceMotion, scale, speed]);
+  }, [active, fast, reduceMotion, scale]);
   const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   return <Animated.View style={style}>{children}</Animated.View>;
 }
@@ -125,11 +122,9 @@ export function PopOnActivate({ active, children }: PropsWithChildren<{ active: 
  * it only fades in when it appears.
  */
 export function DoneTint({ done, color }: { done: boolean; color: string }) {
-  const systemReduceMotion = useReducedMotion();
-  const { reducedMotion, speed } = useAnimationSettings();
-  const reduceMotion = systemReduceMotion || reducedMotion || speed === 'off';
+  const { calm: reduceMotion, fast } = useMotion();
   if (!done) return null;
-  return <Animated.View pointerEvents="none" entering={reduceMotion ? undefined : FadeIn.duration(speed === 'fast' ? 140 : 260)} style={[StyleSheet.absoluteFill, { backgroundColor: color }]} />;
+  return <Animated.View pointerEvents="none" entering={reduceMotion ? undefined : FadeIn.duration(fast ? 140 : 260)} style={[StyleSheet.absoluteFill, { backgroundColor: color }]} />;
 }
 
 const baseStyles = StyleSheet.create({

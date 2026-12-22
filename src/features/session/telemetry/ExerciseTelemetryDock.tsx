@@ -10,6 +10,7 @@ import { MIN_TOUCH_TARGET, radii, spacing } from '../../../shared/theme/tokens';
 import { formatNumber } from '../../../shared/utils/format';
 import type { ExerciseTelemetry, MeasuredComparison, PrStatus } from './derive';
 import type { TelemetryView } from './useExerciseTelemetry';
+import { pressable } from '../../../shared/components/pressable';
 
 const OPEN_KEY = 'workout.telemetry.open';
 /** Screens at least this tall (dp) can show the six figures in place above Add and Finish. */
@@ -157,7 +158,7 @@ export function ExerciseTelemetryDock({ view, compact }: { view: TelemetryView |
         accessibilityLabel={`${t('telemetry.title')}. ${summary}. ${t(expanded ? 'telemetry.collapse' : 'telemetry.expand')}`}
         accessibilityState={{ expanded }}
         onPress={toggle}
-        style={styles.header}
+        style={pressable(styles.header)}
       >
         <Text style={[styles.headText, styles.flex, { color: palette.text }]}>
           {`${t('telemetry.title').toUpperCase()} `}

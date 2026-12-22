@@ -15,6 +15,7 @@ import { useTheme } from '../../src/shared/theme/ThemeProvider';
 import { fonts } from '../../src/shared/theme/typography';
 import { useScaledStyles } from '../../src/shared/theme/useScaledStyles';
 import { radii } from '../../src/shared/theme/tokens';
+import { pressable } from '../../src/shared/components/pressable';
 
 type Mode = 'workout' | 'program';
 interface Source { id: string; name: string; sessions: { id: string; name: string; exercises: ImportExercise[] }[] }
@@ -129,7 +130,7 @@ export default function MobilityImportScreen() {
                 accessibilityState={{ selected: picked, disabled: mode === 'workout' && !enabled }}
                 disabled={mode !== 'workout' || !enabled}
                 onPress={() => setSessionId(session.id)}
-                style={[styles.row, { backgroundColor: palette.surface, borderColor: picked ? palette.accentStrong : palette.border, borderWidth: picked ? 2 : 1, opacity: enabled ? 1 : 0.6 }]}
+                style={pressable([styles.row, { backgroundColor: palette.surface, borderColor: picked ? palette.accentStrong : palette.border, borderWidth: picked ? 2 : 1, opacity: enabled ? 1 : 0.6 }])}
               >
                 <View style={styles.rowHead}>
                   <Text style={styles.rowName}>{session.name}</Text>

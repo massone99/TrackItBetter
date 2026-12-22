@@ -7,6 +7,7 @@ import { useTheme } from '../../shared/theme/ThemeProvider';
 import { fonts } from '../../shared/theme/typography';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
 import { radii } from '../../shared/theme/tokens';
+import { pressable } from '../../shared/components/pressable';
 
 /**
  * RPE chips from 6 to 10. `inline` is the one-line strip shown under a just-completed set;
@@ -47,12 +48,12 @@ export function RpePicker({ value, onChange, inline = false, compact = false, gr
         accessibilityState={{ selected }}
         hitSlop={compact ? { top: 6, bottom: 6, left: 4, right: 4 } : 6}
         onPress={() => { tapFeedback(); onChange(selected ? null : rpe); }}
-        style={[
+        style={pressable([
           grid ? styles.gridChip : compact ? styles.compactChip : inline ? styles.stripChip : styles.chip,
           { backgroundColor: selected ? palette.accent : compact ? 'transparent' : palette.surface, borderColor: over ? palette.warning : selected ? palette.accent : planned ? palette.accentStrong : palette.border },
           planned && !selected ? styles.plannedChip : null,
           over ? styles.overChip : null,
-        ]}
+        ])}
       >
         <Text style={[compact ? styles.compactChipText : styles.chipText, { color: selected ? palette.accentText : palette.text }]}>{formatRpe(rpe)}</Text>
       </Pressable>
@@ -89,7 +90,7 @@ export function RpePicker({ value, onChange, inline = false, compact = false, gr
         {chips}
       </ScrollView>
       {onDismiss ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={t('logger.rpeSkip')} hitSlop={8} onPress={onDismiss} style={styles.dismiss}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('logger.rpeSkip')} hitSlop={8} onPress={onDismiss} style={pressable(styles.dismiss)}>
           <Icon name="close" size={16} color={palette.textMuted} />
         </Pressable>
       ) : null}

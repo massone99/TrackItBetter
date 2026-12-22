@@ -5,6 +5,7 @@ import { useInk } from '../../shared/theme/ink';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
 import { useTheme } from '../../shared/theme/ThemeProvider';
 import { MIN_TOUCH_TARGET, spacing } from '../../shared/theme/tokens';
+import { Chevron } from '../../shared/components/Unfold';
 
 /**
  * The fold over a set's chips (RPE, form, ROM, bands, rest, note, clips): folded by default, it reads as one quiet line:
@@ -27,7 +28,7 @@ export function ChipsFold({ label, summary, record, open, onPress, trailing, sty
       >
         <View style={[styles.foldTab, { borderColor: open ? palette.accentStrong : ink }]}>
           <Text style={[styles.foldLabel, { color: open ? palette.accentStrong : palette.textMuted }]}>{label}</Text>
-          <Icon name={open ? 'chevron-up' : 'chevron-down'} size={14} color={open ? palette.accentStrong : palette.textMuted} />
+          <Chevron open={open} size={14} color={open ? palette.accentStrong : palette.textMuted} />
         </View>
         {record ? <Icon name="trophy" size={14} color={palette.record} /> : null}
         {!open && summary ? <Text style={[styles.foldSummary, { color: palette.textMuted }]}>{summary}</Text> : null}

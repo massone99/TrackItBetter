@@ -8,6 +8,7 @@ import { useTheme } from '../../shared/theme/ThemeProvider';
 import { fonts } from '../../shared/theme/typography';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
 import { radii } from '../../shared/theme/tokens';
+import { Chevron, Unfold } from '../../shared/components/Unfold';
 
 export const GROUP_ICONS: Record<PositionGroup, IconName> = {
   free: 'scan-outline',
@@ -66,9 +67,9 @@ export function PositionAccordion({ initiallyOpen = [], selected, subtitle, trai
                 <Text style={[styles.title, { color: palette.text }]}>{t(`pose.groups.${group}`)}</Text>
                 {expanded ? null : <Text numberOfLines={1} style={[styles.names, { color: palette.textMuted }]}>{names}</Text>}
               </View>
-              <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={palette.textMuted} />
+              <Chevron open={expanded} size={18} color={palette.textMuted} />
             </Pressable>
-            {expanded ? positions.map((position) => (
+            {expanded ? <Unfold>{positions.map((position) => (
               <View key={position.id} style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.border }}>
                 <ListRow
                   title={t(`pose.positions.${position.id}.name`)}
@@ -79,7 +80,7 @@ export function PositionAccordion({ initiallyOpen = [], selected, subtitle, trai
                   trailing={trailing?.(position)}
                 />
               </View>
-            )) : null}
+            ))}</Unfold> : null}
           </View>
         );
       })}

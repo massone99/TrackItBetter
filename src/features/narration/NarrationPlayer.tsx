@@ -34,6 +34,8 @@ import { formatClock } from '../../shared/utils/format';
 import { playBeep, type BeepTone } from '../../shared/audio/beeps';
 import { goBack } from '../../shared/navigation/goBack';
 import { radii, spacing } from '../../shared/theme/tokens';
+import { pressable } from '../../shared/components/pressable';
+import { Unfold } from '../../shared/components/Unfold';
 
 
 
@@ -606,7 +608,7 @@ export function NarrationPlayer({
         ) : null}
         {drill?.cue && (isWork || segment.kind === 'prep') ? <Text style={[styles.cue, { color: soft }]}>{drill.cue}</Text> : null}
         {drill?.demoUrl ? (
-          <Pressable accessibilityRole="link" accessibilityLabel={t('logger.referenceOpen')} onPress={() => openReferenceVideo(drill.demoUrl!)} style={styles.reference}>
+          <Pressable accessibilityRole="link" accessibilityLabel={t('logger.referenceOpen')} onPress={() => openReferenceVideo(drill.demoUrl!)} style={pressable(styles.reference)}>
             <Icon name="play-circle-outline" size={18} color={ink} />
             <Text style={[styles.referenceText, { color: ink }]}>{t('logger.referenceOpen')}</Text>
           </Pressable>
@@ -619,11 +621,11 @@ export function NarrationPlayer({
       <View style={styles.controls}>
         <ControlButton icon="play-skip-back" label={t('mobility.back')} onPress={back} dark={isWork} />
         {repsMode ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={t('mobility.done')} onPress={doneReps} style={[styles.mainButton, { backgroundColor: isWork ? palette.heroText : palette.accent }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('mobility.done')} onPress={doneReps} style={pressable([styles.mainButton, { backgroundColor: isWork ? palette.heroText : palette.accent }])}>
             <Icon name="checkmark" size={34} color={isWork ? palette.hero : palette.accentText} />
           </Pressable>
         ) : (
-          <Pressable accessibilityRole="button" accessibilityLabel={paused ? t('mobility.resume') : t('mobility.pause')} onPress={togglePause} style={[styles.mainButton, { backgroundColor: isWork ? palette.heroText : palette.accent }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={paused ? t('mobility.resume') : t('mobility.pause')} onPress={togglePause} style={pressable([styles.mainButton, { backgroundColor: isWork ? palette.heroText : palette.accent }])}>
             <Icon name={paused ? 'play' : 'pause'} size={32} color={isWork ? palette.hero : palette.accentText} />
           </Pressable>
         )}
@@ -632,7 +634,7 @@ export function NarrationPlayer({
         )}
       </View>
       {repsMode ? <View style={styles.addTenSpacer} /> : (
-        <Pressable accessibilityRole="button" accessibilityLabel={t('mobility.addTen')} onPress={addTen} style={styles.addTen}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('mobility.addTen')} onPress={addTen} style={pressable(styles.addTen)}>
           <Text style={[styles.addTenText, { color: soft }]}>{t('mobility.addTen')}</Text>
         </Pressable>
       )}
@@ -659,7 +661,7 @@ export function NarrationPlayer({
               expanded={settingsVoiceOpen}
               onToggle={() => setSettingsVoiceOpen((open) => !open)}
             />
-            {settingsVoiceOpen ? <NarrationVoiceEditor settings={liveConfig} onChange={updateLiveConfig} /> : null}
+            {settingsVoiceOpen ? <Unfold><NarrationVoiceEditor settings={liveConfig} onChange={updateLiveConfig} /></Unfold> : null}
             <NarrationSectionToggle
               icon="options-outline"
               title={t('narration.audioSection')}
@@ -667,7 +669,7 @@ export function NarrationPlayer({
               expanded={settingsAudioOpen}
               onToggle={() => setSettingsAudioOpen((open) => !open)}
             />
-            {settingsAudioOpen ? <NarrationAudioEditor settings={liveConfig} onChange={updateLiveConfig} /> : null}
+            {settingsAudioOpen ? <Unfold><NarrationAudioEditor settings={liveConfig} onChange={updateLiveConfig} /></Unfold> : null}
           </View>
         </Sheet>
       ) : null}

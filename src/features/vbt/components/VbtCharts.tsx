@@ -7,6 +7,7 @@ import { useTheme } from '../../../shared/theme/ThemeProvider';
 import { fonts } from '../../../shared/theme/typography';
 import { MIN_TOUCH_TARGET, radii } from '../../../shared/theme/tokens';
 import { useScaledStyles } from '../../../shared/theme/useScaledStyles';
+import { pressable } from '../../../shared/components/pressable';
 
 const PLOT_HEIGHT = 136;
 
@@ -165,7 +166,7 @@ export function RepVelocityAndLossCharts({
                 accessibilityRole="button"
                 accessibilityLabel={t('vbt.repNumber', { index: rep.repIndex })}
                 onPress={() => onSelectRep?.(rep)}
-                style={styles.barCol}
+                style={pressable(styles.barCol)}
               >
                 <Text style={[styles.barValue, { color: palette.textMuted }]}>
                   {isMetric && rep.meanConcentricVelocityMs !== null
@@ -197,7 +198,7 @@ export function RepVelocityAndLossCharts({
                 accessibilityRole="button"
                 accessibilityLabel={t('vbt.repNumber', { index: rep.repIndex })}
                 onPress={() => onSelectRep?.(rep)}
-                style={styles.barCol}
+                style={pressable(styles.barCol)}
               >
                 <Text style={[styles.barValue, { color: over ? palette.warning : palette.textMuted }]}>{`${Math.round(rep.velocityLossPct)}%`}</Text>
                 <View style={[styles.barTrack, { height: lossTrackH }]}>
@@ -344,7 +345,7 @@ export function LoadVelocityChart({
               accessibilityLabel={`${pt.netLoadKg.toFixed(1)} kg · ${pt.fastestMeanVelocityMs.toFixed(2)} m/s`}
               hitSlop={20}
               onPress={() => onSelectSession(pt.sessionId)}
-              style={[
+              style={pressable([
                 styles.scatterDot,
                 {
                   left: toX(pt.netLoadKg) - 6,
@@ -352,7 +353,7 @@ export function LoadVelocityChart({
                   backgroundColor: palette.accentStrong,
                   borderColor: palette.surface,
                 },
-              ]}
+              ])}
             />
           ) : (
             <View

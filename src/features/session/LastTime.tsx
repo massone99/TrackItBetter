@@ -13,6 +13,8 @@ import { fonts } from '../../shared/theme/typography';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
 import { formatNumber } from '../../shared/utils/format';
 import { radii } from '../../shared/theme/tokens';
+import { pressable } from '../../shared/components/pressable';
+import { Chevron, Unfold } from '../../shared/components/Unfold';
 
 /**
  * This session against the last one: a title line ("Vs last time · Sat 3 Oct", with a button that shows
@@ -68,7 +70,7 @@ export function LastTimeStrip({ comparison, metric, date, detail, nextStep, onAp
           style={({ pressed }) => [styles.titleToggle, { opacity: pressed ? 0.7 : 1 }]}
         >
           <Text style={[styles.title, styles.titleText, { color: palette.textMuted }]}>{t('lastTime.title', { date })}</Text>
-          <Icon name={body ? 'chevron-up' : 'chevron-down'} size={18} color={palette.textMuted} />
+          <Chevron open={body} size={18} color={palette.textMuted} />
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -79,11 +81,11 @@ export function LastTimeStrip({ comparison, metric, date, detail, nextStep, onAp
           style={({ pressed }) => [styles.toggle, { opacity: pressed ? 0.6 : 1 }]}
         >
           <Text style={[styles.toggleText, { color: palette.accentStrong }]}>{open ? t('lastTime.hideSets') : t('lastTime.showSets')}</Text>
-          <Icon name={open ? 'chevron-up' : 'chevron-down'} size={16} color={palette.accentStrong} />
+          <Chevron open={open} size={16} color={palette.accentStrong} />
         </Pressable>
       </View>
       {body ? (
-        <>
+        <Unfold style={styles.unfold}>
       <View style={styles.cells}>
         {cells.map((cell) => {
           const tone = cell.trend === 'up' ? palette.success : cell.trend === 'down' ? palette.warning : null;
@@ -116,7 +118,7 @@ export function LastTimeStrip({ comparison, metric, date, detail, nextStep, onAp
         </Label>
       ) : null}
       {assistUnknown ? <Label style={styles.detail}>{t('lastTime.assistUnknown')}</Label> : null}
-      {open ? <Label style={styles.detail}>{detail}</Label> : null}
+      {open ? <Unfold><Label style={styles.detail}>{detail}</Label></Unfold> : null}
       {formattedStep ? (
         <View style={styles.stepRow}>
           <Label style={[styles.detail, styles.stepLabel, { color: formattedStep.tone === 'warning' ? palette.warning : palette.accentStrong }]}>
@@ -133,7 +135,7 @@ export function LastTimeStrip({ comparison, metric, date, detail, nextStep, onAp
           ) : null}
         </View>
       ) : null}
-        </>
+        </Unfold>
       ) : null}
     </View>
   );
@@ -155,7 +157,7 @@ export function FormRating({ value, onChange, sideLabel = '', scroll = false, ro
         accessibilityState={{ selected }}
         hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
         onPress={() => { tapFeedback(); onChange(selected ? null : rating); }}
-        style={[styles.chip, { backgroundColor: selected ? palette.accent : 'transparent', borderColor: selected ? palette.accent : palette.border }]}
+        style={pressable([styles.chip, { backgroundColor: selected ? palette.accent : 'transparent', borderColor: selected ? palette.accent : palette.border }])}
       >
         <Text style={[styles.chipText, { color: selected ? palette.accentText : palette.text }]}>{formatNumber(rating)}</Text>
       </Pressable>
@@ -187,6 +189,7 @@ export function FormRating({ value, onChange, sideLabel = '', scroll = false, ro
 const FORM_STEP = 40 + 8;
 
 const baseStyles = StyleSheet.create({
+  unfold: { gap: 4 },
   wrap: { gap: 4 },
   flex: { flex: 1, gap: 2 },
   compact: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8, borderWidth: 1, borderRadius: radii.control, paddingHorizontal: 10, paddingVertical: 8, minHeight: 48 },

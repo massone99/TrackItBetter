@@ -10,6 +10,8 @@ import { fonts } from '../../../shared/theme/typography';
 import { useScaledStyles } from '../../../shared/theme/useScaledStyles';
 import { useInk } from '../../../shared/theme/ink';
 import type { SectionNode } from './groupEdits';
+import { pressable } from '../../../shared/components/pressable';
+import { Chevron, Unfold } from '../../../shared/components/Unfold';
 
 const PAGE = 10;
 
@@ -68,7 +70,7 @@ export function GroupsView({ layout, sections, openMap, onSetOpen, onMenu, onNew
                 accessibilityLabel={state}
                 hitSlop={4}
                 onPress={() => { tapFeedback(); jump(section); }}
-                style={[styles.chip, { borderColor: done ? palette.success : section.current ? palette.accentStrong : ink, backgroundColor: section.current ? palette.accentSoft : palette.surface, borderWidth: section.current ? 1.5 : 1 }]}
+                style={pressable([styles.chip, { borderColor: done ? palette.success : section.current ? palette.accentStrong : ink, backgroundColor: section.current ? palette.accentSoft : palette.surface, borderWidth: section.current ? 1.5 : 1 }])}
               >
                 {done ? <Icon name="checkmark" size={14} color={color} /> : null}
                 <Text style={[styles.chipText, { color }]} numberOfLines={1}>{section.group!.name}</Text>
@@ -139,9 +141,9 @@ function Section({ section, layout, openMap, onSetOpen, onMenu, selection = null
           accessibilityLabel={selecting ? t('programDetail.selectGroup', { name }) : open ? t('programDetail.collapseGroup', { name }) : t('programDetail.expandGroup', { name })}
           onPress={() => { tapFeedback(); if (selecting && section.group) onToggle?.(section.group.id); else onSetOpen(section.id, !open); }}
           onLongPress={section.group && !selecting ? () => onMenu(section) : undefined}
-          style={styles.headMain}
+          style={pressable(styles.headMain)}
         >
-          {selecting ? <Icon name={picked ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={picked ? palette.accentStrong : palette.textMuted} /> : <Icon name={open ? 'chevron-down' : 'chevron-forward'} size={18} color={palette.textMuted} />}
+          {selecting ? <Icon name={picked ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={picked ? palette.accentStrong : palette.textMuted} /> : <Chevron open={open} from="forward" size={18} color={palette.textMuted} />}
           <View style={styles.headText}>
             {parts.length > 0 ? <Label style={section.current ? { color: palette.accentStrong } : undefined}>{parts.join(' · ')}</Label> : null}
             <Text style={[styles.name, nested && styles.nameNested]}>{name}</Text>
@@ -150,7 +152,7 @@ function Section({ section, layout, openMap, onSetOpen, onMenu, selection = null
         </Pressable>
         {section.group && !selecting ? <IconButton icon="ellipsis-horizontal" tone="plain" label={t('programDetail.groupOptionsFor', { name })} onPress={() => onMenu(section)} /> : null}
       </View>
-      {open ? <View style={[styles.body, barebone && styles.bodyBarebone]}>{body}</View> : null}
+      {open ? <Unfold style={[styles.body, barebone && styles.bodyBarebone]}>{body}</Unfold> : null}
     </View>
   );
   if (kind !== 'extra') return inner;

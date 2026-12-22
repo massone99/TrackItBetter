@@ -19,6 +19,7 @@ import i18n from '../../src/shared/i18n';
 import { useTheme } from '../../src/shared/theme/ThemeProvider';
 import { fonts } from '../../src/shared/theme/typography';
 import { useScaledStyles } from '../../src/shared/theme/useScaledStyles';
+import { pressable } from '../../src/shared/components/pressable';
 
 type ProgramsView = 'programs' | 'exercises';
 
@@ -155,7 +156,7 @@ export default function ProgramsTab() {
 
           <View style={styles.shelfHeader}>
             <Label style={[styles.flex, { color: palette.text }]}>{t('simple.templates')}</Label>
-            <Pressable accessibilityRole="button" accessibilityState={{ expanded: showTemplates }} onPress={() => { tapFeedback(); setShowTemplates(!showTemplates); }} style={styles.shelfLink}>
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: showTemplates }} onPress={() => { tapFeedback(); setShowTemplates(!showTemplates); }} style={pressable(styles.shelfLink)}>
               <Text style={[styles.shelfLinkText, { color: palette.accentStrong }]}>{showTemplates ? t('simple.hideTemplates') : t('simple.allTemplates', { count: programTemplates.length })}</Text>
             </Pressable>
           </View>

@@ -28,6 +28,7 @@ import { fonts } from '../../shared/theme/typography';
 import { radii } from '../../shared/theme/tokens';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
 import type { SessionExercise } from './repository';
+import { pressable } from '../../shared/components/pressable';
 
 /**
  * Rich live/completed exercise INOL strip + detail sheet:
@@ -144,12 +145,12 @@ export function ExerciseInolStrip({
         accessibilityLabel={`${t('inol.hubTitle')}. ${t('inol.waitForReps')}`}
         hitSlop={{ top: 4, bottom: 4 }}
         onPress={() => router.push('/inol' as never)}
-        style={[
+        style={pressable([
           styles.emptyStrip,
           embedded
             ? [styles.stripEmbedded, { borderTopColor: palette.border }]
             : { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
-        ]}
+        ])}
       >
         <Text style={[styles.monoTitle, { color: palette.text }]}>{t('inol.hubTitle')}</Text>
         <Text numberOfLines={1} style={[styles.emptyHint, { color: palette.textMuted }]}>{t('inol.waitForReps')}</Text>
@@ -231,12 +232,12 @@ export function ExerciseInolStrip({
         accessibilityRole="button"
         accessibilityLabel={[exercise.name, t('inol.stripA11y'), activeSummary.totalInol.toFixed(2), bestLabel].filter(Boolean).join(', ')}
         onPress={() => setSheetOpen(true)}
-        style={[
+        style={pressable([
           styles.strip,
           embedded
             ? [styles.stripEmbedded, { borderTopColor: palette.border }]
             : { backgroundColor: palette.surfaceMuted, borderColor: palette.border },
-        ]}
+        ])}
       >
         <View style={styles.stripTop}>
           <View style={styles.row}>

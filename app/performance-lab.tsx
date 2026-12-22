@@ -14,8 +14,7 @@ import {
   Card,
   Chip,
   EmptyState,
-  Icon,
-  IconButton,
+    IconButton,
   Label,
   ListGroup,
   ListRow,
@@ -36,6 +35,8 @@ import { useTheme } from '../src/shared/theme/ThemeProvider';
 import { MIN_TOUCH_TARGET, radii, spacing } from '../src/shared/theme/tokens';
 import { fonts } from '../src/shared/theme/typography';
 import { useScaledStyles } from '../src/shared/theme/useScaledStyles';
+import { pressable } from '../src/shared/components/pressable';
+import { Chevron, Unfold } from '../src/shared/components/Unfold';
 
 type LabTab = 'og2' | 'volume' | 'diagnostics';
 type PerfLabHelpTopic =
@@ -80,10 +81,10 @@ function CollapsibleLabSection({
           accessibilityState={{ expanded }}
           accessibilityLabel={`${title} (${count})`}
           onPress={onToggle}
-          style={styles.collapsibleTap}
+          style={pressable(styles.collapsibleTap)}
         >
-          <Icon
-            name={expanded ? 'chevron-down' : 'chevron-forward'}
+          <Chevron
+            open={expanded} from="forward"
             size={18}
             color={palette.textMuted}
           />
@@ -93,7 +94,7 @@ function CollapsibleLabSection({
         </Pressable>
         {helpAction}
       </View>
-      {expanded ? children : null}
+      {expanded ? <Unfold style={styles.unfold}>{children}</Unfold> : null}
     </View>
   );
 }
@@ -644,6 +645,7 @@ export default function PerformanceLabScreen() {
 }
 
 const baseStyles = StyleSheet.create({
+  unfold: { gap: spacing.xs },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   collapsibleSection: { gap: spacing.xs },
   collapsibleHeader: {
