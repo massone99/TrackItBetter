@@ -3,6 +3,8 @@ import * as Crypto from 'expo-crypto';
 import { db, initializeDatabase } from '../../db/client';
 import { settings } from '../../db/schema';
 import { GROUP_KINDS, PROGRAM_LAYOUTS, PROGRAM_STATUSES, type ProgramGroup } from '../../domain/programStructure';
+import { parseCycle } from '../../domain/programCycle';
+import { cleanSizing } from '../../domain/userProgramSizing';
 import { AUTHOR_MAX, CATEGORY_MAX, isValidPrescription, normalizeAuthor, normalizeCategory, normalizeClusterName, normalizeClusters, normalizeField, PROGRAM_DISCIPLINES, validateUserProgram, WEEK_ORDER, type UserProgram, type UserProgramSession } from '../../domain/userProgram';
 
 export type { UserProgram, UserProgramExercise, UserProgramSession } from '../../domain/userProgram';
@@ -41,6 +43,7 @@ export async function saveUserProgram(program: Omit<UserProgram, 'id' | 'updated
     layout: program.layout,
     groups: program.groups,
     lastUsedAt: program.lastUsedAt,
+    cycle: program.cycle ? parseCycle(program.cycle) ?? undefined : undefined,
   };
   if (validateUserProgram(next).length > 0) {
     throw new Error('A program needs a name, and every workout in it a name and at least one valid exercise.');
@@ -70,6 +73,8 @@ export async function duplicateUserProgram(programId: string, name: string): Pro
     author: source.author ?? null,
     layout: source.layout,
     status: 'active',
+    // The copy starts its progression from the first week.
+    cycle: source.cycle ? { ...source.cycle, anchor: null } : null,
     groups: source.groups?.map((group) => ({ ...group, id: groupIds.get(group.id)!, parentId: group.parentId ? groupIds.get(group.parentId) ?? null : null })),
     sessions: source.sessions.map((session) => ({
       ...session,
@@ -114,7 +119,7 @@ function parseProgram(value: unknown): UserProgram | null {
     if (!session || typeof session !== 'object') continue;
     const candidate = session as Partial<UserProgramSession> & { weekday?: unknown };
     if (typeof candidate.id !== 'string' || typeof candidate.name !== 'string' || !Array.isArray(candidate.exercises)) continue;
-    const exercises = candidate.exercises.filter((exercise) => exercise && typeof exercise === 'object' && isValidPrescription(exercise));
+    const exercises = candidate.exercises.filter((exercise) => exercise && typeof exercise === 'object' && isValidPrescription(exercise)).map(cleanSizing);
     if (exercises.length === 0) continue;
     const day = WEEK_ORDER.indexOf(candidate.weekday as never);
     sessions.push({ id: candidate.id, name: candidate.name, notes: typeof candidate.notes === 'string' ? candidate.notes : null, exercises, groupId: typeof candidate.groupId === 'string' ? candidate.groupId : null, order: (day >= 0 ? day : 7) * 1000 + position });
@@ -135,6 +140,7 @@ function parseProgram(value: unknown): UserProgram | null {
     layout: PROGRAM_LAYOUTS.includes(item.layout as never) ? item.layout : undefined,
     groups: Array.isArray(item.groups) ? parseGroups(item.groups as unknown[]) : undefined,
     lastUsedAt: typeof item.lastUsedAt === 'string' ? item.lastUsedAt : null,
+    ...(item.cycle ? { cycle: parseCycle(item.cycle) } : {}),
   };
 }
 

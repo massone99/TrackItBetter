@@ -1,6 +1,11 @@
 import * as Crypto from 'expo-crypto';
 import { z } from 'zod';
 import { validateUserProgram, type UserProgram, type UserProgramExercise } from '../../domain/userProgram';
+import { BLOCKS } from '../../domain/blocks';
+import { MAX_SHORT, type MaxSize } from '../../domain/maxSizing';
+import { MAX_CYCLE_WEEKS, parseCycle, type ProgramCycle } from '../../domain/programCycle';
+import { GROUP_KINDS, PROGRAM_LAYOUTS } from '../../domain/programStructure';
+import { cleanSizing } from '../../domain/userProgramSizing';
 import { EXERCISE_CATEGORIES } from '../exercises/categories';
 import { createCustomExercise } from '../exercises/customRepository';
 import { addImportedExerciseImages, existingImportedImageKeys, importedImageKey } from '../exercises/images';
@@ -63,7 +68,41 @@ const clusterPrescriptionSchema = z.object({
   reps: count(1, 200).optional(),
   seconds: count(1, 600).optional(),
   intraRestSec: count(3, 180).default(10),
+  ladder: z.literal('max').optional(),
 });
+
+/** `{ "short": 3 }`, `{ "percent": 70 }` or `"max"`. */
+const fromMaxSchema = z.union([
+  z.literal('max'),
+  z.object({ short: count(0, MAX_SHORT) }).strict(),
+  z.object({ percent: z.number().min(5).max(100) }).strict(),
+]);
+
+const weekSchema = z.object({
+  kind: z.enum(['train', 'easy', 'test']).default('train'),
+  /** This many weeks alike, one after the other. */
+  repeat: count(1, MAX_CYCLE_WEEKS).default(1),
+  short: z.array(count(0, MAX_SHORT)).min(1).max(7).optional(),
+  weeklySets: count(1, 100).optional(),
+  retest: z.boolean().optional(),
+  sets: count(1, 20).optional(),
+  target: count(1, 3600).optional(),
+  total: count(1, 5000).optional(),
+  restSec: count(0, 3600).optional(),
+});
+
+const cycleSchema = z.object({
+  weeks: z.array(weekSchema).min(1).max(MAX_CYCLE_WEEKS),
+  steps: z.object({
+    reps: z.number().min(0).max(50), sets: z.number().min(0).max(5), loadKg: z.number().min(0).max(50),
+    restSec: z.number().min(0).max(120), total: z.number().min(0).max(500), dripReps: z.number().min(0).max(10),
+  }).partial().default({}),
+  sizing: z.enum(['planned', 'max']).default('planned'),
+  pace: z.enum(['date', 'workouts']).default('date'),
+  perWeek: count(1, 14).optional(),
+  roundLoadKg: z.number().min(0).max(50).default(0),
+  roundLoadLegsKg: z.number().min(0).max(50).default(0),
+}).refine((cycle) => cycle.weeks.reduce((sum, week) => sum + week.repeat, 0) <= MAX_CYCLE_WEEKS, { message: `at most ${MAX_CYCLE_WEEKS} weeks` });
 
 const prescriptionSchema = z.object({
   exercise: z.string().min(1),
@@ -76,6 +115,10 @@ const prescriptionSchema = z.object({
   rpePerSet: z.array(z.number().nullable()).nullable().default(null),
   totalTarget: z.number().positive().nullable().default(null),
   cluster: clusterPrescriptionSchema.nullable().default(null),
+  block: z.enum(BLOCKS).optional(),
+  fromMax: fromMaxSchema.nullable().optional(),
+  perSet: z.array(z.object({ value: z.number().min(0).nullable().default(null), loadPct: z.number().positive().max(150).optional() })).min(1).max(20).nullable().optional(),
+  everySec: count(15, 300).nullable().optional(),
 });
 
 const programSchema = z.object({
@@ -84,11 +127,16 @@ const programSchema = z.object({
   author: z.string().trim().max(60).nullable().optional().default(null),
   discipline: z.enum(['strength', 'mobility']).optional(),
   clusters: z.array(z.string().trim().max(40)).optional().default([]),
+  layout: z.enum(PROGRAM_LAYOUTS).optional(),
+  groups: z.array(z.object({ name: z.string().trim().min(1).max(60), kind: z.enum(GROUP_KINDS).default('ordered') })).max(60).optional(),
+  cycle: cycleSchema.nullable().optional(),
   sessions: z.array(z.object({
     name: z.string().trim().min(1).max(80),
     notes: z.string().max(1000).nullable().default(null),
+    /** Name of one of `groups`. */
+    group: z.string().trim().optional(),
     exercises: z.array(prescriptionSchema).min(1).max(40),
-  })).min(1).max(30),
+  })).min(1).max(200),
 });
 
 /** What to reach before moving on: sets of reps or of seconds, over some sessions in a row, with optional form/RPE gates. */
@@ -129,6 +177,8 @@ const fileSchema = z.object({
 });
 
 export type ImportFile = z.infer<typeof fileSchema>;
+/** A file as someone writes it, with everything optional left out. */
+export type ImportFileInput = z.input<typeof fileSchema>;
 
 /** Why a file cannot be imported; `detail` names the offending part. */
 export class ImportError extends Error {
@@ -197,32 +247,64 @@ function planFile(file: ImportFile, known: readonly { id: string; name: string }
     }
   }
   for (const program of file.programs) {
+    const groupNames = new Set((program.groups ?? []).map((group) => norm(group.name)));
+    const lost = program.sessions.find((session) => session.group && !groupNames.has(norm(session.group)));
+    if (lost) throw new ImportError('invalid', `${program.name}: group "${lost.group}"`);
     const probe = toProgram(program, (reference) => reference);
     if (validateUserProgram(probe).length > 0) throw new ImportError('program', program.name);
   }
   return { file, create, existing, images: file.exercises.reduce((total, exercise) => total + exercise.images.length, 0) };
 }
 
-function toProgram(program: ImportFile['programs'][number], idOf: (reference: string) => string): Pick<UserProgram, 'name' | 'category' | 'author' | 'discipline' | 'clusters' | 'sessions'> {
+type FileProgram = ImportFile['programs'][number];
+
+function toSize(value: FileProgram['sessions'][number]['exercises'][number]['fromMax']): MaxSize | null {
+  if (!value) return null;
+  if (value === 'max') return { kind: 'max' };
+  return 'short' in value ? { kind: 'short', by: value.short } : { kind: 'percent', percent: value.percent };
+}
+
+function toCycle(program: FileProgram): ProgramCycle | null {
+  if (!program.cycle) return null;
+  const { weeks, ...rest } = program.cycle;
+  return parseCycle({
+    ...rest,
+    perWeek: rest.perWeek ?? Math.min(14, program.sessions.length),
+    weeks: weeks.flatMap(({ repeat, ...week }) => Array.from({ length: repeat }, () => week)),
+    anchor: null,
+  });
+}
+
+/** The program a file describes, with fresh ids; `idOf` turns the file's exercise names into ids. */
+export function toProgram(program: FileProgram, idOf: (reference: string) => string): Omit<UserProgram, 'id' | 'updatedAt'> {
+  const groups = (program.groups ?? []).map((group) => ({ id: Crypto.randomUUID(), name: group.name, kind: group.kind, parentId: null }));
+  const groupId = (name: string | undefined) => (name ? groups.find((group) => norm(group.name) === norm(name))?.id ?? null : null);
   return {
     name: program.name,
     category: program.category ?? null,
     author: program.author ?? null,
     discipline: program.discipline,
     clusters: program.clusters.length > 0 ? program.clusters : undefined,
+    ...(groups.length > 0 ? { groups, layout: program.layout ?? 'weeks' } : program.layout ? { layout: program.layout } : {}),
+    ...(program.cycle ? { cycle: toCycle(program) } : {}),
     sessions: program.sessions.map((session) => ({
       id: Crypto.randomUUID(),
       name: session.name,
       notes: session.notes,
-      exercises: session.exercises.map((item): UserProgramExercise => ({
+      ...(groups.length > 0 ? { groupId: groupId(session.group) } : {}),
+      exercises: session.exercises.map((item): UserProgramExercise => cleanSizing({
         id: Crypto.randomUUID(), exerciseId: idOf(item.exercise), sets: item.sets, target: item.target, note: item.note,
         restSeconds: item.restSeconds, loadKg: item.loadKg, rpe: item.rpe, rpePerSet: item.rpePerSet, totalTarget: item.totalTarget, cluster: item.cluster ?? null,
+        ...(item.block && item.block !== 'main' ? { block: item.block } : {}),
+        ...(item.fromMax ? { fromMax: toSize(item.fromMax) } : {}),
+        ...(item.perSet ? { perSet: item.perSet } : {}),
+        ...(item.everySec ? { everySec: item.everySec } : {}),
       })),
     })),
   };
 }
 
-export interface ImportResult { exercisesCreated: number; routines: number; programs: number; imagesAdded: number; chainsCreated: number; stepsAdded: number; linksAdded: number; linksToVideosAdded?: number }
+export interface ImportResult { exercisesCreated: number; routines: number; programs: number; imagesAdded: number; chainsCreated: number; stepsAdded: number; linksAdded: number; linksToVideosAdded?: number; programIds?: string[] }
 
 export class ImportApplyError extends Error {
   constructor(readonly partial: ImportResult, cause: unknown) {
@@ -363,8 +445,9 @@ export async function applyImport(plan: ImportPlan): Promise<ImportResult> {
       result.routines += 1;
     }
     for (const program of current.file.programs) {
-      await saveUserProgram(toProgram(program, idOf));
+      const saved = await saveUserProgram(toProgram(program, idOf));
       result.programs += 1;
+      result.programIds = [...(result.programIds ?? []), saved.id];
     }
     for (const { chain, existingId, steps } of graph.chains) {
       if (steps.length === 0) continue;

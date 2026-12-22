@@ -29,6 +29,8 @@ export interface ClusterPrescriptionInput {
   seconds?: number;
   /** Intra-set rest in seconds between mini-sets (default 10). */
   intraRestSec?: number;
+  /** A ladder that climbs 1, 2, 3… as high as the person's max suggests, worked out when the workout starts. */
+  ladder?: 'max';
 }
 
 export const CLUSTER_PRESETS: { label: string; miniSets: number[]; intraRestSec: number }[] = [

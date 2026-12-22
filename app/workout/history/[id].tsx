@@ -161,7 +161,7 @@ export default function PastWorkoutScreen() {
   useEffect(() => {
     const unsubscribe = navigation.addListener("beforeRemove", (event) => {
       if (leavingRef.current || !editedRef.current || !prescribed || !workout) return;
-      const changes = prescriptionChanges(prescribed.session, trainedExercises(workout.exercises));
+      const changes = prescriptionChanges(prescribed.session, trainedExercises(workout.exercises), Boolean(prescribed.program.cycle));
       if (!hasStructureChange(changes) && changes.valuesChanged.length === 0) return;
       event.preventDefault();
       pendingLeaveRef.current = event.data.action;

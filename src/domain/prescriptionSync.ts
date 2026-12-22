@@ -70,7 +70,11 @@ export function trainedExercises<S extends { completedAt?: Date | null }, T exte
     .filter((exercise) => exercise.sets.length > 0);
 }
 
-export function prescriptionChanges(session: UserProgramSession, exercises: readonly WorkoutExerciseLike[]): PrescriptionChanges {
+/** True when the numbers of this exercise are worked out as the program goes, so doing others is not a change to it. */
+const movesByItself = (exercise: UserProgramExercise, progressing: boolean) => progressing || Boolean(exercise.fromMax || exercise.perSet || exercise.cluster);
+
+/** `progressing`: the program has a weekly progression, so sets, reps and loads are expected to differ from the plan. */
+export function prescriptionChanges(session: UserProgramSession, exercises: readonly WorkoutExerciseLike[], progressing = false): PrescriptionChanges {
   const performed = sessionFromWorkout(session.name, exercises, () => 'x').exercises;
   const planned = keyed(session.exercises);
   const done = keyed(performed);
@@ -79,10 +83,11 @@ export function prescriptionChanges(session: UserProgramSession, exercises: read
   const common = [...done.keys()].filter((key) => planned.has(key));
   const order = (list: readonly UserProgramExercise[]) => [...keyed(list).keys()].filter((key) => common.includes(key));
   const reordered = order(session.exercises).join('|') !== order(performed).join('|');
-  const setsChanged = common.filter((key) => (done.get(key)!.totalTarget ? null : done.get(key)!.sets) !== (planned.get(key)!.totalTarget ? null : planned.get(key)!.sets)).map((key) => done.get(key)!.exerciseId);
+  const setsChanged = common.filter((key) => !movesByItself(planned.get(key)!, progressing) && (done.get(key)!.totalTarget ? null : done.get(key)!.sets) !== (planned.get(key)!.totalTarget ? null : planned.get(key)!.sets)).map((key) => done.get(key)!.exerciseId);
   const valuesChanged = common.filter((key) => {
     const a = planned.get(key)!;
     const b = done.get(key)!;
+    if (movesByItself(a, progressing)) return false;
     return (a.target ?? null) !== (b.target ?? null) || (a.loadKg ?? null) !== (b.loadKg ?? null) || (a.restSeconds ?? null) !== (b.restSeconds ?? null);
   }).map((key) => done.get(key)!.exerciseId);
   return { added, removed, reordered, setsChanged, valuesChanged };
@@ -95,7 +100,7 @@ export const hasStructureChange = (changes: PrescriptionChanges) => changes.adde
  * order and set counts and keeps everything else planned; `values` also takes the targets, loads, rest,
  * RPE and notes done. Name and notes of the prescribed workout stay.
  */
-export function applyWorkoutToPrescription(session: UserProgramSession, exercises: readonly WorkoutExerciseLike[], mode: 'structure' | 'values', newId: () => string): UserProgramSession {
+export function applyWorkoutToPrescription(session: UserProgramSession, exercises: readonly WorkoutExerciseLike[], mode: 'structure' | 'values', newId: () => string, progressing = false): UserProgramSession {
   const performed = sessionFromWorkout(session.name, exercises, newId).exercises;
   const planned = keyed(session.exercises);
   const seen = new Map<string, number>();
@@ -104,6 +109,7 @@ export function applyWorkoutToPrescription(session: UserProgramSession, exercise
     seen.set(item.exerciseId, count);
     const before = planned.get(`${item.exerciseId}#${count}`);
     if (!before) return item;
+    if (movesByItself(before, progressing)) return before;
     if (mode === 'values') return { ...item, id: before.id };
     return item.totalTarget ? { ...before, totalTarget: item.totalTarget, sets: 1 } : { ...before, sets: item.sets };
   });

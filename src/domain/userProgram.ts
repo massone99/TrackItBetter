@@ -1,5 +1,7 @@
 import type { Block } from './blocks';
 import type { ClusterPrescriptionInput } from './clusterSet';
+import type { MaxSize, SetPlan } from './maxSizing';
+import type { ProgramCycle } from './programCycle';
 import { nextSession, type ProgramGroup, type ProgramLayout, type ProgramStatus } from './programStructure';
 
 import { ESTIMATED_SEC_PER_REP } from './mobilityPlan';
@@ -37,6 +39,12 @@ export interface UserProgramExercise {
   block?: Block | null;
   /** Optional cluster set prescription (e.g. 2+2+2 with 10s intra-set rest) modeled as a single set. */
   cluster?: ClusterPrescriptionInput | null;
+  /** Sets sized from the person's max; `target` is then only a fallback. */
+  fromMax?: MaxSize | null;
+  /** Set by set: reps (or how far from the max) and share of the load. When present there are as many sets as items. */
+  perSet?: SetPlan[] | null;
+  /** Every set starts on the clock, this many seconds apart; the rest is what is left (EMOM). */
+  everySec?: number | null;
 }
 
 /** One workout of a program; programs rotate through them in order, on whatever days suit the user. */
@@ -104,6 +112,8 @@ export interface UserProgram {
   groups?: ProgramGroup[];
   /** Last time a workout of this program was started (ISO); for sorting the list. */
   lastUsedAt?: string | null;
+  /** Weekly progression; null or missing means every week is the same. */
+  cycle?: ProgramCycle | null;
 }
 
 /** Resolves a program's discipline, defaulting to 'strength' unless explicitly 'mobility' or categorized as 'mobility'. */

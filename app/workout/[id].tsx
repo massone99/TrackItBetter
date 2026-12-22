@@ -90,6 +90,7 @@ import { matchesLastTime } from '../../src/features/session/copyLast';
 import { runningRests } from '../../src/features/session/runningRest';
 import { getExerciseGoals, type ExerciseGoalProgress } from '../../src/features/dailyGoals/repository';
 import { EmomSetupSheet, emomFieldFor } from '../../src/features/session/EmomSetupSheet';
+import { recordMaxTests } from '../../src/features/programs/maxes';
 import { emomLabel, firstRoundStart, type EmomPhase, type EmomPlan } from '../../src/domain/emom';
 import { EmomMiniDock, EmomStage, type EmomView } from '../../src/features/session/EmomStage';
 import { useTimedMethod } from '../../src/features/session/useTimedMethod';
@@ -886,7 +887,11 @@ export default function WorkoutScreen() {
     void cancelRestFinishedNotification().catch(() => undefined);
     if (!await timed.stop()) return;
     if (emom.plan) await emom.stop();
-    try { await finishWorkout(workout.id); }
+    try {
+      await finishWorkout(workout.id);
+      // All-out sets of a program become the new max; failing to note them must not keep the workout open.
+      await recordMaxTests(workout.id).catch(() => []);
+    }
     catch (error) {
       if (error instanceof IncompletePairError) setPairsOpen(true);
       else Alert.alert(t('history.saveError'), error instanceof Error ? error.message : String(error));

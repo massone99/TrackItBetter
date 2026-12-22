@@ -1,7 +1,12 @@
 import type { SetBand } from '../../domain/equipment';
 import { buildClusterSet, clusterTargetDurationSec, clusterTargetReps } from '../../domain/clusterSet';
 import { isLoadMetric, isTimedMetric, plannedLoads, programSessionWorkoutName, targetRpeFor, type UserProgram, type UserProgramSession } from '../../domain/userProgram';
+import { needsResolving, type ResolvedPrescription } from '../../domain/programCycle';
 import { getExerciseById } from '../exercises/repository';
+import { writeEmomConfig } from '../session/emomPlan';
+import { dueSession, loadDueContext } from './dueNow';
+import { markMaxTests } from './maxes';
+import { planNote } from './planNote';
 import { updateUserProgram } from './userPrograms';
 import { addPlannedEntries, convertToPastWorkout, deleteWorkout, getLastSameWorkoutSets, getPreviousPerformance, startWorkout, type PlannedEntry, type PlannedSet } from '../session/repository';
 
@@ -28,7 +33,7 @@ function previousForSide(sets: readonly PreviousProgramSet[], setIndex: number, 
   return sideSets[setIndex];
 }
 
-type Prescription = UserProgramSession['exercises'][number];
+type Prescription = ResolvedPrescription;
 type KnownPrescription = { prescription: Prescription; metric: string; unilateral: boolean };
 
 /** The prescriptions whose exercise still exists, with how that exercise is measured. */
@@ -51,11 +56,12 @@ async function knownPrescriptions(prescriptions: readonly Prescription[]): Promi
  * nothing is left behind: a half-made workout would stay open and block starting any other. Returns
  * the new workout id.
  */
-export async function startPrescribedWorkout(name: string, prescriptions: readonly Prescription[], notes?: string | null): Promise<string> {
+export async function startPrescribedWorkout(name: string, prescriptions: readonly Prescription[], notes?: string | null, fromPlan = false): Promise<string> {
   const known = await knownPrescriptions(prescriptions);
   const workoutId = await startWorkout(name, notes);
   try {
-    await fillWorkout(workoutId, known, name);
+    await fillWorkout(workoutId, known, name, fromPlan);
+    await markMaxTests(workoutId, prescriptions.filter((item) => item.test).map((item) => item.exerciseId));
   } catch (error) {
     await deleteWorkout(workoutId).catch(() => undefined);
     throw error;
@@ -63,11 +69,19 @@ export async function startPrescribedWorkout(name: string, prescriptions: readon
   return workoutId;
 }
 
-/** Starts one day of a self-made program; see `startPrescribedWorkout`. */
+/**
+ * Starts one day of a self-made program with this week's numbers; see `startPrescribedWorkout`. The first
+ * workout of a program with a weekly progression also starts its first week.
+ */
 export async function startUserProgramSession(program: UserProgram, session: UserProgramSession): Promise<string> {
-  const workoutId = await startPrescribedWorkout(programSessionWorkoutName(program, session), session.exercises, session.notes);
+  const now = new Date();
+  const due = needsResolving(program, session) ? dueSession(program, session, await loadDueContext([program], undefined, now)) : session;
+  const workoutId = await startPrescribedWorkout(programSessionWorkoutName(program, session), due.exercises, session.notes, due !== session);
   // The Programs list sorts and picks its "in progress" program by this; failing to note it must not undo the start.
-  await updateUserProgram(program.id, () => ({ lastUsedAt: new Date().toISOString() })).catch(() => undefined);
+  await updateUserProgram(program.id, (current) => ({
+    lastUsedAt: now.toISOString(),
+    ...(current.cycle && !current.cycle.anchor ? { cycle: { ...current.cycle, anchor: { at: now.toISOString(), week: 0, round: 0 } } } : {}),
+  })).catch(() => undefined);
   return workoutId;
 }
 
@@ -76,10 +90,11 @@ export async function startUserProgramSession(program: UserProgram, session: Use
  * as starting it, all marked done, starting at `startedAt`. Returns the finished workout's id.
  */
 export async function logPastUserProgramSession(program: UserProgram, session: UserProgramSession, startedAt: Date, minutes: number): Promise<string> {
-  const known = await knownPrescriptions(session.exercises);
+  const due = needsResolving(program, session) ? dueSession(program, session, await loadDueContext([program])) : session;
+  const known = await knownPrescriptions(due.exercises);
   const workoutId = await startWorkout(programSessionWorkoutName(program, session), session.notes);
   try {
-    await fillWorkout(workoutId, known, programSessionWorkoutName(program, session));
+    await fillWorkout(workoutId, known, programSessionWorkoutName(program, session), due !== session);
     await convertToPastWorkout(workoutId, startedAt, minutes);
   } catch (error) {
     await deleteWorkout(workoutId).catch(() => undefined);
@@ -96,7 +111,7 @@ function initialValues(metric: string): Pick<PlannedSet[number], 'reps' | 'durat
 }
 
 /** Builds every set in memory from the plan and last time, then writes them in one transaction. */
-async function fillWorkout(workoutId: string, known: readonly KnownPrescription[], name?: string): Promise<void> {
+async function fillWorkout(workoutId: string, known: readonly KnownPrescription[], name?: string, fromPlan = false): Promise<void> {
   const previous = await getPreviousPerformance(known.map(({ prescription }) => prescription.exerciseId), workoutId);
   const sameWorkout = name ? await getLastSameWorkoutSets(name, workoutId) : new Map<string, PreviousProgramSet[]>();
   const planned: PlannedEntry[] = known.map(({ prescription, metric, unilateral }) => {
@@ -110,10 +125,11 @@ async function fillWorkout(workoutId: string, known: readonly KnownPrescription[
     const sets = Array.from({ length: prescription.totalTarget != null ? 1 : Math.max(1, prescription.sets) }, (_, setIndex): PlannedSet => sides.map((side) => {
       const values = { ...initialValues(metric) };
       const last = previousForSide(previousSets, setIndex, unilateral ? side : undefined, unilateral);
-      if (prescription.target !== null) {
-        if (isTimedMetric(metric)) values.durationSec = prescription.target;
-        else if (metric === 'distance') values.distanceM = prescription.target;
-        else values.reps = prescription.target;
+      const target = prescription.setTargets ? prescription.setTargets[setIndex] ?? null : prescription.target;
+      if (target !== null) {
+        if (isTimedMetric(metric)) values.durationSec = target;
+        else if (metric === 'distance') values.distanceM = target;
+        else values.reps = target;
       } else if (last) {
         // An open target starts from last time's set at the same position and side, when there is one.
         if (isTimedMetric(metric) && last.durationSec != null) values.durationSec = last.durationSec;
@@ -125,7 +141,8 @@ async function fillWorkout(workoutId: string, known: readonly KnownPrescription[
       const sameSets = sameAll.filter((set) => set.kind !== 'warmup');
       const sideSets = unilateral && sameSets.some((set) => set.side === side) ? sameSets.filter((set) => set.side === side) : sameSets;
       const repeat = previousForSide(sameSets, setIndex, unilateral ? side : undefined, unilateral) ?? sideSets[sideSets.length - 1];
-      if (repeat) {
+      // A plan that changes week by week, or comes from the max, is followed instead.
+      if (repeat && !(fromPlan && target !== null)) {
         if (isTimedMetric(metric) && repeat.durationSec != null) values.durationSec = repeat.durationSec;
         else if (metric === 'distance' && repeat.distanceM != null) values.distanceM = repeat.distanceM;
         else if (!isTimedMetric(metric) && metric !== 'distance' && repeat.reps != null) values.reps = repeat.reps;
@@ -137,7 +154,8 @@ async function fillWorkout(workoutId: string, known: readonly KnownPrescription[
         if (isTimedMetric(metric)) values.durationSec = clusterTargetDurationSec(plannedCluster);
         else if (metric !== 'distance') values.reps = clusterTargetReps(plannedCluster);
       }
-      const load = repeat && loads.length > 0 ? repeat.addedLoadKg : prescription.loadKg != null ? prescription.loadKg : (last?.addedLoadKg ?? (loads.length > 0 ? loads[setIndex] : undefined));
+      const plannedLoad = fromPlan ? prescription.setLoads?.[setIndex] ?? prescription.loadKg ?? null : null;
+      const load = plannedLoad !== null ? plannedLoad : repeat && loads.length > 0 ? repeat.addedLoadKg : prescription.loadKg != null ? prescription.loadKg : (last?.addedLoadKg ?? (loads.length > 0 ? loads[setIndex] : undefined));
       return {
         side,
         ...values,
@@ -164,7 +182,13 @@ async function fillWorkout(workoutId: string, known: readonly KnownPrescription[
       return { side, ...values, addedLoadKg: warm && loads.length > 0 ? warm.addedLoadKg : 0, restSec: null, targetRpe: null, kind: 'warmup', bands: warm?.bands, assistKg: warm?.assistKg };
     }));
     sets.unshift(...warmups);
-    return { exerciseId: prescription.exerciseId, notes: prescription.note, totalTarget: prescription.totalTarget ?? null, block: prescription.block ?? null, sets };
+    if (prescription.everySec && metric !== 'distance') {
+      const first = sets[sets.length - 1]?.[0];
+      const field = isTimedMetric(metric) ? 'durationSec' : 'reps';
+      // The EMOM timer opens with the plan already in it.
+      writeEmomConfig(prescription.exerciseId, field, { rounds: sets.length, intervalSec: prescription.everySec, target: Math.max(1, first?.[field] ?? 1) });
+    }
+    return { exerciseId: prescription.exerciseId, notes: planNote(prescription, metric), totalTarget: prescription.totalTarget ?? null, block: prescription.block ?? null, sets };
   });
   await addPlannedEntries(workoutId, planned);
 }

@@ -33,7 +33,7 @@ export function PrescriptionSyncSheet({ visible, match, exercises, mode, onClose
   }, [visible]);
 
   if (!match) return null;
-  const changes = prescriptionChanges(match.session, exercises);
+  const changes = prescriptionChanges(match.session, exercises, Boolean(match.program.cycle));
   const name = (id: string) => names.get(id) ?? id;
   const join = (ids: string[]) => ids.map(name).join(', ');
   const lines = [
@@ -52,7 +52,7 @@ export function PrescriptionSyncSheet({ visible, match, exercises, mode, onClose
       const program = await getUserProgram(match.program.id);
       const current = program?.sessions.find((session) => session.id === match.session.id);
       if (!program || !current) throw new Error('Prescribed workout not found');
-      const updated = applyWorkoutToPrescription(current, exercises, mode, () => Crypto.randomUUID());
+      const updated = applyWorkoutToPrescription(current, exercises, mode, () => Crypto.randomUUID(), Boolean(match.program.cycle));
       await saveUserProgram({ id: program.id, name: program.name, sessions: program.sessions.map((session) => (session.id === updated.id ? updated : session)) });
       onClose(true);
     } catch {

@@ -1,6 +1,7 @@
 import { BLOCKS, blockOf, type Block } from '../../../domain/blocks';
 import { isLoadMetric, isTimedMetric, type UserProgramExercise, type UserProgramSession } from '../../../domain/userProgram';
-import { rpeTargetText } from '../describe';
+import i18n from '../../../shared/i18n';
+import { rpeTargetText, setsText } from '../describe';
 import { formatClock } from '../../../shared/utils/format';
 
 /** The exercises of one block, in their order. */
@@ -50,6 +51,9 @@ export function prescriptionLine(prescription: UserProgramExercise, metric: stri
   const parts: string[] = [];
   if (prescription.totalTarget != null) {
     parts.push(`Σ ${isTimedMetric(metric) ? formatClock(prescription.totalTarget) : `${prescription.totalTarget}${unit}`}`);
+  } else if (prescription.fromMax || prescription.perSet || prescription.cluster) {
+    const head = setsText(prescription, metric, i18n.t);
+    parts.push(rpe ? `${head} @${rpe}` : head);
   } else {
     const head = `${prescription.sets} × ${prescription.target === null ? '–' : `${prescription.target}${unit}`}`;
     parts.push(rpe ? `${head} @${rpe}` : head);

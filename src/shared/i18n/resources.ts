@@ -1,6 +1,9 @@
+import { programStrings } from './programStrings';
+
 export const resources = {
   en: {
     translation: {
+      ...programStrings.en,
       exerciseAnalytics: { scope: "Analysis scope", average: "L/R average", left: "L", right: "R", legacy: "Without side", compareSides: "Compare L/R", compareSidesBody: "View both sides on the same scale." },
       exerciseGrouping: {
         title: "Group by",
@@ -1377,6 +1380,7 @@ export const resources = {
   },
   it: {
     translation: {
+      ...programStrings.it,
       exerciseAnalytics: { scope: "Ambito analisi", average: "Media L/R", left: "L", right: "R", legacy: "Senza lato", compareSides: "Confronto L/R", compareSidesBody: "Visualizza i due lati sulla stessa scala." },
       exerciseGrouping: {
         title: "Raggruppa per",

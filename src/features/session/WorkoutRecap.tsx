@@ -99,7 +99,7 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
       if (completed && programs) {
         const match = findPrescribedWorkout(programs, completed.name);
         setPrescribed(match);
-        if (match && hasStructureChange(prescriptionChanges(match.session, trainedExercises(completed.exercises)))) {
+        if (match && hasStructureChange(prescriptionChanges(match.session, trainedExercises(completed.exercises), Boolean(match.program.cycle)))) {
           setSyncOpen(true);
         }
       }
