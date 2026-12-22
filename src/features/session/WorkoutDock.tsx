@@ -78,7 +78,7 @@ export function WorkoutDockFrame({
         style={({ pressed }) => [
           styles.minimized,
           activeTimer
-            ? { backgroundColor: palette.hero, borderColor: palette.hero }
+            ? { backgroundColor: palette.hero, borderColor: palette.accent }
             : { backgroundColor: palette.surface, borderColor: palette.border },
           pressed && { opacity: 0.8 },
         ]}

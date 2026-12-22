@@ -22,6 +22,8 @@ export const palettes = {
     heroText: "#FFFFFF",
     // Secondary text on `hero` (5.2:1 light, 5.5:1 dark).
     heroTextMuted: "rgba(255,255,255,0.78)",
+    // The last seconds of a timer on `hero` (5.3:1 light, 5.6:1 dark).
+    heroAlert: "#FFD27A",
     // Translucent fill for badges, tracks and buttons on `hero`; `heroText` on it stays above 4.9:1.
     heroOverlay: "rgba(255,255,255,0.18)",
     // The same fill on an `accent` surface; `accentText` on it stays above 4.9:1.
@@ -64,6 +66,7 @@ export const palettes = {
     hero: "#3144B8",
     heroText: "#FFFFFF",
     heroTextMuted: "rgba(255,255,255,0.78)",
+    heroAlert: "#FFD27A",
     heroOverlay: "rgba(255,255,255,0.18)",
     // Dark `accent` carries dark `accentText`, so the overlay darkens instead (5.4:1).
     accentOverlay: "rgba(16,21,42,0.16)",

@@ -2095,7 +2095,7 @@ function TimerBar({ hold, restEndsAt, restDurationSec, voiceCues, onRestEnd, onF
   // Large text: the clock and Skip on one row; the buttons that change the time open below on demand.
   if (!holding && largeText && restEndsAt !== null) {
     return (
-      <View style={[styles.timerBar, { backgroundColor: palette.hero }]}>
+      <View style={[styles.timerBar, { backgroundColor: palette.hero, borderColor: palette.accent }]}>
         <View style={styles.timerBody}>
           <View style={styles.timerControlRow}>
             <RestCountdown key={restEndsAt} endsAt={restEndsAt} voiceCues={voiceCues} onEnd={onRestEnd} />
@@ -2119,7 +2119,7 @@ function TimerBar({ hold, restEndsAt, restDurationSec, voiceCues, onRestEnd, onF
     );
   }
   return (
-    <View style={[styles.timerBar, { backgroundColor: palette.hero }]}>
+    <View style={[styles.timerBar, { backgroundColor: palette.hero, borderColor: palette.accent }]}>
       <View style={styles.timerBody}>
         {holding ? (
           <View style={styles.timerHeaderRow}>
@@ -2227,7 +2227,7 @@ function RestCountdown({ endsAt, voiceCues, onEnd, compact = false }: { endsAt: 
     return () => clearInterval(timer);
   }, [endsAt, i18n.resolvedLanguage, t]);
   const finalTen = seconds > 0 && seconds <= 10;
-  return <Text accessibilityLabel={`${t('logger.resting')} ${formatClock(seconds)}`} style={[compact ? styles.minTimerValue : styles.timerValue, { color: finalTen ? palette.recordSoft : palette.heroText }]}>{formatClock(seconds)}</Text>;
+  return <Text accessibilityLabel={`${t('logger.resting')} ${formatClock(seconds)}`} style={[compact ? styles.minTimerValue : styles.timerValue, { color: finalTen ? palette.heroAlert : palette.heroText }]}>{formatClock(seconds)}</Text>;
 }
 
 function FreeRestElapsed({ since }: { since: number }) {
@@ -2259,7 +2259,7 @@ function TimerAction({ label, filled = false, onPress, onLongPress }: { label: s
         onPress={() => { tapFeedback(); onPress(); }}
         onLongPress={onLongPress}
         delayLongPress={400}
-        style={({ pressed }) => [styles.timerAction, { backgroundColor: filled ? palette.heroText : palette.heroOverlay, opacity: pressed ? 0.8 : 1 }]}
+        style={({ pressed }) => [styles.timerAction, { backgroundColor: filled ? palette.heroText : palette.heroOverlay, borderColor: filled ? palette.heroText : palette.heroTextMuted, opacity: pressed ? 0.8 : 1 }]}
       >
         <Text style={[styles.timerActionText, { color: filled ? palette.hero : palette.heroText }]}>{label}</Text>
       </Pressable>
@@ -2330,14 +2330,15 @@ const baseStyles = StyleSheet.create({
   readinessOption: { width: 44, height: MIN_TOUCH_TARGET, borderRadius: radii.control, alignItems: 'center', justifyContent: 'center' },
   readinessValue: { fontFamily: fonts.display, fontSize: 18 },
   footerRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
-  timerBar: { borderRadius: instrument.radius, overflow: 'hidden' },
+  // The edge is the accent: the same blue in light, a brighter line around the bar in the dark.
+  timerBar: { borderRadius: instrument.radius, borderWidth: 1, overflow: 'hidden' },
   timerBody: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 8, gap: 6 },
   timerHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 22 },
   timerHeaderLeft: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
   timerControlRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   timerProgressTrack: { width: '100%', height: 3 },
   timerProgressFill: { height: '100%' },
-  timerLabel: { flex: 1, minWidth: 0, fontFamily: fonts.medium, fontSize: 12, lineHeight: 16, opacity: 0.9 },
+  timerLabel: { flex: 1, minWidth: 0, fontFamily: fonts.medium, fontSize: 12, lineHeight: 16 },
   timerValue: { fontFamily: fonts.monoBold, fontSize: 26, lineHeight: 30, fontVariant: ['tabular-nums'], flexShrink: 0 },
   timerValueRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexShrink: 0 },
   minTimerValue: { fontFamily: fonts.monoBold, fontSize: 18, lineHeight: 22, fontVariant: ['tabular-nums'] },
@@ -2346,6 +2347,6 @@ const baseStyles = StyleSheet.create({
   timerActionsWrap: { flexWrap: 'wrap', flexShrink: 1, maxWidth: '100%' },
   timerActionWrap: {},
   timerAdjust: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-  timerAction: { minWidth: 48, minHeight: 36, borderRadius: instrument.radius, paddingHorizontal: 10, paddingVertical: 6, alignItems: 'center', justifyContent: 'center' },
+  timerAction: { minWidth: 48, minHeight: 36, borderWidth: 1, borderRadius: instrument.radius, paddingHorizontal: 10, paddingVertical: 6, alignItems: 'center', justifyContent: 'center' },
   timerActionText: { fontFamily: fonts.semibold, fontSize: 13 },
 });
