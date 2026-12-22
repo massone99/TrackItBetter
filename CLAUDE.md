@@ -140,6 +140,8 @@ updated as features change): `docs/FEATURES.md` (also indexed in `AGENTS.md`). V
   sizes of 48 dp or more never scale below 48 (`scaleStyle`); `Numeral` and button labels shrink to fit instead
   of breaking a word; dense charts scroll sideways with 48 dp columns; 7-column calendars reach into the card
   padding with a small `hitSlop`; `SwitchRow` is one row-sized switch.
+- Faster: one process per profile, in parallel, each with its own `--snapshots-dir`. The solver remembers measured sizes
+  (`measureNode`); without that its time triples with every nested view and deep screens never finish.
 - Linter self-tests: `npm run ui:audit:test`. The audit file (`*.audit.tsx`) is not part of `npm test`.
 
 ## UI checks on every change (recurring problems)
@@ -206,8 +208,11 @@ Apply these to every screen you touch; the measurable targets are in `src/shared
   completion, time, errors and confusion.
 - Visual language (the owner's 12 concepts, applied at design-system level): hierarchy, type scale,
   whitespace and rhythm come from `tokens.ts`; surfaces are flat with thin ink lines (`useInk()`), no shadows; every corner comes
-  from `radii` (4 dp, squared look), never a hard-coded number; press feedback is `usePressScale()` (skipped under reduced motion); moments of
-  arrival use `Arrive`. Prefer these shared pieces over per-screen shadows or animations. Skip
+  from `radii` (4 dp, squared look), never a hard-coded number; press feedback is `usePressScale()`, a
+  spring press or `pressable(style)` on every tappable `Pressable` (`uiStandards.test.ts` fails without one); moments of
+  arrival use `Arrive`, content the user opens is wrapped in `Unfold` and its arrow is `Chevron`. Durations and springs come
+  from `motion` in `tokens.ts` through `useMotion()` (never recompute reduced motion); move opacity and transform, never sizes.
+  Set rows get no fade: a stuck opacity once blanked them. Prefer these shared pieces over per-screen shadows or animations. Skip
   glassmorphism, heavy shadows and decorative loops; typography, composition, spacing and colour
   matter most.
 
