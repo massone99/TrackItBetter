@@ -227,7 +227,8 @@ function resolveExercise(exercise: UserProgramExercise, context: ResolveContext,
     return {
       ...exercise,
       sets: 1,
-      target: max?.value ?? exercise.target,
+      // Only a real max is a number to beat.
+      target: max?.value ?? null,
       loadKg: isLoadMetric(metric) ? max?.loadKg ?? exercise.loadKg ?? null : exercise.loadKg,
       perSet: null,
       rpePerSet: null,
@@ -288,7 +289,7 @@ function resolveExercise(exercise: UserProgramExercise, context: ResolveContext,
   };
   if (size && max) resolved.sizedFrom = { size, max: max.value };
   // All-out sets measure the max every time they are done.
-  if (size?.kind === 'max') { resolved.test = true; if (!max) resolved.target = exercise.target; }
+  if (size?.kind === 'max') { resolved.test = true; if (!max) resolved.target = null; }
   return resolved;
 }
 

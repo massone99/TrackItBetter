@@ -1,12 +1,14 @@
+import * as Clipboard from 'expo-clipboard';
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { applyImport, ImportApplyError, ImportError, planImport, previewImport, type ImportPlan, type ImportPreview, type ImportResult } from '../src/features/data/importJson';
+import { extractJson } from '../src/features/data/importFormat';
 import { listExercises } from '../src/features/exercises/repository';
 import { Paged } from '../src/shared/components/paging';
-import { ActionButton, Body, Card, FooterAction, Heading, Label, PageHeading, Screen, SectionTitle } from '../src/shared/components/ui';
+import { ActionButton, ActionCell, ActionRow, Body, Card, FooterAction, Heading, Label, PageHeading, Screen, SectionTitle } from '../src/shared/components/ui';
 import { HelpTopicButton } from '../src/shared/components/Help';
 import { useTheme } from '../src/shared/theme/ThemeProvider';
 
@@ -24,6 +26,13 @@ export default function ImportJsonScreen() {
     ? t(`importJson.error.${error.code}`, { detail: error.detail })
     : t(`importJson.error.${fallback}`);
 
+  const read = async (text: string, filename: string) => {
+    const known = await listExercises();
+    const plan = planImport(text, known);
+    const preview = await previewImport(plan, known);
+    setReview({ filename, plan, preview });
+  };
+
   const choose = async () => {
     if (busy) return;
     setBusy(true);
@@ -34,10 +43,24 @@ export default function ImportJsonScreen() {
       setMessage('');
       setReview(null);
       const text = await (asset.file ? asset.file.text() : new File(asset.uri).text());
-      const known = await listExercises();
-      const plan = planImport(text, known);
-      const preview = await previewImport(plan, known);
-      setReview({ filename: asset.name, plan, preview });
+      await read(text, asset.name);
+    } catch (error) {
+      setMessage(describeError(error, 'read'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Reads what is on the clipboard, such as an assistant's answer, with or without text around the JSON. */
+  const paste = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const text = await Clipboard.getStringAsync();
+      setMessage('');
+      setReview(null);
+      if (!text.trim()) { setMessage(t('importFormat.pasteEmpty')); return; }
+      await read(extractJson(text), t('importFormat.pasteName'));
     } catch (error) {
       setMessage(describeError(error, 'read'));
     } finally {
@@ -75,6 +98,10 @@ export default function ImportJsonScreen() {
     <Screen footer={hasAdditions ? <FooterAction icon="checkmark" label={busy ? t('data.working') : t('importJson.confirm')} disabled={busy} onPress={() => void confirm()} /> : undefined}>
       <PageHeading title={t('importJson.title')} action={<HelpTopicButton title={t('importJson.title')} sections={[{ body: t('importJson.body') }]} />} />
       <ActionButton icon="document-outline" label={busy ? t('data.working') : t(review ? 'importJson.chooseOther' : 'importJson.choose')} secondary={Boolean(review || report)} disabled={busy} onPress={() => void choose()} />
+      <ActionRow>
+        <ActionCell icon="clipboard-outline" secondary label={t('importFormat.paste')} disabled={busy} onPress={() => void paste()} />
+        <ActionCell icon="help-circle-outline" secondary label={t('importFormat.formatLink')} onPress={() => router.push('/import-format')} />
+      </ActionRow>
       {message ? <Body accessibilityLiveRegion="polite" style={{ color: palette.warning }}>{message}</Body> : null}
       {report && (!review || report.partial) ? (
         <Card>

@@ -8,6 +8,11 @@ import { useStartGuard } from "../../src/features/session/useStartGuard";
 import { StartFromProgramSheet } from "../../src/features/programs/StartFromProgramSheet";
 import { startUserProgramSession } from "../../src/features/programs/startUserSession";
 import { listUserPrograms } from "../../src/features/programs/userPrograms";
+import type { CycleState } from "../../src/domain/programCycle";
+import { dueSession, dueState } from "../../src/features/programs/dueNow";
+import { loadDueContext } from "../../src/features/programs/loadDue";
+import { WeekStrip } from "../../src/features/programs/cycle/WeekStrip";
+import { weekText } from "../../src/features/programs/cycle/weekText";
 import { listExercises } from "../../src/features/exercises/repository";
 import { personalBestName, type PersonalBest } from "../../src/features/analytics/summary";
 import { getGoalSnapshot, GoalSnapshot } from "../../src/features/goals/repository";
@@ -32,7 +37,7 @@ import { TodayStatusCard } from "../../src/features/status/TodayStatusCard";
 import { StatusCheckInSheet } from "../../src/features/status/StatusCheckInSheet";
 import { Unfold } from "../../src/shared/components/Unfold";
 
-type Planned = { program: UserProgram; session: UserProgramSession; seconds: number };
+type Planned = { program: UserProgram; session: UserProgramSession; seconds: number; sets: number; /** Where the program is in its weekly progression. */ week: CycleState | null };
 
 type HomeData = {
   active: ActiveWorkout | null;
@@ -63,6 +68,7 @@ async function loadHome(): Promise<HomeData> {
   ]);
   const metricById = new Map(exercises.map((exercise) => [exercise.id, exercise.metric]));
   const rest = readDefaultRest("working");
+  const due = await loadDueContext(programs, exercises);
   const weekStart = startOfWeek(new Date()).getTime();
   const newest = [...progress.personalBests].sort((a, b) => b.achievedAt.getTime() - a.achievedAt.getTime())[0];
   return {
@@ -72,7 +78,10 @@ async function loadHome(): Promise<HomeData> {
     last: recent[0] ?? null,
     daily: daily.progress,
     weekly: weekly.progress,
-    planned: programsByRecentUse(programs, names).map((item) => ({ ...item, seconds: estimateSessionSeconds(item.session, metricById, rest) })),
+    planned: programsByRecentUse(programs, names).map((item) => {
+      const now = dueSession(item.program, item.session, due);
+      return { ...item, seconds: estimateSessionSeconds(now, metricById, rest), sets: sessionSetCount(now), week: dueState(item.program, due) };
+    }),
     status,
     perfConfig,
   };
@@ -236,8 +245,14 @@ export default function TodayScreen() {
                 </View>
                 <Text style={[styles.heroTitle, { color: palette.heroText }]}>{featured.session.name}</Text>
                 <Text style={[styles.heroBody, { color: palette.heroText }]}>
-                  {t("home.sessionMeta", { count: featured.session.exercises.length, sets: sessionSetCount(featured.session), minutes: formatMinutes(featured.seconds) })}
+                  {t("home.sessionMeta", { count: featured.session.exercises.length, sets: featured.sets, minutes: formatMinutes(featured.seconds) })}
                 </Text>
+                {featured.program.cycle && featured.week ? (
+                  <View style={styles.heroWeek}>
+                    <WeekStrip onHero weeks={featured.program.cycle.weeks} current={featured.week.week} />
+                    <Text style={[styles.heroBody, { color: palette.heroText }]}>{`${t("cycle.weekOf", { week: featured.week.week + 1, total: featured.program.cycle.weeks.length })} · ${weekText(featured.program.cycle, featured.week.week, t)}`}</Text>
+                  </View>
+                ) : null}
               </>
             ) : (
               <>
@@ -466,6 +481,7 @@ const baseStyles = StyleSheet.create({
   greeting: { marginTop: -6, fontSize: 28, lineHeight: 32 },
   hero: { borderRadius: radii.surface, padding: 16, gap: 12 },
   heroPlaceholder: { minHeight: 200 },
+  heroWeek: { gap: 6, marginTop: 6 },
   heroCopy: { gap: 4 },
   heroPill: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", paddingHorizontal: 10, paddingVertical: 4, borderRadius: radii.pill },
   heroPillText: { fontFamily: fonts.monoSemibold, fontSize: 12, lineHeight: 16, textTransform: "uppercase" },

@@ -4,7 +4,8 @@ import { orderedSessions } from '../../../domain/programStructure';
 import { applyImport, planImport } from '../../data/importJson';
 import { listExercises } from '../../exercises/repository';
 import { completeSet, finishWorkout, getActiveWorkout, updateSet } from '../../session/repository';
-import { dueSession, dueState, loadDueContext } from '../dueNow';
+import { dueSession, dueState } from '../dueNow';
+import { loadDueContext } from '../loadDue';
 import { guidedPrograms } from '../guided';
 import { listMaxes, recentBests, recordMaxTests, saveMaxes } from '../maxes';
 import { startUserProgramSession } from '../startUserSession';
@@ -69,6 +70,20 @@ describe('ready-made programs', () => {
     expect(shape(second).slice(0, 2)).toEqual([[8, 8], [8, 8]]);
     expect(second.exercises[2].totalTarget).toBe(30);
     expect(second.exercises[0].notes).toContain('12');
+  });
+
+  it('starts an all-out set empty, and one done without a number sets no max', async () => {
+    const program = await add('grip');
+    const id = await startUserProgramSession(program, program.sessions[0]);
+    expect((await getActiveWorkout(id))!.exercises[0].sets.map((set) => set.durationSec)).toEqual([null]);
+    expect(await train(id)).toEqual([]);
+    expect((await listMaxes()).has('dead-hang')).toBe(false);
+    // Known but due again: still empty, so the timer counts up past the old max, which the note names.
+    await saveMaxes(new Map([['dead-hang', { value: 60 }]]));
+    const retest = { ...program, cycle: { ...program.cycle!, anchor: { at: new Date(Date.now() + 1000).toISOString(), week: 4, round: 0 } } };
+    const again = (await getActiveWorkout(await startUserProgramSession(retest, program.sessions[0])))!.exercises[0];
+    expect(again.sets.map((set) => set.durationSec)).toEqual([null]);
+    expect(again.notes).toContain('60');
   });
 
   it('adds weighted reps one set at a time, at the load of the test', async () => {

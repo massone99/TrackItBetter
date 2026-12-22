@@ -1,6 +1,6 @@
 # Ubiquitous language
 
-Version 4 · 2026-10-08. Bump the version and add a line to "History" whenever a term changes. UI
+Version 5 · 2026-12-22. Bump the version and add a line to "History" whenever a term changes. UI
 strings, code, tests and conversations use these words with these meanings.
 
 | Term (en) | Termine (it) | Meaning | Code today |
@@ -20,6 +20,12 @@ strings, code, tests and conversations use these words with these meanings.
 | Net load | Carico netto | Load added minus help from bands (negative: still helped). Estimated max reps/hold compare only sets at the same net load. | `netLoadKg` |
 | Estimated 1RM | 1RM stimato | One-rep max of the effective load moved (bodyweight share + load − help), with reps in reserve from RPE as reps done; up to 18 reps using the selected RM table. | `oneRepMaxEstimate` |
 | Assistance | Assistenza | Kg of help from a set's bands, worked out when logged and saved with the set; unknown when a band has no kg. Less assistance is progress. | `training_set.assist_kg` |
+| Max | Massimale | The most clean reps, or the longest hold, in one set of an exercise. Set by hand or by an all-out set. Not the estimated 1RM. | `EstablishedMax`, setting `established_maxes_v1` |
+| All-out set | Serie massimale | One set to the max; starts empty and becomes the max when the workout is finished. | `fromMax: 'max'`, `ResolvedExercise.test` |
+| Short of the max | Ripetizioni dal massimo | How many reps before the max a set stops (10 % each on a hold). | `MaxSize.short` |
+| Weekly progression | Progressione settimanale | A program's weeks, in order, each with what changes in it; then it starts again. | `ProgramCycle` |
+| Training / easy / test week | Settimana di lavoro / facile / test | Moves the progression on / half the sets / one all-out set per exercise. | `CycleWeek.kind` |
+| Ladder | Scala | Mini-sets that climb 1, 2, 3… with a short rest; one climb is one set. | `ClusterPlan` |
 | Notes | Note | Free text. Prescribed-workout notes are planned; workout notes are about this performance. | `UserProgramSession.notes`, `workout.notes` |
 
 ## Rules
@@ -43,3 +49,4 @@ strings, code, tests and conversations use these words with these meanings.
 - 2 · 2026-10-07: apparatus, band set, band, tension, assistance.
 - 3 · 2026-10-07: strength order; assistance compared by order without kg.
 - 4 · 2026-10-08: net load, estimated 1RM with assistance.
+- 5 · 2026-12-22: max, all-out set, short of the max, weekly progression and its weeks, ladder.

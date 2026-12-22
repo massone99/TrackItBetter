@@ -1,6 +1,7 @@
 # Import from JSON
 
-Programs tab → "Import programs from JSON", Mobility hub → Create → "From a JSON file", or Data → "Import from JSON". The app shows what the file
+Programs tab → "Import programs from JSON", Mobility hub → Create → "From a JSON file", or Data → "Import from JSON". The JSON can
+also be pasted. Profile → "Import format for programs" gives this format as a guide for an AI assistant, with an example and the schema. The app shows what the file
 holds before adding anything. Movements that already exist (same name) are reused; routines and programs
 are always added as new ones. Examples: `tom-merrick-full-body-mobility.json` (mobility routine), `tom-merrick-full-body-mobility-program.json` (the same workout as a program) and `example-program.json` and `daily-practice-routine-program.json` (a program with one mobility session), all in `docs/import-examples/`.
 
@@ -34,6 +35,27 @@ are always added as new ones. Examples: `tom-merrick-full-body-mobility.json` (m
 images; an image already added by an earlier import (same data) is skipped. So a file with only `exercises` and their `images`
 works as an addendum: importing it adds just the missing pictures and creates nothing else.
 
+## Sets from the max and weekly progression
+
+```jsonc
+  { "name": "Pull", "author": "Me",
+    "cycle": {                              // optional: the weekly progression
+      "weeks": [ { "repeat": 4, "short": [3, 4] },   // four training weeks, 3 or 4 reps short of the max
+                 { "kind": "easy" }, { "kind": "test", "retest": true } ],  // 16 weeks at most, then again
+      "steps": { "reps": 1, "sets": 0, "loadKg": 0, "restSec": 0, "total": 0, "dripReps": 0 },  // each training week
+      "sizing": "planned" /* or max: every main exercise */, "pace": "date" /* or workouts */, "perWeek": 3,
+      "roundLoadKg": 2.5, "roundLoadLegsKg": 5 },    // each time the weeks start again
+    "sessions": [ { "name": "A", "exercises": [
+      { "exercise": "dead-hang", "block": "warmup" /* warmup|main|mobility */, "sets": 2, "target": 20 },
+      { "exercise": "pull-up", "sets": 4, "fromMax": { "short": 3 } },   // or { "percent": 70 }, or "max"
+      { "exercise": "weighted-dip", "loadKg": 20, "perSet": [ { "value": 10, "loadPct": 50 }, { "value": 5, "loadPct": 100 } ] },
+      { "exercise": "chin-up", "sets": 5, "cluster": { "ladder": "max", "intraRestSec": 30 } },   // 1, 2, 3… to half the max
+      { "exercise": "push-up", "sets": 10, "target": 8, "everySec": 60 } ] } ] }                  // EMOM
+```
+
+A week can set, for itself only: `sets`, `target`, `total`, `restSec`, `weeklySets` (per movement), `short` and `retest`.
+An easy week halves the sets; a test week is one all-out set per exercise. Without a max, the first workout finds it.
+
 ## Progression chains and relations
 
 ```jsonc
@@ -58,4 +80,4 @@ that would make a loop (A → B → A) is refused, naming the exercises. In the 
 writes the same format (with each exercise's `id`, so it is matched exactly when imported on the same
 device); examples: `docs/import-examples/example-chains.json`, and `program-with-chains.json` (a program with the chains and relations of its exercises in one file).
 
-A formal JSON Schema (draft 2020-12) of the whole file is in `docs/trackitbetter-import.schema.json`; the app's checks are in `src/features/data/importJson.ts`. Not importable from a program: a movement's `block`.
+A formal JSON Schema (draft 2020-12) of the whole file is in `docs/trackitbetter-import.schema.json`; the app's checks are in `src/features/data/importJson.ts`.

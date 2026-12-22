@@ -9,7 +9,7 @@ import { radii, spacing } from '../src/shared/theme/tokens';
 import { fonts } from '../src/shared/theme/typography';
 import { useScaledStyles } from '../src/shared/theme/useScaledStyles';
 
-const SECTIONS = ['continuum', 'fatigue', 'balance', 'periodization'] as const;
+const SECTIONS = ['method', 'continuum', 'fatigue', 'balance', 'periodization'] as const;
 type SectionId = (typeof SECTIONS)[number];
 
 function initialSection(raw: string | string[] | undefined): SectionId | 'all' {
@@ -24,6 +24,9 @@ const CONTINUUM_ROWS = [
   { key: 'upperHyp', reps: '12–15', hold: '24–30 s', rest: '1–2 min' },
   { key: 'endurance', reps: '15+', hold: '30 s+', rest: '30–90 s' },
 ] as const;
+
+const METHOD_ROWS = ['volume', 'frequency', 'proximity', 'reps', 'retest', 'easy', 'rest'] as const;
+const METHOD_TOOLS = ['ladder', 'practice', 'capacity', 'emom', 'total', 'cardio'] as const;
 
 const LEVEL_ROWS = ['untrained', 'trained', 'intermediate', 'advanced'] as const;
 
@@ -46,9 +49,28 @@ export default function PrinciplesScreen() {
       <View style={styles.chips}>
         <Chip label={t('principles.all')} selected={selected === 'all'} onPress={() => setSelected('all')} />
         {SECTIONS.map((id) => (
-          <Chip key={id} label={t(`principles.tabs.${id}`)} selected={selected === id} onPress={() => setSelected(id)} />
+          <Chip key={id} label={id === 'method' ? t('method.tab') : t(`principles.tabs.${id}`)} selected={selected === id} onPress={() => setSelected(id)} />
         ))}
       </View>
+
+      {show('method') ? (
+        <Card style={styles.method}>
+          <SectionTitle title={t('method.title')} />
+          <Text style={[styles.rowBody, { color: palette.textMuted }]}>{t('method.intro')}</Text>
+          {METHOD_ROWS.map((key) => (
+            <View key={key} style={[styles.methodRow, { borderTopColor: palette.border }]}>
+              <View style={styles.methodHead}>
+                <Text style={[styles.methodTitle, { color: palette.text }]}>{t(`method.rows.${key}.title`)}</Text>
+                <Text style={[styles.rowBadge, { color: palette.accentStrong }]}>{t(`method.rows.${key}.value`)}</Text>
+              </View>
+              <Text style={[styles.rowBody, { color: palette.textMuted }]}>{t(`method.rows.${key}.body`)}</Text>
+            </View>
+          ))}
+          <SectionTitle title={t('method.tools')} />
+          {METHOD_TOOLS.map((key) => <Text key={key} style={[styles.rowBody, { color: palette.text }]}>{t(`method.toolRows.${key}`)}</Text>)}
+          <ListGroup><ListRow icon="layers-outline" title={t('method.openPrograms')} subtitle={t('method.openProgramsBody')} onPress={() => router.push('/(tabs)/programs')} /></ListGroup>
+        </Card>
+      ) : null}
 
       {show('continuum') ? (
         <Card>
@@ -106,6 +128,11 @@ export default function PrinciplesScreen() {
 const baseStyles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   rows: { gap: spacing.sm },
+  method: { gap: spacing.md },
+  methodRow: { gap: spacing.xs, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: spacing.md },
+  methodHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: spacing.sm },
+  methodTitle: { flexShrink: 1, fontFamily: fonts.semibold, fontSize: 16, lineHeight: 22 },
+  rowBody: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20 },
   tableRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, borderWidth: StyleSheet.hairlineWidth, borderRadius: radii.control, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   tableCopy: { flexGrow: 1, flexShrink: 1, flexBasis: 160, gap: 2 },
   rowTitle: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 20 },

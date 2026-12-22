@@ -95,7 +95,7 @@ describe('sizing from the max', () => {
     expect(across(exercise(), plan, (r) => r.target, context({ x: max(20) })).slice(0, 5)).toEqual([15, 16, 17, 18, 19]);
   });
   it('starts with a max test when there is no max', () => {
-    expect(resolve(exercise({ sets: 5, fromMax: { kind: 'percent', percent: 70 } }), null, null)).toMatchObject({ test: true, sets: 1, target: 8 });
+    expect(resolve(exercise({ sets: 5, fromMax: { kind: 'percent', percent: 70 } }), null, null)).toMatchObject({ test: true, sets: 1, target: null });
   });
   it('does not test twice in the same week', () => {
     const state = { ...stateAtWeek(rotation, 5), weekStart: new Date('2026-02-01T00:00:00Z') };

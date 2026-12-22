@@ -46,6 +46,9 @@ import PoseScreen from '../../app/pose/index';
 import PoseNewScreen from '../../app/pose/new';
 import ProgramBuilderScreen from '../../app/program-builder';
 import ProgramWorkoutScreen from '../../app/program-workout';
+import ProgramCycleScreen from '../../app/program-cycle';
+import GuidedProgramScreen from '../../app/program/guided/[id]';
+import ImportFormatScreen from '../../app/import-format';
 import ProgramIdScreen from '../../app/program/[id]';
 import ProgramUserIdScreen from '../../app/program/user/[id]';
 import ProgramsMobilityScreen from '../../app/programs/mobility';
@@ -80,7 +83,8 @@ import WorkoutShareIdScreen from '../../app/workout/share/[id]';
 import WorkoutSummaryIdScreen from '../../app/workout/summary/[id]';
 import type { AuditScreenDefinition, AuditScreenStateFixture } from '../../tools/ui-audit/adapters/react-native/types';
 import { auditRuntimeState } from '../../tools/ui-audit/adapters/react-native/harness';
-import { listUserPrograms } from '../features/programs/userPrograms';
+import { listUserPrograms, saveUserProgram } from '../features/programs/userPrograms';
+import { newCycle } from '../domain/programCycle';
 import { saveBandSet, newBand } from '../features/equipment/repository';
 import { goalsOf } from '../features/dailyGoals/repository';
 import { newStep, saveMobilityRoutine } from '../features/mobility/routines';
@@ -135,6 +139,8 @@ async function collectIds(long: boolean): Promise<Ids> {
   const finished = one('SELECT id FROM workout WHERE ended_at IS NOT NULL ORDER BY started_at DESC LIMIT 1').id;
   const active = one('SELECT id FROM workout WHERE ended_at IS NULL LIMIT 1').id;
   const [program] = await listUserPrograms();
+  // The first program runs a weekly progression, so its page, Today and the progression screen show one.
+  await saveUserProgram({ ...program, cycle: { ...newCycle('rotation', 3), anchor: { at: new Date(Date.now() - 9 * 86_400_000).toISOString(), week: 0, round: 1 } } });
   const band = await saveBandSet({ name: long ? LONG_NAME : 'Elastici', bands: [newBand('Rosso', '#d33'), newBand('Nero', '#222'), newBand('Viola', '#639')] });
   const daily = await goalsOf('day').put({ scope: 'category', key: 'push', measure: 'reps', target: 50 });
   const weekly = await goalsOf('week').put({ scope: 'category', key: 'pull', measure: 'reps', target: 200 });
@@ -248,6 +254,9 @@ export const uiAuditRegistry: AuditScreenDefinition[] = [
   { id: 'pose-new', render: () => wrap(<PoseNewScreen />), states },
   { id: 'program-builder', render: () => wrap(<ProgramBuilderScreen />), states: withParams((ids) => ({ id: ids.program })) },
   { id: 'program-workout', render: () => wrap(<ProgramWorkoutScreen />), states: withParams((ids) => ({ programId: ids.program, sessionId: ids.session })) },
+  { id: 'program-cycle', render: () => wrap(<ProgramCycleScreen />), states: withParams((ids) => ({ programId: ids.program })) },
+  { id: 'program-guided-id', render: () => wrap(<GuidedProgramScreen />), states: withParams(() => ({ id: 'barbell-calisthenics' })) },
+  { id: 'import-format', render: () => wrap(<ImportFormatScreen />), states: { default: states.default, long_text: states.long_text } },
   { id: 'program-id', render: () => wrap(<ProgramIdScreen />), states: withParams((ids) => ({ id: 'beginner-full-body' })) },
   { id: 'program-user-id', render: () => wrap(<ProgramUserIdScreen />), states: withParams((ids) => ({ id: ids.program })) },
   { id: 'programs-mobility', render: () => wrap(<ProgramsMobilityScreen />), states },

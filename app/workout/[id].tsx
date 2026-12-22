@@ -90,6 +90,7 @@ import { matchesLastTime } from '../../src/features/session/copyLast';
 import { runningRests } from '../../src/features/session/runningRest';
 import { getExerciseGoals, type ExerciseGoalProgress } from '../../src/features/dailyGoals/repository';
 import { EmomSetupSheet, emomFieldFor } from '../../src/features/session/EmomSetupSheet';
+import { isTimedMetric } from '../../src/domain/userProgram';
 import { recordMaxTests } from '../../src/features/programs/maxes';
 import { emomLabel, firstRoundStart, type EmomPhase, type EmomPlan } from '../../src/domain/emom';
 import { EmomMiniDock, EmomStage, type EmomView } from '../../src/features/session/EmomStage';
@@ -757,8 +758,16 @@ export default function WorkoutScreen() {
     setSelectedEntryId(null);
   };
 
+  /** An all-out set starts empty: it is logged once the number is in, and says so instead of saving nothing. */
+  const needsValue = (exercise: SessionExercise, set: SessionSet) => {
+    const empty = !set.cluster && exercise.metric !== 'distance' && set[emomFieldFor(exercise.metric) ?? 'reps'] === null;
+    if (empty) setLoadNotice(t(isTimedMetric(exercise.metric) ? 'cycle.enterSeconds' : 'cycle.enterReps'));
+    return empty;
+  };
+
   /** Left and right in one tap: the other side takes the value and the load of the side in hand. */
   const completeBothSides = (exercise: SessionExercise, set: SessionSet) => settle(set.id, async () => {
+    if (needsValue(exercise, set)) return;
     const other = exercise.sets.find((item) => item.pairId === set.pairId && item.id !== set.id);
     if (!set.pairId || !other || other.completedAt) return;
     tapFeedback('success');
@@ -778,6 +787,9 @@ export default function WorkoutScreen() {
   });
 
   const completeRegularSet = (setId: string) => settle(setId, async () => {
+    const owner = workout?.exercises.find((exercise) => exercise.sets.some((item) => item.id === setId));
+    const target = owner?.sets.find((item) => item.id === setId);
+    if (owner && target && needsValue(owner, target)) return;
     tapFeedback('success');
     await recordElapsedRestIfRunning(setId);
     releaseSuperset(setId);
@@ -860,7 +872,9 @@ export default function WorkoutScreen() {
     if (hold.active || emom.plan || timed.plan) return;
     void recordElapsedRestIfRunning(set.id);
     skipRest();
-    hold.start(set.id, holdModeFor(set.id), set.durationSec ?? 30);
+    // An all-out hold has no time to reach: it counts up until stopped.
+    if (set.durationSec === null) hold.start(set.id, 'free', 0);
+    else hold.start(set.id, holdModeFor(set.id), set.durationSec);
   };
 
   const offerUndo = (message: string, removed: RemovedRows | null) => {

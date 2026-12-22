@@ -265,7 +265,7 @@ export const guidedPrograms: readonly GuidedProgram[] = [
   },
   {
     id: 'squat-conditioning',
-    name: { en: 'Squat conditioning', it: 'Condizionamento con lo squat' },
+    name: { en: 'Squat conditioning', it: 'Resistenza nello squat' },
     level: { en: 'You can do about 3 × 35 full squats', it: 'Fai già circa 3 × 35 squat completi' },
     rhythm: { en: '2 days a week · 12 weeks', it: '2 giorni a settimana · 12 settimane' },
     summary: { en: 'From 3 × 35 to 3 × 100, and from 100 to 175 in one go.', it: 'Da 3 × 35 a 3 × 100, e da 100 a 175 in una volta.' },
@@ -276,7 +276,7 @@ export const guidedPrograms: readonly GuidedProgram[] = [
     ],
     workouts: 2,
     file: (lang) => file({
-      name: pick({ en: 'Squat conditioning', it: 'Condizionamento squat' }, lang),
+      name: pick({ en: 'Squat conditioning', it: 'Resistenza squat' }, lang),
       cycle: { pace: 'date', perWeek: 2, weeks: SQUAT_REPS.map((target, week) => ({ target, total: SQUAT_TOTAL[week] })) },
       sessions: [
         { name: pick({ en: 'Constant tension', it: 'Tensione continua' }, lang), exercises: [{ exercise: custom.tension.key, sets: 3, target: 35, restSeconds: 180 }] },

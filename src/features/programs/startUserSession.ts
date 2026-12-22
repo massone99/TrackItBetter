@@ -4,7 +4,8 @@ import { isLoadMetric, isTimedMetric, plannedLoads, programSessionWorkoutName, t
 import { needsResolving, type ResolvedPrescription } from '../../domain/programCycle';
 import { getExerciseById } from '../exercises/repository';
 import { writeEmomConfig } from '../session/emomPlan';
-import { dueSession, loadDueContext } from './dueNow';
+import { dueSession } from './dueNow';
+import { loadDueContext } from './loadDue';
 import { markMaxTests } from './maxes';
 import { planNote } from './planNote';
 import { updateUserProgram } from './userPrograms';
@@ -147,6 +148,9 @@ async function fillWorkout(workoutId: string, known: readonly KnownPrescription[
         else if (metric === 'distance' && repeat.distanceM != null) values.distanceM = repeat.distanceM;
         else if (!isTimedMetric(metric) && metric !== 'distance' && repeat.reps != null) values.reps = repeat.reps;
       }
+      // An all-out set with no max yet starts empty: a made-up number logged with one tap would become the max.
+      // A hold always does: a timer with a target would stop at the old max.
+      if (prescription.test && (target === null || isTimedMetric(metric))) { values.reps = null; values.durationSec = null; }
       const plannedCluster = prescription.cluster
         ? buildClusterSet(prescription.cluster, isTimedMetric(metric) ? 'time' : 'reps')
         : null;

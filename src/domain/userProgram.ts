@@ -215,6 +215,8 @@ export function replaceExercise(prescription: UserProgramExercise, exerciseId: s
     target: prescription.target !== null && sameMeasure ? prescription.target : null,
     ...(prescription.totalTarget != null ? { totalTarget: sameMeasure ? prescription.totalTarget : null } : {}),
     loadKg: isLoadMetric(newMetric) ? prescription.loadKg ?? null : null,
+    // Reps short of a max, ladders and rep plans mean nothing on another measure.
+    ...(sameMeasure ? {} : { fromMax: null, perSet: null, everySec: null, ...(prescription.cluster ? { cluster: null } : {}) }),
   };
 }
 

@@ -21,6 +21,7 @@ import { ProgramMetaSheet } from '../ProgramMetaSheet';
 import { createProgramCluster, deleteProgramCluster, deleteUserProgram, duplicateUserProgram, renameProgramAuthor, renameProgramCategory, renameProgramCluster, updateUserProgram } from '../userPrograms';
 import { disciplineCounts, authorCounts, categoryCounts, clusterCounts, groupProgramsByCluster, isProgramSort, pickHero, programAuthors, programCategories, programClusters, sortPrograms, statusCounts, statusOf, visibleStatuses, type ProgramSort } from './derive';
 import { ProgramActionsSheet, type ProgramAction } from './ProgramActionsSheet';
+import type { DueContext } from '../dueNow';
 import { ProgramHero } from './ProgramHero';
 import { ProgramRow } from './ProgramRow';
 import { ProgramSortSheet } from './ProgramSortSheet';
@@ -42,10 +43,12 @@ function resolveOptionalFilter(selected: string | null, available: readonly stri
 }
 
 /** The list of the person's programs: hero, search, status/category/author/cluster filters, sort, cluster grouping, barebone mode, paged rows, actions sheet. */
-export function ProgramsView({ programs, savedClusters = [], recentNames, starting, onStartHero, onChanged, onNotice }: {
+export function ProgramsView({ programs, savedClusters = [], recentNames, due, starting, onStartHero, onChanged, onNotice }: {
   programs: UserProgram[];
   savedClusters?: readonly string[];
   recentNames: readonly string[];
+  /** This week's numbers, once loaded. */
+  due?: DueContext | null;
   starting: boolean;
   onStartHero: (program: UserProgram, sessionId: string) => void;
   onChanged: () => void;
@@ -188,6 +191,7 @@ export function ProgramsView({ programs, savedClusters = [], recentNames, starti
           program={hero.program}
           next={hero.next}
           recentNames={recentNames}
+          due={due}
           starting={starting}
           onOpen={() => router.push({ pathname: '/program/user/[id]', params: { id: hero.program.id } })}
           onStart={() => onStartHero(hero.program, hero.next.id)}

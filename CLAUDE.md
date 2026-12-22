@@ -77,6 +77,9 @@ updated as features change): `docs/FEATURES.md` (also indexed in `AGENTS.md`). V
   single relations in `exercise_link` (progression | prerequisite | variation); loops are refused before saving
   (`src/domain/progressionGraph.ts`, `src/features/progressions/chains.ts`). `exercise.chain_id/level` and
   `level_criteria` are legacy, kept only to rebuild steps from old backups (`chainStepBackfill`).
+- Weekly progression and maxes: a program stores only the rule (`cycle`, `fromMax`, `perSet`); numbers are worked out at start by
+  `resolveSession` (`src/domain/programCycle.ts`). Read what is due through `dueNow.ts` (pure) and `loadDue.ts` (database), never
+  `session.exercises` directly. An all-out set has `reps`/`durationSec` null until done: show "max", never 0.
 - Apparatus and band sets are global, stored as one JSON setting (`src/features/equipment`); a set's bands
   and assistance kg live on `training_set` (schema v17). Comparisons by apparatus go through
   `getPreviousPerformance(..., apparatusOf)` and the records' `compareKey`.

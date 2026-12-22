@@ -20,6 +20,7 @@ import type { MovementGroupId } from '../src/features/exercises/movementCatalog'
 import { applyBulk, categoriesOfRow, volumeOf, type BuilderExercise, type BulkChange } from '../src/features/programs/builder/helpers';
 import { BulkEditSheet } from '../src/features/programs/builder/BulkEditSheet';
 import { QuickAddLine } from '../src/features/programs/builder/QuickAddLine';
+import { listMaxes } from '../src/features/programs/maxes';
 import { takePendingExercise } from '../src/features/programs/pendingExercise';
 import { startUserProgramSession } from '../src/features/programs/startUserSession';
 import { getUserProgram, updateUserProgram } from '../src/features/programs/userPrograms';
@@ -92,6 +93,7 @@ export default function ProgramWorkoutScreen() {
   const [selection, setSelection] = useState<Set<string> | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [groupSheet, setGroupSheet] = useState(false);
+  const [maxes, setMaxes] = useState<Awaited<ReturnType<typeof listMaxes>>>(new Map());
   const { block, sheet } = useStartGuard();
 
   const defaultRest = readDefaultRest('working');
@@ -127,6 +129,7 @@ export default function ProgramWorkoutScreen() {
         { id: exercise.id, name: exercise.name, metric: exercise.metric, categories: categoriesOfRow(exercise), movementGroup: exercise.movementGroup as MovementGroupId | null },
       ]));
       setInfo(infoById);
+      void listMaxes().then((found) => { if (mounted) setMaxes(found); }).catch(() => undefined);
       if (status === 'loading') {
         const existing = found?.sessions.find((session) => session.id === sid);
         if (!found || (!existing && !isNew)) { setStatus('missing'); return; }
@@ -383,6 +386,7 @@ export default function ProgramWorkoutScreen() {
         prescription={editing}
         name={editing ? nameOf(editing.exerciseId) : ''}
         metric={editing ? metricOf(editing.exerciseId) ?? 'reps' : 'reps'}
+        max={editing ? maxes.get(editing.exerciseId)?.value ?? null : null}
         position={editing ? t('programBuilder.exerciseOf', { number: ordered.findIndex((item) => item.id === editing.id) + 1, total: ordered.length }) : ''}
         onChange={(patch) => editing && patchExercise(editing.id, patch)}
         onBlock={(block) => editing && setExercises((list) => setBlock(list, editing.id, block))}

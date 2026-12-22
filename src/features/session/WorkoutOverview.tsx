@@ -76,7 +76,9 @@ export function WorkoutExerciseRow({ exercise, next, marker, expanded, onPress, 
   const open = exercise.sets.find((set) => !set.completedAt);
   const shown = open ?? exercise.sets.at(-1);
   const setNumber = sets.findIndex((set) => set.some(({ id }) => id === open?.id)) + 1;
-  const value = shown ? exerciseValue(exercise, shown, t('history.units.reps')) : '';
+  // An all-out set has no number until it is done.
+  const unset = shown && !shown.completedAt && !shown.cluster && exercise.metric !== 'distance' && shown.reps === null && shown.durationSec === null;
+  const value = !shown ? '' : unset ? t('cycle.describe.max') : exerciseValue(exercise, shown, t('history.units.reps'));
   const hint = next && open
     ? t('liveWorkout.nextSet', { number: setNumber, value })
     : [

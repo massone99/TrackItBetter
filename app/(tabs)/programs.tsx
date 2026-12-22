@@ -9,6 +9,9 @@ import { ProgramsView as MyPrograms } from '../../src/features/programs/list/Pro
 import { startUserProgramSession } from '../../src/features/programs/startUserSession';
 import { LibraryView } from '../../src/features/exercises/LibraryView';
 import { programTemplates } from '../../src/features/programs/catalog';
+import { type DueContext } from '../../src/features/programs/dueNow';
+import { loadDueContext } from '../../src/features/programs/loadDue';
+import { guidedPrograms } from '../../src/features/programs/guided';
 import { listHiddenTemplates, setHiddenTemplates } from '../../src/features/programs/hiddenTemplates';
 import { listProgramClusters, listUserPrograms, type UserProgram } from '../../src/features/programs/userPrograms';
 import { ActionButton, EmptyState, IconButton, Label, ListGroup, ListRow, PageHeading, Screen, SegmentedControl, Sheet, SkeletonList, Text, Toast, tapFeedback } from '../../src/shared/components/ui';
@@ -39,6 +42,7 @@ export default function ProgramsTab() {
   // The view lives in the URL, so a link (e.g. back from an exercise) can open either one.
   const view: ProgramsView = params.view === 'exercises' ? 'exercises' : 'programs';
   const [mine, setMine] = useState<UserProgram[] | null>(null);
+  const [due, setDue] = useState<DueContext | null>(null);
   const [savedClusters, setSavedClusters] = useState<string[]>([]);
   const [loadFailed, setLoadFailed] = useState(false);
   const [hidden, setHidden] = useState<string[]>([]);
@@ -68,6 +72,7 @@ export default function ProgramsTab() {
       setRecentNames(names);
       setHidden(hiddenIds);
       setLoadFailed(false);
+      void loadDueContext(programs).then(setDue).catch(() => undefined);
     } catch {
       setLoadFailed(true);
     }
@@ -147,6 +152,7 @@ export default function ProgramsTab() {
                 programs={mine}
                 savedClusters={savedClusters}
                 recentNames={recentNames}
+                due={due}
                 starting={starting}
                 onStartHero={(program, sessionId) => void startHero(program, sessionId)}
                 onChanged={() => void load()}
@@ -154,6 +160,32 @@ export default function ProgramsTab() {
               />
             </>
           ) : null}
+
+          <View style={styles.guided}>
+            <View style={styles.guidedHead}>
+              <Label style={{ color: palette.text }}>{t('guided.shelf')}</Label>
+              <Text style={[styles.templateFreq, { color: palette.textMuted }]}>{t('guided.shelfBody')}</Text>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelf}>
+              {guidedPrograms.map((guide) => (
+                <SpringPress
+                  key={guide.id}
+                  onPress={() => router.push({ pathname: '/program/guided/[id]', params: { id: guide.id } })}
+                  accessibilityLabel={`${guide.name[language]}, ${guide.level[language]}, ${guide.rhythm[language]}`}
+                  style={[styles.templateCard, { borderColor: ink, backgroundColor: palette.surface }]}
+                >
+                  <View style={[styles.templateAccent, { backgroundColor: palette.accentStrong }]} />
+                  <View style={styles.templateBody}>
+                    <View style={styles.templateCopy}>
+                      <Text numberOfLines={3} style={[styles.templateName, { color: palette.text }]}>{guide.name[language]}</Text>
+                      <Text numberOfLines={2} style={[styles.templateFreq, { color: palette.textMuted }]}>{guide.level[language]}</Text>
+                    </View>
+                    <Label>{t('programsList.workouts', { count: guide.workouts })}</Label>
+                  </View>
+                </SpringPress>
+              ))}
+            </ScrollView>
+          </View>
 
           <View style={styles.shelfHeader}>
             <Label style={[styles.flex, { color: palette.text }]}>{t('simple.templates')}</Label>
@@ -239,6 +271,8 @@ const baseStyles = StyleSheet.create({
   unfold: { gap: spacing.md },
   emptyAction: { alignSelf: 'stretch', marginTop: 6 },
   flex: { flex: 1 },
+  guided: { gap: spacing.sm },
+  guidedHead: { gap: 2 },
   shelfHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: -6 },
   shelfLink: { minHeight: 48, justifyContent: 'center', paddingLeft: spacing.sm },
   shelfLinkText: { fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 0.7, textTransform: 'uppercase' },

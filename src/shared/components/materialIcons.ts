@@ -64,6 +64,8 @@ export const materialIcons = {
   "contract-outline": "arrow-collapse",
   copy: "content-copy",
   "copy-outline": "content-copy",
+  "code-slash-outline": "code-json",
+  "clipboard-outline": "clipboard-text-outline",
   create: "pencil",
   "create-outline": "pencil-outline",
   "cut-outline": "content-cut",

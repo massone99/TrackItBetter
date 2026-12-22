@@ -19,6 +19,9 @@ import { aggregatePairs, groupSets } from '../../domain/setPairs';
 import { describeSets, describeSetToken } from '../exercises/describeSets';
 import { BandsLine } from '../equipment/BandsLine';
 import { ActionButton, Body, FooterAction, Icon, IconButton, Label, ListGroup, ListRow, Numeral, Screen, SectionTitle, SkeletonCard, SkeletonList, tapFeedback, Text, Title, Toast } from '../../shared/components/ui';
+import type { EstablishedMax } from '../../domain/maxSizing';
+import { isTimedMetric } from '../../domain/userProgram';
+import { listMaxes } from '../programs/maxes';
 import { PrescriptionSyncSheet } from '../programs/PrescriptionSyncSheet';
 import { listUserPrograms } from '../programs/userPrograms';
 import { findPrescribedWorkout, hasStructureChange, prescriptionChanges, trainedExercises, type PrescribedMatch } from '../../domain/prescriptionSync';
@@ -58,6 +61,7 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
   const [prescribed, setPrescribed] = useState<PrescribedMatch | null>(null);
   const [syncOpen, setSyncOpen] = useState(false);
   const [updatedProgram, setUpdatedProgram] = useState<string | null>(null);
+  const [newMaxes, setNewMaxes] = useState<Map<string, EstablishedMax>>(new Map());
   const [expandedEntries, setExpandedEntries] = useState<ReadonlySet<string>>(() => new Set());
   const toggleEntry = (entryId: string) => setExpandedEntries((current) => {
     const next = new Set(current);
@@ -72,6 +76,7 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
     if (!focused) return;
     let mounted = true;
     const showFinishFeedback = mode === 'finish' && announcedWorkout.current !== id;
+    void listMaxes().then((maxes) => { if (mounted) setNewMaxes(new Map([...maxes].filter(([, max]) => max.workoutId === id))); }).catch(() => undefined);
     void Promise.all([
       getCompletedWorkout(id),
       getWorkoutRecords(id),
@@ -287,6 +292,25 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
           {notice ? <Body style={{ color: palette.warning }}>{notice}</Body> : null}
         </View>
       )}
+
+      {newMaxes.size > 0 ? (
+        <View style={styles.records}>
+          <SectionTitle title={t('cycle.newMaxes')} />
+          {[...newMaxes].map(([exerciseId, max]) => {
+            const exercise = exerciseById.get(exerciseId);
+            const show = (value: number) => (isTimedMetric(exercise?.metric) ? t('userProgram.secondsValue', { value }) : String(value));
+            return (
+              <View key={exerciseId} style={[styles.record, { borderColor: palette.border }]}>
+                <View style={styles.recordCopy}>
+                  <Text style={[styles.recordName, { color: palette.text }]}>{exercise?.name ?? ''}</Text>
+                  {max.previous ? <Label>{t('cycle.maxChange', { value: show(max.previous) })}</Label> : null}
+                </View>
+                <Text style={[styles.recordValue, { color: palette.accentStrong }]}>{show(max.value)}</Text>
+              </View>
+            );
+          })}
+        </View>
+      ) : null}
 
       {hasRecords ? (
         <View style={styles.podiumWrap}>

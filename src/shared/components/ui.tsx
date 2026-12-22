@@ -617,7 +617,7 @@ export function Stepper({ label, value, display, step = 1, min = 0, max = 999, l
         <View style={styles.stepperControls}>
           <StepperButton icon="remove" label={`${label} −`} disabled={value <= min} onStep={(multiplier) => change(-step * multiplier)} />
           {editable ? (
-            <NumberEdit value={value} display={shown} initialDraft={value < 0 ? "" : undefined} clock={clock} integer={!clock && Number.isInteger(step) && Number.isInteger(min)} allowNegative={min < 0} label={label} onControl={(control) => { editor.current = control; }} onCommit={(next) => onChange(clamp(next))} style={styles.stepperValue} />
+            <NumberEdit value={value} display={shown} initialDraft={value < 0 ? "" : undefined} clock={clock} integer={!clock && Number.isInteger(step) && Number.isInteger(min)} allowNegative={min < 0} label={label} onControl={(control) => { editor.current = control; }} onCommit={(next) => onChange(clamp(next))} style={[styles.stepperValue, styles.stepperInput]} />
           ) : (
             <Text style={styles.stepperValue}>{shown}</Text>
           )}
@@ -1396,9 +1396,11 @@ const baseStyles = StyleSheet.create({
   // Large text: the label takes its own line above the − value + controls.
   stepperRowStacked: { flexDirection: "column", alignItems: "flex-start", gap: 6 },
   stepperRowLabel: { flex: 1, fontFamily: fonts.medium, fontSize: 15 },
-  stepperControls: { flexDirection: "row", alignItems: "center", gap: 6 },
+  stepperControls: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 0 },
   stepperButton: { width: 44, height: 44, borderRadius: radii.control, alignItems: "center", justifyContent: "center" },
   presetRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingTop: 6, paddingBottom: 4 },
+  // A browser would give the field its own wide default and push the buttons out of the row.
+  stepperInput: Platform.OS === "web" ? { maxWidth: 110 } : {},
   stepperValue: { fontFamily: fonts.display, fontSize: 24, lineHeight: 30, minWidth: 52, textAlign: "center", fontVariant: ["tabular-nums"] },
   field: { gap: 6 },
   input: { minHeight: 48, borderRadius: radii.control, borderWidth: 1.5, paddingHorizontal: 14, paddingVertical: 10, fontFamily: fonts.body, fontSize: 16, outlineWidth: 0 },

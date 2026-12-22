@@ -1,6 +1,9 @@
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { estimateSessionSeconds, sessionSetCount, type UserProgram, type UserProgramSession } from '../../../domain/userProgram';
+import { WeekStrip } from '../cycle/WeekStrip';
+import { weekText } from '../cycle/weekText';
+import { dueSession, dueState, type DueContext } from '../dueNow';
 import { readDefaultRest } from '../../session/restDefaults';
 import { AnimatedProgressFill, StaggerReveal } from '../../../shared/components/Motion';
 import { ActionButton, Icon, Text, tapFeedback } from '../../../shared/components/ui';
@@ -14,10 +17,12 @@ import { pressable } from '../../../shared/components/pressable';
 const NO_METRICS: ReadonlyMap<string, string> = new Map();
 
 /** Up next: the next workout of the program in hand, its size, and one tap to start it. */
-export function ProgramHero({ program, next, starting, onOpen, onStart }: {
+export function ProgramHero({ program, next, due, starting, onOpen, onStart }: {
   program: UserProgram;
   next: UserProgramSession;
   recentNames: readonly string[];
+  /** This week's numbers, once loaded. */
+  due?: DueContext | null;
   starting: boolean;
   onOpen: () => void;
   onStart: () => void;
@@ -26,7 +31,9 @@ export function ProgramHero({ program, next, starting, onOpen, onStart }: {
   const { t } = useTranslation();
   const { palette } = useTheme();
   const position = program.sessions.findIndex((session) => session.id === next.id) + 1;
-  const seconds = estimateSessionSeconds(next, NO_METRICS, readDefaultRest('working'));
+  const today = due ? dueSession(program, next, due) : next;
+  const state = due ? dueState(program, due) : null;
+  const seconds = estimateSessionSeconds(today, NO_METRICS, readDefaultRest('working'));
   const cycleProgress = program.sessions.length > 0 ? Math.max(1, position) / program.sessions.length : 0;
   return (
     <StaggerReveal delay={0}>
@@ -37,9 +44,15 @@ export function ProgramHero({ program, next, starting, onOpen, onStart }: {
             <Icon name="chevron-forward" size={14} color={palette.heroTextMuted} />
           </View>
           <Text style={[styles.name, { color: palette.heroText }]}>{next.name}</Text>
-          <Text style={[styles.meta, { color: palette.heroTextMuted }]}>{t('home.sessionMeta', { count: next.exercises.length, sets: sessionSetCount(next), minutes: formatMinutes(seconds) })}</Text>
+          <Text style={[styles.meta, { color: palette.heroTextMuted }]}>{t('home.sessionMeta', { count: next.exercises.length, sets: sessionSetCount(today), minutes: formatMinutes(seconds) })}</Text>
         </Pressable>
-        <AnimatedProgressFill progress={cycleProgress} color={palette.heroText} trackColor={palette.heroOverlay} height={4} delay={100} />
+        {/* A weekly progression says more about where you are than the place in the rotation. */}
+        {program.cycle && state ? (
+          <View style={styles.week}>
+            <WeekStrip onHero weeks={program.cycle.weeks} current={state.week} />
+            <Text style={[styles.meta, { color: palette.heroTextMuted }]}>{`${t('cycle.weekOf', { week: state.week + 1, total: program.cycle.weeks.length })} · ${weekText(program.cycle, state.week, t)}`}</Text>
+          </View>
+        ) : <AnimatedProgressFill progress={cycleProgress} color={palette.heroText} trackColor={palette.heroOverlay} height={4} delay={100} />}
         <ActionButton variant="inverse" icon="play" label={starting ? t('programBuilder.starting') : t('userProgram.start')} disabled={starting} onPress={onStart} />
       </View>
     </StaggerReveal>
@@ -48,6 +61,7 @@ export function ProgramHero({ program, next, starting, onOpen, onStart }: {
 
 const baseStyles = StyleSheet.create({
   hero: { borderRadius: radii.surface, padding: spacing.lg, gap: spacing.md },
+  week: { gap: 6 },
   top: { gap: 4, minHeight: 48 },
   eyebrowPill: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4, borderRadius: radii.pill },
   eyebrow: { fontFamily: fonts.monoSemibold, fontSize: 12, lineHeight: 16, letterSpacing: 0.7, textTransform: 'uppercase' },

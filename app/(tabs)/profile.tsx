@@ -74,6 +74,7 @@ export default function ProfileScreen() {
         <ListGroup>
           <ListRow icon="text-outline" title={t("simple.appearance")} value={`${theme} · ${Math.round(scale * 100)} %`} onPress={() => router.push("/settings/appearance")} />
           <ListRow icon="cloud-download-outline" title={t("simple.backup")} onPress={() => router.push("/data")} />
+          <ListRow icon="code-slash-outline" title={t("importFormat.row")} onPress={() => router.push("/import-format")} />
           <ListRow icon="folder-outline" title={t("storage.title")} value={mediaSize !== null ? t("storage.profileValue", { size: mediaSize }) : undefined} onPress={() => router.push("/settings/storage" as never)} />
         </ListGroup>
       </StaggerReveal>

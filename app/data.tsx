@@ -149,6 +149,7 @@ export default function DataScreen() {
           <HelpTopicButton title={t("importJson.title")} sections={[{ body: t("importJson.dataBody") }]} />
         </View>
         <ActionButton icon="document-outline" label={t("importJson.open")} secondary disabled={working} onPress={() => router.push("/import-json")} />
+        <ActionButton icon="code-slash-outline" label={t("importFormat.row")} secondary onPress={() => router.push("/import-format")} />
       </Card>
 
       <Card style={styles.card}>

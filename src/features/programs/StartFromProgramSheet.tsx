@@ -8,6 +8,8 @@ import { getActiveWorkout } from '../session/repository';
 import { readDefaultRest } from '../session/restDefaults';
 import { listExercises } from '../exercises/repository';
 import { programTemplates } from './catalog';
+import { dueSession, type DueContext } from './dueNow';
+import { loadDueContext } from './loadDue';
 import { startPrescribedWorkout, startUserProgramSession } from './startUserSession';
 import { prescriptionsFromTemplate } from './templatePrescriptions';
 import { listUserPrograms } from './userPrograms';
@@ -37,6 +39,7 @@ export function StartFromProgramSheet({ visible, onClose, onStarted, onBlocked, 
   const lang = i18n.language.toLowerCase().startsWith('it') ? 'it' : 'en';
   const [own, setOwn] = useState<UserProgram[] | null>(null);
   const [metricById, setMetricById] = useState<Map<string, string>>(new Map());
+  const [due, setDue] = useState<DueContext | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [starting, setStarting] = useState<string | null>(null);
 
@@ -47,6 +50,7 @@ export function StartFromProgramSheet({ visible, onClose, onStarted, onBlocked, 
       if (!mounted) return;
       setMetricById(new Map(exercises.map((exercise) => [exercise.id, exercise.metric])));
       setOwn(programs);
+      void loadDueContext(programs, exercises).then((context) => { if (mounted) setDue(context); }).catch(() => undefined);
     }).catch(() => { if (mounted) setOwn([]); });
     return () => { mounted = false; };
   }, [visible]);
@@ -56,7 +60,7 @@ export function StartFromProgramSheet({ visible, onClose, onStarted, onBlocked, 
       id: program.id,
       name: program.name,
       own: true,
-      sessions: program.sessions.map((session) => ({ id: session.id, name: session.name, exercises: session.exercises, start: () => startUserProgramSession(program, session) })),
+      sessions: program.sessions.map((session) => ({ id: session.id, name: session.name, exercises: due ? dueSession(program, session, due).exercises : session.exercises, start: () => startUserProgramSession(program, session) })),
     })),
     ...programTemplates.map((program): Choice => ({
       id: program.id,
@@ -67,7 +71,7 @@ export function StartFromProgramSheet({ visible, onClose, onStarted, onBlocked, 
         return { id: session.id, name: session.name[lang], exercises, start: () => startPrescribedWorkout(session.name[lang], exercises) };
       }),
     })),
-  ], [own, lang]);
+  ], [own, due, lang]);
   const program = choices.find((choice) => choice.id === picked);
 
   const start = async (session: Choice['sessions'][number]) => {

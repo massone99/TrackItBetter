@@ -7,7 +7,7 @@ export function planNote(prescription: ResolvedPrescription, metric: string): st
   const own = prescription.note?.trim() || null;
   const timed = isTimedMetric(metric);
   const line = prescription.test
-    ? i18n.t(timed ? 'cycle.noteTestHold' : 'cycle.noteTest')
+    ? [i18n.t(timed ? 'cycle.noteTestHold' : 'cycle.noteTest'), prescription.target ? i18n.t('cycle.toBeat', { value: timed ? i18n.t('userProgram.secondsValue', { value: prescription.target }) : prescription.target }) : null].filter(Boolean).join(' ')
     : prescription.cluster?.ladder === 'max' ? i18n.t('cycle.noteLadder')
     : prescription.everySec ? i18n.t('cycle.noteEmom', { seconds: prescription.everySec })
     : prescription.sizedFrom?.size.kind === 'short' && !timed ? i18n.t('cycle.noteShort', { reps: prescription.sizedFrom.size.by, max: prescription.sizedFrom.max })

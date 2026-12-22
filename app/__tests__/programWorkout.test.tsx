@@ -26,6 +26,7 @@ jest.mock('../../src/features/exercises/repository', () => ({
 jest.mock('../../src/features/programs/userPrograms', () => ({ getUserProgram: jest.fn(), updateUserProgram: jest.fn() }));
 jest.mock('../../src/features/programs/startUserSession', () => ({ startUserProgramSession: jest.fn(async () => 'workout-1') }));
 jest.mock('../../src/features/session/repository', () => ({ getActiveWorkout: jest.fn(async () => null) }));
+jest.mock('../../src/features/programs/maxes', () => ({ listMaxes: jest.fn(async () => new Map()), recentBests: jest.fn(async () => new Map()), finishedWorkoutDates: jest.fn(async () => new Map()), saveMaxes: jest.fn(async () => undefined) }));
 const { router } = jest.requireMock('expo-router');
 const { getUserProgram, updateUserProgram } = jest.requireMock('../../src/features/programs/userPrograms');
 

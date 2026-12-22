@@ -5,7 +5,13 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import { duplicateGroup, type GroupKind, type ProgramLayout } from '../../../src/domain/programStructure';
 import { disciplineOf, moveItem, nextSessionInRotation, type UserProgram, type UserProgramSession } from '../../../src/domain/userProgram';
+import { exercisesFromMax } from '../../../src/domain/programCycle';
 import { listExercises } from '../../../src/features/exercises/repository';
+import { CycleCard } from '../../../src/features/programs/cycle/CycleCard';
+import { MaxesSheet } from '../../../src/features/programs/cycle/Maxes';
+import { dueSession, dueState, type DueContext } from '../../../src/features/programs/dueNow';
+import { loadDueContext } from '../../../src/features/programs/loadDue';
+import { recentBests } from '../../../src/features/programs/maxes';
 import { addGroup, buildSections, doneSessionIds, editGroup, moveSessionToGroup, removeGroups, setGroupParent, withFirstGroup, type SectionNode } from '../../../src/features/programs/detail/groupEdits';
 import { GroupSheets, RemoveGroupsSheet, type DetailSheet } from '../../../src/features/programs/detail/GroupSheets';
 import { GroupsView } from '../../../src/features/programs/detail/GroupsView';
@@ -21,7 +27,7 @@ import { WorkoutDetailsSheet } from '../../../src/features/session/WorkoutDetail
 import { useStartGuard } from '../../../src/features/session/useStartGuard';
 import { getActiveWorkout, listRecentWorkoutNames } from '../../../src/features/session/repository';
 import { ReorderableList } from '../../../src/shared/components/ReorderableList';
-import { ActionButton, Body, FooterAction, EmptyState, Icon, IconButton, Label, ListGroup, MenuList, MenuRow, MenuSwitchRow, PageHeading, Screen, SectionTitle, SegmentedControl, Sheet, SkeletonCard, SkeletonList, tapFeedback, Text, Toast } from '../../../src/shared/components/ui';
+import { ActionButton, Body, FooterAction, EmptyState, Icon, IconButton, Label, ListGroup, ListRow, MenuList, MenuRow, MenuSwitchRow, PageHeading, Screen, SectionTitle, SegmentedControl, Sheet, SkeletonCard, SkeletonList, tapFeedback, Text, Toast } from '../../../src/shared/components/ui';
 import { radii } from '../../../src/shared/theme/tokens';
 import { PROGRAM_WORKOUTS_BAREBONE_KEY } from '../../../src/shared/settings/preferences';
 import { useBooleanPreference } from '../../../src/shared/settings/useBooleanPreference';
@@ -60,6 +66,17 @@ export default function UserProgramScreen() {
   const [clustersOpen, setClustersOpen] = useState(false);
   const [barebone, toggleBarebone] = useBooleanPreference(PROGRAM_WORKOUTS_BAREBONE_KEY, true);
   const [menuOpen, setMenuOpen] = useState(false);
+  // This week's numbers and the maxes they come from; the page shows the workouts as written until it is there.
+  const [due, setDue] = useState<DueContext | null>(null);
+  const [recent, setRecent] = useState<Map<string, number>>(new Map());
+  const [maxesOpen, setMaxesOpen] = useState(false);
+
+  const loadDue = useCallback(async (found: UserProgram | null, exercises?: Parameters<typeof loadDueContext>[1]) => {
+    if (!found) return;
+    const context = await loadDueContext([found], exercises);
+    setDue(context);
+    setRecent(await recentBests(exercisesFromMax(found, context.metricOf)));
+  }, []);
 
   useFocusEffect(useCallback(() => {
     let mounted = true;
@@ -80,9 +97,11 @@ export default function UserProgramScreen() {
       setInfo(new Map(exercises.map((exercise) => [exercise.id, { name: exercise.name, metric: exercise.metric }])));
       setActive(activeWorkout ? { id: activeWorkout.id, name: activeWorkout.name } : null);
       setLoading(false);
+      // Without it the page still works, showing the workouts as written.
+      void loadDue(found, exercises).catch(() => undefined);
     });
     return () => { mounted = false; };
-  }, [id]));
+  }, [id, loadDue]));
 
   if (loading) return <Screen><SkeletonCard lines={3} /><SkeletonList rows={3} /></Screen>;
   if (!program) {
@@ -188,7 +207,8 @@ export default function UserProgramScreen() {
   };
 
   const viewProps = (session: UserProgramSession, number: number): SessionViewProps => ({
-    session,
+    // Only what is shown: starting works out the numbers again from the workout as written.
+    session: due ? dueSession(program, session, due) : session,
     number,
     isNext: session.id === nextId,
     open: opened.has(session.id),
@@ -208,6 +228,11 @@ export default function UserProgramScreen() {
     if (barebone && !props.open) return <BareboneSessionRow {...props} />;
     return mode === 'compact' && !props.open ? <CompactSession {...props} /> : <SessionCard {...props} />;
   };
+
+  const state = due ? dueState(program, due) : null;
+  const maxIds = due ? exercisesFromMax(program, due.metricOf) : [];
+  const maxItems = maxIds.map((exerciseId) => ({ exerciseId, name: info.get(exerciseId)?.name ?? t('userProgram.exerciseMissing'), metric: due?.metricOf(exerciseId) ?? 'reps', max: due?.maxes.get(exerciseId) ?? null, recent: recent.get(exerciseId) ?? null }));
+  const openCycle = () => router.push({ pathname: '/program-cycle', params: { programId: program.id } });
 
   const layoutLabels: Record<ProgramLayout, string> = { sequence: t('programDetail.layoutSequence'), weeks: t('programDetail.layoutWeeks'), groups: t('programDetail.layoutGroups') };
 
@@ -243,6 +268,18 @@ export default function UserProgramScreen() {
         {layout === 'sequence' && program.sessions.length > 0 ? <Body>{t('userProgram.rotationHelp')}</Body> : null}
       </View>
       {error ? <Text style={[styles.error, { color: palette.warning }]}>{error}</Text> : null}
+
+      {program.sessions.length > 0 ? (
+        <>
+          {program.cycle && state ? <CycleCard cycle={program.cycle} state={state} onPress={openCycle} /> : null}
+          {!program.cycle || maxItems.length > 0 ? (
+            <ListGroup>
+              {program.cycle ? null : <ListRow icon="trending-up-outline" title={t('cycle.title')} subtitle={t('cycle.rowAdd')} onPress={openCycle} />}
+              {maxItems.length > 0 ? <ListRow icon="speedometer-outline" title={t('cycle.maxes')} subtitle={t('cycle.maxesValue', { done: maxItems.filter((item) => item.max).length, total: maxItems.length })} onPress={() => setMaxesOpen(true)} /> : null}
+            </ListGroup>
+          ) : null}
+        </>
+      ) : null}
 
       {layout === 'sequence' ? (
         <SectionTitle
@@ -362,6 +399,7 @@ export default function UserProgramScreen() {
       />
 
       {inProgressSheet}
+      <MaxesSheet visible={maxesOpen} items={maxItems} onChanged={() => void loadDue(program)} onClose={() => setMaxesOpen(false)} />
 
       {/* Everything about the program that is not training it: copy, labels, how the list is shown, delete. */}
       <Sheet visible={menuOpen} onClose={() => setMenuOpen(false)} title={program.name}>

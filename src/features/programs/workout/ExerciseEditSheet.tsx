@@ -10,25 +10,29 @@ import {
   type UserProgramExercise,
 } from '../../../domain/userProgram';
 import { DurationField, HoldDurationField } from '../../../shared/components/DateTimePickers';
-import { ActionButton, Chip, Icon, Label, MenuGroup, SegmentedControl, Sheet, Stepper, Text, TextField } from '../../../shared/components/ui';
+import { ActionButton, Chip, Icon, Label, MenuGroup, SegmentedControl, Sheet, Stepper, SwitchRow, Text, TextField } from '../../../shared/components/ui';
 import { radii } from '../../../shared/theme/tokens';
 import { useTheme } from '../../../shared/theme/ThemeProvider';
 import { fonts } from '../../../shared/theme/typography';
 import { useScaledStyles } from '../../../shared/theme/useScaledStyles';
 import { readDefaultRest } from '../../session/restDefaults';
 import { RpePicker } from '../../session/RpePicker';
-import { rpeTargetText } from '../describe';
+import { fitPerSet, isLadder, ladderRungs, MAX_SHORT } from '../../../domain/maxSizing';
+import { DEFAULT_SHORT } from '../../../domain/programCycle';
+import { rpeTargetText, setsText } from '../describe';
 import { TotalTargetField, totalDefaultFor } from '../TotalTargetField';
 
 /** Stepper value below zero stands for "reuse last time's load". */
 const LOAD_AUTO = -2.5;
 
 /** Everything one prescription can say, in a sheet: block, sets or total, target, rest, RPE, load, note. */
-export function ExerciseEditSheet({ prescription, name, metric, position, onChange, onBlock, onReplace, onRemove, onClose }: {
+export function ExerciseEditSheet({ prescription, name, metric, max = null, position, onChange, onBlock, onReplace, onRemove, onClose }: {
   /** Null keeps the sheet closed. */
   prescription: UserProgramExercise | null;
   name: string;
   metric: string;
+  /** The person's max for this exercise, when there is one. */
+  max?: number | null;
   /** "2 of 5", already formatted. */
   position: string;
   onChange: (patch: Partial<UserProgramExercise>) => void;
@@ -63,7 +67,7 @@ export function ExerciseEditSheet({ prescription, name, metric, position, onChan
             />
             {prescription.totalTarget != null ? (
               <>
-                <TotalTargetField metric={metric} value={prescription.totalTarget} onChange={(totalTarget) => onChange({ totalTarget })} />
+                <TotalTargetField metric={metric} value={prescription.totalTarget} max={max} onChange={(totalTarget) => onChange({ totalTarget })} />
                 <View style={[styles.totalHint, { backgroundColor: palette.surfaceMuted }]}>
                   <Icon name="timer-outline" size={18} color={palette.accentStrong} />
                   <View style={styles.flex}>
@@ -73,10 +77,12 @@ export function ExerciseEditSheet({ prescription, name, metric, position, onChan
                 </View>
               </>
             ) : (
-              <Stepper layout="row" label={t('programBuilder.sets')} value={prescription.sets} step={1} min={1} max={20} editable onChange={(sets) => onChange({ sets: Math.max(1, Math.round(sets)), ...(prescription.rpePerSet ? { rpePerSet: fitRpePerSet(prescription.rpePerSet, Math.max(1, Math.round(sets))) } : {}) })} />
+              <Stepper layout="row" label={t('programBuilder.sets')} value={prescription.sets} step={1} min={1} max={20} editable onChange={(sets) => onChange({ sets: Math.max(1, Math.round(sets)), ...(prescription.perSet ? { perSet: fitPerSet(prescription.perSet, Math.max(1, Math.round(sets))) } : {}), ...(prescription.rpePerSet ? { rpePerSet: fitRpePerSet(prescription.rpePerSet, Math.max(1, Math.round(sets))) } : {}) })} />
             )}
             {prescription.totalTarget != null ? <Label>{t('programBuilder.perSetHint')}</Label> : null}
-            <TargetStepper metric={metric} value={prescription.target} onChange={(target) => onChange({ target })} />
+            {prescription.totalTarget != null || metric === 'distance'
+              ? <TargetStepper metric={metric} value={prescription.target} onChange={(target) => onChange({ target })} />
+              : <SetSizeFields prescription={prescription} metric={metric} onChange={onChange} />}
           </MenuGroup>
           <MenuGroup title={t('userProgram.rest')}>
             <DurationField
@@ -88,6 +94,9 @@ export function ExerciseEditSheet({ prescription, name, metric, position, onChan
               format={(seconds) => t('userProgram.secondsValue', { value: seconds })}
               onChange={(restSeconds) => onChange({ restSeconds })}
             />
+            {prescription.totalTarget != null || metric === 'distance' ? null : (
+              <SwitchRow title={t('cycle.emom')} subtitle={t('cycle.emomBody')} value={prescription.everySec != null} onChange={(on) => onChange({ everySec: on ? 60 : null })} />
+            )}
           </MenuGroup>
           <MenuGroup title={t('programBuilder.rpeTarget')}>
             {prescription.totalTarget != null ? null : (
@@ -149,6 +158,53 @@ export function ExerciseEditSheet({ prescription, name, metric, position, onChan
   );
 }
 
+type SizeKind = 'fixed' | 'short' | 'percent' | 'max' | 'ladder';
+
+const sizeKindOf = (prescription: UserProgramExercise): SizeKind => (isLadder(prescription.cluster) ? 'ladder' : prescription.fromMax?.kind ?? 'fixed');
+
+/** How long each set is: a fixed number, a distance from the person's max, a share of it, all-out, or a ladder. */
+function SetSizeFields({ prescription, metric, onChange }: { prescription: UserProgramExercise; metric: string; onChange: (patch: Partial<UserProgramExercise>) => void }) {
+  const { t } = useTranslation();
+  const kind = sizeKindOf(prescription);
+  const { fromMax, perSet, cluster } = prescription;
+  const choose = (next: SizeKind) => {
+    if (next === kind) return;
+    onChange({
+      perSet: null,
+      fromMax: next === 'short' ? { kind: 'short', by: DEFAULT_SHORT } : next === 'percent' ? { kind: 'percent', percent: 70 } : next === 'max' ? { kind: 'max' } : null,
+      cluster: next === 'ladder' ? { ladder: 'max', intraRestSec: 30 } : null,
+    });
+  };
+  const kinds: SizeKind[] = isTimedMetric(metric) ? ['fixed', 'short', 'percent', 'max'] : ['fixed', 'short', 'percent', 'max', 'ladder'];
+  const top = cluster?.ladder ? 2 : cluster?.miniSets?.length ?? 2;
+  return (
+    <>
+      <Label>{t('cycle.size.title')}</Label>
+      <View style={targetStyles.kinds}>
+        {kinds.map((item) => <Chip key={item} label={t(`cycle.size.${item}`)} selected={kind === item} onPress={() => choose(item)} />)}
+      </View>
+      {kind === 'fixed' ? null : <Label>{t(`cycle.sizeHint.${kind}`)}</Label>}
+      {perSet && kind !== 'ladder' ? (
+        <>
+          <Label>{t('cycle.clearPerSet', { list: setsText(prescription, metric, t) })}</Label>
+          <View style={targetStyles.clear}><Chip icon="close" label={t('cycle.samePerSet')} onPress={() => onChange({ perSet: null, ...(fromMax ? {} : { target: perSet[perSet.length - 1]?.value ?? prescription.target }) })} /></View>
+        </>
+      ) : kind === 'fixed' ? (
+        <TargetStepper metric={metric} value={prescription.target} onChange={(target) => onChange({ target })} />
+      ) : fromMax?.kind === 'short' ? (
+        <Stepper layout="row" label={t('cycle.shortBy')} value={fromMax.by} min={0} max={MAX_SHORT} onChange={(by) => onChange({ fromMax: { kind: 'short', by } })} />
+      ) : fromMax?.kind === 'percent' ? (
+        <Stepper layout="row" label={t('cycle.percentOf')} value={fromMax.percent} display={`${fromMax.percent} %`} step={5} min={5} max={100} editable onChange={(percent) => onChange({ fromMax: { kind: 'percent', percent } })} />
+      ) : kind === 'ladder' ? (
+        <>
+          <Stepper layout="row" label={t('cycle.ladderTop')} value={top} display={cluster?.ladder ? t('cycle.ladderTopAuto') : String(top)} min={2} max={12} onChange={(next) => onChange({ cluster: { intraRestSec: cluster?.intraRestSec ?? 30, ...(next <= 2 ? { ladder: 'max' as const } : { miniSets: ladderRungs(next) }) } })} />
+          <DurationField label={t('cycle.ladderRest')} value={cluster?.intraRestSec ?? 30} min={5} max={180} step={5} presets={[15, 30, 45, 60]} format={(value) => t('userProgram.secondsValue', { value })} onChange={(intraRestSec) => onChange({ cluster: { ...cluster, intraRestSec } })} />
+        </>
+      ) : null}
+    </>
+  );
+}
+
 /** The reps (or hold, or distance) of an exercise; optional, so a workout can be drafted without them. */
 function TargetStepper({ metric, value, onChange }: { metric: string; value: number | null; onChange: (value: number | null) => void }) {
   const { t } = useTranslation();
@@ -177,6 +233,7 @@ function TargetStepper({ metric, value, onChange }: { metric: string; value: num
 }
 
 const targetStyles = StyleSheet.create({
+  kinds: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   open: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, minHeight: 48 },
   label: { fontFamily: fonts.medium, fontSize: 15 },
   hint: { flex: 1, minWidth: 120, fontFamily: fonts.body, fontSize: 14 },

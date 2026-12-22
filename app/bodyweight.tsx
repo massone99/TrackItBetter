@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 import { listBodyweights, recordBodyweight } from '../src/features/body/repository';
+import { ProteinCard } from '../src/features/body/ProteinCard';
 import { ActionButton, Body, Card, Heading, Label, ListGroup, ListRow, Numeral, PageHeading, Screen, SectionTitle, SegmentedControl, TextField } from '../src/shared/components/ui';
 import { useSaveOnLeave } from '../src/shared/forms/useSaveOnLeave';
 import { useTheme } from '../src/shared/theme/ThemeProvider';
@@ -67,6 +68,7 @@ export default function BodyweightScreen() {
         />
         <ActionButton label={t('bodyweight.save')} onPress={() => void save()} />
       </Card>
+      {latest ? <ProteinCard unit={latest.unit === 'lb' ? 'lb' : 'kg'} weight={Number(latest.value)} /> : null}
       <SectionTitle title={t('bodyweight.history')} />
       {entries.length === 0 ? <Body>{t('bodyweight.empty')}</Body> : <ListGroup>{entries.map((entry) => (
         <ListRow key={entry.id} title={`${entry.value} ${entry.unit}`} trailing={<Body>{entry.measuredAt.toLocaleDateString()}</Body>} />

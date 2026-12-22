@@ -450,7 +450,9 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
     // A held press anywhere on the set opens the same menu as its three dots.
     const openMenu = () => { tapFeedback(); onSetOptions(set); };
     const stored = timed ? set.durationSec ?? 0 : distance ? set.distanceM ?? 0 : set.reps ?? 0;
-    const value = holding && hold ? holdDisplay(hold) : timed ? formatClock(stored) : distance ? formatNumber(stored) : String(stored);
+    // An all-out set has no number until it is done.
+    const unset = !set.completedAt && !distance && set[field] === null && !set.cluster;
+    const value = holding && hold ? holdDisplay(hold) : unset ? '–' : timed ? formatClock(stored) : distance ? formatNumber(stored) : String(stored);
     const loadText = set.addedLoadKg === 0 ? '0' : formatLoad(set.addedLoadKg).replace(' kg', '');
     // RPE for the set in hand and the done ones (all five whole values in one row); later sets wait.
     // Every value of the set is one tap away: its chip opens the picker (or, for bands and note, the set's sheet).
@@ -489,6 +491,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
       <NumberEdit
         value={stored}
         display={value}
+        initialDraft={unset ? '' : undefined}
         label={`${fieldLabel} · ${t('logger.editValue', { number: set.index })} ${sideLabel}`}
         integer={field === 'reps'}
         fitDisplay={editDone}
@@ -1262,7 +1265,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
           const following = exercise.sets.find((item) => !item.completedAt && item.id !== set.id && item.index > set.index);
           if (!following) return null;
           const number = groupSets(exercise.sets.filter((item) => item.kind === 'working' && item.index <= following.index)).length;
-          const value = timed ? formatClock(following.durationSec ?? 0) : distance ? `${formatNumber(following.distanceM ?? 0)} m` : `${following.reps ?? 0} ${t('history.units.reps')}`;
+          const value = !distance && following[field] === null ? t('cycle.describe.max') : timed ? formatClock(following.durationSec ?? 0) : distance ? `${formatNumber(following.distanceM ?? 0)} m` : `${following.reps ?? 0} ${t('history.units.reps')}`;
           const restSec = set.restSec ?? defaultRest;
           return (
             <View style={styles.queue}>
@@ -1436,7 +1439,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
       const formattedStep = formatRuleSuggestion(nextStep, t);
       const firstWorking = exercise.sets.find((item) => item.kind === 'working');
       const unilateral = exercise.sets.some((item) => item.side === 'left' || item.side === 'right');
-      const target = firstWorking ? (timed ? formatClock(firstWorking.durationSec ?? 0) : distance ? `${formatNumber(firstWorking.distanceM ?? 0)} m` : t('simple.repsValue', { count: firstWorking.reps ?? 0 })) : null;
+      const target = firstWorking ? (!distance && !firstWorking.completedAt && firstWorking[field] === null ? t('cycle.describe.max') : timed ? formatClock(firstWorking.durationSec ?? 0) : distance ? `${formatNumber(firstWorking.distanceM ?? 0)} m` : t('simple.repsValue', { count: firstWorking.reps ?? 0 })) : null;
       const targetLine = [
         target ? t(unilateral ? 'simple.targetEachSide' : 'simple.target', { count: workingSets, value: target }) : null,
         targetText ? t('logger.rpeTag', { value: targetText }) : null,
