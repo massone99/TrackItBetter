@@ -5,7 +5,6 @@ import Animated, {
   interpolate,
   runOnJS,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withSpring,
   withTiming,
@@ -18,6 +17,7 @@ import { fonts } from '../../shared/theme/typography';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
 import { MIN_TOUCH_TARGET, radii, spacing } from '../../shared/theme/tokens';
 import { pressable } from '../../shared/components/pressable';
+import { useMotion } from '../../shared/components/useMotion';
 
 const SPRING_CONFIG = { damping: 22, stiffness: 360, mass: 0.7 };
 const CALLOUT_WIDTH = 96;
@@ -141,7 +141,7 @@ export function RpeVernierRuler({
 }) {
   const { palette } = useTheme();
   const ink = useInk();
-  const reducedMotion = useReducedMotion();
+  const { calm: reducedMotion } = useMotion();
   const styles = useScaledStyles(baseStyles);
   const [scrubValue, setScrubValue] = useState<number | null>(null);
 

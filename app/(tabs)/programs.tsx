@@ -20,6 +20,7 @@ import { useTheme } from '../../src/shared/theme/ThemeProvider';
 import { fonts } from '../../src/shared/theme/typography';
 import { useScaledStyles } from '../../src/shared/theme/useScaledStyles';
 import { pressable } from '../../src/shared/components/pressable';
+import { Unfold } from '../../src/shared/components/Unfold';
 
 type ProgramsView = 'programs' | 'exercises';
 
@@ -122,14 +123,14 @@ export default function ProgramsTab() {
       />
 
       {view === 'exercises' ? (
-        <>
+        <Unfold key="exercises" style={styles.unfold}>
           <ListGroup>
             <ListRow icon="git-network-outline" title={t('chains.allTitle')} subtitle={t('chains.allSubtitle')} onPress={() => router.push('/progressions')} />
           </ListGroup>
           <LibraryView />
-        </>
+        </Unfold>
       ) : (
-        <>
+        <Unfold key="programs" style={styles.unfold}>
           {loadFailed ? <LoadError onRetry={() => void load()} /> : null}
           {mine === null && !loadFailed ? <SkeletonList rows={3} /> : null}
           {mine && mine.length === 0 ? (
@@ -214,7 +215,7 @@ export default function ProgramsTab() {
               onPress={() => updateHidden([])}
             />
           ) : null}
-        </>
+        </Unfold>
       )}
       <Sheet visible={createOpen} onClose={() => setCreateOpen(false)} title={t('simple.createTitle')}>
         <Label>{t('simple.programGroup')}</Label>
@@ -235,6 +236,7 @@ export default function ProgramsTab() {
 }
 
 const baseStyles = StyleSheet.create({
+  unfold: { gap: spacing.md },
   emptyAction: { alignSelf: 'stretch', marginTop: 6 },
   flex: { flex: 1 },
   shelfHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: -6 },

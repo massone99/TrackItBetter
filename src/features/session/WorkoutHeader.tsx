@@ -47,7 +47,7 @@ export function WorkoutHeader({ title, startedAt, done, total, exercises, curren
       accessibilityHint={titleLongPressLabel}
       onLongPress={onTitleLongPress}
       delayLongPress={500}
-      style={[styles.middle, largeText && styles.middleFull]}
+      style={largeText ? styles.middleFull : styles.middle}
     >
       {eyebrow ? <Text style={[styles.mono, { color: palette.textMuted }]}>{eyebrow}</Text> : null}
       {/* Between the back and menu buttons a long word in capitals may not fit: it shrinks to fit, up to two lines. */}
@@ -69,7 +69,7 @@ export function WorkoutHeader({ title, startedAt, done, total, exercises, curren
     <>
       {exercises.length > 0 ? <ExerciseSegments exercises={exercises} currentId={currentId} done={done} total={total} /> : null}
       <View style={[styles.progressText, largeText && styles.progressTextStacked]}>
-        <Text style={[styles.mono, styles.progressLine, { color: palette.textMuted }]}>{progressLine}</Text>
+        <Text style={[styles.mono, !largeText && styles.progressLine, { color: palette.textMuted }]}>{progressLine}</Text>
         {position && openOutline ? <Text style={[styles.mono, styles.allLink, { color: palette.accentStrong }]}>{t('simple.allExercisesLink')}</Text> : null}
       </View>
     </>
@@ -122,7 +122,7 @@ const baseStyles = StyleSheet.create({
   leading: { flexDirection: 'row', flexGrow: 1, flexShrink: 1, flexBasis: 176, minWidth: 0, alignItems: 'center', gap: spacing.sm },
   trailing: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexShrink: 0 },
   middle: { flex: 1, minWidth: 0, justifyContent: 'center', minHeight: 42 },
-  middleFull: { flex: 0, width: '100%', minHeight: 36, paddingHorizontal: spacing.xs },
+  middleFull: { width: '100%', justifyContent: 'center', minHeight: 36, paddingHorizontal: spacing.xs },
   title: { fontFamily: fonts.display, fontSize: 21, lineHeight: 24, textTransform: 'uppercase' },
   progress: { gap: 4, paddingVertical: 2, minHeight: 28, justifyContent: 'center' },
   progressInlineRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },

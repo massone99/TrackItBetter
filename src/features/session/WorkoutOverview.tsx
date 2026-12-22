@@ -194,7 +194,7 @@ export function WorkoutOverview({ groups, folded, nextId, onFold, onFoldAll, onG
       <View key={key} style={nested ? [styles.nested, { borderColor: palette.border }] : styles.group}>
         <View style={[styles.groupHeader, nested && { backgroundColor: palette.surfaceMuted, borderColor: palette.border, borderBottomWidth: closed ? 0 : 1 }]}>
           <Pressable accessibilityRole="button" accessibilityLabel={group.name} accessibilityState={{ expanded: !closed }} aria-expanded={!closed}
-            accessibilityHint={t('liveWorkout.count', { done, total })} hitSlop={{ top: 6, bottom: 6 }} onPress={() => { tapFeedback(); onFold(key); }}
+            accessibilityHint={t('liveWorkout.count', { done, total })} hitSlop={{ top: 12, bottom: 12 }} onPress={() => { tapFeedback(); onFold(key); }}
             style={pressable([styles.fold, nested && styles.nestedFold])}>
             <Chevron open={!closed} from="forward" size={15} color={palette.textMuted} />
             {nested ? <Icon name="link" size={13} color={palette.textMuted} /> : null}
@@ -233,7 +233,7 @@ export function WorkoutOverview({ groups, folded, nextId, onFold, onFoldAll, onG
     <View style={styles.overview}>
       <View style={styles.editRow}>
         {!editing ? leadingAction : null}
-        <Pressable accessibilityRole="button" accessibilityState={{ selected: editing }} hitSlop={{ top: 6, bottom: 6 }} onPress={() => { tapFeedback(); onEditing(!editing); }} style={pressable(styles.editButton)}>
+        <Pressable accessibilityRole="button" accessibilityState={{ selected: editing }} hitSlop={{ top: 12, bottom: 12 }} onPress={() => { tapFeedback(); onEditing(!editing); }} style={pressable(styles.editButton)}>
           <Text style={[styles.editText, { color: palette.accentStrong }]}>{editing ? t('simple.done') : t('simple.edit')}</Text>
         </Pressable>
       </View>

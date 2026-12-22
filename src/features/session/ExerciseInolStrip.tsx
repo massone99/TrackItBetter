@@ -25,7 +25,7 @@ import {
 import { ActionButton, Body, Card, Icon, Label, SegmentedControl, Sheet, Tag, Text, TextField } from '../../shared/components/ui';
 import { useTheme } from '../../shared/theme/ThemeProvider';
 import { fonts } from '../../shared/theme/typography';
-import { radii } from '../../shared/theme/tokens';
+import { MIN_TOUCH_TARGET, radii } from '../../shared/theme/tokens';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
 import type { SessionExercise } from './repository';
 import { pressable } from '../../shared/components/pressable';
@@ -457,6 +457,8 @@ const baseStyles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   strip: {
+    minHeight: MIN_TOUCH_TARGET,
+    justifyContent: 'center',
     gap: 4,
     paddingHorizontal: 10,
     paddingVertical: 6,
@@ -464,7 +466,7 @@ const baseStyles = StyleSheet.create({
     borderWidth: 1,
   },
   emptyStrip: {
-    minHeight: 36,
+    minHeight: MIN_TOUCH_TARGET,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,

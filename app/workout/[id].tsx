@@ -85,6 +85,7 @@ import { TelemetryPanel } from '../../src/features/session/telemetry/ExerciseTel
 import { useExerciseTelemetry } from '../../src/features/session/telemetry/useExerciseTelemetry';
 import { useEmom, type EmomAlertText } from '../../src/features/session/useEmom';
 import { discardActiveWorkout } from '../../src/features/session/discardWorkout';
+import { matchesLastTime } from '../../src/features/session/copyLast';
 import { runningRests } from '../../src/features/session/runningRest';
 import { getExerciseGoals, type ExerciseGoalProgress } from '../../src/features/dailyGoals/repository';
 import { EmomSetupSheet, emomFieldFor } from '../../src/features/session/EmomSetupSheet';
@@ -1105,10 +1106,10 @@ export default function WorkoutScreen() {
   const renderExercise = (exercise: SessionExercise) => {
     const prev = previous.get(exercise.exerciseId);
     const copyable = copyableSets(exercise, prev);
-    const canCopyAll =
-      copyable.length > 0 ||
-      missingWarmups(exercise, prev) > 0 ||
-      missingWorkingSets(exercise, prev) > 0;
+    const missesSets = missingWarmups(exercise, prev) > 0 || missingWorkingSets(exercise, prev) > 0;
+    const canCopyAll = copyable.length > 0 || missesSets;
+    // Every set still open and already as last time (none logged, none added): copying would change nothing, so the strip offers to clear them.
+    const prefilled = copyable.length > 0 && copyable.length === exercise.sets.length && !missesSets && copyable.every(({ set, values }) => matchesLastTime(set, values));
     return (
       <View key={`${exercise.entryId}-${scaleKey}`} style={styles.focusExerciseStack}>
       <ExerciseCard
@@ -1160,8 +1161,8 @@ export default function WorkoutScreen() {
         showRatings={showRatings}
         onAddCopies={exercise.entryId === emomEntryId ? undefined : (count) => void addCopiesForExercise(exercise, count)}
         onAddWarmup={() => void addWarmupForExercise(exercise)}
-        onCopyAllLast={canCopyAll ? () => void copyAllLastForExercise(exercise) : undefined}
-        onClearPrefilled={exercise.sets.length > 0 && exercise.sets.every((set) => !set.completedAt) ? () => void clearSets({ exercise }, true) : undefined}
+        onCopyAllLast={canCopyAll && !prefilled ? () => void copyAllLastForExercise(exercise) : undefined}
+        onClearPrefilled={prefilled ? () => void clearSets({ exercise }, true) : undefined}
         onSetOptions={(set, view) => openSetOptions(exercise, set, view)}
         onToggleWarmup={(set) => void toggleWarmup(set)}
         setRecords={records.sets}

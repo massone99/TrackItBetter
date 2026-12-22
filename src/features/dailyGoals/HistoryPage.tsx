@@ -103,7 +103,7 @@ export function HistoryPage({ initialPeriod }: { initialPeriod: GoalPeriod }) {
       ) : goals.length === 0 ? (
         <EmptyState icon="flag-outline" title={t('dailyGoals.historyEmptyTitle')} body={t('dailyGoals.historyEmptyBody')} action={<ActionButton icon="add" label={t('dailyGoals.add')} onPress={() => router.replace(period === 'week' ? '/weekly-goals' : '/daily-goals')} />} />
       ) : (
-        <>
+        <Unfold key={period} style={styles.unfold}>
           <View style={styles.tiles}>
             <Card style={styles.tile}>
               <View style={styles.tileValue}>
@@ -212,7 +212,7 @@ export function HistoryPage({ initialPeriod }: { initialPeriod: GoalPeriod }) {
               <ShowMore remaining={weekPage.remaining} onPress={weekPage.more} />
             </>
           )}
-        </>
+        </Unfold>
       )}
     </Screen>
   );

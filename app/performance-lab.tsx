@@ -261,7 +261,7 @@ export default function PerformanceLabScreen() {
                   </View>
                   <Body style={{ color: snapshot.structuralBalance.imbalances.length > 0 ? palette.warning : palette.success }}>
                     {snapshot.structuralBalance.imbalances.length > 0
-                      ? t('perfLab.balanceWarn', { items: snapshot.structuralBalance.imbalances.join(', ') })
+                      ? t('perfLab.balanceWarn', { items: snapshot.structuralBalance.imbalances.map((kind) => t(`perfLab.imbalance.${kind}`)).join(', ') })
                       : t('perfLab.balanceOk')}
                   </Body>
                 </Card>
