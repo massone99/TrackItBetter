@@ -32,6 +32,14 @@ updated as features change): `docs/FEATURES.md` (also indexed in `AGENTS.md`). V
   `plugins/withMainActivityConfigChanges.js` changes nothing; it is harmless and can be removed.
 - `src/shared/media/pickerErrors.ts` turns the raw error into a "close and reopen the app" message.
 
+## Blank cards on Android (fixed after 0.91.0)
+
+- Symptom: cards that fade in (`StaggerReveal`, `Arrive`) keep their space but are not drawn, after the app was opened
+  under load or left within about 2 s of opening. Reanimated 4.5.1 dropped a finished animation's value before React had
+  it whenever JS stalled for a second or more, so the next render went back to the first style (opacity 0).
+- Fix: `react-native-reanimated` 4.5.5 or later (it drops a value only after the hand-over). Never go below it, also when
+  `expo install --fix` suggests 4.5.1. It cannot be seen on web: check on the phone.
+
 ## Verifying UI
 
 - No emulator here. Use Expo web: `CI=1 npx expo start --web --port 8081 --clear` (restart with
