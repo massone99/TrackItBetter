@@ -2,6 +2,15 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.91.0 - 2026-12-22
+
+- **Weekly progression**: give a program up to 16 training, easy or test weeks, from a preset or built by hand. Each week can add reps, sets or load, or cut rest. The program page and Today show the week you are in.
+- **Sets sized from your max**: stop some reps short of it, take a share of it, climb a ladder, or go all-out. An exercise without a max starts with an all-out set, and the workout saves it. EMOM can be planned in the program too.
+- **K Boges programs**: 14 ready programs from his method, to add and edit as you like, with the method in short in Training principles.
+- **Import format**: Profile → Import format for programs has a guide for an AI assistant, an example and the full schema. JSON can be pasted straight into the import page.
+- **Bodyweight**: a daily protein range from the weight you aim for.
+- **Rest timer**: readable to the last second in the dark theme, with clearer time buttons.
+
 ## 0.90.0 - 2026-12-22
 
 - **Workout page, rebuilt around the set in hand**: one row for a left/right pair, a shorter header and rest bar, and Edit beside the set count. The exercises are one clean list without grey fills; INOL Hub moved to the workout menu.
