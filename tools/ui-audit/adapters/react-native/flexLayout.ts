@@ -371,6 +371,29 @@ function clamp(val: number, minV: number | undefined, maxV: number | undefined):
   return v;
 }
 
+const measuredSizes = new WeakMap<InternalNode, Map<string, { width: number; height: number }>>();
+
+/**
+ * The size of a node in the given space, without placing it. Every container measures its children up to twice and then
+ * places them, so without remembering sizes the work triples with each level of nesting. The tree is built anew for
+ * every snapshot, so nothing outlives its styles.
+ */
+function measureNode(
+  node: InternalNode,
+  availW: number | undefined,
+  availH: number | undefined,
+  viewport: AuditViewport,
+  stretchW: boolean,
+  stretchH: boolean
+): { width: number; height: number } {
+  let sizes = measuredSizes.get(node);
+  if (!sizes) measuredSizes.set(node, (sizes = new Map()));
+  const key = `${availW}|${availH}|${stretchW}|${stretchH}`;
+  let size = sizes.get(key);
+  if (!size) sizes.set(key, (size = layoutNode(node, availW, availH, 0, 0, viewport, false, stretchW, stretchH)));
+  return size;
+}
+
 function layoutNode(
   node: InternalNode,
   availW: number | undefined,
@@ -561,7 +584,7 @@ function layoutNode(
     } else {
       // A vertical ScrollView that does not grow (flexGrow: 0, e.g. a footer) is as tall as its content,
       // then shrinks like any flex item if that does not fit.
-      size = layoutNode(child, cAvailW, cAvailH, 0, 0, viewport, false, childStretchW, childStretchH);
+      size = measureNode(child, cAvailW, cAvailH, viewport, childStretchW, childStretchH);
     }
 
     // A flex item never gets smaller than its minWidth/minHeight, including when lines are broken.
@@ -663,16 +686,13 @@ function layoutNode(
 
       const hasBasis = item.child.style.flexBasis !== undefined && item.child.style.flexBasis !== 'auto';
       if (hasBasis || (item.flexGrow > 0 && (growAllowed || freeSpace < 0)) || (freeSpace < 0 && item.flexShrink > 0)) {
-        const re = layoutNode(
+        const re = measureNode(
           item.child,
           isRow ? item.finalW : childAvailW !== undefined ? Math.max(0, childAvailW - mCross) : undefined,
           !isRow ? item.finalH : childAvailH !== undefined ? Math.max(0, childAvailH - mCross) : undefined,
-          0,
-          0,
           viewport,
-          false,
           isRow ? true : item.childStretchW,
-          !isRow ? true : item.childStretchH
+          !isRow ? true : item.childStretchH,
         );
         if (isRow) {
           item.finalW = Math.max(0, item.finalW);
@@ -791,7 +811,7 @@ function layoutNode(
     const absW = resolveDim(as.width, finalW) ?? wFromLR;
     const absH = resolveDim(as.height, finalH) ?? hFromTB;
 
-    const measuredAbs = layoutNode(abs, absW ?? finalW, absH ?? finalH, originX, originY, viewport, false, absW !== undefined, absH !== undefined);
+    const measuredAbs = measureNode(abs, absW ?? finalW, absH ?? finalH, viewport, absW !== undefined, absH !== undefined);
     const rw = absW ?? measuredAbs.width;
     const rh = absH ?? measuredAbs.height;
 
