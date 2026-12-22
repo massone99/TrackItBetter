@@ -1,4 +1,5 @@
 import { setRmTable, type RmTable } from "../../domain/rmTable";
+import { parseHardRpe } from "../../domain/hardSets";
 import { Platform } from "react-native";
 import Storage from "expo-sqlite/kv-store";
 
@@ -32,6 +33,17 @@ export const SET_RATINGS_KEY = "set.ratings";
 
 /** Asks for RPE right after a set is completed (on by default). */
 export const RPE_PROMPT_KEY = "workout.rpePrompt";
+
+/** RPE from which a set counts as hard: one value for the workout, the Log, Progress and the statistics. */
+export const HARD_RPE_KEY = "training.hardRpe";
+
+export function readHardRpe(): number {
+  return parseHardRpe(readPreference(HARD_RPE_KEY));
+}
+
+export function writeHardRpe(value: number): void {
+  writePreference(HARD_RPE_KEY, String(value));
+}
 
 /** What an exercise is compared with by default: its latest time in the same session (same workout name, e.g. a program day), or its latest time anywhere. */
 export const COMPARE_MODE_KEY = "workout.compareMode";

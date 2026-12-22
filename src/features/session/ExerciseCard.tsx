@@ -14,7 +14,7 @@ import type { RecordKind, SameLoadRecord, VolumeRecord } from '../analytics/reco
 import { openExercisePage } from '../exercises/openExercise';
 import { openReferenceVideo } from '../exercises/ReferenceLinkSheet';
 import { HoldDurationField } from '../../shared/components/DateTimePickers';
-import { ActionButton, Heading, Icon, IconButton, Label, NumberEdit, ProgressMeter, tapFeedback, Text, TextField, type NumberEditControl } from '../../shared/components/ui';
+import { ActionButton, Heading, Icon, IconButton, Label, NumberEdit, ProgressMeter, tapFeedback, Text, TextField, useScrollControl, type NumberEditControl } from '../../shared/components/ui';
 import { totalProgress } from '../../domain/totalGoal';
 import { useAnimationSettings } from '../../shared/settings/AnimationProvider';
 import { useTheme } from '../../shared/theme/ThemeProvider';
@@ -23,7 +23,9 @@ import { fonts } from '../../shared/theme/typography';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
 import { formatClock, formatNumber } from '../../shared/utils/format';
 import { Gauge, RegistrationMarks, Tag, useInk } from './instrument';
-import { SET_RATINGS_KEY, readBooleanPreference, writePreference } from '../../shared/settings/preferences';
+import { useMotion } from '../../shared/components/useMotion';
+import { countHardSets } from '../../domain/hardSets';
+import { SET_RATINGS_KEY, readHardRpe, readBooleanPreference, writePreference } from '../../shared/settings/preferences';
 import { ChipsFold } from './ChipsFold';
 import { WorkoutNote } from './WorkoutNote';
 import { ExerciseNoteBlock } from './ExerciseNoteBlock';
@@ -61,7 +63,7 @@ const BANDS_FOLDED_KEY = 'workout.bandsFolded';
 const ADD_SLOP = { top: spacing.sm, bottom: spacing.sm, left: spacing.sm, right: 0 };
 const ADD_MORE_SLOP = { top: spacing.sm, bottom: spacing.sm, left: 0, right: spacing.md };
 
-export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCollapsed, previous, hold = null, holdModeFor, onHoldMode, onChange, onSetValue, onClusterChange, onApplyClusterSuggestion, onComplete, onStartHold, onFinishHold, onAddSet, onAddCopies, showRatings = readBooleanPreference(SET_RATINGS_KEY, true), onAddWarmup, onCopyAllLast, onClearPrefilled, onSetOptions, onUncomplete, onRemoveSet, onSwiped, showRpe, onRpe, onOptions, onToggleWarmup, setRecords = NO_RECORDS, onPressRecord, onOpenVbt, vbtActive = false, onOpenTelemetry, inolPill, volumeRecords = [], sameLoadRecords = [], onEntryNote, timeGoals = null, supersetLabel = null, emomLabel: emomBadgeLabel, defaultRest = 0, onFormRating, onRomRating, onNote, focus = false, nowLabel = null, figure = null, editDone = false, typeDone = false, compare = true, apparatusLabel = null, firstTimeLabel, describeBands, compareBands, renderBandsEditor, fixedAction = false, onSetExpanded, liveLayout, onOpenExerciseNote, wrapSetEditor, exerciseNavigation, footerAction = false, progressionRule = null }: {
+export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCollapsed, previous, hold = null, holdModeFor, onHoldMode, onChange, onSetValue, onClusterChange, onApplyClusterSuggestion, onComplete, onCompleteBoth, onStartHold, onFinishHold, onAddSet, onAddCopies, showRatings = readBooleanPreference(SET_RATINGS_KEY, true), onAddWarmup, onCopyAllLast, onClearPrefilled, onSetOptions, onUncomplete, onRemoveSet, onSwiped, showRpe, onRpe, onOptions, onToggleWarmup, setRecords = NO_RECORDS, onPressRecord, onOpenVbt, vbtActive = false, onOpenTelemetry, inolPill, volumeRecords = [], sameLoadRecords = [], onEntryNote, timeGoals = null, supersetLabel = null, emomLabel: emomBadgeLabel, defaultRest = 0, onFormRating, onRomRating, onNote, focus = false, nowLabel = null, figure = null, editDone = false, typeDone = false, compare = true, apparatusLabel = null, firstTimeLabel, describeBands, compareBands, renderBandsEditor, fixedAction = false, onSetExpanded, liveLayout, onOpenExerciseNote, wrapSetEditor, exerciseNavigation, footerAction = false, progressionRule = null }: {
   /** One-at-a-time mode: the screen's footer logs the set to do, so the editor drops its own button. */
   footerAction?: boolean;
   handle?: ReactNode;
@@ -87,6 +89,8 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
   /** Applies an actionable cluster progression suggestion to open working sets. */
   onApplyClusterSuggestion?: (plan: ActionableClusterPlan) => void;
   onComplete: (set: SessionSet) => void;
+  /** Logs both sides of a pair with the value of the side in hand. */
+  onCompleteBoth?: (set: SessionSet) => void;
   onStartHold?: (set: SessionSet) => void;
   onFinishHold?: () => void;
   showRatings?: boolean;
@@ -283,7 +287,10 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
   });
   // Completing or reopening a set lets the focus move to the next set to do.
   // Completing a set drops every manual choice: the done set folds and the next one opens by itself.
+  const hardRpe = readHardRpe();
+  const hardSets = countHardSets(exercise.sets.filter((set) => set.completedAt), hardRpe);
   const complete = (set: SessionSet) => { setPicked(null); setExpanded(new Map()); setFolded(new Set()); onComplete(set); };
+  const completeBoth = (set: SessionSet) => { setPicked(null); setExpanded(new Map()); setFolded(new Set()); onCompleteBoth?.(set); };
   const uncomplete = (set: SessionSet) => { setPicked(null); forget(set.id); onUncomplete(set); };
   // Sets where "+ kg" was tapped: a set with no load shows only that chip until then.
   const [loadShown, setLoadShown] = useState<ReadonlySet<string>>(() => new Set());
@@ -350,6 +357,16 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
   };
 
   const setInHand = (set: SessionSet) => set.id === focusedId && (!set.completedAt || picked?.id === set.id) && !folded.has(set.id);
+  // The set in hand stays whole above the rest bar: the page follows it from set to set, until the user scrolls away.
+  const inHandRef = useRef<View>(null);
+  const scroll = useScrollControl();
+  const { calm } = useMotion();
+  const inHandId = liveLayout === 'standalone' ? exercise.sets.find(setInHand)?.id : undefined;
+  useEffect(() => {
+    if (!scroll) return;
+    const frame = requestAnimationFrame(() => scroll.keepInView(inHandId ? inHandRef.current : null, !calm));
+    return () => cancelAnimationFrame(frame);
+  }, [scroll, inHandId, calm]);
   const workingSets = groupSets(exercise.sets.filter((set) => set.kind === 'working')).length;
   const extraSet = nextStep?.kind === 'add_set' ? nextStep.nextSets
     : nextStep?.kind === 'reduce_rest' ? nextStep.alsoAddSet : undefined;
@@ -401,7 +418,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
   };
   const liveSetBadge = (set: SessionSet, number: number) => {
     const name = set.kind === 'warmup' ? t('ledger.warmup') : t('liveWorkout.setOf', { number, total: workingSets });
-    return set.side === 'left' || set.side === 'right' ? `${name} · ${set.side === 'left' ? t('logger.sideLeft') : t('logger.sideRight')}` : name;
+    return set.side === 'left' || set.side === 'right' ? `${name} · ${sideWord(set.side, t)}` : name;
   };
   const renderSet = (set: SessionSet, summaryOnly = false) => {
     const done = Boolean(set.completedAt);
@@ -886,7 +903,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
           record: liveLayout && Boolean(setRecords.get(set.id)?.length), onRecordPress: onPressRecord && setRecords.get(set.id)?.length ? () => onPressRecord(set) : undefined, progression };
 
         return done
-          ? swipe(<LedgerDoneRow {...row} rpe={showRatings && set.rpe !== null ? formatRpe(set.rpe) : null} />, 'ld')
+          ? swipe(<LedgerDoneRow {...row} rpe={showRatings && set.rpe !== null ? formatRpe(set.rpe) : null} hard={set.kind === 'working' && set.rpe !== null && set.rpe >= hardRpe} />, 'ld')
           : swipe(<LedgerUpcomingRow {...row} next={set.id === nextSetId || hold?.setId === set.id} />, 'lu');
       }
       const restSec = set.restSec ?? defaultRest;
@@ -897,6 +914,12 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
           || oldBands.length > 0 && set.bands.length > 0 && compareBands?.(oldBands, set.bands) === 0;
         const comparable = match && match.addedLoadKg === set.addedLoadKg && sameAssistance
           ? describePreviousSet(match, exercise.metric) : null;
+        const before = comparable && match ? (timed ? match.durationSec : distance ? match.distanceM : match.reps) ?? null : null;
+        const change = before === null ? 0 : Math.round((stored - before) * 10) / 10;
+        // One tap for both sides, while neither is done and they are set up alike.
+        const otherSide = set.pairId ? exercise.sets.find((item) => item.pairId === set.pairId && item.id !== set.id) : undefined;
+        const canBoth = Boolean(onCompleteBoth && otherSide && !otherSide.completedAt && !done && !timed && !set.cluster && !otherSide.cluster && !emomBadgeLabel
+          && JSON.stringify(set.bands) === JSON.stringify(otherSide.bands));
         const number = set.kind === 'warmup' ? set.index : workingNumber;
         const currentHoldMode: HoldMode = holdModeFor ? holdModeFor(set.id) : 'free';
         const holdPhaseLabel = holding && hold
@@ -940,7 +963,10 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
               live={{
                 fieldLabel: t(timed ? 'liveWorkout.hold' : distance ? 'liveWorkout.distance' : 'liveWorkout.reps'),
                 unit: distance ? 'm' : !timed ? t('history.units.reps') : undefined,
-                comparable, bandsText: described?.label ?? described?.text, done, holding, disabled: emomLocked,
+                comparable,
+                delta: change === 0 ? null : { text: `${change > 0 ? '+' : '−'}${formatNumber(Math.abs(change))}`, up: change > 0 },
+                both: canBoth ? { label: t('hardSets.bothSides'), onPress: () => completeBoth(set) } : undefined,
+                bandsText: described?.label ?? described?.text, done, holding, disabled: emomLocked,
                 action: done ? t('logger.swipeReopen') : timed && onStartHold
                   ? holding ? t('logger.doneHold') : t('logger.startHold') : t('liveWorkout.registerSet', { number }),
                 onAction: done ? () => uncomplete(set) : timed && onStartHold
@@ -1381,7 +1407,6 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
       ].filter(Boolean).join(' · ');
       const borderless = liveLayout === 'standalone';
       const quickItems: ReactNode[] = [];
-      if (inolPill) quickItems.push(<View key="inol">{inolPill}</View>);
       if (onOpenExerciseNote) {
         quickItems.push(
           <Pressable
@@ -1433,13 +1458,12 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
           </Pressable>,
         );
       }
+      // After the buttons, so the first rating of an exercise does not push them (or the set in hand) down.
+      if (hardSets.rated > 0) quickItems.push(<Text key="hard" style={[styles.liveQuickText, { color: palette.text }]}>{t('hardSets.ofDone', { value: hardSets.hard, total: hardSets.total })}</Text>);
+      if (inolPill) quickItems.push(<View key="inol">{inolPill}</View>);
       const quickRow = quickItems.length > 0 ? (
         <View style={[styles.liveQuickRow, borderless && [styles.liveQuickRowBorderless, { borderBottomColor: palette.border }]]}>
-          {quickItems.flatMap((item, index) =>
-            index > 0
-              ? [<Text key={`dot-${index}`} style={[styles.liveQuickDot, { color: palette.border }]}>·</Text>, item]
-              : [item],
-          )}
+          {quickItems}
         </View>
       ) : null;
       return <View style={styles.liveCard}>
@@ -1492,7 +1516,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
             </View>
           ) : null}
           {exercise.sets.map((set) => (
-            <View key={set.id}>{editor?.id === set.id ? wrap(renderSet(editor)) : renderSet(set, true)}</View>
+            <View key={set.id} ref={editor?.id === set.id ? inHandRef : undefined} collapsable={false}>{editor?.id === set.id ? wrap(renderSet(editor)) : renderSet(set, true)}</View>
           ))}
           {addRow}
         </View>
@@ -1662,6 +1686,11 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
 }
 
 /** Last time's sets for the header; L/R pairs are listed per side instead of interleaved. */
+/** "Left" for a set's title: the "(L)" of the full name repeats the letter its row already shows. */
+export function sideWord(side: 'left' | 'right', t: (key: string) => string): string {
+  return t(side === 'left' ? 'logger.sideLeft' : 'logger.sideRight').replace(/\s*\(.\)$/, '');
+}
+
 export function describePrevious(sets: PreviousPerformance['sets'], metric: string, compact = false): string {
   const summarize = (rows: PreviousPerformance['sets']) => {
     const runs: { value: string; count: number }[] = [];
@@ -1674,7 +1703,7 @@ export function describePrevious(sets: PreviousPerformance['sets'], metric: stri
       else runs.push({ value, count: 1 });
     }
     return runs.map(({ value, count }) => {
-      if (compact) return `${count}×${value}`;
+      if (compact) return runs.every((run) => run.count === 1) ? value : `${count}×${value}`;
       return count > 1 ? `${count} × ${value}` : value;
     }).join(compact ? ', ' : ' · ');
   };
@@ -1684,8 +1713,10 @@ export function describePrevious(sets: PreviousPerformance['sets'], metric: stri
     const values = summarize(sets.filter((set) => set.side === which));
     return values ? `${letter} ${values}` : null;
   };
+  const left = summarize(sets.filter((set) => set.side === 'left'));
+  const alike = compact && left !== '' && left === summarize(sets.filter((set) => set.side === 'right'));
   const unassigned = summarize(sets.filter((set) => set.side !== 'left' && set.side !== 'right'));
-  return [side('left', 'L'), side('right', 'R'), unassigned].filter(Boolean).join('  |  ');
+  return [...(alike ? [`L/R ${left}`] : [side('left', 'L'), side('right', 'R')]), unassigned].filter(Boolean).join('  |  ');
 }
 
 
@@ -1746,11 +1777,10 @@ const baseStyles = StyleSheet.create({
   inlineNav: { flexDirection: 'row', alignItems: 'center' },
   liveAddGroup: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   liveTarget: { fontFamily: fonts.body, fontSize: 14, lineHeight: 19, marginTop: 2 },
-  liveQuickRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.xs, marginTop: spacing.xs },
+  liveQuickRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: spacing.md, rowGap: spacing.xs, marginTop: spacing.xs },
   liveQuickRowBorderless: { borderBottomWidth: StyleSheet.hairlineWidth, paddingBottom: spacing.sm, marginTop: 6 },
   liveQuickBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 28, maxWidth: '100%' },
   liveQuickText: { fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 0.4, flexShrink: 1 },
-  liveQuickDot: { fontSize: 12, marginHorizontal: 2 },
   liveLast: { gap: spacing.xs, marginHorizontal: spacing.md, marginBottom: spacing.sm, paddingHorizontal: 10, paddingVertical: 7, borderRadius: radii.control, minHeight: 34 },
   liveLastBorderless: { backgroundColor: 'transparent', marginHorizontal: 0, marginBottom: 4, paddingHorizontal: 2, paddingVertical: 4, minHeight: 28, borderRadius: 0, borderBottomWidth: 1, borderStyle: 'dashed' },
   liveLastHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: spacing.sm },

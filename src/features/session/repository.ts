@@ -1,6 +1,6 @@
 import { isRepsPlan, pendingTimedPairs, timedHolds, timedRestAfter, timedRounds, timedSideAt, timedSidesFor, type TimedMethodPlan } from '../../domain/timedMethod';
 import { isValidFormRating } from '../../domain/formRating';
-import { readCompareMode } from '../../shared/settings/preferences';
+import { readHardRpe, readCompareMode } from '../../shared/settings/preferences';
 import { isMobilityExercise } from '../exercises/categories';
 import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, like, lt, max, ne, or, sql } from 'drizzle-orm';
 import * as Crypto from 'expo-crypto';
@@ -14,6 +14,7 @@ import { isLoadMetric, measureOf } from '../../domain/userProgram';
 import type { SetKind } from './restDefaults';
 import { formatSupersetType, type SupersetRest } from './superset';
 import { groupSets, completedSetCount, validatePairs } from '../../domain/setPairs';
+import { countHardSets, type HardSetCount } from '../../domain/hardSets';
 import { legacyWorkoutGroups, parseWorkoutGroupLayout, type WorkoutGroupLayout } from './workoutGroups';
 import { blockAfterMove, blockOf, sortByBlock, type Block } from '../../domain/blocks';
 import { effectiveApparatus, parseIdList, parseSetBands, setAssistKg, type Band, type SetBand } from '../../domain/equipment';
@@ -115,6 +116,8 @@ export interface WorkoutHistoryItem {
   startedAt: Date;
   endedAt: Date;
   setCount: number;
+  /** Hard sets (RPE at or above the user's threshold) and how many sets carry an RPE. */
+  hardSets?: HardSetCount;
 }
 
 export interface CompletedWorkout extends ActiveWorkout {
@@ -1184,10 +1187,11 @@ const historyColumns = { id: workouts.id, name: workouts.name, startedAt: workou
 /** Adds the completed set count (an L/R pair counts once) to each workout, in one query. */
 async function withSetCounts(rows: { id: string; name: string; startedAt: Date; endedAt: Date | null }[]): Promise<WorkoutHistoryItem[]> {
   const setCounts = rows.length === 0 ? [] : await db
-    .select({ workoutId: exerciseEntries.workoutId, pairId: trainingSets.pairId, side: trainingSets.side, completedAt: trainingSets.completedAt })
+    .select({ workoutId: exerciseEntries.workoutId, pairId: trainingSets.pairId, side: trainingSets.side, completedAt: trainingSets.completedAt, kind: trainingSets.kind, rpe: trainingSets.rpe })
     .from(trainingSets)
     .innerJoin(exerciseEntries, eq(trainingSets.entryId, exerciseEntries.id))
     .where(and(inArray(exerciseEntries.workoutId, rows.map((workout) => workout.id)), isNotNull(trainingSets.completedAt)));
+  const hardRpe = readHardRpe();
   const setsOf = new Map<string, typeof setCounts>();
   for (const set of setCounts) {
     const list = setsOf.get(set.workoutId);
@@ -1198,6 +1202,7 @@ async function withSetCounts(rows: { id: string; name: string; startedAt: Date; 
     ...workout,
     endedAt: workout.endedAt!,
     setCount: completedSetCount(setsOf.get(workout.id) ?? []),
+    hardSets: countHardSets(setsOf.get(workout.id) ?? [], hardRpe),
   }));
 }
 

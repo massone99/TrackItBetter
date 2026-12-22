@@ -45,7 +45,12 @@ export function tapFeedback(kind: FeedbackKind = "light") {
 }
 
 /** Lets something inside a screen (a drag in progress) read and move the page's scroll position. */
-export interface ScrollControl { getOffset: () => number; scrollTo: (y: number) => void }
+export interface ScrollControl {
+  getOffset: () => number;
+  scrollTo: (y: number) => void;
+  /** Scrolls just enough to show the whole view, now and whenever the footer grows, until the user scrolls by hand. */
+  keepInView: (view: View | null, animated: boolean) => void;
+}
 const ScrollControlContext = createContext<ScrollControl | null>(null);
 export const useScrollControl = () => useContext(ScrollControlContext);
 
@@ -76,9 +81,27 @@ export function Screen({ children, contentContainerStyle, overlay, footer, foote
   const showFooter = Boolean(footer || footerAccessory) && !keyboardVisible;
   const inner = useRef<ScrollHandle | null>(null);
   const offset = useRef(0);
+  const footerRef = useRef<View>(null);
+  const kept = useRef<{ view: View; animated: boolean } | null>(null);
+  const topInset = useRef(insets.top);
+  useEffect(() => { topInset.current = insets.top; }, [insets.top]);
+  const [showKept] = useState(() => () => {
+    const target = kept.current;
+    const bar = footerRef.current;
+    if (!target || !bar) return;
+    target.view.measureInWindow((_x, top, _width, height) => bar.measureInWindow((_barX, barTop) => {
+      if (kept.current !== target || !height || !barTop) return;
+      const ceiling = topInset.current + spacing.sm;
+      const below = top + height + spacing.sm - barTop;
+      // A view taller than the room shows its top.
+      const by = top < ceiling ? top - ceiling : Math.min(below, top - ceiling);
+      if (top < ceiling || below > 0) inner.current?.scrollTo({ y: Math.max(0, offset.current + by), animated: target.animated });
+    }));
+  });
   const [control] = useState<ScrollControl>(() => ({
     getOffset: () => offset.current,
     scrollTo: (y) => inner.current?.scrollTo({ y, animated: false }),
+    keepInView: (view, animated) => { kept.current = view ? { view, animated } : null; showKept(); },
   }));
   // The page's own handle (scroll to the next superset exercise) and the drag auto-scroll share one scroll view.
   useImperativeHandle(scrollRef, () => ({ scrollTo: (options) => inner.current?.scrollTo(options) }), []);
@@ -89,6 +112,8 @@ export function Screen({ children, contentContainerStyle, overlay, footer, foote
         scrollRef={inner}
         scrollEventThrottle={16}
         onScroll={(event) => { offset.current = event.nativeEvent.contentOffset.y; }}
+        onScrollBeginDrag={() => { kept.current = null; }}
+        onContentSizeChange={showKept}
         style={{ backgroundColor: backdrop === null ? background : 'transparent' }}
         contentContainerStyle={[styles.screen, { paddingTop: Math.max(insets.top, 14) + 6, paddingBottom: footer ? spacing.xl : insets.bottom + 32 }, contentContainerStyle]}
         showsVerticalScrollIndicator={false}
@@ -96,7 +121,7 @@ export function Screen({ children, contentContainerStyle, overlay, footer, foote
         <ScrollControlContext.Provider value={control}><View style={[styles.column, columnStyle]}>{children}</View></ScrollControlContext.Provider>
       </KeyboardScroll>
       {showFooter ? (
-        <View style={[styles.footer, { backgroundColor: footerColor ?? background, borderTopColor: palette.border, paddingBottom: insets.bottom + spacing.md, maxHeight: Math.round(windowHeight * FOOTER_MAX_SHARE) }]}>
+        <View ref={footerRef} onLayout={showKept} style={[styles.footer, { backgroundColor: footerColor ?? background, borderTopColor: palette.border, paddingBottom: insets.bottom + spacing.md, maxHeight: Math.round(windowHeight * FOOTER_MAX_SHARE) }]}>
           {/* With very large text the footer could outgrow the screen: it never takes more than about
               half of it, and scrolls inside, so every action (e.g. Finish) stays reachable. */}
           <ScrollView style={styles.footerScroll} contentContainerStyle={styles.footerContent} showsVerticalScrollIndicator={largeText} bounces={false}>

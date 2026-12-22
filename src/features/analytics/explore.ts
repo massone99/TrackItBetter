@@ -1,3 +1,4 @@
+import { countHardSets, DEFAULT_HARD_RPE } from '../../domain/hardSets';
 import { estimateOneRepMax } from '../../domain';
 import { aggregatePairs, realMean } from '../../domain/setPairs';
 import { setEstimate } from './estimates';
@@ -109,14 +110,14 @@ export function matchesScope(row: CompletedSetRow, scope: Scope): boolean {
   return true;
 }
 
-/** RPE threshold used until the user picks one; shared with the training totals screen. */
-export const DEFAULT_RPE_THRESHOLD = 8;
+/** RPE threshold used until the user picks one: the same as for hard sets everywhere else. */
+export const DEFAULT_RPE_THRESHOLD = DEFAULT_HARD_RPE;
 
 /** One metric over a set of rows and the workouts they belong to. */
 export function computeMetric(metric: MetricId, rows: readonly CompletedSetRow[], workouts: readonly ExploreWorkout[], rpeThreshold = DEFAULT_RPE_THRESHOLD): number | null {
   rows = aggregatePairs(rows);
   switch (metric) {
-    case 'setsAtRpe': return rows.filter((row) => row.rpe != null && row.rpe >= rpeThreshold).length;
+    case 'setsAtRpe': return countHardSets(rows, rpeThreshold).hard;
     case 'sessions': return new Set(rows.map((row) => row.workoutId)).size;
     case 'sets': return rows.length;
     case 'exercises': return new Set(rows.map((row) => row.exerciseId)).size;

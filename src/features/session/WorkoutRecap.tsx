@@ -1,3 +1,5 @@
+import { readHardRpe } from '../../shared/settings/preferences';
+import { countHardSets } from '../../domain/hardSets';
 import { ExerciseInolStrip } from './ExerciseInolStrip';
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -125,6 +127,7 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
   if (!workout) return <Screen><Title>{t('summary.title')}</Title><ActionButton label={t('summary.done')} onPress={done} /></Screen>;
 
   const completedSets = aggregatePairs(workout.exercises.flatMap((exercise) => exercise.sets.filter((set) => set.completedAt)));
+  const hardSets = countHardSets(completedSets, readHardRpe());
   const avgRpe = averageRpe(completedSets.map((set) => set.rpe));
   const minutes = Math.max(1, Math.round((workout.endedAt.getTime() - workout.startedAt.getTime()) / 60_000));
   const exerciseById = new Map(workout.exercises.map((exercise) => [exercise.exerciseId, exercise]));
@@ -189,6 +192,7 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
   const statTiles = ([
     { key: 'minutes', value: minutes, label: t('summary.minutes') },
     { key: 'sets', value: completedSets.filter((set) => set.kind === 'working').length, label: t('summary.sets') },
+    hardSets.rated > 0 ? { key: 'hard', value: hardSets.hard, label: t('hardSets.title') } : null,
     { key: 'exercises', value: doneExercises.length, label: t('summary.exercises') },
     repExercises.length > 0 ? {
       key: 'reps',

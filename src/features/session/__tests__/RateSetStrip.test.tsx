@@ -14,7 +14,7 @@ jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   default: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }),
 }));
 
-function renderStrip(props: { rpe?: number | null; form?: number | null; onMore?: () => void } = {}) {
+function renderStrip(props: { rpe?: number | null; target?: number; form?: number | null; showRpe?: boolean; onRpe?: (value: number | null) => void; onMore?: () => void } = {}) {
   return render(
     <SafeAreaProvider
       initialMetrics={{
@@ -28,7 +28,9 @@ function renderStrip(props: { rpe?: number | null; form?: number | null; onMore?
             setLabel="1"
             rpe={props.rpe ?? null}
             form={props.form ?? null}
-            showRpe
+            showRpe={props.showRpe ?? true}
+            target={props.target}
+            onRpe={props.onRpe ?? (() => undefined)}
             onMore={props.onMore ?? (() => undefined)}
           />
         </AnimationProvider>
@@ -38,9 +40,36 @@ function renderStrip(props: { rpe?: number | null; form?: number | null; onMore?
 }
 
 describe('RateSetStrip', () => {
-  it('renders a single-line shortcut without inline RPE/Form bars and opens SetSheet on press', () => {
+  it('rates the set in one tap, adds a half on the second and clears on the third', () => {
+    const onRpe = jest.fn();
+    const view = renderStrip({ onRpe });
+    fireEvent.press(screen.getByLabelText('RPE 8'));
+    fireEvent.press(screen.getByLabelText('RPE <6'));
+    expect(onRpe.mock.calls).toEqual([[8], [5]]);
+    view.unmount();
+
+    const rated = renderStrip({ rpe: 8, onRpe });
+    fireEvent.press(screen.getByLabelText('RPE 8'));
+    expect(onRpe).toHaveBeenLastCalledWith(8.5);
+    rated.unmount();
+
+    renderStrip({ rpe: 8.5, onRpe });
+    fireEvent.press(screen.getByLabelText('RPE 8.5'));
+    expect(onRpe).toHaveBeenLastCalledWith(null);
+  });
+
+  it('marks the planned RPE until a value is chosen', () => {
+    renderStrip({ target: 8 }).unmount();
+    renderStrip({ target: 8 });
+    expect(screen.getByLabelText(/^RPE 8 · /)).toBeTruthy();
+    screen.unmount();
+    renderStrip({ target: 8, rpe: 9 });
+    expect(screen.queryByLabelText(/^RPE 8 · /)).toBeNull();
+  });
+
+  it('with the RPE prompt off, stays a one-line shortcut to the set sheet', () => {
     const onMore = jest.fn();
-    renderStrip({ onMore });
+    renderStrip({ onMore, showRpe: false });
 
     expect(screen.queryByLabelText('FORM 4')).toBeNull();
     expect(screen.queryByLabelText('RPE 8')).toBeNull();
@@ -52,7 +81,11 @@ describe('RateSetStrip', () => {
   });
 
   it('shows inline RPE and Form summary when already rated', () => {
-    renderStrip({ rpe: 8, form: 4 });
+    renderStrip({ rpe: 8, form: 4 }).unmount();
+    renderStrip({ rpe: 8, form: 4, showRpe: false });
     expect(screen.getByText('RPE 8 · FORM 4')).toBeTruthy();
+    screen.unmount();
+    renderStrip({ rpe: 8, form: 4 });
+    expect(screen.getByText('FORM 4')).toBeTruthy();
   });
 });

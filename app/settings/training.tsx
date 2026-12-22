@@ -7,7 +7,7 @@ import { StyleSheet, View } from "react-native";
 import { spacing } from "../../src/shared/theme/tokens";
 import { useScaledStyles } from "../../src/shared/theme/useScaledStyles";
 import { useTranslation } from "react-i18next";
-import { Card, ListGroup, PageHeading, Screen, SectionTitle, SegmentedControl, SwitchRow } from "../../src/shared/components/ui";
+import { Card, ListGroup, PageHeading, Screen, SectionTitle, SegmentedControl, Stepper, SwitchRow } from "../../src/shared/components/ui";
 import { HelpTopicButton } from "../../src/shared/components/Help";
 import { DurationField } from "../../src/shared/components/DateTimePickers";
 import {
@@ -25,7 +25,9 @@ import {
   type NarrationSettings,
 } from "../../src/features/narration/settings";
 import { readDefaultRest, writeDefaultRest } from "../../src/features/session/restDefaults";
-import { saveRmTable, SET_RATINGS_KEY, COMPARE_MODE_KEY, readBooleanPreference, readCompareMode, RPE_PROMPT_KEY, writePreference, type CompareMode } from "../../src/shared/settings/preferences";
+import { MAX_HARD_RPE, MIN_HARD_RPE } from "../../src/domain/hardSets";
+import { formatNumber } from "../../src/shared/utils/format";
+import { saveRmTable, SET_RATINGS_KEY, COMPARE_MODE_KEY, readBooleanPreference, readCompareMode, readHardRpe, RPE_PROMPT_KEY, writeHardRpe, writePreference, type CompareMode } from "../../src/shared/settings/preferences";
 
 /** Workout defaults: rest, the RPE row, what "last time" compares with, and narrated mode cues. */
 export default function TrainingSettingsScreen() {
@@ -34,6 +36,7 @@ export default function TrainingSettingsScreen() {
   const [rmTable, setTable] = useState(getRmTable);
   const [rpePrompt, setRpePrompt] = useState(() => readBooleanPreference(RPE_PROMPT_KEY, true));
   const [compareMode, setCompareMode] = useState<CompareMode>(readCompareMode);
+  const [hardRpe, setHardRpe] = useState(readHardRpe);
   const [ratings, setRatings] = useBooleanPreference(SET_RATINGS_KEY, true);
   const [narration, setNarration] = useState<NarrationSettings>(readNarrationSettings);
   const [voiceOpen, setVoiceOpen] = useState(false);
@@ -66,6 +69,10 @@ export default function TrainingSettingsScreen() {
           onChange={(next) => { setRpePrompt(next); writePreference(RPE_PROMPT_KEY, String(next)); }}
         />
       </ListGroup>
+      <SectionTitle title={t("hardSets.title")} action={<HelpTopicButton title={t("hardSets.title")} sections={[{ body: t("hardSets.settingHint") }]} />} />
+      <Card>
+        <Stepper layout="row" label={t("hardSets.setting")} value={hardRpe} display={`RPE ${formatNumber(hardRpe)}+`} step={0.5} min={MIN_HARD_RPE} max={MAX_HARD_RPE} onChange={(next) => { setHardRpe(next); writeHardRpe(next); }} />
+      </Card>
       <SectionTitle title={t("rmTable.title")} action={<HelpTopicButton title={t("rmTable.title")} sections={[{ label: t("rmTable.a"), body: t("rmTable.medium") }, { label: t("rmTable.b"), body: t("rmTable.low") }, { body: t("rmTable.scope") }]} />} />
       <Card>
         <SegmentedControl

@@ -89,6 +89,11 @@ updated as features change): `docs/FEATURES.md` (also indexed in `AGENTS.md`). V
   A toast shown over a raised layer (the EMOM screen) needs a wrapper with a higher `zIndex`/`elevation`.
 - Editing screens save on the way out with `useSaveOnLeave` (`src/shared/forms`); invalid edits ask
   or are dropped. `NumberEdit` saves after a short pause in typing, and at once on blur or unmount.
+- Hard sets: always `countHardSets(rows, readHardRpe())` (`src/domain/hardSets.ts`), never a new threshold. The threshold is one
+  user setting for the whole app (`training.hardRpe`, default 6); "effective sets" in the performance lab (RPE 7 or unrated) is a
+  different measure and is never called "hard".
+- Two buttons side by side: `ActionRow` + `ActionCell` (or `FooterAction`). Three figures in a row: `Metric compact`. A view that must
+  stay above the footer: `useScrollControl().keepInView(view, animated)`.
 - Sets carry `target_rpe` (from programs: `rpe` or `rpePerSet`, see `targetRpeFor`) and a
   `form_rating` 1–5 (schema v15; `exercise_entry.form_rating` from v14 is legacy and unused). An
   exercise folds only when every set is done and every working set is rated (`exerciseFinished`).

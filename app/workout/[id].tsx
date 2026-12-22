@@ -140,7 +140,7 @@ import { SetSheet } from '../../src/features/session/SetSheet';
 import { RecordExplainSheet } from '../../src/features/session/RecordExplainSheet';
 import { WorkoutVbtSheet } from '../../src/features/session/WorkoutVbtSheet';
 import { isVbtJobActive, useVbtBackgroundQueue } from '../../src/features/vbt/backgroundQueue';
-import { ExerciseCard, holdDisplay } from '../../src/features/session/ExerciseCard';
+import { ExerciseCard, holdDisplay, sideWord } from '../../src/features/session/ExerciseCard';
 import { ExerciseInolStrip } from '../../src/features/session/ExerciseInolStrip';
 import { SET_RATINGS_KEY, readBooleanPreference, RPE_PROMPT_KEY, writePreference } from '../../src/shared/settings/preferences';
 
@@ -687,8 +687,13 @@ export default function WorkoutScreen() {
    * Starts the right rest after a set and opens the next exercise in a superset:
    * no rest (or the short one) between exercises, the full rest at the end of the round.
    */
-  const afterSetDone = async (setId: string) => {
-    const exercise = workout?.exercises.find((item) => item.sets.some((set) => set.id === setId));
+  /** `alsoDone`: the other side of a pair, logged in the same tap. */
+  const afterSetDone = async (setId: string, alsoDone?: string) => {
+    const current = workout && alsoDone ? {
+      ...workout,
+      exercises: workout.exercises.map((entry) => ({ ...entry, sets: entry.sets.map((item) => (item.id === alsoDone ? { ...item, completedAt: item.completedAt ?? new Date() } : item)) })),
+    } : workout;
+    const exercise = current?.exercises.find((item) => item.sets.some((set) => set.id === setId));
     // While an EMOM runs its clock is the rest: no rest timer on top of it.
     // While an EMOM or a timed method runs, its clock is the rest: no rest timer on top of it.
     if (emomEntryId || timed.plan) return;
@@ -702,8 +707,8 @@ export default function WorkoutScreen() {
       return;
     }
     const set = exercise?.sets.find((item) => item.id === setId);
-    if (!workout || !exercise || !set) return;
-    const recovery = recoveryAfterSet(workout, exercise, set);
+    if (!current || !exercise || !set) return;
+    const recovery = recoveryAfterSet(current, exercise, set);
     if (recovery.seconds > 0) startRestTimer(recovery.seconds, setId);
     else skipRest();
     if (recovery.nextEntryId && recovery.nextEntryId !== exercise.entryId) {
@@ -743,14 +748,37 @@ export default function WorkoutScreen() {
     if (workout) await refresh(workout.id);
   };
 
+  /** In a superset the next set to do is the one the round says, not the exercise that was expanded: the choice is released. */
+  const releaseSuperset = (setId: string) => {
+    if (!workout?.exercises.some((exercise) => exercise.groupId && exercise.sets.some((item) => item.id === setId))) return;
+    selectedRef.current = null;
+    setSelectedEntryId(null);
+  };
+
+  /** Left and right in one tap: the other side takes the value and the load of the side in hand. */
+  const completeBothSides = (exercise: SessionExercise, set: SessionSet) => settle(set.id, async () => {
+    const other = exercise.sets.find((item) => item.pairId === set.pairId && item.id !== set.id);
+    if (!set.pairId || !other || other.completedAt) return;
+    tapFeedback('success');
+    await writes.current;
+    await recordElapsedRestIfRunning(set.id);
+    releaseSuperset(set.id);
+    const at = new Date();
+    const field = exercise.metric === 'distance' ? 'distanceM' : 'reps';
+    const value = set[field] ?? 0;
+    patchSet(set.id, { completedAt: at });
+    patchSet(other.id, { [field]: value, addedLoadKg: set.addedLoadKg, completedAt: at });
+    if (other[field] !== value) await updateSet(other.id, field, value);
+    if (other.addedLoadKg !== set.addedLoadKg) await updateSet(other.id, 'addedLoadKg', set.addedLoadKg);
+    await completeSet(set.id, at);
+    await completeSet(other.id, at);
+    await afterSetDone(other.id, set.id);
+  });
+
   const completeRegularSet = (setId: string) => settle(setId, async () => {
     tapFeedback('success');
     await recordElapsedRestIfRunning(setId);
-    // In a superset the next set to do is the one the round says, not the exercise that was expanded: the choice is released.
-    if (workout?.exercises.some((exercise) => exercise.groupId && exercise.sets.some((item) => item.id === setId))) {
-      selectedRef.current = null;
-      setSelectedEntryId(null);
-    }
+    releaseSuperset(setId);
     patchSet(setId, { completedAt: new Date() });
     await completeSet(setId);
     await afterSetDone(setId);
@@ -815,6 +843,15 @@ export default function WorkoutScreen() {
   /** Rating a set only saves the RPE: the set is completed by its own button, never by the rating. */
   const rateSet = async (set: SessionSet, rpe: number | null) => {
     await saveRpe(set, rpe);
+  };
+
+  /** From the rest bar: rates the whole set. The other side of a pair follows, unless it was given its own value. */
+  const rateWholeSet = async (exercise: SessionExercise, set: SessionSet, rpe: number | null) => {
+    const sides = exercise.sets.filter((item) => item.id === set.id
+      || (set.pairId && item.pairId === set.pairId && item.completedAt && (item.rpe === null || item.rpe === set.rpe)));
+    for (const side of sides) patchSet(side.id, { rpe });
+    for (const side of sides) await updateSetRpe(side.id, rpe);
+    if (workout) await refresh(workout.id);
   };
 
   const startHoldFor = (set: SessionSet) => {
@@ -1057,7 +1094,7 @@ export default function WorkoutScreen() {
   const setLabelOf = (exercise: SessionExercise, set: SessionSet) => {
     const number = groupSets(exercise.sets.filter((item) => item.kind === set.kind && item.index <= set.index)).length;
     const name = set.kind === 'warmup' ? t('ledger.warmup') : t('simple.setNumber', { number });
-    return set.side === 'left' ? `${name} · ${t('logger.sideLeft')}` : set.side === 'right' ? `${name} · ${t('logger.sideRight')}` : name;
+    return set.side === 'left' || set.side === 'right' ? `${name} · ${sideWord(set.side, t)}` : name;
   };
   const focusedOpenLabel = focused && focusedOpenSet ? setLabelOf(focused, focusedOpenSet) : '';
   // While resting, the last working set done can be rated from the footer.
@@ -1123,7 +1160,7 @@ export default function WorkoutScreen() {
             : undefined
         }
         inolPill={
-          exercise.sets.some((set) => set.completedAt && (set.reps ?? 0) > 0) ? (
+          exercise.sets.some((set) => set.completedAt && (set.reps ?? 0) > 0 && ((set.rpe ?? 0) >= 6 || set.addedLoadKg > 0)) ? (
             <ExerciseInolStrip
               pill
               workoutId={workout.id}
@@ -1155,6 +1192,7 @@ export default function WorkoutScreen() {
         onClusterChange={(set, cluster, completedAll) => void updateClusterForExercise(exercise, set, cluster, completedAll)}
         onApplyClusterSuggestion={(plan: ActionableClusterPlan) => void applyClusterSuggestion(exercise, plan)}
         onComplete={(set) => void completeHoldManually(set.id)}
+        onCompleteBoth={(set) => void completeBothSides(exercise, set)}
         onStartHold={startHoldFor}
         onFinishHold={() => void finishCurrentHold()}
         onAddSet={() => void addSetForExercise(exercise)}
@@ -1277,57 +1315,7 @@ export default function WorkoutScreen() {
     />
   );
 
-  return (
-    <View style={[styles.root, { backgroundColor: background }]}>
-      <Screen
-        scrollRef={scrollRef}
-        backdrop={null}
-        backgroundColor={background}
-        footerColor={footerColor}
-        columnStyle={styles.workoutColumn}
-        footerAccessory={<View key={`dock-${scaleKey}`} onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}>
-          <WorkoutDockFrame
-            minimized={dockMinimized}
-            collapsible={Boolean(dockActiveTimer || freeRest || timedView || emomView)}
-            onToggle={() => setDockMinimized((current) => !current)}
-            activeTimer={dockActiveTimer}
-            summaryLabel={dockSummaryLabel}
-            summaryValue={dockSummaryValue}
-          >
-            {timedView && timed.plan ? (
-              <TimedMethodMiniDock exercise={timedView.exercise} phase={timedView.phase} plan={timed.plan} onOpen={() => setTimedStage(true)} />
-            ) : emomView ? (
-              <EmomMiniDock view={emomView} label={emomBadge(emomView.phase, emom.plan!, t)} onOpen={() => setEmomStage(true)} />
-            ) : hold.active || restEndsAt !== null ? (
-              <>
-                {restEndsAt !== null && rateTarget && showRatings ? (
-                  <RateSetStrip
-                    key={rateTarget.set.id}
-                    setLabel={rateTarget.label}
-                    rpe={rateTarget.set.rpe}
-                    form={rateTarget.set.formRating}
-                    showRpe={showRpe}
-                    onMore={() => openSetOptions(rateTarget.exercise, rateTarget.set)}
-                  />
-                ) : null}
-                <TimerBar
-                  hold={hold.active}
-                  restEndsAt={restEndsAt}
-                  restDurationSec={restDurationSec}
-                  voiceCues={voiceCues}
-                  onRestEnd={endRest}
-                  onFinishHold={() => void finishCurrentHold()}
-                  onForceHold={holdingSetId ? () => void completeHoldManually(holdingSetId) : undefined}
-                  onExtend={() => adjustRest(REST_STEP_SEC)}
-                  onReduce={() => adjustRest(-REST_STEP_SEC)}
-                  onSkip={skipRest}
-                  nextName={next?.name}
-                />
-              </>
-            ) : freeRest ? (
-              <FreeRestBar since={freeRest.since} restSec={freeRest.restSec} onStartRest={() => startRestTimer(freeRest.restSec, freeRest.setId)} onClose={() => setFreeRest(null)} />
-            ) : null}
-            {focused ? (hold.active ? null : (
+  const logAction = focused ? (hold.active ? null : (
               <View style={[styles.logAction, workout.exercises.length > 1 && styles.morphRow]}>
                 {workout.exercises.length > 1 ? (
                   <Pressable
@@ -1349,7 +1337,8 @@ export default function WorkoutScreen() {
                     <ActionButton
                       compact
                       icon={focusedTimedSet ? 'play' : 'checkmark'}
-                      label={focusedTimedSet ? t('simple.startHold', { set: focusedOpenLabel }) : t('simple.logSet', { set: focusedOpenLabel })}
+                      // The side is in the set's own title: at large text the button drops it and stays short.
+                      label={t(focusedTimedSet ? 'simple.startHold' : 'simple.logSet', { set: largeText ? focusedOpenLabel.replace(/ · .*$/, '') : focusedOpenLabel })}
                       accessibilityHint={canForceFocusedHold ? t('logger.holdLongPressHint') : undefined}
                       longPressLabel={canForceFocusedHold ? t('logger.markDoneNoTimer') : undefined}
                       onLongPress={canForceFocusedHold ? () => void completeHoldManually(focusedOpenSet.id) : undefined}
@@ -1381,7 +1370,64 @@ export default function WorkoutScreen() {
                   </Pressable>
                 ) : null}
               </View>
-            )) : actions}
+            )) : actions;
+
+  return (
+    <View style={[styles.root, { backgroundColor: background }]}>
+      <Screen
+        scrollRef={scrollRef}
+        backdrop={null}
+        backgroundColor={background}
+        footerColor={footerColor}
+        columnStyle={styles.workoutColumn}
+        footerAccessory={<View key={`dock-${scaleKey}`} onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}>
+          <WorkoutDockFrame
+            minimized={dockMinimized}
+            collapsible={Boolean(dockActiveTimer || freeRest || timedView || emomView)}
+            onToggle={() => setDockMinimized((current) => !current)}
+            activeTimer={dockActiveTimer}
+            summaryLabel={dockSummaryLabel}
+            summaryValue={dockSummaryValue}
+          >
+            {/* Large text: logging comes first, so the timer never pushes it out of the bar. */}
+            {largeText ? logAction : null}
+            {timedView && timed.plan ? (
+              <TimedMethodMiniDock exercise={timedView.exercise} phase={timedView.phase} plan={timed.plan} onOpen={() => setTimedStage(true)} />
+            ) : emomView ? (
+              <EmomMiniDock view={emomView} label={emomBadge(emomView.phase, emom.plan!, t)} onOpen={() => setEmomStage(true)} />
+            ) : hold.active || restEndsAt !== null ? (
+              <>
+                {restEndsAt !== null && rateTarget && showRatings ? (
+                  <RateSetStrip
+                    key={rateTarget.set.id}
+                    setLabel={rateTarget.label}
+                    rpe={rateTarget.set.rpe}
+                    target={rateTarget.set.targetRpe}
+                    onRpe={(rpe) => void rateWholeSet(rateTarget.exercise, rateTarget.set, rpe)}
+                    form={rateTarget.set.formRating}
+                    // On all exercises the bar stays one line high: the list needs the room.
+                    showRpe={showRpe && Boolean(focused)}
+                    onMore={() => openSetOptions(rateTarget.exercise, rateTarget.set)}
+                  />
+                ) : null}
+                <TimerBar
+                  hold={hold.active}
+                  restEndsAt={restEndsAt}
+                  restDurationSec={restDurationSec}
+                  voiceCues={voiceCues}
+                  onRestEnd={endRest}
+                  onFinishHold={() => void finishCurrentHold()}
+                  onForceHold={holdingSetId ? () => void completeHoldManually(holdingSetId) : undefined}
+                  onExtend={() => adjustRest(REST_STEP_SEC)}
+                  onReduce={() => adjustRest(-REST_STEP_SEC)}
+                  onSkip={skipRest}
+                  nextName={next?.name}
+                />
+              </>
+            ) : freeRest ? (
+              <FreeRestBar since={freeRest.since} restSec={freeRest.restSec} onStartRest={() => startRestTimer(freeRest.restSec, freeRest.setId)} onClose={() => setFreeRest(null)} />
+            ) : null}
+            {largeText ? null : logAction}
           </WorkoutDockFrame>
         </View>}
       >

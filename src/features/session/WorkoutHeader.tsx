@@ -1,3 +1,5 @@
+import { countHardSets } from '../../domain/hardSets';
+import { readHardRpe } from '../../shared/settings/preferences';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { IconButton, Text, tapFeedback } from '../../shared/components/ui';
@@ -38,7 +40,8 @@ export function WorkoutHeader({ title, startedAt, done, total, exercises, curren
   const split = title.indexOf(' · ');
   const eyebrow = split > 0 ? title.slice(0, split) : null;
   const name = split > 0 ? title.slice(split + 3) : title;
-  const sets = t('simple.setsCount', { done, total });
+  const hardSets = countHardSets(exercises.flatMap((exercise) => exercise.sets.filter((set) => set.completedAt)), readHardRpe());
+  const sets = [t('simple.setsCount', { done, total }), hardSets.rated > 0 ? t('hardSets.short', { value: hardSets.hard }) : null].filter(Boolean).join(' · ');
   const progressLine = position ? `${t('simple.exercisePosition', { current: position, total: exercises.length })} · ${sets}` : sets;
   const titleBlock = (
     <Pressable

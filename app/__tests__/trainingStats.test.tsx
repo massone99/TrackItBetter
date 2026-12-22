@@ -16,7 +16,7 @@ jest.mock('expo-router', () => {
   };
 });
 jest.mock('../../src/features/analytics/repository', () => ({ getTrainingStatsRows: jest.fn() }));
-jest.mock('../../src/shared/settings/preferences', () => ({ readPreference: () => null, writePreference: jest.fn() }));
+jest.mock('../../src/shared/settings/preferences', () => ({ readPreference: () => null, writePreference: jest.fn(), readHardRpe: () => 8, writeHardRpe: jest.fn() }));
 const { getTrainingStatsRows } = jest.requireMock('../../src/features/analytics/repository');
 
 const started = new Date();

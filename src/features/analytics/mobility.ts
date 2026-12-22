@@ -1,3 +1,4 @@
+import { countHardSets, DEFAULT_HARD_RPE } from '../../domain/hardSets';
 import { rowCategories, type CompletedSetRow } from './summary';
 import { aggregatePairs } from '../../domain/setPairs';
 
@@ -45,6 +46,9 @@ export function buildMobilityWeek(rows: readonly CompletedSetRow[], now = new Da
 
 export interface ExerciseWeek {
   sets: number;
+  /** Sets at or above the hard-set RPE, and sets that carry an RPE at all. */
+  hard: number;
+  rated: number;
   /** Distinct workouts that trained the exercise. */
   sessions: number;
   /** Hold time; null for exercises measured in reps or distance. */
@@ -52,19 +56,18 @@ export interface ExerciseWeek {
 }
 
 /** Last-7-days volume and frequency of one exercise. */
-export function buildExerciseWeek(rows: readonly CompletedSetRow[], exerciseId: string, metric: string, now = new Date()): ExerciseWeek {
+export function buildExerciseWeek(rows: readonly CompletedSetRow[], exerciseId: string, metric: string, now = new Date(), hardRpe: number = DEFAULT_HARD_RPE): ExerciseWeek {
   rows = aggregatePairs(rows);
   const timed = metric === 'time' || metric === 'time_load';
-  let sets = 0;
   let seconds = 0;
   const sessions = new Set<string>();
-  for (const row of rows) {
-    if (row.exerciseId !== exerciseId || !inLastWeek(row, now)) continue;
-    sets += 1;
+  const week = rows.filter((row) => row.exerciseId === exerciseId && inLastWeek(row, now));
+  for (const row of week) {
     sessions.add(row.workoutId);
     seconds += row.durationSec ?? 0;
   }
-  return { sets, sessions: sessions.size, seconds: timed ? seconds : null };
+  const { hard, rated } = countHardSets(week, hardRpe);
+  return { sets: week.length, hard, rated, sessions: sessions.size, seconds: timed ? seconds : null };
 }
 
 function startOfLocalDay(date: Date): Date {

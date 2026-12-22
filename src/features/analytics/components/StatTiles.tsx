@@ -15,9 +15,9 @@ export function StatRow({ children, flat = false }: PropsWithChildren<{ /** Insi
 
 export function StatTile({ value, label }: { value: string; label: string }) {
   const styles = useScaledStyles(baseStyles);
-  const { palette } = useTheme();
+  const { palette, largeText } = useTheme();
   return (
-    <View style={styles.item}>
+    <View style={[styles.item, largeText && styles.itemLarge]}>
       <Text style={[styles.value, { color: palette.text }]}>{value}</Text>
       <Text style={[styles.label, { color: palette.textMuted }]}>{label}</Text>
     </View>
@@ -25,9 +25,11 @@ export function StatTile({ value, label }: { value: string; label: string }) {
 }
 
 const baseStyles = StyleSheet.create({
-  row: { flexDirection: 'row', borderRadius: radii.control, borderWidth: 1, paddingVertical: 18 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 12, borderRadius: radii.control, borderWidth: 1, paddingVertical: 18 },
   flat: { borderWidth: 0, paddingVertical: 4 },
   item: { flex: 1, alignItems: 'center', gap: 2, paddingHorizontal: 6 },
+  // Large text: two to a row, so a label never runs into the edge.
+  itemLarge: { flexGrow: 1, flexShrink: 1, flexBasis: '40%' },
   value: { fontFamily: fonts.display, fontSize: 30, lineHeight: 34, fontVariant: ['tabular-nums'] },
   label: { fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, textAlign: 'center' },
 });

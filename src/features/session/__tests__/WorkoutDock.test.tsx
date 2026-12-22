@@ -63,17 +63,19 @@ describe('WorkoutDockFrame', () => {
 describe('RateSetStrip', () => {
   it('shows selected rating values inline and opens SetSheet on press', () => {
     const onMore = jest.fn();
+    const onRpe = jest.fn();
     wrap(
       <RateSetStrip
         setLabel="Set 1"
         rpe={8}
         form={4}
         showRpe
+        onRpe={onRpe}
         onMore={onMore}
       />,
     );
     expect(screen.queryByLabelText('FORM 4')).toBeNull();
-    expect(screen.getByText('RPE 8 · FORM 4')).toBeTruthy();
+    expect(screen.getByText('FORM 4')).toBeTruthy();
 
     fireEvent.press(screen.getByLabelText('Rate Set 1, More'));
     expect(onMore).toHaveBeenCalledTimes(1);

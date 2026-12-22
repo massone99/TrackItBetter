@@ -287,6 +287,7 @@ export default function ExerciseRoute() {
           ) : (
             <StatRow>
               <StatTile value={String(week.sets)} label={t('mobilityStats.exerciseSets', { count: week.sets })} />
+              <StatTile value={week.rated > 0 ? String(week.hard) : '—'} label={t('hardSets.label', { count: week.hard })} />
               <StatTile value={String(week.sessions)} label={t('mobilityStats.exerciseSessions', { count: week.sessions })} />
               {week.seconds !== null ? <StatTile value={formatMinutes(week.seconds)} label={t('mobilityStats.exerciseTime')} /> : null}
             </StatRow>

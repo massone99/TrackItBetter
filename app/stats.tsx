@@ -14,7 +14,6 @@ import {
   buildBreakdown,
   buildSeries,
   computeMetric,
-  DEFAULT_RPE_THRESHOLD,
   METRIC_BY_ID,
   METRICS,
   nextLevel,
@@ -35,11 +34,10 @@ import { repsAtLoadFromExplore } from '../src/features/analytics/repsAtLoad';
 import { useTheme } from '../src/shared/theme/ThemeProvider';
 import { useScaledStyles } from '../src/shared/theme/useScaledStyles';
 import { formatMinutes, formatNumber } from '../src/shared/utils/format';
-import { readPreference, writePreference } from '../src/shared/settings/preferences';
+import { readHardRpe, writeHardRpe } from '../src/shared/settings/preferences';
 import { aggregatePairs, type PairScope } from '../src/domain/setPairs';
 import type { CompletedSetRow } from '../src/features/analytics/summary';
 
-const RPE_THRESHOLD_KEY = 'stats.threshold';
 const GRANULARITIES: Granularity[] = ['workout', 'day', 'week', 'month'];
 const KINDS: TrainingKind[] = ['all', 'strength', 'mobility'];
 const FAMILIES: MetricFamily[] = ['counts', 'volume', 'mobility', 'performance', 'intensity'];
@@ -95,10 +93,7 @@ export default function StatsScreen() {
   const [metric, setMetric] = useState<MetricId>('sets');
   const [secondary, setSecondary] = useState<MetricId | null>(null);
   // Shared with the training totals screen, so both count "hard" sets the same way.
-  const [rpeThreshold, setRpeThreshold] = useState(() => {
-    const stored = Number(readPreference(RPE_THRESHOLD_KEY));
-    return stored >= 6 && stored <= 10 ? stored : DEFAULT_RPE_THRESHOLD;
-  });
+  const [rpeThreshold, setRpeThreshold] = useState(readHardRpe);
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
   const [sheet, setSheet] = useState<SheetKind>(null);
@@ -177,7 +172,7 @@ export default function StatsScreen() {
     return dateFormat({ month: 'long', year: 'numeric' }, item.start);
   };
   const metricLabel = (id: MetricId) => t(`stats.metrics.${id}`, { value: formatNumber(rpeThreshold) });
-  const changeThreshold = (value: number) => { setRpeThreshold(value); writePreference(RPE_THRESHOLD_KEY, String(value)); };
+  const changeThreshold = (value: number) => { setRpeThreshold(value); writeHardRpe(value); };
   const valueText = (id: MetricId, value: number | null | undefined) => (value == null ? t('stats.noValue') : formatMetric(id, value));
   const categoryLabel = (key: string) => t(`library.category.${key}`, { defaultValue: humanize(key) });
   const patternLabel = (key: string) => t(`movementPattern.${key}`, { defaultValue: t(`movement.groups.${key}`, { defaultValue: humanize(key) }) });

@@ -53,8 +53,12 @@
   - Top drag/collapse handle (tap or swipe down to minimize, tap or swipe up on the minimized bar to expand) collapses the entire bottom bar into a single compact bar showing a live pulse indicator (`HeroLivePulse`) and countdown/elapsed value (hero-colored during rest/hold).
   - Timers and voice cues keep running seamlessly while minimized.
   - When minimized, `ExerciseCard` receives `footerAction={false}` so the active set editor surfaces its own inline `Log set` / `Start hold` button.
-- **Compact set-rating shortcut** (`RateSetStrip.tsx`):
-  - Shown above the rest timer as a single 1-line shortcut (`Rate set N · More ›`) for the last completed working set, displaying any saved `RPE · FORM` summary inline and opening `SetSheet` on tap (where RPE, Form, ROM, Note, and Video are edited).
+- **One-tap RPE in the rest bar** (`RateSetStrip.tsx`):
+  - Above the rest timer, six tiles (`<6`, `6`–`10`) rate the last completed working set in one tap; a second tap on `6`–`9` adds a half, a third clears. The planned RPE is tinted until a value is chosen. A pair is rated as a whole: the other side follows unless it has its own value.
+  - `More ›` opens `SetSheet` (form, ROM, note, video). On the overview, or with the RPE prompt off, only this one line shows.
+- **Both sides in one tap**: on a rep or distance pair with neither side done and the same bands, `L+R` in the open set logs both with the value and load in hand (`completeBothSides`); rest starts as after the second side.
+- **The set in hand stays in view**: `useScrollControl().keepInView` scrolls just enough to keep the open set above the footer, also when the rest bar appears, until the user scrolls by hand. At large text the log button comes first in the bar.
+- **Hard sets** (`src/domain/hardSets.ts`): completed working sets at or above one app-wide RPE, 6 by default, set in Profile → Workout defaults or in Statistics (`training.hardRpe`, 6–10 in half steps). A pair counts once by its average RPE; sets without an RPE are never counted and Progress says how many there are. Shown on the exercise and the overview in a workout, in the recap, on each Log row, in Progress and on the exercise page (last 7 days), and as a metric in Statistics.
 - **Independently collapsible rest timer** (`TimerBar`, `FreeRestBar`):
   - 2-band precision instrument layout: Band 1 shows a live pulse (`HeroLivePulse`) + single-line `Rest · then …` context header (tap to collapse/expand without wrapping or clipping), Band 2 pairs the `26sp` tabular countdown with non-wrapping `-15s`, `+15s`, and `Skip` spring-press pills, and `RestProgressStrip` drains flush along the bottom edge with final-10s highlight and voice cues.
 - **Completing a set during rest**:

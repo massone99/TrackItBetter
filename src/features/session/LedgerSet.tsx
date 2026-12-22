@@ -40,6 +40,8 @@ export interface LedgerRowProps extends LedgerCommon {
   progression?: string | null;
   units?: string;
   rpe?: string | null;
+  /** The set counts as hard: its RPE is in colour. */
+  hard?: boolean;
   /** Load in kg, already formatted; null hides it. */
   load?: string | null;
   bands?: LedgerBands | null;
@@ -84,6 +86,10 @@ export interface LedgerActiveRowProps extends LedgerCommon {
     fieldLabel: string;
     unit?: string;
     comparable: string | null;
+    /** How far the value in hand is from last time: "+1", "−2"; null when equal. */
+    delta?: { text: string; up: boolean } | null;
+    /** Logs the left and the right side together, with the value in hand. */
+    both?: { label: string; onPress: () => void };
     bandsText?: string;
     action: string;
     done: boolean;
@@ -229,6 +235,7 @@ function StaticRow(props: LedgerRowProps & { done: boolean }) {
             <Text style={[styles.small, { color: palette.textMuted }]}>{props.bands.assist ? `−${props.bands.assist} kg` : '?'}</Text>
           </View> : null}
         </View> : null}
+        {props.rpe ? <Text style={[styles.small, styles.liveRpe, { color: props.hard ? palette.accentStrong : palette.textMuted }]}>{t('ledger.withRpe', { value: props.rpe })}</Text> : null}
         <View style={styles.colDone}><Icon name={done && !props.active ? 'checkmark' : props.active ? 'chevron-down' : 'chevron-forward'}
           size={17} color={done && !props.active ? palette.success : current ? palette.accentStrong : palette.textMuted} /></View>
         {props.progression ? <Text style={[styles.progression, styles.progressionLine, { color: palette.accentStrong }]}>{props.progression}</Text> : null}
@@ -350,19 +357,20 @@ function LiveSetEditor({ label, live, note, bands, bandsInUse = false, side, val
     live.video && live.video.clips > 0 ? chip('video', 'play-circle-outline', t('logger.clip', { count: live.video.clips }), live.video.onPress, true) : null,
     onMenu ? chip('more', 'ellipsis-horizontal', t('logger.setDetailsChip'), onMenu) : null,
   ];
-  const sideTag = (letter: 'L' | 'R') => {
-    const current = side === letter;
-    return <View key={letter} style={[styles.sideTag, current ? { backgroundColor: palette.accentStrong } : { borderWidth: 1, borderColor: palette.accentStrong }]}>
-      <Text style={[styles.sideTagText, { color: current ? palette.accentText : palette.accentStrong }]}>{letter}</Text>
-    </View>;
-  };
   return <Pressable accessible={false} accessibilityRole="none" onPress={onFold ? () => { tapFeedback(); onFold(); } : undefined} onLongPress={onMenu} delayLongPress={450}
     style={[styles.editor, { backgroundColor: palette.surface, borderColor: palette.accentStrong }]}>
     {live.badge || side || onFold ? (
       <View style={styles.editorTop}>
         {live.badge ? <Text style={[styles.editorBadge, { color: palette.accentStrong }]}>{live.badge}</Text> : <View />}
         <View style={styles.editorTopRight}>
-          {side ? <View accessible accessibilityLabel={side === 'L' ? t('logger.sideLeft') : t('logger.sideRight')} style={styles.sideTags}>{sideTag('L')}{sideTag('R')}</View> : null}
+          {live.both && !live.done ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={live.both.label} hitSlop={{ top: 12, bottom: 8, left: 8, right: 4 }}
+              onPress={() => { tapFeedback(); live.both?.onPress(); }}
+              style={pressable([styles.editorChip, { borderColor: palette.accentStrong, borderStyle: 'solid', backgroundColor: palette.accentSoft }])}>
+              <Icon name="checkmark-done" size={15} color={palette.accentStrong} />
+              <Text style={[styles.editorChipText, { color: palette.accentStrong }]}>L+R</Text>
+            </Pressable>
+          ) : null}
           {onFold ? (
             <Pressable
               accessibilityRole="button"
@@ -389,7 +397,7 @@ function LiveSetEditor({ label, live, note, bands, bandsInUse = false, side, val
       )}
       {showLoad ? <LiveField stacked={largeText} label={t('liveWorkout.addedLoad')} unit="kg" down={loadDown} up={loadUp}>{loadField}</LiveField> : null}
     </View>
-    {live.comparable ? <Text style={[styles.comparable, { color: palette.textMuted }]}>{t('liveWorkout.comparable', { value: live.comparable })}</Text> : null}
+    {live.comparable ? <Text style={[styles.comparable, { color: palette.textMuted }]}>{t('liveWorkout.comparable', { value: live.comparable })}{live.delta ? <Text style={[styles.delta, { color: live.delta.up ? palette.success : palette.textMuted }]}>{`  ${live.delta.text}`}</Text> : null}</Text> : null}
     <View style={styles.editorChips}>{chips}</View>
     {live.inlineAction === false && !live.done ? null : (
       <Pressable accessibilityRole="button" accessibilityLabel={live.action} disabled={live.disabled}
@@ -552,12 +560,9 @@ const baseStyles = StyleSheet.create({
   editorTopRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   editorFoldBtn: { minWidth: 28, minHeight: 28, alignItems: 'center', justifyContent: 'center' },
   editorBadge: { fontFamily: fonts.monoSemibold, fontSize: 12, lineHeight: 16, letterSpacing: 0.7, textTransform: 'uppercase', flexShrink: 1 },
-  sideTags: { flexDirection: 'row', gap: 4 },
-  sideTag: { minWidth: 28, minHeight: 24, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
-  sideTagText: { fontFamily: fonts.monoBold, fontSize: 12 },
   editorChips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   editorChip: { minHeight: 30, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 3, borderWidth: 1, borderRadius: radii.control, maxWidth: '100%' },
-  editorChipText: { fontFamily: fonts.monoSemibold, fontSize: 11, letterSpacing: 0.4, textTransform: 'uppercase', flexShrink: 1 },
+  editorChipText: { fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 0.4, textTransform: 'uppercase', flexShrink: 1 },
   liveStepperBig: { minHeight: 52 },
   liveMeasurements: { borderTopWidth: 1, borderBottomWidth: 1, paddingHorizontal: 13, paddingVertical: 12, gap: 10 },
   liveFields: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
@@ -574,7 +579,8 @@ const baseStyles = StyleSheet.create({
   liveHoldPhase: { fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 1, textTransform: 'uppercase' },
   liveHoldClock: { fontFamily: fonts.monoBold, fontSize: 32, lineHeight: 38, fontVariant: ['tabular-nums'], textAlign: 'center' },
   unit: { fontFamily: fonts.monoSemibold, fontSize: 12 },
-  comparable: { fontSize: 12 },
+  comparable: { fontSize: 13, lineHeight: 18 },
+  delta: { fontFamily: fonts.monoSemibold, fontSize: 13 },
   liveBands: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 7, padding: 12, minHeight: 44, borderBottomWidth: 1 },
   liveActions: { flexDirection: 'row', alignItems: 'stretch', gap: 8, padding: 12 },
   liveComplete: { flexGrow: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 8, minHeight: 48, borderRadius: 4 },
@@ -594,6 +600,7 @@ const baseStyles = StyleSheet.create({
   warmup: { textDecorationLine: 'underline', textDecorationStyle: 'dashed' },
   figure: { fontFamily: fonts.mono, fontSize: 15, lineHeight: 22 },
   small: { fontFamily: fonts.mono, fontSize: 12, lineHeight: 16 },
+  liveRpe: { flexShrink: 0, fontFamily: fonts.monoSemibold },
   box: { width: 20, height: 20, borderWidth: 1, borderRadius: radii.small },
   swatch: { width: 12, height: 12, borderRadius: radii.small, borderWidth: 1 },
   active: { borderBottomWidth: StyleSheet.hairlineWidth, paddingVertical: spacing.xs + 2, gap: spacing.xs },

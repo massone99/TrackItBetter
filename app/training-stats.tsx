@@ -14,7 +14,7 @@ import { averageAssistKg, buildTrainingStats, OTHER_ID, type StatsDimension, typ
 import { formatPeriod, formatPeriodShort } from '../src/features/analytics/periodLabels';
 import { PeriodBars } from '../src/features/analytics/PeriodBars';
 import { movementTagLabel } from '../src/features/exercises/ClassificationChoices';
-import { readPreference, writePreference } from '../src/shared/settings/preferences';
+import { readPreference, writePreference, readHardRpe, writeHardRpe } from '../src/shared/settings/preferences';
 import { useTheme } from '../src/shared/theme/ThemeProvider';
 import { useScaledStyles } from '../src/shared/theme/useScaledStyles';
 import { formatDuration, formatNumber } from '../src/shared/utils/format';
@@ -40,10 +40,7 @@ export default function StatsScreen() {
   const [view, setView] = useState<StatsView>(() => pick('stats.view', ['pattern', 'exercise'], 'pattern'));
   const [patternKind, setPatternKind] = useState<PatternKind>(() => pick('stats.patternKind', ['group', 'tag'], 'group'));
   const [periodKind, setPeriodKind] = useState<StatsPeriodKind>(() => pick('stats.period', ['session', 'day', 'week', 'month'], 'week'));
-  const [threshold, setThreshold] = useState(() => {
-    const stored = Number(readPreference('stats.threshold'));
-    return stored >= 6 && stored <= 10 ? stored : 8;
-  });
+  const [threshold, setThreshold] = useState(readHardRpe);
   const [rpeOnly, setRpeOnly] = useState(() => readPreference('stats.rpeOnly') === 'true');
   const [mainScope, setMainScope] = useState<MainScope>(() => pick('stats.scope', ['all', 'strength', 'mobility'], 'all'));
   const [mobilityKind, setMobilityKind] = useState<MobilityKind>(() => pick('stats.mobilityKind', ['all', 'active', 'passive'], 'all'));
@@ -67,7 +64,7 @@ export default function StatsScreen() {
       writePreference(key, value);
     };
   }
-  const changeThreshold = (value: number) => { setThreshold(value); writePreference('stats.threshold', String(value)); };
+  const changeThreshold = (value: number) => { setThreshold(value); writeHardRpe(value); };
   const changeRpeOnly = (value: 'all' | 'rpe') => { setRpeOnly(value === 'rpe'); writePreference('stats.rpeOnly', String(value === 'rpe')); };
   const rpeLabel = `RPE ≥ ${formatNumber(threshold)}`;
 

@@ -3,6 +3,7 @@ import { BackHandler } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import i18n from '../../src/shared/i18n';
 import { ThemeProvider } from '../../src/shared/theme/ThemeProvider';
+import { readHardRpe, writeHardRpe } from '../../src/shared/settings/preferences';
 import type { ExploreData } from '../../src/features/analytics/explore';
 import StatsScreen from '../stats';
 
@@ -17,6 +18,11 @@ jest.mock('expo-router', () => {
   };
 });
 jest.mock('../../src/features/analytics/repository', () => ({ getExploreData: jest.fn() }));
+// The key-value store does not exist under Jest: the threshold is kept in memory.
+jest.mock('../../src/shared/settings/preferences', () => {
+  let hardRpe = 6;
+  return { ...jest.requireActual('../../src/shared/settings/preferences'), readHardRpe: () => hardRpe, writeHardRpe: (value: number) => { hardRpe = value; } };
+});
 const { getExploreData } = jest.requireMock('../../src/features/analytics/repository');
 
 const started = new Date();
@@ -165,6 +171,8 @@ describe('statistics drill-down', () => {
   const rpeLabel = (value: string) => t('stats.metrics.setsAtRpe').replace('{{value}}', value);
 
   it('counts sets at or above an RPE for every category, with a threshold you can move', async () => {
+    // The app-wide hard-set threshold, moved to 8 in the settings.
+    writeHardRpe(8);
     renderScreen();
     await screen.findByText(t('stats.breakdown.category'));
     pickMetric(rpeLabel('8'));
@@ -178,13 +186,16 @@ describe('statistics drill-down', () => {
     // At 8.5 the planche (8) drops out.
     expect(await screen.findByRole('button', { name: new RegExp(`^${t('library.category.push')}: 1`) })).toBeTruthy();
     expect(screen.queryByRole('button', { name: new RegExp(`^${t('library.category.skill')}:`) })).toBeNull();
+    // Moving it here moves it for the whole app.
+    expect(readHardRpe()).toBe(8.5);
   });
 
   it('offers the threshold only while an RPE metric is shown', async () => {
+    writeHardRpe(6);
     renderScreen();
     await screen.findByText(t('stats.breakdown.category'));
     expect(screen.queryByRole('button', { name: `${t('stats.rpeThreshold')} +` })).toBeNull();
-    pickMetric(rpeLabel('8'));
+    pickMetric(rpeLabel('6'));
     expect(await screen.findByRole('button', { name: `${t('stats.rpeThreshold')} +` })).toBeTruthy();
   });
 });

@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import i18n from '../../../shared/i18n';
 import { ThemeProvider } from '../../../shared/theme/ThemeProvider';
-import { ExerciseCard } from '../ExerciseCard';
+import { describePrevious, ExerciseCard } from '../ExerciseCard';
 import type { SessionExercise, SessionSet } from '../repository';
 
 jest.mock('react-native-keyboard-controller', () => jest.requireActual('react-native-keyboard-controller/jest'));
@@ -141,5 +141,52 @@ describe('active set in focus mode', () => {
     fireEvent(screen.getByRole('button', { name: i18n.t('logger.doneHold') }), 'longPress');
     expect(onComplete).toHaveBeenCalledWith(timedSet);
     expect(onFinishHold).not.toHaveBeenCalled();
+  });
+});
+
+describe('live workout, one exercise at a time', () => {
+  beforeAll(async () => { await i18n.changeLanguage('en'); });
+  const done = new Date(2026, 11, 20);
+  const pair = (index: number, patch: Partial<SessionSet> = {}) => [
+    set(index * 2 - 1, { id: `l${index}`, pairId: `p${index}`, side: 'left', ...patch }),
+    set(index * 2, { id: `r${index}`, pairId: `p${index}`, side: 'right', ...patch }),
+  ];
+
+  it('logs both sides of a pair in one tap, only while neither is done', () => {
+    const onCompleteBoth = jest.fn();
+    show(pair(1), { liveLayout: 'standalone', onCompleteBoth });
+    fireEvent.press(screen.getByRole('button', { name: 'Log both sides' }));
+    expect(onCompleteBoth).toHaveBeenCalledWith(expect.objectContaining({ id: 'l1', side: 'left' }));
+    screen.unmount();
+
+    const [left, right] = pair(1);
+    show([{ ...left, completedAt: done }, right], { liveLayout: 'standalone', onCompleteBoth });
+    expect(screen.queryByRole('button', { name: 'Log both sides' })).toBeNull();
+    screen.unmount();
+
+    show([set(1)], { liveLayout: 'standalone', onCompleteBoth });
+    expect(screen.queryByRole('button', { name: 'Log both sides' })).toBeNull();
+  });
+
+  it('does not offer both sides when their bands differ', () => {
+    const [left, right] = pair(1);
+    show([{ ...left, bands: [{ bandId: 'red', count: 1 }] } as unknown as SessionSet, right], { liveLayout: 'standalone', onCompleteBoth: jest.fn() });
+    expect(screen.queryByRole('button', { name: 'Log both sides' })).toBeNull();
+  });
+
+  it('counts the hard sets of the exercise once one is rated', () => {
+    show([set(1, { completedAt: done }), set(2)], { liveLayout: 'standalone' });
+    expect(screen.queryByText(/hard$/)).toBeNull();
+    screen.unmount();
+    show([set(1, { completedAt: done, rpe: 6 }), set(2, { completedAt: done, rpe: 5 }), set(3)], { liveLayout: 'standalone' });
+    expect(screen.getByText('1 of 2 hard')).toBeTruthy();
+  });
+
+  it('writes last time once when both sides did the same', () => {
+    const last = (side: string, ...reps: number[]) => reps.map((value) => ({ side, reps: value, durationSec: null, distanceM: null, addedLoadKg: 0, rpe: null, cluster: null }));
+    const text = (...rows: object[]) => describePrevious(rows as Parameters<typeof describePrevious>[0], 'reps', true);
+    expect(text(...last('left', 11, 12), ...last('right', 11, 12))).toBe('L/R 11, 12');
+    expect(text(...last('left', 11, 11), ...last('right', 10, 10))).toBe('L 2×11  |  R 2×10');
+    expect(text(...last('both', 8, 8, 7))).toBe('2×8, 1×7');
   });
 });

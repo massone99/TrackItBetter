@@ -12,6 +12,7 @@ import { getEffectiveLoad } from './summary';
 import { aggregatePairs, groupSets, type PairScope } from '../../domain/setPairs';
 import { bandRanks, compareBandHelp, parseSetBands, type SetBand } from '../../domain/equipment';
 import { getEquipment } from '../equipment/repository';
+import { readHardRpe } from '../../shared/settings/preferences';
 import { repsAtLoadFromRows, type RepsAtLoadGroup } from './repsAtLoad';
 
 /** Scope raw rows once here; the domain builders still accept legacy unscoped rows. */
@@ -36,7 +37,7 @@ export async function getProgressSnapshot(now = new Date()): Promise<ProgressSna
     .where(isNotNull(workouts.endedAt))
     .orderBy(desc(workouts.startedAt));
 
-  return buildProgressSnapshot(rows, now, completedWorkouts);
+  return buildProgressSnapshot(rows, now, completedWorkouts, readHardRpe());
 }
 
 /** New personal records set in a finished workout, compared with every earlier workout. */
@@ -56,7 +57,7 @@ export async function getWorkoutMobilitySeconds(workoutId: string): Promise<numb
 
 /** Last-7-days sets, sessions and (for holds) time of one exercise. */
 export async function getExerciseWeekStats(exerciseId: string, metric: string, now = new Date(), scope: PairScope = 'average'): Promise<ExerciseWeek> {
-  return buildExerciseWeek(rowsForScope(await loadCompletedSetRows(), scope, exerciseId), exerciseId, metric, now);
+  return buildExerciseWeek(rowsForScope(await loadCompletedSetRows(), scope, exerciseId), exerciseId, metric, now, readHardRpe());
 }
 
 /** The exercise's own training week in progress (started the first day it was trained), and the one before. */

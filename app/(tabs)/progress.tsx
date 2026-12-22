@@ -84,10 +84,13 @@ export default function ProgressScreen() {
               <StaggerReveal delay={0}><Card>
                 <SectionTitle title={t('progress.week')} />
                 <View style={styles.metrics}>
-                  <Metric label={t('progress.sessions')} value={snapshot.weekSessions} />
+                  <Metric compact label={t('progress.sessions')} value={snapshot.weekSessions} />
                   {largeText ? null : <View style={[styles.metricDivider, { backgroundColor: palette.border }]} />}
-                  <Metric label={t('progress.sets')} value={snapshot.weekSets} />
+                  <Metric compact label={t('progress.sets')} value={snapshot.weekSets} />
+                  {largeText ? null : <View style={[styles.metricDivider, { backgroundColor: palette.border }]} />}
+                  <Metric compact label={t('hardSets.title')} value={snapshot.weekHard.rated > 0 ? snapshot.weekHard.hard : '—'} />
                 </View>
+                {snapshot.weekHard.total > snapshot.weekHard.rated ? <Label>{t('hardSets.unrated', { count: snapshot.weekHard.total - snapshot.weekHard.rated })}</Label> : null}
                 {snapshot.weeklyZones.total > 0 ? (
                   <View style={[styles.zoneRow, { borderTopColor: palette.border }]}>
                     <Label>{t('progress.stimulusZones')}</Label>

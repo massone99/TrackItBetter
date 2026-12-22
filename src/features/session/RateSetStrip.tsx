@@ -1,32 +1,40 @@
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { formatRpe } from '../../domain/rpe';
+import { cycleRpeTile, formatRpe, RPE_SUB_SIX, RPE_TILES } from '../../domain/rpe';
 import { Icon, Text, tapFeedback } from '../../shared/components/ui';
 import { useTheme } from '../../shared/theme/ThemeProvider';
-import { spacing } from '../../shared/theme/tokens';
+import { MIN_TOUCH_TARGET, radii, spacing } from '../../shared/theme/tokens';
+import { pressable } from '../../shared/components/pressable';
+import { useInk } from '../../shared/theme/ink';
 import { fonts } from '../../shared/theme/typography';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
 
 /**
- * Shown above the rest timer: a compact 1-line shortcut to rate/inspect the set just done in SetSheet.
+ * Shown above the rest timer: the RPE of the set just done in one tap (a second tap on 6–9 adds a half), and a line that
+ * opens the set's sheet for form, range of motion and notes. The planned RPE is outlined, so "as planned" is easy to hit.
  */
-export function RateSetStrip({ setLabel, rpe, form, showRpe, onMore }: {
+export function RateSetStrip({ setLabel, rpe, target = null, form, showRpe, onRpe, onMore }: {
   setLabel: string;
   rpe: number | null;
+  /** The RPE the program planned for this set. */
+  target?: number | null;
   form: number | null;
   showRpe: boolean;
+  onRpe: (value: number | null) => void;
   onMore: () => void;
 }) {
   const styles = useScaledStyles(baseStyles);
   const { t } = useTranslation();
-  const { palette } = useTheme();
+  const { palette, largeText } = useTheme();
+  const ink = useInk();
   const complete = form !== null && (!showRpe || rpe !== null);
   const summary = [
-    showRpe && rpe !== null ? `${t('ledger.rpe')} ${formatRpe(rpe)}` : null,
+    // With the tiles the RPE is already in view.
+    !showRpe && rpe !== null ? `${t('ledger.rpe')} ${formatRpe(rpe)}` : null,
     form !== null ? `${t('ledger.form')} ${form}` : null,
   ].filter(Boolean).join(' · ');
 
-  return (
+  const head = (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${t('simple.rateSet', { set: setLabel })}, ${t('simple.more')}`}
@@ -34,16 +42,16 @@ export function RateSetStrip({ setLabel, rpe, form, showRpe, onMore }: {
       onPress={() => { tapFeedback(); onMore(); }}
       style={({ pressed }) => [
         styles.strip,
-        { borderBottomColor: palette.border },
+        !showRpe && { borderBottomColor: palette.border, borderBottomWidth: StyleSheet.hairlineWidth },
         pressed && { opacity: 0.7 },
       ]}
     >
-      <View style={styles.left}>
-        <Text numberOfLines={1} style={[styles.title, { color: palette.text }]}>
+      <View style={[styles.left, largeText && { flexWrap: 'wrap' }]}>
+        <Text numberOfLines={largeText ? 2 : 1} style={[styles.title, { color: palette.text }]}>
           {t('simple.rateSet', { set: setLabel })}
         </Text>
         {summary ? (
-          <Text numberOfLines={1} style={[styles.summary, { color: complete ? palette.success : palette.accentStrong }]}>
+          <Text numberOfLines={largeText ? 2 : 1} style={[styles.summary, { color: complete ? palette.success : palette.accentStrong }]}>
             {summary}
           </Text>
         ) : null}
@@ -54,6 +62,38 @@ export function RateSetStrip({ setLabel, rpe, form, showRpe, onMore }: {
         <Icon name="chevron-forward" size={15} color={palette.accentStrong} />
       </View>
     </Pressable>
+  );
+  if (!showRpe) return head;
+  return (
+    <View>
+      {head}
+      <View style={[styles.tiles, { borderColor: ink, backgroundColor: palette.surface }]}>
+        {RPE_TILES.map((tile, index) => {
+          const selected = rpe !== null && (tile === RPE_SUB_SIX ? rpe < 6 : Math.floor(rpe) === tile);
+          const planned = rpe === null && target !== null && (tile === RPE_SUB_SIX ? target < 6 : Math.floor(target) === tile);
+          return (
+            <Pressable
+              key={tile}
+              accessibilityRole="button"
+              accessibilityLabel={`${t('ledger.rpe')} ${formatRpe(selected ? rpe : tile)}${planned ? ` · ${t('logger.rpeTargetShort')}` : ''}`}
+              accessibilityHint={tile > RPE_SUB_SIX && tile < 10 ? t('hardSets.halfHint') : undefined}
+              accessibilityState={{ selected }}
+              onPress={() => { tapFeedback(); onRpe(cycleRpeTile(rpe, tile)); }}
+              style={pressable([
+                styles.tile,
+                index > 0 && { borderLeftWidth: 1, borderLeftColor: ink },
+                planned && { backgroundColor: palette.accentSoft },
+                selected && { backgroundColor: palette.accent },
+              ])}
+            >
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={[styles.tileText, { color: selected ? palette.accentText : planned ? palette.accentStrong : palette.text }]}>
+                {selected && rpe % 1 !== 0 ? `${tile}½` : formatRpe(tile)}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
   );
 }
 
@@ -66,9 +106,11 @@ const baseStyles = StyleSheet.create({
     gap: spacing.sm,
     paddingHorizontal: spacing.sm,
     paddingVertical: 6,
-    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  left: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  tiles: { flexDirection: 'row', borderWidth: 1, borderRadius: radii.control, overflow: 'hidden' },
+  tile: { flex: 1, minHeight: MIN_TOUCH_TARGET, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 },
+  tileText: { fontFamily: fonts.monoSemibold, fontSize: 16, lineHeight: 22, fontVariant: ['tabular-nums'] },
+  left: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   right: { flexDirection: 'row', alignItems: 'center', gap: 2, flexShrink: 0 },
   title: { flexShrink: 1, fontFamily: fonts.monoSemibold, fontSize: 12, lineHeight: 16, letterSpacing: 0.7, textTransform: 'uppercase' },
   summary: { flexShrink: 1, fontFamily: fonts.monoSemibold, fontSize: 12, lineHeight: 16, letterSpacing: 0.5, textTransform: 'uppercase' },

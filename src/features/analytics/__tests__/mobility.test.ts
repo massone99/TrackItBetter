@@ -61,13 +61,14 @@ describe('buildMobilityWeek', () => {
 
 describe('buildExerciseWeek', () => {
   it('counts sets and distinct workouts for a rep-based drill, without time', () => {
-    const rows = [row(wristRocks), row(wristRocks), row({ workoutId: 'w2', ...wristRocks }), row({})];
-    expect(buildExerciseWeek(rows, 'wrist-rocks', 'reps', now)).toEqual({ sets: 3, sessions: 2, seconds: null });
+    const rows = [row({ ...wristRocks, rpe: 6 }), row({ ...wristRocks, rpe: 5 }), row({ workoutId: 'w2', ...wristRocks }), row({ rpe: 9 })];
+    expect(buildExerciseWeek(rows, 'wrist-rocks', 'reps', now)).toEqual({ sets: 3, hard: 1, rated: 2, sessions: 2, seconds: null });
+    expect(buildExerciseWeek(rows, 'wrist-rocks', 'reps', now, 5).hard).toBe(2);
   });
 
   it('adds hold time for a timed exercise and ignores older workouts', () => {
     const rows = [row({ durationSec: 40 }), row({ durationSec: 50 }), row({ workoutId: 'old', workoutStartedAt: new Date('2026-09-01T08:00:00Z') })];
-    expect(buildExerciseWeek(rows, 'pike-stretch', 'time', now)).toEqual({ sets: 2, sessions: 1, seconds: 90 });
+    expect(buildExerciseWeek(rows, 'pike-stretch', 'time', now)).toEqual({ sets: 2, hard: 0, rated: 0, sessions: 1, seconds: 90 });
   });
 });
 

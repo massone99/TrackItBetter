@@ -1,3 +1,4 @@
+import { countHardSets, DEFAULT_HARD_RPE, type HardSetCount } from '../../domain/hardSets';
 import { netLoadKg } from '../../domain/strengthEstimates';
 import { calculateEffectiveLoad, calculateVolume, detectPersonalRecords, estimateOneRepMax } from '../../domain';
 import { classifyWeeklyZones, evaluateMesocycleLoad, type MesocycleStatus, type WeeklyZoneSplit } from '../../domain/og2Frameworks';
@@ -100,6 +101,8 @@ export interface ProgressSnapshot {
   completedSets: number;
   weekSessions: number;
   weekSets: number;
+  /** Hard sets of the week and how many of its sets carry an RPE. */
+  weekHard: HardSetCount;
   weeklyBalance: {
     pushSets: number;
     pullSets: number;
@@ -140,6 +143,7 @@ export function buildProgressSnapshot(
   rows: readonly CompletedSetRow[],
   now = new Date(),
   completedWorkouts?: readonly CompletedWorkoutRow[],
+  hardRpe: number = DEFAULT_HARD_RPE,
 ): ProgressSnapshot {
   rows = aggregatePairs(rows);
   const weekStart = now.getTime() - 7 * 24 * 60 * 60 * 1000;
@@ -320,6 +324,7 @@ export function buildProgressSnapshot(
     completedSets: rows.filter((row) => row.completedAt != null).length,
     weekSessions: countedWeekWorkouts.length,
     weekSets: weeklyRows.length,
+    weekHard: countHardSets(weeklyRows, hardRpe),
     weeklyBalance,
     weeklyZones,
     mesocycle,

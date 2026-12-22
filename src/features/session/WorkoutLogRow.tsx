@@ -20,7 +20,7 @@ export function WorkoutLogRow({ workout, locale, first, sameDay = false, barebon
   const name = displayWorkoutName(workout.name, t('log.pastName'));
   const minutes = Math.max(0, Math.round((workout.endedAt.getTime() - workout.startedAt.getTime()) / 60_000));
   const date = workout.startedAt.toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' });
-  const meta = [`${minutes} min`, t('log.setCount', { count: workout.setCount })].join(' · ');
+  const meta = [`${minutes} min`, t('log.setCount', { count: workout.setCount }), workout.hardSets?.rated ? t('hardSets.short', { value: workout.hardSets.hard }) : null].filter(Boolean).join(' · ');
   return (
     <Pressable
       accessibilityRole="button"
