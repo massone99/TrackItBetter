@@ -100,4 +100,21 @@ describe('a left and right set on one row', () => {
     fireEvent(screen.getAllByLabelText(/1L\/R/)[0], 'accessibilityAction', { nativeEvent: { actionName: 'record' } });
     expect(onPressRecord).toHaveBeenCalledWith(expect.objectContaining({ id: 'r1' }));
   });
+
+  it('compares with last time once a set is done, and opens by itself at the end', () => {
+    const previous = { workoutStartedAt: new Date('2026-11-24T10:00:00Z'), warmups: [], sets: [...pair(1, { ...done, reps: 7 }), ...pair(2, { ...done, reps: 7 })] } as never;
+    const title = 'Compared with last time';
+    show([...pair(1), ...pair(2)], { previous });
+    expect(screen.queryByLabelText(title)).toBeNull();
+    screen.unmount();
+    show([...pair(1, done), ...pair(2)], { previous });
+    expect(screen.getByLabelText(title).props.accessibilityState).toMatchObject({ expanded: false });
+    screen.unmount();
+    show([...pair(1, done), ...pair(2, done)], { previous });
+    expect(screen.getByLabelText(title).props.accessibilityState).toMatchObject({ expanded: true });
+    // The day and the sets of last time are already at the top of the exercise.
+    expect(screen.queryByText('Show sets')).toBeNull();
+    fireEvent.press(screen.getByLabelText(title));
+    expect(screen.getByLabelText(title).props.accessibilityState).toMatchObject({ expanded: false });
+  });
 });

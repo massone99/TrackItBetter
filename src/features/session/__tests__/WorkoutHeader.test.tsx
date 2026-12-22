@@ -9,14 +9,14 @@ jest.mock('expo-router', () => ({ router: { canGoBack: jest.fn(() => true), back
 
 const metrics = { frame: { x: 0, y: 0, width: 360, height: 780 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 
-function show() {
+function show(props: Partial<Parameters<typeof WorkoutHeader>[0]> = {}) {
   const handlers = { onLeave: jest.fn(), onTitleLongPress: jest.fn(), onMenu: jest.fn() };
   render(
     <SafeAreaProvider initialMetrics={metrics}>
       <ThemeProvider>
         <WorkoutHeader
           title="Push Pull Legs · Push day" startedAt={new Date()} done={3} total={7} exercises={[]} currentId={null}
-          titleLongPressLabel="Hold to rename" {...handlers}
+          titleLongPressLabel="Hold to rename" {...handlers} {...props}
         />
       </ThemeProvider>
     </SafeAreaProvider>,
@@ -41,5 +41,15 @@ describe('WorkoutHeader', () => {
     expect(handlers.onMenu).toHaveBeenCalledTimes(1);
     fireEvent(screen.getByRole('header'), 'longPress');
     expect(handlers.onTitleLongPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('turns the edit mode on and off beside the set count', () => {
+    const onEdit = jest.fn();
+    show({ onEdit });
+    fireEvent.press(screen.getByRole('button', { name: 'Edit' }));
+    expect(onEdit).toHaveBeenCalledTimes(1);
+    screen.unmount();
+    show({ onEdit, editing: true });
+    expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy();
   });
 });

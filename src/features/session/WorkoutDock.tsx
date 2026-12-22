@@ -38,7 +38,7 @@ export function WorkoutDockFrame({
 }) {
   const styles = useScaledStyles(baseStyles);
   const { t } = useTranslation();
-  const { palette } = useTheme();
+  const { palette, largeText } = useTheme();
   const onToggleRef = useRef(onToggle);
   useEffect(() => { onToggleRef.current = onToggle; }, [onToggle]);
   const [swipeTrigger, setSwipeTrigger] = useState(0);
@@ -85,7 +85,7 @@ export function WorkoutDockFrame({
       >
         <View style={styles.minLeft}>
           {activeTimer ? <HeroLivePulse color={palette.heroText} /> : null}
-          {activeTimer ? <Icon name="timer-outline" size={18} color={palette.heroText} /> : null}
+          {activeTimer && !largeText ? <Icon name="timer-outline" size={18} color={palette.heroText} /> : null}
           <Text numberOfLines={1} style={[styles.minLabel, { color: activeTimer ? palette.heroText : palette.text }]}>
             {summaryLabel}
           </Text>
@@ -135,7 +135,6 @@ const baseStyles = StyleSheet.create({
   minimized: {
     minHeight: MIN_TOUCH_TARGET,
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
@@ -144,7 +143,7 @@ const baseStyles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs,
   },
-  minLeft: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexShrink: 1, minWidth: 0 },
+  minLeft: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flex: 1, minWidth: 0 },
   minRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexShrink: 0 },
   minLabel: { fontFamily: fonts.semibold, fontSize: 14, flexShrink: 1 },
 });

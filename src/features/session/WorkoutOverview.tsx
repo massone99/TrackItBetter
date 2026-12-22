@@ -145,12 +145,12 @@ export function OverviewButton({ label, accessibilityLabel, icon, onPress, accen
   </Pressable>;
 }
 
-export function WorkoutOverview({ groups, folded, nextId, onFold, onFoldAll, onGroupSheet, renderExercise, canMove, onMove, editing, onEditing, leadingAction, addRow }: {
+export function WorkoutOverview({ groups, folded, nextId, onFold, onFoldAll, onGroupSheet, renderExercise, canMove, onMove, editing, onEditing, addRow }: {
   groups: OverviewGroup[]; folded: ReadonlySet<string>; nextId: string | null;
   /** Edit mode: fold all, groups, supersets, drag to reorder and remove. Off, the list only shows and opens. */
-  editing: boolean; onEditing: (editing: boolean) => void;
-  /** Optional compact action rendered at the left of the top utility bar (e.g. INOL Hub). */
-  leadingAction?: ReactNode;
+  editing: boolean;
+  /** Shows the list's own Edit button; the workout page has it in its header. */
+  onEditing?: (editing: boolean) => void;
   /** The last row of the list (Add exercise). */
   addRow?: ReactNode;
   onFold: (key: string) => void; onFoldAll: (keys: string[]) => void; onGroupSheet: (sheet: GroupSheet) => void;
@@ -191,7 +191,8 @@ export function WorkoutOverview({ groups, folded, nextId, onFold, onFoldAll, onG
               <Text style={nested ? styles.nestedTitle : styles.groupTitle}>{group.name}</Text>
               {next ? <Text style={[styles.hint, { color: palette.accentStrong }]}>{t('liveWorkout.nextExercise', { name: next.name })}</Text> : null}
             </View>
-            <Text style={[styles.smallMono, { color: palette.textMuted }]}>{t('liveWorkout.count', { done, total })}</Text>
+            {/* With a single group the header already gives this count. */}
+            {nested || groups.length > 1 ? <Text style={[styles.smallMono, { color: palette.textMuted }]}>{t('liveWorkout.count', { done, total })}</Text> : null}
           </Pressable>
           {editing && (group.id !== null || group.exercises.length >= 2) ? (
             <Pressable accessibilityRole="button" accessibilityLabel={t('liveWorkout.groupOptions', { name: group.name })}
@@ -220,12 +221,11 @@ export function WorkoutOverview({ groups, folded, nextId, onFold, onFoldAll, onG
   };
   return (
     <View style={styles.overview}>
-      <View style={styles.editRow}>
-        {!editing ? leadingAction : null}
+      {onEditing ? <View style={styles.editRow}>
         <Pressable accessibilityRole="button" accessibilityState={{ selected: editing }} hitSlop={{ top: 12, bottom: 12 }} onPress={() => { tapFeedback(); onEditing(!editing); }} style={pressable(styles.editButton)}>
           <Text style={[styles.editText, { color: palette.accentStrong }]}>{editing ? t('simple.done') : t('simple.edit')}</Text>
         </Pressable>
-      </View>
+      </View> : null}
       {editing ? (
         <View style={[styles.toolbar, { borderColor: palette.border }]}>
           <OverviewButton label={t('common.collapseAll')} icon="contract-outline" disabled={keys.every((key) => folded.has(key))} onPress={() => onFoldAll(keys)} />

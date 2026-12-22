@@ -1,3 +1,4 @@
+import { formatRpe } from '../../src/domain/rpe';
 import { ExerciseSwipeArea } from '../../src/features/session/ExerciseSwipeArea';
 import { displayWorkoutName } from '../../src/features/session/workoutName';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -1134,15 +1135,18 @@ export default function WorkoutScreen() {
       (workout?.groupLayout ? candidate.workoutGroupId === exercise.workoutGroupId : candidate.block === exercise.block));
   }
   const addExerciseAction = <OverviewButton label={t('workout.addExercise')} icon="add" accent grow onPress={() => setPickerOpen(true)} />;
+  // Large text: short labels that fit side by side; the list already marks the next exercise.
+  const startLabel = resumeExercise ? t(completedCount === 0 ? 'liveWorkout.startExercise' : 'liveWorkout.resumeExercise', { name: resumeExercise.name }) : '';
   const actions = (
-    <View style={[styles.footerRow, largeText && styles.footerStacked]}>
-      {resumeExercise ? <OverviewButton label={t(completedCount === 0 ? 'liveWorkout.startExercise' : 'liveWorkout.resumeExercise', { name: resumeExercise.name })} icon="play" accent grow onPress={() => openExercise(resumeExercise)} /> : addExerciseAction}
+    <View style={[styles.footerRow, largeText && styles.footerWrap]}>
+      {resumeExercise ? <OverviewButton label={largeText ? t(completedCount === 0 ? 'simple.startShort' : 'simple.resumeShort') : startLabel} accessibilityLabel={startLabel} icon="play" accent grow onPress={() => openExercise(resumeExercise)} /> : addExerciseAction}
       <OverviewButton label={t('liveWorkout.finish')} grow={largeText} onPress={() => setFinishOpen(true)} />
     </View>
   );
   // On an exercise the rest bar rates the set just done with one tap; its title sits on the bar's handle line, except at large text.
   const barRates = Boolean(restEndsAt !== null && rateTarget && showRatings && showRpe && focused && !hold.active && !emomView && !timedView);
-  const ratingOnHandle = barRates && !largeText;
+  // Without tiles (all exercises, or the RPE prompt off) the handle line is the whole rating.
+  const ratingOnHandle = Boolean(restEndsAt !== null && rateTarget && showRatings && !largeText && !hold.active && !emomView && !timedView);
   // Naming the next exercise only helps when it is not the one on screen.
   const restNextName = next && next.entryId !== focused?.entryId ? next.name : undefined;
 
@@ -1276,9 +1280,8 @@ export default function WorkoutScreen() {
         ? <FreeRestElapsed since={freeRest.since} />
         : null;
 
-  const overviewContent = (
-    <WorkoutOverview editing={editingOverview} onEditing={setEditingOverview}
-      leadingAction={<ActionButton compact secondary icon="stats-chart-outline" label={t('inol.hubTitle')} onPress={() => { setDrawerOpen(false); router.push('/inol' as never); }} />}
+  const overviewList = (inDrawer: boolean) => (
+    <WorkoutOverview editing={editingOverview} onEditing={inDrawer ? setEditingOverview : undefined}
       addRow={workout.exercises.length > 0 ? (
         <Pressable accessibilityRole="button" onPress={() => { tapFeedback(); setDrawerOpen(false); setPickerOpen(true); }}
           style={({ pressed }) => [styles.addRow, { borderColor: palette.accentStrong, backgroundColor: pressed ? palette.accentSoft : palette.exerciseRow }]}>
@@ -1343,9 +1346,10 @@ export default function WorkoutScreen() {
                   {focusedOpenSet ? (
                     <ActionButton
                       compact
-                      icon={focusedTimedSet ? 'play' : 'checkmark'}
-                      // The side is in the set's own title: at large text the button drops it and stays short.
-                      label={t(focusedTimedSet ? 'simple.startHold' : 'simple.logSet', { set: largeText ? focusedOpenLabel.replace(/ · .*$/, '') : focusedOpenLabel })}
+                      icon={largeText ? undefined : focusedTimedSet ? 'play' : 'checkmark'}
+                      accessibilityLabel={t(focusedTimedSet ? 'simple.startHold' : 'simple.logSet', { set: focusedOpenLabel })}
+                      // Large text: the set in hand is named right above, so the button stays one short line.
+                      label={largeText ? t(focusedTimedSet ? 'simple.holdShort' : 'simple.logShort') : t(focusedTimedSet ? 'simple.startHold' : 'simple.logSet', { set: focusedOpenLabel })}
                       accessibilityHint={canForceFocusedHold ? t('logger.holdLongPressHint') : undefined}
                       longPressLabel={canForceFocusedHold ? t('logger.markDoneNoTimer') : undefined}
                       onLongPress={canForceFocusedHold ? () => void completeHoldManually(focusedOpenSet.id) : undefined}
@@ -1356,12 +1360,13 @@ export default function WorkoutScreen() {
                       }}
                     />
                   ) : nextOther ? (
-                    <ActionButton compact icon="arrow-forward" label={t('simple.nextExercise', { name: nextOther.name })} onPress={() => openExercise(nextOther)} />
+                    <ActionButton compact icon={largeText ? undefined : 'arrow-forward'} label={largeText ? t('simple.nextShort') : t('simple.nextExercise', { name: nextOther.name })} accessibilityLabel={t('simple.nextExercise', { name: nextOther.name })} onPress={() => openExercise(nextOther)} />
                   ) : (
                     <ActionButton compact icon="flag" label={t('workout.finish')} onPress={() => setFinishOpen(true)} />
                   )}
                 </View>
-                {workout.exercises.length > 1 ? (
+                {/* With every set done the main button already goes on: the arrow would only squeeze its label. */}
+                {workout.exercises.length > 1 && (focusedOpenSet || !nextOther) ? (
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={followingExercise ? `${t('liveWorkout.nextMovement')}: ${followingExercise.name}` : t('liveWorkout.nextMovement')}
@@ -1396,7 +1401,7 @@ export default function WorkoutScreen() {
             summaryLabel={dockSummaryLabel}
             summaryValue={dockSummaryValue}
             leading={ratingOnHandle ? <RateSetLabel setLabel={rateTarget!.label} done={rateTarget!.set.rpe !== null && rateTarget!.set.formRating !== null} /> : undefined}
-            trailing={ratingOnHandle ? <RateSetMore setLabel={rateTarget!.label} onMore={() => openSetOptions(rateTarget!.exercise, rateTarget!.set)} /> : undefined}
+            trailing={ratingOnHandle ? <RateSetMore setLabel={rateTarget!.label} value={!barRates && rateTarget!.set.rpe !== null ? `${t('ledger.rpe')} ${formatRpe(rateTarget!.set.rpe)}` : null} onMore={() => openSetOptions(rateTarget!.exercise, rateTarget!.set)} /> : undefined}
           >
             {/* Large text: logging comes first, so the timer never pushes it out of the bar. */}
             {largeText ? logAction : null}
@@ -1406,7 +1411,7 @@ export default function WorkoutScreen() {
               <EmomMiniDock view={emomView} label={emomBadge(emomView.phase, emom.plan!, t)} onOpen={() => setEmomStage(true)} />
             ) : hold.active || restEndsAt !== null ? (
               <>
-                {ratingOnHandle && rateTarget ? (
+                {ratingOnHandle && rateTarget ? (!barRates ? null :
                   <RpeTiles key={rateTarget.set.id} rpe={rateTarget.set.rpe} target={rateTarget.set.targetRpe} onRpe={(rpe) => void rateWholeSet(rateTarget.exercise, rateTarget.set, rpe)} />
                 ) : restEndsAt !== null && rateTarget && showRatings ? (
                   <RateSetStrip
@@ -1457,6 +1462,8 @@ export default function WorkoutScreen() {
           exercises={workout.exercises}
           currentId={focused?.entryId ?? next?.entryId ?? null}
           position={focused ? exercisePosition : undefined}
+          editing={editingOverview}
+          onEdit={!focused && workout.exercises.length > 0 ? () => setEditingOverview((current) => !current) : undefined}
         />
         {workout.notes ? <WorkoutNote kind="workoutNote" value={workout.notes} onPress={() => setNoteTarget({ kind: 'workoutNote', id: workout.id, context: workoutName, value: workout.notes })} /> : null}
 
@@ -1479,7 +1486,7 @@ export default function WorkoutScreen() {
           renderExercise(focused)
         ) : <>
           {totalSets > 0 && completedCount === totalSets ? <Body>{t('liveWorkout.readyToFinish')}</Body> : null}
-          {overviewContent}
+          {overviewList(false)}
           {workout.exercises.length === 0 ? <EmptyState icon="barbell-outline" title={t('workout.addFirst')} body={t('workout.savedDescription')} /> : null}
         </>}
         </Fragment>
@@ -1527,6 +1534,7 @@ export default function WorkoutScreen() {
         canClear={workout.exercises.some((exercise) => exercise.sets.length > 0)}
         canFinish={workout.exercises.length > 0}
         onFinish={() => setFinishOpen(true)}
+        onInol={() => router.push('/inol' as never)}
         onCheckIn={() => setReadinessOpen(true)}
         onFocus={() => { setFocusMode(!focusMode); writePreference(FOCUS_MODE_KEY, String(!focusMode)); }}
         onTelemetry={() => { setTelemetryOn(!telemetryOn); writePreference(TELEMETRY_ENABLED_KEY, String(!telemetryOn)); }}
@@ -1552,9 +1560,9 @@ export default function WorkoutScreen() {
         }}
       />
       <Sheet visible={drawerOpen} onClose={() => setDrawerOpen(false)} title={workoutName}>
-        {overviewContent}
-        <View style={[styles.footerRow, largeText && styles.footerStacked]}>
-          {resumeExercise ? <OverviewButton label={t(completedCount === 0 ? 'liveWorkout.startExercise' : 'liveWorkout.resumeExercise', { name: resumeExercise.name })} icon="play" accent grow onPress={() => openExercise(resumeExercise)} /> : addExerciseAction}
+        {overviewList(true)}
+        <View style={[styles.footerRow, largeText && styles.footerWrap]}>
+          {resumeExercise ? <OverviewButton label={largeText ? t(completedCount === 0 ? 'simple.startShort' : 'simple.resumeShort') : startLabel} accessibilityLabel={startLabel} icon="play" accent grow onPress={() => openExercise(resumeExercise)} /> : addExerciseAction}
           <OverviewButton label={t('liveWorkout.finish')} grow={largeText} onPress={() => { setDrawerOpen(false); setFinishOpen(true); }} />
         </View>
       </Sheet>
@@ -2051,6 +2059,7 @@ function TimerBar({ hold, restEndsAt, restDurationSec, voiceCues, onRestEnd, onF
   const { t } = useTranslation();
   const { palette, largeText } = useTheme();
   const [collapsed, setCollapsed] = useState(false);
+  const [adjusting, setAdjusting] = useState(false);
   if (hold === null && restEndsAt === null) return null;
   const holding = hold !== null;
   const countingDown = hold?.phase.phase === 'countdown';
@@ -2064,6 +2073,32 @@ function TimerBar({ hold, restEndsAt, restDurationSec, voiceCues, onRestEnd, onF
   // Resting before another set of the same exercise: the clock and its buttons say it all, on one row.
   const oneRow = !holding && !nextName && !largeText;
   const isCollapsed = !holding && !oneRow && collapsed;
+  // Large text: the clock and Skip on one row; the buttons that change the time open below on demand.
+  if (!holding && largeText && restEndsAt !== null) {
+    return (
+      <View style={[styles.timerBar, { backgroundColor: palette.hero }]}>
+        <View style={styles.timerBody}>
+          <View style={styles.timerControlRow}>
+            <RestCountdown key={restEndsAt} endsAt={restEndsAt} voiceCues={voiceCues} onEnd={onRestEnd} />
+            <View style={styles.timerActions}>
+              <TimerAction label={t('logger.skip')} filled onPress={onSkip} />
+              <Pressable accessibilityRole="button" accessibilityLabel={t('simple.adjustRest')} accessibilityState={{ expanded: adjusting }}
+                onPress={() => { tapFeedback(); setAdjusting((current) => !current); }} style={({ pressed }) => [styles.timerAdjust, pressed && { opacity: 0.7 }]}>
+                <Chevron open={adjusting} size={20} color={palette.heroText} />
+              </Pressable>
+            </View>
+          </View>
+          {adjusting ? (
+            <View style={[styles.timerActions, styles.timerActionsWrap]}>
+              <TimerAction label={t('logger.subtractTime')} onPress={onReduce} />
+              <TimerAction label={t('logger.addTime')} onPress={onExtend} />
+            </View>
+          ) : null}
+        </View>
+        {restDurationSec > 0 ? <RestProgressStrip endsAt={restEndsAt} durationSec={restDurationSec} /> : null}
+      </View>
+    );
+  }
   return (
     <View style={[styles.timerBar, { backgroundColor: palette.hero }]}>
       <View style={styles.timerBody}>
@@ -2248,7 +2283,7 @@ const baseStyles = StyleSheet.create({
   overStage: { zIndex: 30, elevation: 30 },
   dockStack: { gap: spacing.sm },
   workoutColumn: { gap: spacing.sm },
-  footerStacked: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'stretch' },
+  footerWrap: { flexWrap: 'wrap' },
   plannedRest: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, minHeight: 64, borderWidth: 1, borderRadius: 4 },
   plannedLabel: { fontSize: 12 },
   plannedValue: { fontFamily: fonts.monoBold, fontSize: 27, lineHeight: 31 },
@@ -2291,6 +2326,7 @@ const baseStyles = StyleSheet.create({
   timerActions: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
   timerActionsWrap: { flexWrap: 'wrap', flexShrink: 1, maxWidth: '100%' },
   timerActionWrap: {},
+  timerAdjust: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   timerAction: { minWidth: 48, minHeight: 36, borderRadius: instrument.radius, paddingHorizontal: 10, paddingVertical: 6, alignItems: 'center', justifyContent: 'center' },
   timerActionText: { fontFamily: fonts.semibold, fontSize: 13 },
 });

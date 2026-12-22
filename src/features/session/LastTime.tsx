@@ -24,7 +24,7 @@ import { Chevron, Unfold } from '../../shared/components/Unfold';
  */
 const LAST_TIME_OPEN_KEY = 'workout.lastTime.open';
 
-export function LastTimeStrip({ comparison, metric, date, detail, nextStep, onApplyClusterSuggestion }: {
+export function LastTimeStrip({ comparison, metric, date, detail, nextStep, onApplyClusterSuggestion, live = false, finished = false }: {
   comparison: LastTimeComparison;
   /** The exercise's metric, which names the total (reps, time or metres). */
   metric: string;
@@ -36,14 +36,21 @@ export function LastTimeStrip({ comparison, metric, date, detail, nextStep, onAp
   nextStep?: ExerciseRuleSuggestion | null;
   /** Applies an actionable cluster progression suggestion to open working sets. */
   onApplyClusterSuggestion?: (plan: ActionableClusterPlan) => void;
+  /** Under an exercise that already shows last time's day and sets at its top: only the comparison. */
+  live?: boolean;
+  /** Every set is done: the comparison opens by itself. */
+  finished?: boolean;
 }) {
   const { t } = useTranslation();
   const { palette } = useTheme();
   const styles = useScaledStyles(baseStyles);
   // The comparison folds away (closed by default; the choice is kept); the sets of last time open inside it.
   const [open, setOpen] = useState(false);
-  const [body, setBody] = useState(() => readBooleanPreference(LAST_TIME_OPEN_KEY, false));
-  const toggleBody = (value: boolean) => { setBody(value); writePreference(LAST_TIME_OPEN_KEY, String(value)); };
+  const [kept, setBody] = useState(() => readBooleanPreference(LAST_TIME_OPEN_KEY, false));
+  const [chosen, setChosen] = useState(false);
+  const body = kept || (finished && !chosen);
+  const title = live ? t('simple.compareLast') : t('lastTime.title', { date });
+  const toggleBody = (value: boolean) => { setChosen(true); setBody(value); writePreference(LAST_TIME_OPEN_KEY, String(value)); };
   const formattedStep = formatRuleSuggestion(nextStep, t);
   const actionableCluster = extractActionableClusterPlan(nextStep);
   const { total, rest, form, rom, rpe, assist, assistUnknown, assistOrder, improved, worse } = comparison;
@@ -63,16 +70,16 @@ export function LastTimeStrip({ comparison, metric, date, detail, nextStep, onAp
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: body }}
-          accessibilityLabel={t('lastTime.title', { date })}
+          accessibilityLabel={title}
           accessibilityHint={t(body ? 'lastTime.hideDetails' : 'lastTime.showDetails')}
           hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
           onPress={() => { tapFeedback(); toggleBody(!body); }}
           style={({ pressed }) => [styles.titleToggle, { opacity: pressed ? 0.7 : 1 }]}
         >
-          <Text style={[styles.title, styles.titleText, { color: palette.textMuted }]}>{t('lastTime.title', { date })}</Text>
+          <Text style={[styles.title, styles.titleText, { color: palette.textMuted }]}>{title}</Text>
           <Chevron open={body} size={18} color={palette.textMuted} />
         </Pressable>
-        <Pressable
+        {live ? null : <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: open }}
           hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
@@ -82,7 +89,7 @@ export function LastTimeStrip({ comparison, metric, date, detail, nextStep, onAp
         >
           <Text style={[styles.toggleText, { color: palette.accentStrong }]}>{open ? t('lastTime.hideSets') : t('lastTime.showSets')}</Text>
           <Chevron open={open} size={16} color={palette.accentStrong} />
-        </Pressable>
+        </Pressable>}
       </View>
       {body ? (
         <Unfold style={styles.unfold}>

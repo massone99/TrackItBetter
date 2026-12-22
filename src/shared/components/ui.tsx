@@ -305,8 +305,10 @@ export function ProgressMeter({ value, total, label, tone = "accent" }: { value:
 
 type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "inverse";
 
-export function ActionButton({ label, onPress, onLongPress, longPressLabel, accessibilityHint, secondary = false, variant, icon, disabled = false, compact = false }: {
+export function ActionButton({ label, accessibilityLabel, onPress, onLongPress, longPressLabel, accessibilityHint, secondary = false, variant, icon, disabled = false, compact = false }: {
   label: string;
+  /** Spoken instead of a label shortened for large text. */
+  accessibilityLabel?: string;
   onPress?: () => void;
   onLongPress?: () => void;
   longPressLabel?: string;
@@ -354,6 +356,7 @@ export function ActionButton({ label, onPress, onLongPress, longPressLabel, acce
     <Animated.View style={animatedStyle}>
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
         accessibilityState={{ disabled }}
         accessibilityHint={accessibilityHint}
         accessibilityActions={onLongPress && longPressLabel ? [{ name: 'longpress', label: longPressLabel }] : undefined}

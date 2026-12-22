@@ -15,7 +15,10 @@ import { WorkoutStopwatch } from './WorkoutStopwatch';
  * Top of the workout: back, program and workout name, the clock and the one workout menu; under it one segment per
  * exercise. On an exercise the segments and the line under them are one button that opens all exercises.
  */
-export function WorkoutHeader({ title, startedAt, done, total, exercises, currentId, position, onBack, onLeave, onOpenExercises, onTitleLongPress, titleLongPressLabel, onMenu }: {
+export function WorkoutHeader({ title, startedAt, done, total, exercises, currentId, position, onBack, onLeave, onOpenExercises, onTitleLongPress, titleLongPressLabel, onMenu, onEdit, editing = false }: {
+  /** Turns the list's edit mode on or off; the button sits beside the set count. */
+  onEdit?: () => void;
+  editing?: boolean;
   title: string;
   startedAt: Date;
   done: number;
@@ -123,7 +126,20 @@ export function WorkoutHeader({ title, startedAt, done, total, exercises, curren
         >
           {progress}
         </Pressable>
-      ) : <View accessible accessibilityLabel={progressLine} style={styles.progress}>{progress}</View>}
+      ) : (
+        <View style={styles.progress}>
+          {exercises.length > 0 ? <ExerciseSegments exercises={exercises} currentId={currentId} done={done} total={total} /> : null}
+          <View style={styles.progressText}>
+            <Text accessibilityLabel={progressLine} style={[styles.mono, { color: palette.textMuted }]}>{progressLine}</Text>
+            {onEdit ? (
+              <Pressable accessibilityRole="button" accessibilityState={{ selected: editing }} hitSlop={{ top: 12, bottom: 12, left: 12, right: 8 }}
+                onPress={() => { tapFeedback(); onEdit(); }} style={({ pressed }) => [styles.edit, pressed && { opacity: 0.6 }]}>
+                <Text style={[styles.mono, { color: palette.accentStrong }]}>{t(editing ? 'simple.done' : 'simple.edit')}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+      )}
     </View>
   );
 }
@@ -137,6 +153,7 @@ const baseStyles = StyleSheet.create({
   middle: { flex: 1, minWidth: 0, justifyContent: 'center', minHeight: 42 },
   middleFull: { width: '100%', justifyContent: 'center', minHeight: 36, paddingHorizontal: spacing.xs },
   title: { fontFamily: fonts.display, fontSize: 21, lineHeight: 24, textTransform: 'uppercase' },
+  edit: { minHeight: 36, justifyContent: 'center', paddingLeft: spacing.md, marginLeft: 'auto' },
   segmentsOnly: { paddingTop: 2 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   titleShrink: { flexShrink: 1 },

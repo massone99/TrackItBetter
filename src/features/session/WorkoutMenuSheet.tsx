@@ -8,7 +8,7 @@ import { useScaledStyles } from '../../shared/theme/useScaledStyles';
  * The workout's one menu: Finish first, then actions on this workout, then display and sound switches with their
  * state, and the destructive actions apart at the end.
  */
-export function WorkoutMenuSheet({ visible, onClose, subtitle, position, hasNote, rated, focusMode, telemetryOn, voiceCues, canNarrate, canClear, canFinish, onFinish, onCheckIn, onFocus, onTelemetry, onVoice, onNarrate, onDetails, onSave, onClear, onOverview, onDiscard }: {
+export function WorkoutMenuSheet({ visible, onClose, subtitle, position, hasNote, rated, focusMode, telemetryOn, voiceCues, canNarrate, canClear, canFinish, onFinish, onInol, onCheckIn, onFocus, onTelemetry, onVoice, onNarrate, onDetails, onSave, onClear, onOverview, onDiscard }: {
   visible: boolean;
   onClose: () => void;
   /** Program, elapsed time and sets, under the title. */
@@ -24,6 +24,7 @@ export function WorkoutMenuSheet({ visible, onClose, subtitle, position, hasNote
   canClear: boolean;
   canFinish: boolean;
   onFinish: () => void;
+  onInol: () => void;
   onCheckIn: () => void;
   onFocus: () => void;
   onTelemetry: () => void;
@@ -48,6 +49,7 @@ export function WorkoutMenuSheet({ visible, onClose, subtitle, position, hasNote
           {onOverview ? <MenuRow icon="list-outline" label={t('simple.allExercises')} value={position} chevron onPress={row(onOverview)} /> : null}
           <MenuRow icon="create-outline" label={t('workoutDetails.editAction')} value={hasNote ? undefined : t('simple.noNote')} chevron onPress={row(onDetails)} />
           <MenuRow icon="heart-outline" label={t('workout.readinessTitle')} value={rated ? undefined : t('simple.notRated')} chevron onPress={row(onCheckIn)} />
+          <MenuRow icon="stats-chart-outline" label={t('inol.hubTitle')} chevron onPress={row(onInol)} />
           {canNarrate ? <MenuRow icon="volume-high-outline" label={t('narration.start')} chevron onPress={row(onNarrate)} /> : null}
           <MenuRow icon="bookmark-outline" label={t('saveToProgram.action')} chevron onPress={row(onSave)} />
         </MenuList>

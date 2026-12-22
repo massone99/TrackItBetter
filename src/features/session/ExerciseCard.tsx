@@ -1367,8 +1367,10 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
         <Label>{t('totalGoal.projected')} · {goalAmount(progress.projected)}{goalUnit}</Label>
       ) : null}
 
-      {!collapsed && hasComparison && previous ? (
+      {!collapsed && hasComparison && previous && (liveLayout !== 'standalone' || exercise.sets.some((set) => set.completedAt && set.kind === 'working')) ? (
         <LastTimeStrip
+          live={liveLayout === 'standalone'}
+          finished={liveLayout === 'standalone' && exercise.sets.every((set) => set.completedAt)}
           comparison={comparison}
           metric={exercise.metric}
           date={previous.workoutStartedAt.toLocaleDateString(i18n.language, { weekday: 'short', day: 'numeric', month: 'short' })}
@@ -1378,7 +1380,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
         />
       ) : null}
 
-      {!collapsed && onCopyAllLast ? (
+      {!collapsed && onCopyAllLast && liveLayout !== 'standalone' ? (
         // A quiet link, not a full-width button: it is used once per exercise at most.
         <Pressable accessibilityRole="button" hitSlop={ADD_SLOP} onPress={() => { tapFeedback(); onCopyAllLast(); }} style={({ pressed }) => [styles.copyLink, pressed && { opacity: 0.6 }]}>
           <Icon name="arrow-undo-outline" size={14} color={palette.accentStrong} />
@@ -1832,8 +1834,8 @@ const baseStyles = StyleSheet.create({
   liveStepText: { flexGrow: 1, flexShrink: 1, flexBasis: 160 },
   liveCopy: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 12 },
   liveCopyText: { fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 0.7, textTransform: 'uppercase' },
-  liveAddRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.sm, paddingVertical: 2, borderTopWidth: 1 },
-  liveAdd: { flex: 1, minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14 },
+  liveAddRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 2, borderTopWidth: 1 },
+  liveAdd: { flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: spacing.xs },
   liveAddText: { fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 0.7, textTransform: 'uppercase' },
   liveFrame: { overflow: 'hidden', borderWidth: 1, borderRadius: 5 },
   liveFrameBorderless: { borderWidth: 0, borderRadius: 0, backgroundColor: 'transparent' },
