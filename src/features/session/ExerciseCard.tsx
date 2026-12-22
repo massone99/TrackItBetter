@@ -896,7 +896,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
         <SwipeableSetRow
           key={`${set.id}-${mode}-${layoutScale}-${textIsLarge ? 1 : 0}`}
           done={done}
-          onPage={liveLayout === 'standalone'}
+          onPage={liveLayout === 'standalone' ? 'workout' : false}
           completeLabel={t('logger.swipeComplete')}
           reopenLabel={t('logger.swipeReopen')}
           removeLabel={t('logger.swipeRemove')}

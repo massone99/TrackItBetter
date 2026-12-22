@@ -26,7 +26,7 @@
 ## 2. Live Workout Session (`app/workout/[id].tsx`)
 
 ### 2.1 Overview & Exercise Focus
-- Always opens in **Workout Overview** (`WorkoutOverview.tsx`) showing exercises grouped by blocks/custom groups/supersets with per-exercise completion progress strips, readiness check-in (sleep, energy, soreness 1–5), workout note, and resume/finish actions.
+- Always opens in **Workout Overview** (`WorkoutOverview.tsx`) showing one bordered list per block or custom group (supersets are a titled part of it), a thin line between exercises, each with its set count and one tick per set; only the next exercise has a coloured fill, the others never a grey one (`exerciseRow` in `palette.ts`), readiness check-in (sleep, energy, soreness 1–5), workout note, and resume/finish actions.
 - **Direct long-press drag reordering** (`ReorderableList.tsx`): a simple long press on any movable exercise lifts it with spring scale/outline feedback, smooth spring neighbour shifts, slot-crossing haptics, and zero-flicker optimistic landing—directly from Workout Overview (no Edit toggle required), Past Workout Editor (`app/workout/history/[id].tsx`), Program Workout Editor (`app/program-workout.tsx`), Mobility Routine Editor (`app/mobility/routine/[id].tsx`), Progression Chain Detail (`app/chain/[id].tsx`), Program Builder (`app/program-builder.tsx`), and Band lists.
 - Tapping an exercise opens **Exercise Focus** in a **Stage & Rail** layout: a borderless typographic exercise stage (`ExerciseCard` + 1-line utility strip with Note, VBT, INOL pill once ≥1 rep set is logged, and Telemetry when an active PR signal is present—plus Exercise Telemetry always available inside Exercise Options), horizontal swipe navigation (`ExerciseSwipeArea.tsx`), a slide-up **Exercise Drawer** (`Sheet` opened from the header progress ribbon), and borderless prev/next exercise buttons flanking the bottom action CTA.
 - Two live set-editor layouts (`FOCUS_MODE_KEY`):
@@ -58,6 +58,7 @@
   - `More ›` opens `SetSheet` (form, ROM, note, video). On the overview, or with the RPE prompt off, only this one line shows.
 - **Both sides in one tap**: on a rep or distance pair with neither side done and the same bands, `L+R` in the open set logs both with the value and load in hand (`completeBothSides`); rest starts as after the second side.
 - **One row per pair**: in the exercise a left and right set share one `1L/R` row when neither is in hand and both are done, or both are to do with the same value (load and bands always alike). Different results read `11/12`. A swipe acts on both sides; a tap opens the left one and splits the row. Holds still to do stay one row per side (`pairOnOneRow` in `ExerciseCard.tsx`).
+- **No grey fills in a workout**: finished and planned set rows sit on the page itself; the check mark says a set is done.
 - **A done set opened again** shows the RPE tiles, unless the rest bar is already asking for that set, and a quiet outlined Reopen.
 - **Exercise header**: `1/7 · 4/22 sets` over the workout name; the name opens the list of exercises. Last time and its Copy or Clear share one line. At large text the header and the bar keep one item per line.
 - **Rest bar**: "Rate set" and "More" sit on the handle line and the timer is one row, unless the next set belongs to another exercise (then it names it).

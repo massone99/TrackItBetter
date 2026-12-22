@@ -4,9 +4,8 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { completedSetCount, groupSets } from '../../domain/setPairs';
 import { ActionButton, Body, Icon, IconButton, MenuList, MenuRow, Sheet, tapFeedback, Text, TextField, type IconName } from '../../shared/components/ui';
-import { AnimatedProgressFill } from '../../shared/components/Motion';
 import { useTheme } from '../../shared/theme/ThemeProvider';
-import { spacing } from '../../shared/theme/tokens';
+import { radii, spacing } from '../../shared/theme/tokens';
 import { fonts } from '../../shared/theme/typography';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
 import { formatClock, formatNumber } from '../../shared/utils/format';
@@ -87,7 +86,7 @@ export function WorkoutExerciseRow({ exercise, next, marker, expanded, onPress, 
       finished ? t('liveWorkout.completed') : null,
     ].filter(Boolean).join(' · ');
   return (
-    <View style={[styles.exerciseOuter, { borderColor: palette.border, backgroundColor: next ? palette.nextExercise : palette.surface }]}>
+    <View style={[styles.exerciseOuter, { backgroundColor: next ? palette.nextExercise : palette.exerciseRow }]}>
       <View style={styles.exerciseRowInner}>
         <Pressable accessibilityRole="button" accessibilityState={expanded === undefined ? undefined : { expanded }} aria-expanded={expanded}
           accessibilityLabel={exercise.name}
@@ -115,25 +114,15 @@ export function WorkoutExerciseRow({ exercise, next, marker, expanded, onPress, 
               <View key={set[0].id} style={[styles.tick, { backgroundColor: set.every((side) => side.completedAt) ? palette.success : next && set.some(({ id }) => id === open?.id) ? palette.accentStrong : palette.border }]} />
             ))}</View> : null}
           </View>
-          {onOptions ? null : <Chevron open={Boolean(expanded)} from="forward" size={15} color={palette.textMuted} />}
+          {onOptions || expanded === undefined ? null : <Chevron open={expanded} from="forward" size={15} color={palette.textMuted} />}
         </Pressable>
         {onOptions ? (
-          <View style={[styles.exerciseOptionsDivider, { borderLeftColor: palette.border }]}>
-            <IconButton icon="options-outline" tone="plain" label={t('simple.exerciseMenu', { name: exercise.name })} onPress={onOptions} />
+          <View style={styles.exerciseOptions}>
+            <IconButton icon="options-outline" tone="plain" color={palette.textMuted} label={t('simple.exerciseMenu', { name: exercise.name })} onPress={onOptions} />
           </View>
         ) : null}
       </View>
       {footer}
-      {done > 0 && sets.length > 0 ? (
-        <View style={styles.progressTrack} pointerEvents="none">
-          <AnimatedProgressFill
-            progress={done / sets.length}
-            color={finished ? palette.success : palette.accent}
-            trackColor="transparent"
-            height={3}
-          />
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -191,14 +180,14 @@ export function WorkoutOverview({ groups, folded, nextId, onFold, onFoldAll, onG
     const next = closed ? group.exercises.find((entry) => entry.entryId === nextId) : undefined;
     const nested = Boolean(group.parent);
     return (
-      <View key={key} style={nested ? [styles.nested, { borderColor: palette.border }] : styles.group}>
-        <View style={[styles.groupHeader, nested && { backgroundColor: palette.surfaceMuted, borderColor: palette.border, borderBottomWidth: closed ? 0 : 1 }]}>
+      <View key={key} style={nested ? undefined : styles.group}>
+        <View style={[styles.groupHeader, nested && [styles.nestedHeader, { backgroundColor: palette.exerciseRow, borderColor: palette.border }]]}>
           <Pressable accessibilityRole="button" accessibilityLabel={group.name} accessibilityState={{ expanded: !closed }} aria-expanded={!closed}
             accessibilityHint={t('liveWorkout.count', { done, total })} hitSlop={{ top: 12, bottom: 12 }} onPress={() => { tapFeedback(); onFold(key); }}
             style={pressable([styles.fold, nested && styles.nestedFold])}>
             <Chevron open={!closed} from="forward" size={15} color={palette.textMuted} />
             {nested ? <Icon name="link" size={13} color={palette.textMuted} /> : null}
-            <View style={styles.foldCopy}>
+            <View style={[styles.foldCopy, nested && styles.nestedCopy]}>
               <Text style={nested ? styles.nestedTitle : styles.groupTitle}>{group.name}</Text>
               {next ? <Text style={[styles.hint, { color: palette.accentStrong }]}>{t('liveWorkout.nextExercise', { name: next.name })}</Text> : null}
             </View>
@@ -207,12 +196,12 @@ export function WorkoutOverview({ groups, folded, nextId, onFold, onFoldAll, onG
           {editing && (group.id !== null || group.exercises.length >= 2) ? (
             <Pressable accessibilityRole="button" accessibilityLabel={t('liveWorkout.groupOptions', { name: group.name })}
               onPress={() => { tapFeedback(); onGroupSheet({ view: 'options', group }); }}
-              style={pressable([styles.groupMenu, { borderColor: palette.border, backgroundColor: nested ? palette.surfaceMuted : palette.surface }])}>
+              style={pressable([styles.groupMenu, nested ? styles.nestedMenu : { borderColor: palette.border, backgroundColor: palette.exerciseRow }])}>
               <Icon name="ellipsis-horizontal" size={16} color={palette.text} />
             </Pressable>
           ) : null}
         </View>
-        {closed ? null : <Unfold style={styles.unfold}>{group.exercises.map((exercise, index, entries) => {
+        {closed ? null : <Unfold style={nested ? undefined : [styles.list, { borderColor: palette.border, backgroundColor: palette.exerciseRow }]}>{group.exercises.map((exercise, index, entries) => {
           const child = group.nested?.find((item) => item.id === exercise.groupId);
           if (child) return child.exercises[0].entryId === exercise.entryId ? section(child) : null;
           if (index > 0 && canMove(exercise, -1)) return null;
@@ -221,7 +210,7 @@ export function WorkoutOverview({ groups, folded, nextId, onFold, onFoldAll, onG
           const marker = nested ? `${group.marker ?? ''}${index + 1}` : undefined;
           if (end === index) return <View key={exercise.entryId}>{renderExercise(exercise, marker)}</View>;
           const run = entries.slice(index, end + 1);
-          return <ReorderableList key={groupKey(group) + index} items={run} gap={nested ? 0 : 4}
+          return <ReorderableList key={groupKey(group) + index} items={run} gap={0}
             keyOf={(item) => item.entryId} nameOf={(item) => item.name}
             onMove={(from, to) => void move(run[from], run[to])}
             renderRow={(item, position, row) => renderExercise(item, nested ? `${group.marker ?? ''}${index + position + 1}` : undefined, row.wrapDrag)} />;
@@ -344,7 +333,8 @@ export function WorkoutGroupSheet({ sheet, groups, exercises, onClose, onChange,
 }
 
 const baseStyles = StyleSheet.create({
-  unfold: { gap: spacing.sm },
+  // One bordered list per group; each row draws the line under it, so the last one closes the box.
+  list: { borderWidth: 1, borderBottomWidth: 0, borderRadius: radii.surface },
   editRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: spacing.sm },
   editButton: { marginLeft: 'auto', minHeight: 36, justifyContent: 'center', paddingHorizontal: 12 },
   editText: { fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 0.7, textTransform: 'uppercase' },
@@ -357,24 +347,24 @@ const baseStyles = StyleSheet.create({
   buttonText: { fontFamily: fonts.semibold, fontSize: 12, flexShrink: 1 },
   footerButtonText: { fontSize: 14 },
   group: { gap: spacing.sm },
-  nested: { gap: spacing.sm, padding: spacing.sm, borderWidth: 1, borderRadius: 4, overflow: 'hidden' },
+  nestedHeader: { borderBottomWidth: 1, paddingRight: 2 },
   groupHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   // The set count wraps under the group name when both do not fit on one line.
-  fold: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, minHeight: 36 },
+  fold: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', gap: 8, minHeight: 36 },
   foldCopy: { flexGrow: 1, flexShrink: 1, flexBasis: 160 },
-  nestedFold: { paddingHorizontal: 8 },
+  nestedFold: { paddingLeft: spacing.md, paddingRight: spacing.sm, minHeight: 48 },
+  nestedCopy: { flexBasis: 90 },
   groupTitle: { fontFamily: fonts.display, fontSize: 18, lineHeight: 22 },
   nestedTitle: { fontFamily: fonts.semibold, fontSize: 13 },
   groupMenu: { minWidth: 48, minHeight: 48, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderRadius: 4 },
-  exerciseOuter: { borderRadius: 4, borderWidth: 1, minHeight: 50, overflow: 'hidden' },
+  nestedMenu: { borderWidth: 0 },
+  exerciseOuter: { minHeight: 56 },
   exerciseRowInner: { flex: 1, flexDirection: 'row', alignItems: 'stretch' },
-  progressTrack: { width: '100%', height: 3 },
-  progressFill: { height: '100%' },
-  exercise: { flex: 1, minWidth: 0, minHeight: 42, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 10, paddingVertical: 7 },
-  exerciseOptionsDivider: { borderLeftWidth: StyleSheet.hairlineWidth, alignSelf: 'stretch', justifyContent: 'center', paddingHorizontal: 2 },
+  exercise: { flex: 1, minWidth: 0, minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingLeft: spacing.md, paddingRight: spacing.xs, paddingVertical: spacing.sm },
+  exerciseOptions: { justifyContent: 'center' },
   flex: { flex: 1, minWidth: 0 },
   exerciseName: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 19 },
-  exerciseProgress: { alignItems: 'flex-end', gap: 3 },
+  exerciseProgress: { alignItems: 'flex-end', gap: 5 },
   exerciseCount: { fontFamily: fonts.monoSemibold, fontSize: 13 },
   smallMono: { fontFamily: fonts.mono, fontSize: 12 },
   ticks: { flexDirection: 'row', gap: 2 },

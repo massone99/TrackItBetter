@@ -40,6 +40,8 @@ export const palettes = {
     noteFill: "#F5F7F9",
     // The next exercise in the workout overview; `accentStrong` on it is 6.3:1.
     nextExercise: "#E8EBFB",
+    // Every other exercise of the overview: never a grey fill (white on the light page, the page itself in the dark).
+    exerciseRow: "#FFFFFF",
   },
   dark: {
     background: "#111A21",
@@ -72,6 +74,7 @@ export const palettes = {
     workoutFooter: "#111A21",
     noteFill: "#283742",
     nextExercise: "#262F52",
+    exerciseRow: "#111A21",
   },
 } as const;
 

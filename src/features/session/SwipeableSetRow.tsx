@@ -27,8 +27,8 @@ const TRIGGER = 64;
  */
 export function SwipeableSetRow({ done, completeLabel, reopenLabel, removeLabel, onSwipeRight, onSwipeLeft, onPage = false, children }: PropsWithChildren<{
   done: boolean;
-  /** Sits directly on the page (no card around it): matches the page colour instead of the card's. */
-  onPage?: boolean;
+  /** Sits directly on the page (no card around it): matches the page colour instead of the card's. `workout`: the active workout's page. */
+  onPage?: boolean | 'workout';
   completeLabel: string;
   reopenLabel: string;
   removeLabel: string;
@@ -67,8 +67,9 @@ export function SwipeableSetRow({ done, completeLabel, reopenLabel, removeLabel,
       }}
     >
       {/* Opaque so the action panels stay hidden until the row moves. */}
-      <View style={{ backgroundColor: onPage ? palette.background : palette.surface }}>
-        <DoneTint done={done} color={palette.surfaceMuted} />
+      <View style={{ backgroundColor: onPage === 'workout' ? palette.workoutBackground : onPage ? palette.background : palette.surface }}>
+        {/* In a workout the check mark says a set is done: no grey behind it. */}
+        {onPage === 'workout' ? null : <DoneTint done={done} color={palette.surfaceMuted} />}
         {children}
       </View>
     </ReanimatedSwipeable>

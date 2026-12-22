@@ -1281,7 +1281,7 @@ export default function WorkoutScreen() {
       leadingAction={<ActionButton compact secondary icon="stats-chart-outline" label={t('inol.hubTitle')} onPress={() => { setDrawerOpen(false); router.push('/inol' as never); }} />}
       addRow={workout.exercises.length > 0 ? (
         <Pressable accessibilityRole="button" onPress={() => { tapFeedback(); setDrawerOpen(false); setPickerOpen(true); }}
-          style={({ pressed }) => [styles.addRow, { borderColor: palette.accentStrong, backgroundColor: pressed ? palette.accentSoft : palette.surface }]}>
+          style={({ pressed }) => [styles.addRow, { borderColor: palette.accentStrong, backgroundColor: pressed ? palette.accentSoft : palette.exerciseRow }]}>
           <Icon name="add" size={18} color={palette.accentStrong} />
           <Text style={[styles.addRowText, { color: palette.accentStrong }]}>{t('workout.addExercise')}</Text>
         </Pressable>
@@ -1298,7 +1298,7 @@ export default function WorkoutScreen() {
       onFoldAll={(keys) => { setFoldedGroups(new Set(keys)); if (keys.length) showOverview(); }}
       onGroupSheet={setGroupSheet}
       renderExercise={(exercise, marker, wrapDrag) => (
-        <View style={styles.overviewExerciseRow}>
+        <View style={[styles.overviewExerciseRow, { borderBottomColor: palette.border, backgroundColor: exercise.entryId === next?.entryId ? palette.nextExercise : palette.exerciseRow }]}>
           {(wrapDrag ?? ((content) => content))(<View collapsable={false} style={styles.flex}>
             <WorkoutExerciseRow
               exercise={exercise}
@@ -2253,7 +2253,7 @@ const baseStyles = StyleSheet.create({
   plannedLabel: { fontSize: 12 },
   plannedValue: { fontFamily: fonts.monoBold, fontSize: 27, lineHeight: 31 },
   exerciseNavigation: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: spacing.sm },
-  overviewExerciseRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  overviewExerciseRow: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1 },
   focusExerciseStack: { gap: spacing.xs },
   optionSection: { borderWidth: 1, borderRadius: 8, overflow: 'hidden' },
   optionHeading: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, minHeight: 48 },
