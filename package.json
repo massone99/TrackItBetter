@@ -1,6 +1,6 @@
 {
   "name": "track-it-better",
-  "version": "0.88.10",
+  "version": "0.89.0",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {

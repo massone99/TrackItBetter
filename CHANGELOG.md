@@ -2,6 +2,15 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.89.0 - 2026-12-22
+
+- **Workout**: "More ways to add" opens a sheet (warm-up, copies of the last set) instead of unfolding behind the bottom bar; "Remove unlogged sets" in the exercise menu, with Restore; "Clear" in the "Last" strip when every set is already as last time.
+- **Coming back to a workout**: if the app closed during a workout, the next start reopens it when the last activity is under 3 hours old, and a running rest keeps counting. Empty workouts are removed on Back; discarding one with nothing logged asks once.
+- **Live VBT**: the camera is a Rear / Front choice and is remembered.
+- **Motion, everywhere**: sheets and toasts animate out, opened sections settle in and their arrows turn, every tappable element answers the finger. Follows reduced motion and the app's animation speed.
+- **Fixes**: workout header at the largest text size, small touch targets, cut-off tab names and a raw code in Performance Lab.
+- **Interaction log** (export schema 3): screen time counts only with the app in front, errors and unexpected exits are recorded, item ids are folded. Older screen times start over.
+
 ## 0.88.10 - 2026-12-18
 
 - **APK size reduction (−25.3 MB, 77.0 MB → 51.7 MB) & startup optimizations**:
