@@ -2,6 +2,15 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.90.0 - 2026-12-22
+
+- **Workout page, rebuilt around the set in hand**: one row for a left/right pair, a shorter header and rest bar, and Edit beside the set count. The exercises are one clean list without grey fills; INOL Hub moved to the workout menu.
+- **Compared with last time**: shows once a set is done, and opens by itself when the exercise is finished.
+- **Hard sets**: counts the working sets at RPE 6 or more; the threshold is yours to change in Settings.
+- **Faster logging**: RPE in one tap, both sides logged together, and the set in hand always in view.
+- **Log, trends, exercise page and Status**: the answer comes first, with dates, compact trends and plainer words. INOL Hub, goals, micro-sessions and VBT read more plainly too.
+- **Largest text**: short labels and a one-row timer in the workout bar, long names fit, and cut-off controls are fixed on several screens.
+
 ## 0.89.0 - 2026-12-22
 
 - **Workout**: "More ways to add" opens a sheet (warm-up, copies of the last set) instead of unfolding behind the bottom bar; "Remove unlogged sets" in the exercise menu, with Restore; "Clear" in the "Last" strip when every set is already as last time.
