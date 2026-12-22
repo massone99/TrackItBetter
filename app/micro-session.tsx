@@ -5,7 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { ExercisePicker, type ExerciseChoice } from '../src/features/exercises/ExercisePicker';
 import { useStartGuard } from '../src/features/session/useStartGuard';
 import { listMicroSessionExercises, listRecentMicroSessionExerciseIds, pickRecent, startMicroSession } from '../src/features/session/microSession';
-import { ActionButton, Body, Chip, EmptyState, FooterAction, Label, PageHeading, Screen, SkeletonList, tapFeedback } from '../src/shared/components/ui';
+import { Body, Chip, EmptyState, FooterAction, Label, PageHeading, Screen, SkeletonList, tapFeedback } from '../src/shared/components/ui';
 import { LoadError } from '../src/shared/components/LoadError';
 import { useTheme } from '../src/shared/theme/ThemeProvider';
 import { useScaledStyles } from '../src/shared/theme/useScaledStyles';
@@ -68,8 +68,8 @@ export default function MicroSessionScreen() {
     <Screen
       footer={
         <>
-          <FooterAction icon="add" label={t('workout.addExercise')} secondary onPress={() => setPickerOpen(true)} />
-          <FooterAction icon="play" label={starting ? t('programBuilder.starting') : t('micro.start', { count: picked.length })} disabled={picked.length === 0 || starting} onPress={() => void start()} />
+          <FooterAction icon="add" label={t('workout.addExercise')} secondary={picked.length > 0} onPress={() => setPickerOpen(true)} />
+          {picked.length === 0 ? null : <FooterAction icon="play" label={starting ? t('programBuilder.starting') : t('micro.start', { count: picked.length })} disabled={picked.length === 0 || starting} onPress={() => void start()} />}
         </>
       }
     >
@@ -77,7 +77,7 @@ export default function MicroSessionScreen() {
       <PageHeading title={t('micro.title')} subtitle={t('micro.subtitle')} />
       {error ? <Body accessibilityRole="alert" style={{ color: palette.warning }}>{error}</Body> : null}
       {picked.length === 0 ? (
-        <EmptyState icon="flash-outline" title={t('micro.emptyTitle')} body={t('micro.pickFirst')} action={<ActionButton icon="add" label={t('workout.addExercise')} onPress={() => setPickerOpen(true)} />} />
+        <EmptyState icon="flash-outline" title={t('micro.emptyTitle')} body={t('micro.pickFirst')} />
       ) : (
         <View style={styles.group}>
           <Label>{t('micro.chosen', { count: picked.length })}</Label>

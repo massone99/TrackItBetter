@@ -718,11 +718,11 @@ export default function VbtLiveScreen() {
           ) : null}
         </View>
         <View style={[styles.metricRow, largeText && styles.metricStacked]}>
-          <Metric label={t('vbt.lastRepMcv')} value={latestVelText} />
-          <Metric label={t('vbt.peakVelocity')} value={peakVelText} />
-          <Metric label={t('vbt.strictReps')} value={snapshot?.strictRepCount ?? 0} />
-          <Metric label={t('vbt.partialReps')} value={snapshot?.partialRepCount ?? 0} />
-          <Metric label={t('vbt.velocityLoss')} value={`${lossPct}%`} />
+          <Metric compact label={t('vbt.lastRepMcv')} value={latestVelText} />
+          <Metric compact label={t('vbt.peakVelocity')} value={peakVelText} />
+          <Metric compact label={t('vbt.strictReps')} value={snapshot?.strictRepCount ?? 0} />
+          <Metric compact label={t('vbt.partialReps')} value={snapshot?.partialRepCount ?? 0} />
+          <Metric compact label={t('vbt.velocityLoss')} value={`${lossPct}%`} />
         </View>
 
         <View style={[styles.lossBarTrack, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}>

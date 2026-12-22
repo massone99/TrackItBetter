@@ -134,7 +134,7 @@ export default function InolHubScreen() {
             </View>
             {data.groups.length === 0 ? (
               <Body>{!data.settings.trackAll && data.settings.bigLiftIds.length === 0
-                ? t('inol.selectBigLifts')
+                ? t('inol.selectBigLiftsHere')
                 : t('inol.weeklyEmpty', { cutoff: data.settings.cutoffPct })}</Body>
             ) : (
               data.groups.map(({ budget, globalUsedInol, sessions, configuredMode }) => {
@@ -187,6 +187,46 @@ export default function InolHubScreen() {
                 );
               })
             )}
+          </Card>
+
+          <Card style={styles.card}>
+            <SectionTitle title={t('inol.bigLiftsTitle')} action={<HelpTopicButton title={t('inol.bigLiftsTitle')} sections={[{ body: t('inol.bigLiftsBody') }, { body: t('inol.budgetGroupsBody') }]} />} />
+            <SwitchRow
+              title={t('inol.trackAllTitle')}
+              subtitle={t('inol.trackAllBody')}
+              value={data.settings.trackAll === true}
+              onChange={(trackAll) => void updateSettings({ trackAll })}
+            />
+            <TextField value={search} onChangeText={setSearch} placeholder={t('stats.search')} clearable />
+            <ListGroup>
+              {paged.shown.map((ex) => {
+                const selected = data.settings.bigLiftIds.includes(ex.id);
+                const pinnedRm = data.settings.global1RmOverridesKg[ex.id];
+                const groupName = data.settings.budgetGroups?.[ex.id];
+                return (
+                  <ListRow
+                    key={ex.id}
+                    icon={selected ? 'checkmark-circle' : 'ellipse-outline'}
+                    title={ex.name}
+                    subtitle={[getInolBudgetGroup(ex.category, groupName).label, pinnedRm
+                      ? t('inol.globalRmLabel', { kg: pinnedRm }) : null].filter(Boolean).join(' · ')}
+                    onPress={() => void toggleBigLift(ex.id)}
+                    trailing={selected || data.settings.trackAll ? (
+                      <ActionButton
+                        compact
+                        secondary
+                        label={t('inol.configureBudget')}
+                        onPress={() => {
+                          setBudgetName(groupName ?? '');
+                          setBudgetExercise(ex);
+                        }}
+                      />
+                    ) : undefined}
+                  />
+                );
+              })}
+              <ShowMore remaining={paged.remaining} onPress={paged.more} />
+            </ListGroup>
           </Card>
 
           <Card style={styles.card}>
@@ -285,45 +325,6 @@ export default function InolHubScreen() {
             </View>
           </Card>
 
-          <Card style={styles.card}>
-            <SectionTitle title={t('inol.bigLiftsTitle')} action={<HelpTopicButton title={t('inol.bigLiftsTitle')} sections={[{ body: t('inol.bigLiftsBody') }, { body: t('inol.budgetGroupsBody') }]} />} />
-            <SwitchRow
-              title={t('inol.trackAllTitle')}
-              subtitle={t('inol.trackAllBody')}
-              value={data.settings.trackAll === true}
-              onChange={(trackAll) => void updateSettings({ trackAll })}
-            />
-            <TextField value={search} onChangeText={setSearch} placeholder={t('stats.search')} clearable />
-            <ListGroup>
-              {paged.shown.map((ex) => {
-                const selected = data.settings.bigLiftIds.includes(ex.id);
-                const pinnedRm = data.settings.global1RmOverridesKg[ex.id];
-                const groupName = data.settings.budgetGroups?.[ex.id];
-                return (
-                  <ListRow
-                    key={ex.id}
-                    icon={selected ? 'checkmark-circle' : 'ellipse-outline'}
-                    title={ex.name}
-                    subtitle={[getInolBudgetGroup(ex.category, groupName).label, pinnedRm
-                      ? t('inol.globalRmLabel', { kg: pinnedRm }) : null].filter(Boolean).join(' · ')}
-                    onPress={() => void toggleBigLift(ex.id)}
-                    trailing={selected || data.settings.trackAll ? (
-                      <ActionButton
-                        compact
-                        secondary
-                        label={t('inol.configureBudget')}
-                        onPress={() => {
-                          setBudgetName(groupName ?? '');
-                          setBudgetExercise(ex);
-                        }}
-                      />
-                    ) : undefined}
-                  />
-                );
-              })}
-              <ShowMore remaining={paged.remaining} onPress={paged.more} />
-            </ListGroup>
-          </Card>
           <Sheet
             visible={budgetExercise !== null}
             onClose={() => setBudgetExercise(null)}

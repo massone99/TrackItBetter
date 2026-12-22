@@ -29,12 +29,14 @@ export function WorkoutLogRow({ workout, locale, first, sameDay = false, barebon
       style={({ pressed }) => [
         styles.row,
         barebone && styles.bareboneRow,
+        largeText && styles.rowLarge,
         !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.border },
         pressed && { backgroundColor: palette.surfaceMuted },
       ]}
     >
-      <View style={styles.date}>
-        {sameDay ? null : (
+      {/* Large text: the day goes over the name, which then has the row's width. */}
+      <View style={[styles.date, largeText && styles.dateLarge]}>
+        {sameDay && !largeText ? null : (
           <>
             <Text style={[styles.day, { color: palette.text }]}>{workout.startedAt.getDate()}</Text>
             <Text style={[styles.weekday, { color: palette.textMuted }]}>{workout.startedAt.toLocaleDateString(locale, { weekday: 'short' })}</Text>
@@ -42,10 +44,10 @@ export function WorkoutLogRow({ workout, locale, first, sameDay = false, barebon
         )}
       </View>
       <View style={styles.copy}>
-        <Text numberOfLines={largeText ? 2 : 1} style={[styles.name, { color: palette.text }]}>{name}</Text>
+        <Text numberOfLines={largeText ? 3 : 1} style={[styles.name, { color: palette.text }]}>{name}</Text>
         {barebone ? null : <Text style={[styles.meta, { color: palette.textMuted }]}>{meta}</Text>}
       </View>
-      <Icon name="chevron-forward" size={18} color={palette.textMuted} />
+      {largeText ? null : <Icon name="chevron-forward" size={18} color={palette.textMuted} />}
     </Pressable>
   );
 }
@@ -54,9 +56,11 @@ const baseStyles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 8, paddingHorizontal: 12 },
   bareboneRow: { minHeight: 48, paddingVertical: 4 },
   date: { minWidth: 60, flexDirection: 'row', alignItems: 'baseline', gap: 4 },
+  rowLarge: { flexDirection: 'column', alignItems: 'stretch', gap: 0, paddingVertical: 8 },
+  dateLarge: { minWidth: 0 },
   day: { minWidth: 24, textAlign: 'right', fontFamily: fonts.display, fontSize: 20, lineHeight: 24, fontVariant: ['tabular-nums'] },
   weekday: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 16 },
-  copy: { flex: 1, gap: 2 },
+  copy: { flexGrow: 1, flexShrink: 1, gap: 2 },
   name: { fontFamily: fonts.semibold, fontSize: 16 },
   meta: { fontFamily: fonts.body, fontSize: 13 },
 });

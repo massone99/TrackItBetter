@@ -150,6 +150,8 @@ The exercise library and picker share independent, remembered grouping controls 
 
 Exercise classification allows several movement tags, displayed as removable selected chips. Preserve existing single tags when upgrading or restoring older backups. Training totals credit a set to every associated tag while counting it once in the overall total; explain this where tag totals are shown.
 
+Pages answer first and configure last: results (records, trends, last sessions), then technique, then setup and management. An action appears once per screen; an empty state and the footer never offer the same one. Lists that repeat names (the Log, the library) always carry what tells the rows apart (the day, the level), also in the names-only view.
+
 ## Elevation & Depth
 
 Use flat, bordered surfaces and tonal controls for ordinary content. Sheets use a dark scrim and native modal transitions. The existing actionable toast uses an offset shadow and native elevation; decorative shadows do not define cards.
@@ -166,6 +168,9 @@ Squared look: every corner comes from `radii` in `tokens.ts`, 4 for cards, list 
 - Use `TextField` for text entry. When present, its label stays above the field; the single-line base minimum is 48 and the multiline base minimum is 72. Both follow the interface scale and retain at least 48 logical units. Multiline text is top-aligned; focused borders use the accent-strong role and validation uses the warning role.
 - Use `Card` for ordinary content surfaces: a 1px border, 4 radius, 16 padding, and 12 internal gap, with tonal layering instead of a decorative shadow.
 - Use `ListGroup` and `ListRow` for related destinations or records. Groups use the surface radius and a border; rows have a 68 logical-unit base minimum with 16 horizontal and 14 vertical padding, all scaled with the interface setting. Keep trailing controls separate from the row's pressable area. Descriptions can wrap without truncation.
+- Two buttons side by side are `ActionCell`s in an `ActionRow` (or `FooterAction`s): each gets width by its label, so both stay on one line. `Metric compact` fits three in a row on a phone; `StatRow flat` goes inside a `Card`, never a bordered box in a bordered box.
+- `Sparkline` shows the shape of a series beside its latest value, on a row that opens the full chart.
+- Explanations use the body font; IBM Plex Mono is for figures, tags, units and tab labels.
 - Use `Chip` and `SegmentedControl` for selection. Chips use 4 radius, 10 by 14 padding, and a 48 minimum; their selected state uses the accent-soft fill and accent border and is exposed to accessibility services.
 - Use `Metric` for labeled counts and `ProgressMeter` for measured progress. Progress is clamped to its real total and has an accessible numeric value.
 - Errors that interrupt (a failed save, a refused permission) use the native Android dialog (`Alert.alert`). When Android will no longer ask for a permission, the dialog offers Open settings (`alertPermissionDenied`).

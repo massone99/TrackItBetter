@@ -337,8 +337,8 @@ function TrendCard({ first, trend, label, palette, locale }: { first: boolean; t
       onLongPress={() => openExercisePage(trend.exerciseId)}
       style={pressable(styles.trendHeader)}
     >
-      <View style={styles.bestText}>
-        <Text numberOfLines={2} style={[styles.exerciseName, { color: palette.text }]}>{trend.exerciseName}</Text>
+      <View style={[styles.bestText, largeText && styles.fullRow]}>
+        <Text numberOfLines={largeText ? 3 : 2} style={[styles.exerciseName, { color: palette.text }]}>{trend.exerciseName}</Text>
         <Text style={[styles.trendDelta, { color: directionColor }]}>{summary}</Text>
       </View>
       {largeText ? null : <Sparkline values={values} color={directionColor} />}
@@ -627,6 +627,8 @@ const baseStyles = StyleSheet.create({
   trendLegendLine: { width: 12, height: 2, borderRadius: 1 },
   trendLegendText: { fontSize: 12 },
   bestText: { flexGrow: 1, flexShrink: 1, flexBasis: 128, gap: 2 },
+  // Large text: the name takes the row and the value goes under it.
+  fullRow: { flexBasis: '100%' },
   exerciseName: { fontSize: 15, fontWeight: '700' },
   bestValue: { fontFamily: fonts.display, fontSize: 24, lineHeight: 30, fontVariant: ['tabular-nums'] },
   empty: { gap: 6, paddingVertical: 10 },

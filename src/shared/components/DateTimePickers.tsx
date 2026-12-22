@@ -164,6 +164,8 @@ const baseStyles = StyleSheet.create({
   // Quick values in an even grid, four to a row, instead of a ragged line.
   // Each preset is as wide as its label ("Spenta", "30 s") and the row wraps; never squeezed below its text.
   presetCell: { flexGrow: 1 },
+  // Five presets: three and two, so the last one is not a full-width bar.
+  presetCellThird: { flexBasis: '30%' },
   presetCellLarge: { flexBasis: '40%' },
   colon: { fontFamily: fonts.display, fontSize: 26 },
   durationInputs: { flexDirection: 'row', gap: 12 },
@@ -260,7 +262,7 @@ export function DurationField({ label, value, min = 0, max = 600, step = 5, quic
       </Pressable> : <FieldRow label={label} icon="timer-outline" open={open} disabled={disabled} value={format(value)} onToggle={show} />}
       {!compact && !disabled && presets && presets.length > 0 ? (
         <View style={[styles.presets, styles.inlinePresets]}>
-          {presets.map((preset) => <View key={preset} style={[styles.presetCell, largeText && styles.presetCellLarge]}><Chip label={format(preset)} selected={value === preset} onPress={() => onChange(Math.min(upperBound, Math.max(min, preset)))} /></View>)}
+          {presets.map((preset) => <View key={preset} style={[styles.presetCell, presets.length === 5 && styles.presetCellThird, largeText && styles.presetCellLarge]}><Chip label={format(preset)} selected={value === preset} onPress={() => onChange(Math.min(upperBound, Math.max(min, preset)))} /></View>)}
         </View>
       ) : null}
       {open ? <Sheet visible onClose={() => setOpen(false)} title={label}>

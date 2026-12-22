@@ -749,6 +749,8 @@ export function SegmentedControl<T extends string>({ value, options, onChange }:
   // More than five options never fit one row at 48 dp each: they wrap four per row at any size.
   const many = options.length > 5;
   const stacked = (largeText && options.length > 1) || many;
+  // A long word ("Panoramica") does not fit half a row at large sizes: one option per row instead.
+  const longWord = options.some((option) => option.label.split(/\s+/).some((word) => word.length > HALF_WIDTH_WORD));
   const ink = useInk();
   const [width, setWidth] = useState(0);
   const activeIndex = Math.max(0, options.findIndex((option) => option.value === value));
@@ -788,7 +790,7 @@ export function SegmentedControl<T extends string>({ value, options, onChange }:
             accessibilityRole="button"
             accessibilityState={{ selected }}
             onPress={() => { tapFeedback("selection"); trackUsage("press", option.label, { value: option.value }); onChange(option.value); }}
-            style={({ pressed }) => [styles.segmentOption, stacked && (options.length === 2 ? styles.segmentFull : many && !largeText ? styles.segmentQuarter : styles.segmentHalf), { minHeight: MIN_TOUCH_TARGET, opacity: pressed ? 0.8 : 1 }, selected && !useSlidingPill && { backgroundColor: ink }]}
+            style={({ pressed }) => [styles.segmentOption, stacked && (options.length === 2 || (longWord && !many) ? styles.segmentFull : many && !largeText ? styles.segmentQuarter : styles.segmentHalf), { minHeight: MIN_TOUCH_TARGET, opacity: pressed ? 0.8 : 1 }, selected && !useSlidingPill && { backgroundColor: ink }]}
           >
             <Text numberOfLines={stacked ? 2 : 1} adjustsFontSizeToFit={!stacked} minimumFontScale={0.7} style={[styles.segmentText, { color: selected ? palette.surface : palette.textMuted }]}>{option.label}</Text>
           </Pressable>
@@ -1313,7 +1315,7 @@ export function TextField({ label, hint, error, style, multiline, clearable = fa
       onBlur={(event) => { setFocused(false); onBlur?.(event); }}
       style={wrapClearable ? [
         styles.inputInner,
-        { color: palette.text, fontSize: 16 * scale },
+        { minHeight: MIN_TOUCH_TARGET, color: palette.text, fontSize: 16 * scale },
         style,
       ] : [
         styles.input,

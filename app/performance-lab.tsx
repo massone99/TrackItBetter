@@ -221,9 +221,9 @@ export default function PerformanceLabScreen() {
                     action={helpButton('tendon', t('perfLab.tendonTitle'))}
                   />
                   <View style={[styles.metricsRow, largeText && styles.metricsStack]}>
-                    <Metric label={t('perfLab.straightArmSets')} value={snapshot.tendonGuardrails.straightArmSets7d} />
-                    <Metric label={t('perfLab.bentArmSets')} value={snapshot.tendonGuardrails.bentArmSets7d} />
-                    <Metric label={t('perfLab.straightArmSessions')} value={snapshot.tendonGuardrails.straightArmSessions7d} />
+                    <Metric compact label={t('perfLab.straightArmSets')} value={snapshot.tendonGuardrails.straightArmSets7d} />
+                    <Metric compact label={t('perfLab.bentArmSets')} value={snapshot.tendonGuardrails.bentArmSets7d} />
+                    <Metric compact label={t('perfLab.straightArmSessions')} value={snapshot.tendonGuardrails.straightArmSessions7d} />
                   </View>
                   <Body style={{
                     color: snapshot.tendonGuardrails.status === 'spike'

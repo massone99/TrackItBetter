@@ -90,7 +90,8 @@ export function GoalsPage({ period }: { period: GoalPeriod }) {
       overlay={<Toast message={removed ? t('dailyGoals.deleted', { name: removed.name }) : null} actionLabel={t('dailyGoals.undo')} onAction={undo} onHide={hideToast} bottomOffset={88} />}
       footer={
         <>
-          <FooterAction icon="add" label={t('dailyGoals.goal')} secondary onPress={() => openSheet(null)} />
+          {/* With no goals yet, the empty card holds the same action. */}
+          {progress.length > 0 ? <FooterAction icon="add" label={t('dailyGoals.goal')} secondary onPress={() => openSheet(null)} /> : null}
           <FooterAction icon="flash-outline" label={t('dailyGoals.miniSession')} onPress={() => router.push('/micro-session')} />
         </>
       }
@@ -144,7 +145,7 @@ export function GoalsPage({ period }: { period: GoalPeriod }) {
           </View>
         </ListGroup>
       )}
-      {period === 'week' ? <ActionButton icon="copy-outline" variant="ghost" label={t('weeklyGoals.deriveOpen')} onPress={() => setDeriveOpen(true)} /> : null}
+      {period === 'week' && progress.length > 0 ? <ActionButton icon="copy-outline" variant="ghost" label={t('weeklyGoals.deriveOpen')} onPress={() => setDeriveOpen(true)} /> : null}
       <DeriveWeeklySheet visible={deriveOpen} daily={dailyGoals} weekly={progress.map((item) => item.goal)} onDerive={derive} onClose={() => setDeriveOpen(false)} />
       <DailyGoalSheet
         period={period}

@@ -79,6 +79,9 @@ describe('LogScreen barebone mode', () => {
     expect(screen.getByText('Lower Pull')).toBeTruthy();
     expect(screen.queryByText(/75 min · 18 sets/)).toBeNull();
     expect(screen.queryByText(/55 min · 14 sets/)).toBeNull();
+    // The day stays in the names-only view: it is what tells two workouts with the same name apart.
+    expect(screen.getByText('6')).toBeTruthy();
+    expect(screen.getByText('4')).toBeTruthy();
 
     fireEvent.press(screen.getByRole('button', { name: t('programsList.barebone') }));
 
