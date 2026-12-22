@@ -17,7 +17,7 @@ Built for bodyweight skills—holds, progression chains, resistance bands, and a
 
 ## Download
 
-Prebuilt Android APKs (`arm64-v8a`) are published automatically on [GitHub Releases](https://github.com/massone99/TrackItBetter/releases). Download the latest `.apk` and install it directly on your device.
+Android APKs (`arm64-v8a`) are built locally with `npm run build:apk`. [GitHub Releases](https://github.com/massone99/TrackItBetter/releases) holds the versions up to 0.91.0.
 
 ## What it does
 
@@ -101,7 +101,7 @@ npm run build:apk
 ```sh
 npm run version:bump -- patch   # or minor, major, or x.y.z
 ```
-Updates `app.json` (version, Android `versionCode`, iOS `buildNumber`), `package.json`, and `package-lock.json`. Add a matching `## <version> - YYYY-MM-DD` section to [CHANGELOG.md](CHANGELOG.md); pushing the `app.json` change to `main` triggers the Android release workflow and publishes `v<version>`.
+Updates `app.json` (version, Android `versionCode`, iOS `buildNumber`), `package.json`, and `package-lock.json`. Add a matching `## <version> - YYYY-MM-DD` section to [CHANGELOG.md](CHANGELOG.md), then build the APK locally with `npm run build:apk`. GitHub does not build or publish releases.
 
 ---
 

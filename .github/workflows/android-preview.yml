@@ -1,9 +1,9 @@
 name: Android preview
 
 # Builds the APK of a design branch and publishes it as a pre-release, so it never becomes the latest release.
+# Manual only: APKs are built locally (npm run build:apk), not on GitHub.
 on:
-  push:
-    branches: [design/l3-instrument]
+  workflow_dispatch:
 
 permissions:
   contents: write

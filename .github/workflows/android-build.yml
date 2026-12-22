@@ -1,13 +1,8 @@
 name: Android build
 
-# Compiles the APK on pull requests that change native code or config, so a broken native
-# build is caught before it reaches main and the release workflow.
+# Compiles the APK, to check a native build on a clean machine.
+# Manual only: APKs are built locally (npm run build:apk), not on GitHub.
 on:
-  pull_request:
-    paths: [modules/**, app.json, package.json, package-lock.json, patches/**, .github/workflows/android-build.yml]
-  push:
-    branches: ['claude/**']
-    paths: [modules/**, app.json, package.json, package-lock.json, patches/**, .github/workflows/android-build.yml]
   workflow_dispatch:
 
 jobs:

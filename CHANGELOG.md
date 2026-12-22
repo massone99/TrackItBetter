@@ -2,6 +2,14 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.92.0 - 2026-12-22
+
+- **Build your own K Boges block**: seven weeks from a few settings: workouts a week, weekly sets, effort, exercises and their order, with every week shown before you save. "Tune the program" changes it later and keeps your place and the workouts you added.
+- **Max test inside a workout**: log the all-out set and the sets after it are worked out at once. A max from the last 14 days is not tested again.
+- **Supersets in programs**: a program can pair exercises, and the workout alternates them.
+- **Fixed**: cards on Today no longer go blank after they fade in.
+- **Fixed**: editing a program, or updating it after a workout, no longer removes its weekly progression or groups.
+
 ## 0.91.0 - 2026-12-22
 
 - **Weekly progression**: give a program up to 16 training, easy or test weeks, from a preset or built by hand. Each week can add reps, sets or load, or cut rest. The program page and Today show the week you are in.

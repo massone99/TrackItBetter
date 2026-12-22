@@ -11,9 +11,10 @@ updated as features change): `docs/FEATURES.md` (also indexed in `AGENTS.md`). V
   branch, with the screenshots and checks, until they say "release" (or "porta in main"). One "ok" covers one release.
 
 - `npm run version:bump -- patch|minor` edits app.json, package.json and the lock file.
-- The "Android release" workflow refuses a version without a `CHANGELOG.md` entry (`## x.y.z - date`).
-  Add it before pushing. A push to `main` that touches app.json builds the APK (about 15 min) and
-  publishes `vX.Y.Z`.
+- APKs are always built locally (`npm run build:apk`, output `build/TrackItBetter-X.Y.Z.apk`) and sent to the owner; GitHub builds
+  and publishes nothing (owner's decision, 2026-12-22). The three Android workflows are manual only: never start them or restore their
+  triggers unless asked. A push to `main` only runs the CI checks.
+- Every version has a `CHANGELOG.md` entry (`## x.y.z - date`), added before pushing.
 - Other sessions also push to `main` (the owner runs several). Before every push:
   `git fetch origin main`, merge it, and expect conflicts in app.json, package.json and
   package-lock.json (take main's version, then bump again). Never assume local `main` is current.

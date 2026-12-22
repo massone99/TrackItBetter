@@ -1,11 +1,7 @@
 name: Android release
 
+# Manual only: APKs are built locally (npm run build:apk), not on GitHub.
 on:
-  push:
-    branches: [main]
-    paths:
-      - app.json
-      - .github/workflows/android-release.yml
   workflow_dispatch:
 
 permissions:
