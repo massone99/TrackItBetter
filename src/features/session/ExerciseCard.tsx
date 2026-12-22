@@ -1437,11 +1437,15 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
       // One card: name and target, last time, then every set with the one in hand open in its place.
       const progression = editor ? progressionLabelFor(editor, editorNumber) : null;
       const formattedStep = formatRuleSuggestion(nextStep, t);
-      const firstWorking = exercise.sets.find((item) => item.kind === 'working');
+      const working = exercise.sets.filter((item) => item.kind === 'working');
+      // What is still to do: after a max test the sets that follow have their own number.
+      const firstWorking = working.find((item) => !item.completedAt) ?? working[0];
+      const unknown = Boolean(firstWorking && !distance && !firstWorking.completedAt && firstWorking[field] === null);
       const unilateral = exercise.sets.some((item) => item.side === 'left' || item.side === 'right');
-      const target = firstWorking ? (!distance && !firstWorking.completedAt && firstWorking[field] === null ? t('cycle.describe.max') : timed ? formatClock(firstWorking.durationSec ?? 0) : distance ? `${formatNumber(firstWorking.distanceM ?? 0)} m` : t('simple.repsValue', { count: firstWorking.reps ?? 0 })) : null;
+      const target = firstWorking ? (unknown ? t('cycle.describe.max') : timed ? formatClock(firstWorking.durationSec ?? 0) : distance ? `${formatNumber(firstWorking.distanceM ?? 0)} m` : t('simple.repsValue', { count: firstWorking.reps ?? 0 })) : null;
       const targetLine = [
-        target ? t(unilateral ? 'simple.targetEachSide' : 'simple.target', { count: workingSets, value: target }) : null,
+        unknown && workingSets > 1 && firstWorking === working[0] ? `${t('userProgram.setsOnly', { count: workingSets })} · ${t('cycle.describe.firstMax')}`
+          : target ? t(unilateral ? 'simple.targetEachSide' : 'simple.target', { count: workingSets, value: target }) : null,
         targetText ? t('logger.rpeTag', { value: targetText }) : null,
         apparatusLabel,
       ].filter(Boolean).join(' · ');

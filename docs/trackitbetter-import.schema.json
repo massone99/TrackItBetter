@@ -508,9 +508,22 @@
                 "type": "number",
                 "exclusiveMinimum": 0,
                 "maximum": 150
+              },
+              "test": {
+                "type": "boolean",
+                "description": "With fromMax: this set is all-out and finds the max; the sets after it follow from it."
               }
             }
           }
+        },
+        "superset": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 20,
+          "description": "Neighbours with the same mark take turns, set by set, with their restSeconds in between."
         },
         "everySec": {
           "type": [

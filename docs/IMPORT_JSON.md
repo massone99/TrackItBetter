@@ -53,6 +53,9 @@ works as an addendum: importing it adds just the missing pictures and creates no
       { "exercise": "push-up", "sets": 10, "target": 8, "everySec": 60 } ] } ] }                  // EMOM
 ```
 
+`perSet` with `fromMax` can open with an all-out set, `[{ "test": true }, { "value": 4 }, { "value": 4 }]`: the sets after it
+follow from what was done. Neighbours with the same `superset` mark (`"a"`) take turns, set by set, with their `restSeconds` in between.
+
 A week can set, for itself only: `sets`, `target`, `total`, `restSec`, `weeklySets` (per movement), `short` and `retest`.
 An easy week halves the sets; a test week is one all-out set per exercise. Without a max, the first workout finds it.
 

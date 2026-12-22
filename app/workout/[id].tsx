@@ -91,7 +91,7 @@ import { runningRests } from '../../src/features/session/runningRest';
 import { getExerciseGoals, type ExerciseGoalProgress } from '../../src/features/dailyGoals/repository';
 import { EmomSetupSheet, emomFieldFor } from '../../src/features/session/EmomSetupSheet';
 import { isTimedMetric } from '../../src/domain/userProgram';
-import { recordMaxTests } from '../../src/features/programs/maxes';
+import { recordMaxTests, sizeFromTest } from '../../src/features/programs/maxes';
 import { emomLabel, firstRoundStart, type EmomPhase, type EmomPlan } from '../../src/domain/emom';
 import { EmomMiniDock, EmomStage, type EmomView } from '../../src/features/session/EmomStage';
 import { useTimedMethod } from '../../src/features/session/useTimedMethod';
@@ -783,6 +783,7 @@ export default function WorkoutScreen() {
     if (other.addedLoadKg !== set.addedLoadKg) await updateSet(other.id, 'addedLoadKg', set.addedLoadKg);
     await completeSet(set.id, at);
     await completeSet(other.id, at);
+    if (workout) await sizeFromTest(workout.id, set.id);
     await afterSetDone(other.id, set.id);
   });
 
@@ -795,6 +796,7 @@ export default function WorkoutScreen() {
     releaseSuperset(setId);
     patchSet(setId, { completedAt: new Date() });
     await completeSet(setId);
+    if (workout) await sizeFromTest(workout.id, setId);
     await afterSetDone(setId);
   });
 
@@ -833,6 +835,7 @@ export default function WorkoutScreen() {
     tapFeedback('success');
     await updateSet(setId, 'durationSec', seconds);
     await completeSet(setId);
+    if (workout) await sizeFromTest(workout.id, setId);
     await afterSetDone(setId);
   });
 

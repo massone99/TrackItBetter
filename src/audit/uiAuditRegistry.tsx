@@ -47,6 +47,7 @@ import PoseNewScreen from '../../app/pose/new';
 import ProgramBuilderScreen from '../../app/program-builder';
 import ProgramWorkoutScreen from '../../app/program-workout';
 import ProgramCycleScreen from '../../app/program-cycle';
+import ProgramMethodScreen from '../../app/program-method';
 import GuidedProgramScreen from '../../app/program/guided/[id]';
 import ImportFormatScreen from '../../app/import-format';
 import ProgramIdScreen from '../../app/program/[id]';
@@ -255,6 +256,7 @@ export const uiAuditRegistry: AuditScreenDefinition[] = [
   { id: 'program-builder', render: () => wrap(<ProgramBuilderScreen />), states: withParams((ids) => ({ id: ids.program })) },
   { id: 'program-workout', render: () => wrap(<ProgramWorkoutScreen />), states: withParams((ids) => ({ programId: ids.program, sessionId: ids.session })) },
   { id: 'program-cycle', render: () => wrap(<ProgramCycleScreen />), states: withParams((ids) => ({ programId: ids.program })) },
+  { id: 'program-method', render: () => wrap(<ProgramMethodScreen />), states: withParams(() => ({ method: 'kboges-block' })) },
   { id: 'program-guided-id', render: () => wrap(<GuidedProgramScreen />), states: withParams(() => ({ id: 'barbell-calisthenics' })) },
   { id: 'import-format', render: () => wrap(<ImportFormatScreen />), states: { default: states.default, long_text: states.long_text } },
   { id: 'program-id', render: () => wrap(<ProgramIdScreen />), states: withParams((ids) => ({ id: 'beginner-full-body' })) },

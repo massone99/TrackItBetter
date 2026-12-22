@@ -1708,6 +1708,9 @@ export interface PlannedEntry {
   totalTarget?: number | null;
   /** The part of the workout chosen in the program; without it a mobility exercise after other work goes to the mobility block. */
   block?: Block | null;
+  /** Neighbours with the same mark become a superset, with this rest between them. */
+  superset?: string | null;
+  supersetRestSec?: number;
   sets: PlannedSet[];
 }
 
@@ -1742,13 +1745,21 @@ export async function addPlannedEntries(workoutId: string, planned: readonly Pla
   let order = existing.reduce((last, row) => Math.max(last, row.order), 0);
   const newEntries: (typeof exerciseEntries.$inferInsert & { order: number; block: string | null })[] = [];
   const newSets: (typeof trainingSets.$inferInsert)[] = [];
-  for (const entry of planned) {
+  let superset = null as { mark: string; id: string; type: string } | null;
+  for (const [place, entry] of planned.entries()) {
+    const mark = entry.superset ?? null;
+    if (mark === null) superset = null;
+    else if (superset?.mark !== mark) {
+      // One exercise alone is no superset.
+      const rest = entry.supersetRestSec ?? 0;
+      superset = planned[place + 1]?.superset === mark ? { mark, id: id(), type: formatSupersetType({ mode: rest > 0 ? 'between' : 'round', betweenSec: rest }) } : null;
+    }
     const exercise = kindOf.get(entry.exerciseId);
     if (!exercise) throw new Error('Exercise not found');
     const mobility = isMobility(exercise);
     const entryId = id();
     order += 1;
-    newEntries.push({ id: entryId, workoutId, exerciseId: entry.exerciseId, order, block: entry.block && entry.block !== 'main' ? entry.block : entry.block === undefined && mobility && anyOther ? 'mobility' : null, notes: entry.notes?.trim().slice(0, 1000) || null, totalTarget: entry.totalTarget != null && entry.totalTarget > 0 ? entry.totalTarget : null });
+    newEntries.push({ id: entryId, workoutId, exerciseId: entry.exerciseId, order, block: entry.block && entry.block !== 'main' ? entry.block : entry.block === undefined && mobility && anyOther ? 'mobility' : null, notes: entry.notes?.trim().slice(0, 1000) || null, totalTarget: entry.totalTarget != null && entry.totalTarget > 0 ? entry.totalTarget : null, groupId: superset?.id ?? null, groupType: superset?.type ?? null });
     if (!mobility) anyOther = true;
     for (const [position, set] of entry.sets.entries()) {
       const pairId = set.length === 2 ? id() : null;

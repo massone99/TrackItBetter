@@ -32,6 +32,11 @@ export function setsText(prescription: ResolvedPrescription, metric: string | un
   const { sets, target, cluster, fromMax, sizedFrom, setTargets, perSet } = prescription;
   if (prescription.totalTarget != null) return t('cycle.describe.total', { value: valueText(prescription.totalTarget) });
   if (cluster) return `${sets} × ${cluster.miniSets?.length ? cluster.miniSets.join('-') : t('cycle.describe.ladder')}`;
+  if (!sizedFrom && perSet?.some((plan) => plan.test)) {
+    const after = perSet.flatMap((plan, index) => (plan.test ? [] : [setTargets?.[index] ?? null]));
+    if (after.length === 0) return t('cycle.describe.test');
+    return `${t('cycle.describe.test')} + ${after.some((value) => value === null) ? joinSets(perSet.flatMap((plan, index) => (plan.test ? [] : [sizeText(sizeOfSet(prescription, index)!, timed, t)]))) : joinSets(after.map(valueText))}`;
+  }
   if (prescription.test) return sets === 1 ? t('cycle.describe.test') : `${sets} × ${t('cycle.describe.max')}`;
   if (setTargets) return joinSets(setTargets.map(valueText));
   if (fromMax && !sizedFrom) return joinSets(Array.from({ length: sets }, (_, index) => sizeText(sizeOfSet(prescription, index)!, timed, t)));

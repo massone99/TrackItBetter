@@ -1,6 +1,7 @@
 import type { SetBand } from '../../domain/equipment';
 import { buildClusterSet, clusterTargetDurationSec, clusterTargetReps } from '../../domain/clusterSet';
 import { isLoadMetric, isTimedMetric, plannedLoads, programSessionWorkoutName, targetRpeFor, type UserProgram, type UserProgramSession } from '../../domain/userProgram';
+import { sizeOfSet, type MaxSize } from '../../domain/maxSizing';
 import { needsResolving, type ResolvedPrescription } from '../../domain/programCycle';
 import { getExerciseById } from '../exercises/repository';
 import { writeEmomConfig } from '../session/emomPlan';
@@ -62,12 +63,19 @@ export async function startPrescribedWorkout(name: string, prescriptions: readon
   const workoutId = await startWorkout(name, notes);
   try {
     await fillWorkout(workoutId, known, name, fromPlan);
-    await markMaxTests(workoutId, prescriptions.filter((item) => item.test).map((item) => item.exerciseId));
+    await markMaxTests(workoutId, prescriptions.filter((item) => item.test).map((item) => item.exerciseId), followUps(prescriptions));
   } catch (error) {
     await deleteWorkout(workoutId).catch(() => undefined);
     throw error;
   }
   return workoutId;
+}
+
+/** Exercises that open with a max test, with the size of each of their sets. */
+function followUps(prescriptions: readonly Prescription[]): Map<string, MaxSize[]> {
+  return new Map(prescriptions
+    .filter((item) => item.test && item.perSet?.some((plan) => plan.test))
+    .map((item) => [item.exerciseId, item.perSet!.map((_, index) => sizeOfSet(item, index)!)]));
 }
 
 /**
@@ -150,7 +158,8 @@ async function fillWorkout(workoutId: string, known: readonly KnownPrescription[
       }
       // An all-out set with no max yet starts empty: a made-up number logged with one tap would become the max.
       // A hold always does: a timer with a target would stop at the old max.
-      if (prescription.test && (target === null || isTimedMetric(metric))) { values.reps = null; values.durationSec = null; }
+      const allOut = !prescription.perSet?.length || prescription.perSet[setIndex]?.test === true || !prescription.perSet.some((plan) => plan.test);
+      if (prescription.test && (target === null || (isTimedMetric(metric) && allOut))) { values.reps = null; values.durationSec = null; }
       const plannedCluster = prescription.cluster
         ? buildClusterSet(prescription.cluster, isTimedMetric(metric) ? 'time' : 'reps')
         : null;
@@ -192,7 +201,7 @@ async function fillWorkout(workoutId: string, known: readonly KnownPrescription[
       // The EMOM timer opens with the plan already in it.
       writeEmomConfig(prescription.exerciseId, field, { rounds: sets.length, intervalSec: prescription.everySec, target: Math.max(1, first?.[field] ?? 1) });
     }
-    return { exerciseId: prescription.exerciseId, notes: planNote(prescription, metric), totalTarget: prescription.totalTarget ?? null, block: prescription.block ?? null, sets };
+    return { exerciseId: prescription.exerciseId, notes: planNote(prescription, metric), totalTarget: prescription.totalTarget ?? null, block: prescription.block ?? null, superset: prescription.superset ?? null, supersetRestSec: prescription.restSeconds ?? 0, sets };
   });
   await addPlannedEntries(workoutId, planned);
 }

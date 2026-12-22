@@ -117,8 +117,9 @@ const prescriptionSchema = z.object({
   cluster: clusterPrescriptionSchema.nullable().default(null),
   block: z.enum(BLOCKS).optional(),
   fromMax: fromMaxSchema.nullable().optional(),
-  perSet: z.array(z.object({ value: z.number().min(0).nullable().default(null), loadPct: z.number().positive().max(150).optional() })).min(1).max(20).nullable().optional(),
+  perSet: z.array(z.object({ value: z.number().min(0).nullable().default(null), loadPct: z.number().positive().max(150).optional(), test: z.boolean().optional() })).min(1).max(20).nullable().optional(),
   everySec: count(15, 300).nullable().optional(),
+  superset: z.string().trim().min(1).max(20).nullable().optional(),
 });
 
 const programSchema = z.object({
@@ -299,6 +300,7 @@ export function toProgram(program: FileProgram, idOf: (reference: string) => str
         ...(item.fromMax ? { fromMax: toSize(item.fromMax) } : {}),
         ...(item.perSet ? { perSet: item.perSet } : {}),
         ...(item.everySec ? { everySec: item.everySec } : {}),
+        ...(item.superset ? { superset: item.superset } : {}),
       })),
     })),
   };

@@ -1,12 +1,14 @@
 import { and, asc, eq, gte, inArray, isNotNull, max } from 'drizzle-orm';
 import { db, initializeDatabase } from '../../db/client';
 import { exerciseEntries, exercises, settings, trainingSets, workouts } from '../../db/schema';
-import type { EstablishedMax } from '../../domain/maxSizing';
+import { isMaxSize, sizeFromMax, type EstablishedMax, type MaxSize } from '../../domain/maxSizing';
 import { isTimedMetric } from '../../domain/userProgram';
 
 const KEY = 'established_maxes_v1';
 /** Workouts in progress whose all-out sets will set a max, with the exercises tested. */
 const PENDING_KEY = 'max_tests_v1';
+/** For the workout in progress: the size of every set of the exercises that open with a max test. */
+const FOLLOW_KEY = 'max_test_followups_v1';
 
 async function readJson(key: string): Promise<Record<string, unknown>> {
   await initializeDatabase();
@@ -56,10 +58,40 @@ export async function saveMaxes(changes: ReadonlyMap<string, { value: number; lo
 }
 
 /** Notes that the all-out sets of a workout just started will set the max of these exercises. */
-export async function markMaxTests(workoutId: string, exerciseIds: readonly string[]): Promise<void> {
+export async function markMaxTests(workoutId: string, exerciseIds: readonly string[], followUps: ReadonlyMap<string, readonly MaxSize[]> = new Map()): Promise<void> {
   if (exerciseIds.length === 0) return;
+  if (followUps.size > 0) await writeJson(FOLLOW_KEY, { [workoutId]: Object.fromEntries(followUps) });
   // Only one workout can be in progress, so older notes are leftovers of discarded workouts.
   await writeJson(PENDING_KEY, { [workoutId]: [...new Set(exerciseIds)] });
+}
+
+/**
+ * After the max test that opens an exercise: gives its open sets their reps (or seconds) from the number just done.
+ * Any other set changes nothing. With two sides the weaker one counts. Returns whether sets changed.
+ */
+export async function sizeFromTest(workoutId: string, setId: string): Promise<boolean> {
+  const rows = await db
+    .select({ id: trainingSets.id, index: trainingSets.index, exerciseId: exerciseEntries.exerciseId, metric: exercises.metric, reps: trainingSets.reps, durationSec: trainingSets.durationSec, completedAt: trainingSets.completedAt })
+    .from(trainingSets)
+    .innerJoin(exerciseEntries, eq(trainingSets.entryId, exerciseEntries.id))
+    .innerJoin(exercises, eq(exerciseEntries.exerciseId, exercises.id))
+    .where(and(eq(trainingSets.kind, 'working'), eq(trainingSets.entryId, db.select({ entryId: trainingSets.entryId }).from(trainingSets).where(eq(trainingSets.id, setId)))))
+    .orderBy(asc(trainingSets.index));
+  const positions = [...new Set(rows.map((row) => row.index))];
+  const test = rows.filter((row) => row.index === positions[0]);
+  if (positions.length < 2 || !test.some((row) => row.id === setId) || test.some((row) => !row.completedAt)) return false;
+  const plan = ((await readJson(FOLLOW_KEY))[workoutId] as Record<string, unknown> | undefined)?.[rows[0].exerciseId];
+  if (!Array.isArray(plan)) return false;
+  const timed = isTimedMetric(rows[0].metric);
+  const max = Math.min(...test.map((row) => (timed ? row.durationSec : row.reps) ?? 0));
+  if (max <= 0) return false;
+  for (const row of rows) {
+    const size: unknown = plan[positions.indexOf(row.index)];
+    if (row.completedAt || !isMaxSize(size) || size.kind === 'max') continue;
+    const value = sizeFromMax(size, max, row.metric);
+    await db.update(trainingSets).set(timed ? { durationSec: value } : { reps: value }).where(eq(trainingSets.id, row.id));
+  }
+  return true;
 }
 
 /**
@@ -83,7 +115,7 @@ export async function recordMaxTests(workoutId: string): Promise<string[]> {
     best.set(row.exerciseId, { value, loadKg: row.loadKg ? row.loadKg : null, workoutId });
   }
   await saveMaxes(best);
-  await db.delete(settings).where(eq(settings.key, PENDING_KEY));
+  await db.delete(settings).where(inArray(settings.key, [PENDING_KEY, FOLLOW_KEY]));
   return [...best.keys()];
 }
 

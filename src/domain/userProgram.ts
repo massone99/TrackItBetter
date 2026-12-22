@@ -45,6 +45,8 @@ export interface UserProgramExercise {
   perSet?: SetPlan[] | null;
   /** Every set starts on the clock, this many seconds apart; the rest is what is left (EMOM). */
   everySec?: number | null;
+  /** Neighbours with the same mark take turns, set by set, with their own rest in between (a superset). */
+  superset?: string | null;
 }
 
 /** One workout of a program; programs rotate through them in order, on whatever days suit the user. */
@@ -114,6 +116,16 @@ export interface UserProgram {
   lastUsedAt?: string | null;
   /** Weekly progression; null or missing means every week is the same. */
   cycle?: ProgramCycle | null;
+  /** The author's method the program was generated from and its settings, to tune it again; see `features/programs/methods`. */
+  recipe?: ProgramRecipe | null;
+}
+
+export interface ProgramRecipe {
+  method: string;
+  /** Language of the names it wrote: they must not change, the rotation goes by them. */
+  lang: 'en' | 'it';
+  /** Read only through the method's own `parse`. */
+  settings: unknown;
 }
 
 /** Resolves a program's discipline, defaulting to 'strength' unless explicitly 'mobility' or categorized as 'mobility'. */

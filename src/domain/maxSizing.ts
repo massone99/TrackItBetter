@@ -14,6 +14,8 @@ export interface SetPlan {
   value: number | null;
   /** Share of the training load; null or missing means all of it. */
   loadPct?: number | null;
+  /** This set is all-out and finds the max; the others are sized from it as soon as it is done. */
+  test?: boolean;
 }
 
 /** The most clean reps (or seconds) of one exercise, and the load it was done with. */
@@ -55,6 +57,7 @@ export function sizeFromMax(size: MaxSize, max: number, metric: string | undefin
 /** The size of set `index` of an exercise: its own number when the plan goes set by set, else the shared one. */
 export function sizeOfSet(exercise: Pick<UserProgramExercise, 'fromMax' | 'perSet'>, index: number): MaxSize | null {
   const base = exercise.fromMax ?? null;
+  if (base && exercise.perSet?.[index]?.test) return { kind: 'max' };
   const own = exercise.perSet?.[index]?.value;
   if (!base || own == null || base.kind === 'max') return base;
   return base.kind === 'short' ? { kind: 'short', by: clampInt(own, 0, MAX_SHORT) } : { kind: 'percent', percent: Math.min(100, Math.max(5, own)) };

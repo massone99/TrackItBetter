@@ -179,7 +179,11 @@ export interface ResolvedPrescription extends UserProgramExercise {
   sizedFrom?: { size: MaxSize; max: number } | null;
 }
 
+/** A max this recent is good: a workout that opens with a max test goes straight to the sets after it. */
+export const FRESH_MAX_DAYS = 14;
+
 export interface ResolveContext {
+  now?: Date;
   maxes: ReadonlyMap<string, EstablishedMax>;
   metricOf: (exerciseId: string) => string | undefined;
   /** Legs take their own load increase at each repeat. */
@@ -219,6 +223,15 @@ function resolveExercise(exercise: UserProgramExercise, context: ResolveContext,
   const canMeasure = metric !== 'distance';
   const inherited: MaxSize | null = week && cycle!.sizing === 'max' && canMeasure ? { kind: 'short', by: DEFAULT_SHORT } : null;
   const sized = canMeasure ? exercise.fromMax ?? inherited : null;
+
+  // One all-out set, then sets sized from it.
+  if (sized && exercise.perSet?.some((plan) => plan.test)) {
+    const rest = exercise.perSet.filter((plan) => !plan.test);
+    const fresh = Boolean(max && context.now && context.now.getTime() - new Date(max.at).getTime() < FRESH_MAX_DAYS * DAY);
+    if (fresh && rest.length > 0) return resolveExercise({ ...exercise, perSet: rest, sets: rest.length }, context, cycle, state, workouts);
+    const setTargets = exercise.perSet.map((_, index) => (max ? sizeFromMax(sizeOfSet(exercise, index)!, max.value, metric) : null));
+    return { ...exercise, sets: setTargets.length, target: setTargets[0], setTargets, loadKg: isLoadMetric(metric) ? exercise.loadKg ?? max?.loadKg ?? null : exercise.loadKg, test: true };
+  }
 
   // A max is needed before anything can be sized from it, and again when the week asks for a new one.
   const measuredThisWeek = Boolean(max && state?.weekStart && new Date(max.at).getTime() >= state.weekStart.getTime());

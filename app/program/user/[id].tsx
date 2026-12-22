@@ -12,6 +12,7 @@ import { MaxesSheet } from '../../../src/features/programs/cycle/Maxes';
 import { dueSession, dueState, type DueContext } from '../../../src/features/programs/dueNow';
 import { loadDueContext } from '../../../src/features/programs/loadDue';
 import { recentBests } from '../../../src/features/programs/maxes';
+import { findMethod } from '../../../src/features/programs/methods';
 import { addGroup, buildSections, doneSessionIds, editGroup, moveSessionToGroup, removeGroups, setGroupParent, withFirstGroup, type SectionNode } from '../../../src/features/programs/detail/groupEdits';
 import { GroupSheets, RemoveGroupsSheet, type DetailSheet } from '../../../src/features/programs/detail/GroupSheets';
 import { GroupsView } from '../../../src/features/programs/detail/GroupsView';
@@ -232,6 +233,7 @@ export default function UserProgramScreen() {
   const state = due ? dueState(program, due) : null;
   const maxIds = due ? exercisesFromMax(program, due.metricOf) : [];
   const maxItems = maxIds.map((exerciseId) => ({ exerciseId, name: info.get(exerciseId)?.name ?? t('userProgram.exerciseMissing'), metric: due?.metricOf(exerciseId) ?? 'reps', max: due?.maxes.get(exerciseId) ?? null, recent: recent.get(exerciseId) ?? null }));
+  const method = findMethod(program.recipe?.method);
   const openCycle = () => router.push({ pathname: '/program-cycle', params: { programId: program.id } });
 
   const layoutLabels: Record<ProgramLayout, string> = { sequence: t('programDetail.layoutSequence'), weeks: t('programDetail.layoutWeeks'), groups: t('programDetail.layoutGroups') };
@@ -274,7 +276,9 @@ export default function UserProgramScreen() {
           {program.cycle && state ? <CycleCard cycle={program.cycle} state={state} onPress={openCycle} /> : null}
           {!program.cycle || maxItems.length > 0 ? (
             <ListGroup>
-              {program.cycle ? null : <ListRow icon="trending-up-outline" title={t('cycle.title')} subtitle={t('cycle.rowAdd')} onPress={openCycle} />}
+              {method ? <ListRow icon="options-outline" title={t('generator.tune')} subtitle={t('generator.tuneBody')} onPress={() => router.push({ pathname: '/program-method', params: { programId: program.id } })} /> : null}
+              {/* The weeks of a generated program are already in its workouts. */}
+              {program.cycle || method ? null : <ListRow icon="trending-up-outline" title={t('cycle.title')} subtitle={t('cycle.rowAdd')} onPress={openCycle} />}
               {maxItems.length > 0 ? <ListRow icon="speedometer-outline" title={t('cycle.maxes')} subtitle={t('cycle.maxesValue', { done: maxItems.filter((item) => item.max).length, total: maxItems.length })} onPress={() => setMaxesOpen(true)} /> : null}
             </ListGroup>
           ) : null}

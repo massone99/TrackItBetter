@@ -1,6 +1,6 @@
 # Ubiquitous language
 
-Version 5 · 2026-12-22. Bump the version and add a line to "History" whenever a term changes. UI
+Version 6 · 2026-12-22. Bump the version and add a line to "History" whenever a term changes. UI
 strings, code, tests and conversations use these words with these meanings.
 
 | Term (en) | Termine (it) | Meaning | Code today |
@@ -26,6 +26,9 @@ strings, code, tests and conversations use these words with these meanings.
 | Weekly progression | Progressione settimanale | A program's weeks, in order, each with what changes in it; then it starts again. | `ProgramCycle` |
 | Training / easy / test week | Settimana di lavoro / facile / test | Moves the progression on / half the sets / one all-out set per exercise. | `CycleWeek.kind` |
 | Ladder | Scala | Mini-sets that climb 1, 2, 3… with a short rest; one climb is one set. | `ClusterPlan` |
+| Method | Metodo | An author's way of building a program from a few settings. | `ProgramMethod` |
+| Program settings | Impostazioni del programma | What a generated program was made from; tuning it changes these and writes its workouts again. | `ProgramRecipe`, `UserProgram.recipe` |
+| Reserve | Riserva | Reps left before the max in a set. Same number as "short of the max", said as effort. | `reserveOf`, `MaxSize.short` |
 | Notes | Note | Free text. Prescribed-workout notes are planned; workout notes are about this performance. | `UserProgramSession.notes`, `workout.notes` |
 
 ## Rules
@@ -50,3 +53,4 @@ strings, code, tests and conversations use these words with these meanings.
 - 3 · 2026-10-07: strength order; assistance compared by order without kg.
 - 4 · 2026-10-08: net load, estimated 1RM with assistance.
 - 5 · 2026-12-22: max, all-out set, short of the max, weekly progression and its weeks, ladder.
+- 6 · 2026-12-22: method, program settings, reserve.

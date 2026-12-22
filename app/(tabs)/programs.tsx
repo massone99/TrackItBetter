@@ -12,9 +12,11 @@ import { programTemplates } from '../../src/features/programs/catalog';
 import { type DueContext } from '../../src/features/programs/dueNow';
 import { loadDueContext } from '../../src/features/programs/loadDue';
 import { guidedPrograms } from '../../src/features/programs/guided';
+import { programMethods } from '../../src/features/programs/methods';
 import { listHiddenTemplates, setHiddenTemplates } from '../../src/features/programs/hiddenTemplates';
 import { listProgramClusters, listUserPrograms, type UserProgram } from '../../src/features/programs/userPrograms';
 import { ActionButton, EmptyState, IconButton, Label, ListGroup, ListRow, PageHeading, Screen, SegmentedControl, Sheet, SkeletonList, Text, Toast, tapFeedback } from '../../src/shared/components/ui';
+import { Icon } from '../../src/shared/components/Icon';
 import { SpringPress } from '../../src/shared/components/Motion';
 import { useInk } from '../../src/shared/theme/ink';
 import { radii, spacing } from '../../src/shared/theme/tokens';
@@ -167,6 +169,20 @@ export default function ProgramsTab() {
               <Text style={[styles.templateFreq, { color: palette.textMuted }]}>{t('guided.shelfBody')}</Text>
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelf}>
+              <SpringPress
+                onPress={() => router.push({ pathname: '/program-method', params: { method: 'kboges-block' } })}
+                accessibilityLabel={`${t('generator.build')}, ${t('generator.buildBody')}`}
+                style={[styles.templateCard, { borderColor: palette.accentStrong, backgroundColor: palette.surface }]}
+              >
+                <View style={[styles.templateAccent, { backgroundColor: palette.accentStrong }]} />
+                <View style={styles.templateBody}>
+                  <View style={styles.templateCopy}>
+                    <Text numberOfLines={3} style={[styles.templateName, { color: palette.text }]}>{t('generator.build')}</Text>
+                    <Text numberOfLines={3} style={[styles.templateFreq, { color: palette.textMuted }]}>{t('generator.buildBody')}</Text>
+                  </View>
+                  <Icon name="options-outline" size={18} color={palette.accentStrong} />
+                </View>
+              </SpringPress>
               {guidedPrograms.map((guide) => (
                 <SpringPress
                   key={guide.id}
@@ -253,6 +269,7 @@ export default function ProgramsTab() {
         <Label>{t('simple.programGroup')}</Label>
         <ListGroup>
           <ListRow icon="add" title={t('simple.buildProgram')} subtitle={t('simple.buildProgramBody')} onPress={() => go(() => router.push('/program-builder'))} />
+          <ListRow icon="options-outline" title={t('generator.fromMethod')} subtitle={programMethods.map((method) => method.author).join(', ')} onPress={() => go(() => router.push('/program-method'))} />
           <ListRow icon="copy-outline" title={t('simple.fromTemplate')} subtitle={t('simple.fromTemplateBody', { count: programTemplates.length })} onPress={() => go(() => { router.setParams({ view: 'programs' }); setShowTemplates(true); })} />
           <ListRow icon="document-outline" title={t('simple.importJson')} subtitle={t('simple.importJsonBody')} onPress={() => go(() => router.push('/import-json'))} />
         </ListGroup>

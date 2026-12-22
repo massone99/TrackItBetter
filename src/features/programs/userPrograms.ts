@@ -5,7 +5,7 @@ import { settings } from '../../db/schema';
 import { GROUP_KINDS, PROGRAM_LAYOUTS, PROGRAM_STATUSES, type ProgramGroup } from '../../domain/programStructure';
 import { parseCycle } from '../../domain/programCycle';
 import { cleanSizing } from '../../domain/userProgramSizing';
-import { AUTHOR_MAX, CATEGORY_MAX, isValidPrescription, normalizeAuthor, normalizeCategory, normalizeClusterName, normalizeClusters, normalizeField, PROGRAM_DISCIPLINES, validateUserProgram, WEEK_ORDER, type UserProgram, type UserProgramSession } from '../../domain/userProgram';
+import { AUTHOR_MAX, CATEGORY_MAX, isValidPrescription, normalizeAuthor, normalizeCategory, normalizeClusterName, normalizeClusters, normalizeField, PROGRAM_DISCIPLINES, validateUserProgram, WEEK_ORDER, type ProgramRecipe, type UserProgram, type UserProgramSession } from '../../domain/userProgram';
 
 export type { UserProgram, UserProgramExercise, UserProgramSession } from '../../domain/userProgram';
 
@@ -28,7 +28,12 @@ export async function getUserProgram(programId: string): Promise<UserProgram | n
   return (await listUserPrograms()).find((program) => program.id === programId) ?? null;
 }
 
-export async function saveUserProgram(program: Omit<UserProgram, 'id' | 'updatedAt'> & { id?: string }): Promise<UserProgram> {
+export async function saveUserProgram(input: Omit<UserProgram, 'id' | 'updatedAt'> & { id?: string }): Promise<UserProgram> {
+  await initializeDatabase();
+  const programs = await listUserPrograms();
+  // A page that edits only some fields must not drop the others (weeks, groups, settings): what it leaves out stays.
+  // Clearing a field takes an explicit undefined.
+  const program = { ...programs.find((item) => item.id === input.id), ...input };
   const clusters = normalizeClusters(program.clusters);
   const next: UserProgram = {
     id: program.id ?? Crypto.randomUUID(),
@@ -44,12 +49,11 @@ export async function saveUserProgram(program: Omit<UserProgram, 'id' | 'updated
     groups: program.groups,
     lastUsedAt: program.lastUsedAt,
     cycle: program.cycle ? parseCycle(program.cycle) ?? undefined : undefined,
+    recipe: parseRecipe(program.recipe),
   };
   if (validateUserProgram(next).length > 0) {
     throw new Error('A program needs a name, and every workout in it a name and at least one valid exercise.');
   }
-  await initializeDatabase();
-  const programs = await listUserPrograms();
   const index = programs.findIndex((item) => item.id === next.id);
   // Editing keeps the program in place in the list; new programs go to the end.
   const updated = index >= 0 ? programs.map((item) => (item.id === next.id ? next : item)) : [...programs, next];
@@ -75,6 +79,7 @@ export async function duplicateUserProgram(programId: string, name: string): Pro
     status: 'active',
     // The copy starts its progression from the first week.
     cycle: source.cycle ? { ...source.cycle, anchor: null } : null,
+    recipe: source.recipe,
     groups: source.groups?.map((group) => ({ ...group, id: groupIds.get(group.id)!, parentId: group.parentId ? groupIds.get(group.parentId) ?? null : null })),
     sessions: source.sessions.map((session) => ({
       ...session,
@@ -141,7 +146,14 @@ function parseProgram(value: unknown): UserProgram | null {
     groups: Array.isArray(item.groups) ? parseGroups(item.groups as unknown[]) : undefined,
     lastUsedAt: typeof item.lastUsedAt === 'string' ? item.lastUsedAt : null,
     ...(item.cycle ? { cycle: parseCycle(item.cycle) } : {}),
+    ...(item.recipe ? { recipe: parseRecipe(item.recipe) } : {}),
   };
+}
+
+function parseRecipe(value: unknown): ProgramRecipe | undefined {
+  const recipe = value as Partial<ProgramRecipe> | null | undefined;
+  if (!recipe || typeof recipe !== 'object' || typeof recipe.method !== 'string') return undefined;
+  return { method: recipe.method, lang: recipe.lang === 'it' ? 'it' : 'en', settings: recipe.settings ?? null };
 }
 
 /** Adds a workout to a program; returns the updated program, or null when it no longer exists. */

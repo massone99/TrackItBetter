@@ -3,6 +3,7 @@ import catalog from '../../../db/seed/exercises.json';
 import { exampleText, extractJson, importExample, importGuide } from '../importFormat';
 import { ImportError, planImport, toProgram } from '../importJson';
 import { guidedPrograms } from '../../programs/guided';
+import { programMethods } from '../../programs/methods';
 
 jest.mock('../../../db/client', () => ({ db: {}, initializeDatabase: jest.fn(async () => undefined) }));
 jest.mock('expo-crypto', () => ({ randomUUID: jest.requireActual('node:crypto').randomUUID }));
@@ -43,9 +44,10 @@ describe('the import format given to the user', () => {
     expect(importGuide()).not.toContain('Exercises already in the app');
   });
 
-  it('describes every field used by the example and the ready-made programs in the schema', () => {
+  it('describes every field used by the example, the ready-made and the generated programs in the schema', () => {
     const root = schema as unknown as Record<string, unknown>;
-    for (const input of [importExample, ...guidedPrograms.map((program) => program.file('en'))]) expect(unknownKeys(input, root)).toEqual([]);
+    const generated = programMethods.flatMap((method) => (['en', 'it'] as const).map((lang) => method.file(method.parse(null), lang, (id) => known.find((exercise) => exercise.id === id)?.metric)));
+    for (const input of [importExample, ...guidedPrograms.map((program) => program.file('en')), ...generated]) expect(unknownKeys(input, root)).toEqual([]);
   });
 
   it('finds the JSON inside an assistant’s answer', () => {
