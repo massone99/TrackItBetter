@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { IconButton, Text, tapFeedback } from '../../shared/components/ui';
@@ -14,7 +13,7 @@ import { WorkoutStopwatch } from './WorkoutStopwatch';
  * Top of the workout: back, program and workout name, the clock and the one workout menu; under it one segment per
  * exercise. On an exercise the segments and the line under them are one button that opens all exercises.
  */
-export function WorkoutHeader({ title, startedAt, done, total, exercises, currentId, position, onBack, onOpenExercises, onTitleLongPress, titleLongPressLabel, onMenu }: {
+export function WorkoutHeader({ title, startedAt, done, total, exercises, currentId, position, onBack, onLeave, onOpenExercises, onTitleLongPress, titleLongPressLabel, onMenu }: {
   title: string;
   startedAt: Date;
   done: number;
@@ -23,7 +22,10 @@ export function WorkoutHeader({ title, startedAt, done, total, exercises, curren
   currentId: string | null;
   /** 1-based place of the exercise in hand; set only on an exercise, where the progress opens the overview. */
   position?: number;
+  /** On an exercise: back to all exercises. */
   onBack?: () => void;
+  /** On all exercises: leaves the workout, which stays in progress unless it is empty. */
+  onLeave: () => void;
   onOpenExercises?: () => void;
   onTitleLongPress: () => void;
   titleLongPressLabel: string;
@@ -32,7 +34,6 @@ export function WorkoutHeader({ title, startedAt, done, total, exercises, curren
   const styles = useScaledStyles(baseStyles);
   const { t } = useTranslation();
   const { palette, largeText } = useTheme();
-  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)/today'));
   // "Push Pull Legs · Push": the program goes above, the workout is the title.
   const split = title.indexOf(' · ');
   const eyebrow = split > 0 ? title.slice(0, split) : null;
@@ -79,7 +80,7 @@ export function WorkoutHeader({ title, startedAt, done, total, exercises, curren
         /* Large text / max UI zoom: toolbar row (back, stopwatch, menu) stays crisp and full-width title sits right below so words never split mid-syllable. */
         <>
           <View style={styles.toolbarRow}>
-            <IconButton icon="arrow-back" tone="plain" label={t(onBack ? 'liveWorkout.overview' : 'common.back')} onPress={onBack ?? goBack} />
+            <IconButton icon="arrow-back" tone="plain" label={t(onBack ? 'liveWorkout.overview' : 'common.back')} onPress={onBack ?? onLeave} />
             <View style={styles.trailing}>
               <WorkoutStopwatch startedAt={startedAt} size={15} bare />
               <IconButton icon="ellipsis-horizontal" tone="plain" label={t('workout.menu')} onPress={onMenu} />
@@ -90,7 +91,7 @@ export function WorkoutHeader({ title, startedAt, done, total, exercises, curren
       ) : (
         <View style={styles.topRow}>
           <View style={styles.leading}>
-            <IconButton icon="arrow-back" tone="plain" label={t(onBack ? 'liveWorkout.overview' : 'common.back')} onPress={onBack ?? goBack} />
+            <IconButton icon="arrow-back" tone="plain" label={t(onBack ? 'liveWorkout.overview' : 'common.back')} onPress={onBack ?? onLeave} />
             {titleBlock}
           </View>
           <View style={styles.trailing}>

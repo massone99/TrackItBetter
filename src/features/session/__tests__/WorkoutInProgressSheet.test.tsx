@@ -7,6 +7,8 @@ import { WorkoutInProgressSheet } from '../WorkoutInProgressSheet';
 jest.mock('react-native-keyboard-controller', () => jest.requireActual('react-native-keyboard-controller/jest'));
 jest.mock('expo-router', () => ({ router: { push: jest.fn() }, useSegments: () => [] }));
 jest.mock('../discardWorkout', () => ({ discardActiveWorkout: jest.fn(async () => undefined) }));
+jest.mock('../repository', () => ({ workoutHasContent: jest.fn(async () => true) }));
+const { workoutHasContent } = jest.requireMock('../repository') as { workoutHasContent: jest.Mock };
 const { router } = jest.requireMock('expo-router');
 const { discardActiveWorkout } = jest.requireMock('../discardWorkout') as { discardActiveWorkout: jest.Mock };
 
@@ -46,7 +48,7 @@ describe('WorkoutInProgressSheet', () => {
     const onDiscarded = jest.fn();
     const onClose = jest.fn();
     renderSheet(onClose, onDiscarded);
-    fireEvent.press(screen.getByRole('button', { name: t('workout.inProgressDiscard') }));
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: t('workout.inProgressDiscard') })); });
     // Nothing is deleted yet: the sheet asks first, naming the workout.
     expect(discardActiveWorkout).not.toHaveBeenCalled();
     expect(screen.getByText(t('workout.inProgressDiscardBody', { name: 'Upper A' }))).toBeTruthy();
@@ -57,10 +59,19 @@ describe('WorkoutInProgressSheet', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('goes back from the confirmation without discarding', () => {
+  it('discards at once when nothing was logged in the open workout', async () => {
+    workoutHasContent.mockResolvedValueOnce(false);
     const onDiscarded = jest.fn();
     renderSheet(jest.fn(), onDiscarded);
-    fireEvent.press(screen.getByRole('button', { name: t('workout.inProgressDiscard') }));
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: t('workout.inProgressDiscard') })); });
+    expect(discardActiveWorkout).toHaveBeenCalledWith('w1');
+    expect(onDiscarded).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes back from the confirmation without discarding', async () => {
+    const onDiscarded = jest.fn();
+    renderSheet(jest.fn(), onDiscarded);
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: t('workout.inProgressDiscard') })); });
     fireEvent.press(screen.getByRole('button', { name: t('common.back') }));
     expect(discardActiveWorkout).not.toHaveBeenCalled();
     expect(onDiscarded).not.toHaveBeenCalled();
@@ -71,7 +82,7 @@ describe('WorkoutInProgressSheet', () => {
     discardActiveWorkout.mockRejectedValueOnce(new Error('disk'));
     const onDiscarded = jest.fn();
     renderSheet(jest.fn(), onDiscarded);
-    fireEvent.press(screen.getByRole('button', { name: t('workout.inProgressDiscard') }));
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: t('workout.inProgressDiscard') })); });
     await act(async () => { fireEvent.press(screen.getByRole('button', { name: t('workout.inProgressDiscardConfirm') })); });
     await waitFor(() => expect(screen.getByText(t('workout.inProgressDiscardError'))).toBeTruthy());
     expect(onDiscarded).not.toHaveBeenCalled();

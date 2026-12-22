@@ -1,3 +1,4 @@
+import { AddSetsSheet } from './AddSetsSheet';
 import { useTranslation } from 'react-i18next';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -58,7 +59,7 @@ const BANDS_FOLDED_KEY = 'workout.bandsFolded';
 const ADD_SLOP = { top: spacing.sm, bottom: spacing.sm, left: spacing.sm, right: 0 };
 const ADD_MORE_SLOP = { top: spacing.sm, bottom: spacing.sm, left: 0, right: spacing.md };
 
-export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCollapsed, previous, hold = null, holdModeFor, onHoldMode, onChange, onSetValue, onClusterChange, onApplyClusterSuggestion, onComplete, onStartHold, onFinishHold, onAddSet, onAddCopies, showRatings = readBooleanPreference(SET_RATINGS_KEY, true), onAddWarmup, onCopyAllLast, onSetOptions, onUncomplete, onRemoveSet, onSwiped, showRpe, onRpe, onOptions, onToggleWarmup, setRecords = NO_RECORDS, onPressRecord, onOpenVbt, vbtActive = false, onOpenTelemetry, inolPill, volumeRecords = [], sameLoadRecords = [], onEntryNote, timeGoals = null, supersetLabel = null, emomLabel: emomBadgeLabel, defaultRest = 0, onFormRating, onRomRating, onNote, focus = false, nowLabel = null, figure = null, editDone = false, typeDone = false, compare = true, apparatusLabel = null, firstTimeLabel, describeBands, compareBands, renderBandsEditor, fixedAction = false, onSetExpanded, liveLayout, onOpenExerciseNote, wrapSetEditor, exerciseNavigation, footerAction = false, progressionRule = null }: {
+export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCollapsed, previous, hold = null, holdModeFor, onHoldMode, onChange, onSetValue, onClusterChange, onApplyClusterSuggestion, onComplete, onStartHold, onFinishHold, onAddSet, onAddCopies, showRatings = readBooleanPreference(SET_RATINGS_KEY, true), onAddWarmup, onCopyAllLast, onClearPrefilled, onSetOptions, onUncomplete, onRemoveSet, onSwiped, showRpe, onRpe, onOptions, onToggleWarmup, setRecords = NO_RECORDS, onPressRecord, onOpenVbt, vbtActive = false, onOpenTelemetry, inolPill, volumeRecords = [], sameLoadRecords = [], onEntryNote, timeGoals = null, supersetLabel = null, emomLabel: emomBadgeLabel, defaultRest = 0, onFormRating, onRomRating, onNote, focus = false, nowLabel = null, figure = null, editDone = false, typeDone = false, compare = true, apparatusLabel = null, firstTimeLabel, describeBands, compareBands, renderBandsEditor, fixedAction = false, onSetExpanded, liveLayout, onOpenExerciseNote, wrapSetEditor, exerciseNavigation, footerAction = false, progressionRule = null }: {
   /** One-at-a-time mode: the screen's footer logs the set to do, so the editor drops its own button. */
   footerAction?: boolean;
   handle?: ReactNode;
@@ -92,6 +93,8 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
   onAddWarmup?: () => void;
   /** Fills every open set from last time's matching set; given only when there is one to fill. */
   onCopyAllLast?: () => void;
+  /** Empties an exercise still as it was filled in from last time; given only while nothing is logged in it. */
+  onClearPrefilled?: () => void;
   /** Opens the set's sheet; `view` goes straight to its bands or its note. */
   onSetOptions: (set: SessionSet, view?: 'bands' | 'note' | 'rest') => void;
   onUncomplete: (set: SessionSet) => void;
@@ -296,15 +299,16 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
   const [detailsOpen, setDetailsOpen] = useState<ReadonlySet<string>>(() => new Set());
   // Sets whose chips are unfolded; folded by default so the sets read as values, not as rows of buttons.
   const [chipsOpen, setChipsOpen] = useState<ReadonlySet<string>>(() => new Set());
-  // The "more ways to add" list under the Add set button (warm-up); closed by default and after each choice.
-  const [copyCount, setCopyCount] = useState("3");
+  // The "more ways to add" sheet of the chevron beside Add set (warm-up, copies).
   const [addMenuOpen, setAddMenuOpen] = useState(false);
-  const copies = Number(copyCount);
-  const bulkAdd = addMenuOpen && onAddCopies && exercise.sets.length > 0 ? (
-    <View style={styles.copyForm}>
-      <TextField label={t('logger.copies')} keyboardType="number-pad" maxLength={2} value={copyCount} onChangeText={setCopyCount} />
-      <ActionButton secondary compact label={t('logger.addCopies')} disabled={!/^[1-9]\d?$/.test(copyCount)} onPress={() => { setAddMenuOpen(false); onAddCopies(copies); }} />
-    </View>
+  const addSheet = onAddWarmup || onAddCopies ? (
+    <AddSetsSheet
+      visible={addMenuOpen}
+      exerciseName={exercise.name}
+      onClose={() => setAddMenuOpen(false)}
+      onAddWarmup={onAddWarmup}
+      onAddCopies={exercise.sets.length > 0 ? onAddCopies : undefined}
+    />
   ) : null;
   // Sets whose telemetry (RPE, form, ROM and their pickers) is unfolded; folded by default.
   const [telemetryOpen, setTelemetryOpen] = useState<ReadonlySet<string>>(() => new Set());
@@ -1347,24 +1351,19 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
       {exerciseNavigation ? <View style={styles.inlineNav}>{exerciseNavigation}</View> : <View style={styles.flex} />}
       <View style={styles.liveAddGroup}>
         <ActionButton compact variant="ghost" icon={addSetCue ? 'add' : undefined} label={emomBadgeLabel ? t('emom.addRound') : addSetCue ?? t('liveWorkout.addSet')} onPress={onAddSet} />
-        {onAddWarmup ? <IconButton tone="plain" icon={addMenuOpen ? 'chevron-up' : 'chevron-down'} label={t('logger.addMore')} onPress={() => setAddMenuOpen(!addMenuOpen)} /> : null}
+        {onAddWarmup ? <IconButton tone="plain" icon="chevron-down" label={t('logger.addMore')} onPress={() => setAddMenuOpen(true)} /> : null}
       </View>
     </View>;
     const wrap = (node: ReactNode) => wrapSetEditor ? wrapSetEditor(node) : node;
     const addRow = <>
       <View style={[styles.liveAddRow, { borderTopColor: palette.border }]}>
-        <Pressable accessibilityRole="button" onPress={() => { tapFeedback(); setAddMenuOpen(false); onAddSet(); }} style={({ pressed }) => [styles.liveAdd, pressed && { opacity: 0.6 }]}>
+        <Pressable accessibilityRole="button" onPress={() => { tapFeedback(); onAddSet(); }} style={({ pressed }) => [styles.liveAdd, pressed && { opacity: 0.6 }]}>
           {emomBadgeLabel || addSetCue ? <Icon name="add" size={18} color={palette.accentStrong} /> : null}
           <Text style={[styles.liveAddText, { color: palette.accentStrong }]}>{emomBadgeLabel ? t('emom.addRound') : addSetCue ?? t('liveWorkout.addSet')}</Text>
         </Pressable>
-        {onAddWarmup ? <IconButton tone="plain" icon={addMenuOpen ? 'chevron-up' : 'chevron-down'} label={t('logger.addMore')} onPress={() => setAddMenuOpen(!addMenuOpen)} /> : null}
+        {onAddWarmup ? <IconButton tone="plain" icon="chevron-down" label={t('logger.addMore')} onPress={() => setAddMenuOpen(true)} /> : null}
       </View>
-      {addMenuOpen ? (
-        <View style={styles.liveAddMenu}>
-          {bulkAdd}
-          {onAddWarmup ? <ActionButton compact secondary icon="flame-outline" label={t('logger.addWarmup')} onPress={() => { setAddMenuOpen(false); onAddWarmup(); }} /> : null}
-        </View>
-      ) : null}
+      {addSheet}
     </>;
     if (standalone) {
       // One card: name and target, last time, then every set with the one in hand open in its place.
@@ -1466,6 +1465,8 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
                 <Label style={styles.liveLastLabel}>{previous ? t('simple.lastLabel', { date: previous.workoutStartedAt.toLocaleDateString(i18n.language, { month: 'short', day: 'numeric' }) }) : firstTimeLabel ?? t('simple.firstTime')}</Label>
                 {onCopyAllLast ? <Pressable accessibilityRole="button" accessibilityLabel={t('logger.copyAllPrevious')} onPress={() => { tapFeedback(); onCopyAllLast(); }} style={styles.liveCopy}>
                   <Text style={[styles.liveCopyText, { color: palette.accentStrong }]}>{t('simple.copy')}</Text>
+                </Pressable> : onClearPrefilled ? <Pressable accessibilityRole="button" accessibilityLabel={t('logger.clearPrefilled')} onPress={() => { tapFeedback(); onClearPrefilled(); }} style={styles.liveCopy}>
+                  <Text style={[styles.liveCopyText, { color: palette.accentStrong }]}>{t('simple.clear')}</Text>
                 </Pressable> : null}
               </View>
               {previousText ? <Text style={[styles.liveLastValue, { color: palette.text }]}>{previousText}</Text> : null}
@@ -1501,8 +1502,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
       {wrap(title)}
       {exercise.notes ? note : null}
       {setTools}
-      {bulkAdd}
-      {addMenuOpen && onAddWarmup ? <ActionButton compact secondary icon="flame-outline" label={t('logger.addWarmup')} onPress={() => { setAddMenuOpen(false); onAddWarmup(); }} /> : null}
+      {addSheet}
       {exercise.sets.length > 0 ? <View style={[styles.liveFrame, { borderColor: palette.border, backgroundColor: palette.surface }]}>
         <LedgerHeader valueLabel={timed ? t('logger.holdCol') : distance ? t('ledger.metresCol') : t('liveWorkout.repsColumn')} withLoad={inlineHasLoad} live />
         {exercise.sets.map((set) => (
@@ -1628,13 +1628,13 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
       {collapsed ? null : exercise.sets.map((set) => renderSet(set))}
       </View>
 
-      {/* One compact split button under the sets: "+ Add set", and a chevron that unfolds the other ways to add (warm-up) below it. */}
+      {/* One compact split button under the sets: "+ Add set", and a chevron that opens the other ways to add (warm-up, copies). */}
       {collapsed ? null : <View style={[styles.addRow, table && [styles.addRowTable, { borderTopColor: palette.border }]]}>
         <View style={styles.addSplit}>
           <Pressable
             accessibilityRole="button"
             hitSlop={ADD_SLOP}
-            onPress={() => { tapFeedback(); setAddMenuOpen(false); onAddSet(); }}
+            onPress={() => { tapFeedback(); onAddSet(); }}
             style={({ pressed }) => [styles.addSet, onAddWarmup ? styles.addSetJoined : null, { borderColor: ink, backgroundColor: palette.surface }, pressed && { backgroundColor: palette.accentSoft }]}
           >
             <Icon name="add" size={14} color={palette.accentStrong} />
@@ -1644,29 +1644,15 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('logger.addMore')}
-              accessibilityState={{ expanded: addMenuOpen }}
               hitSlop={ADD_MORE_SLOP}
-              onPress={() => { tapFeedback(); setAddMenuOpen(!addMenuOpen); }}
-              style={({ pressed }) => [styles.addMore, { borderColor: ink, backgroundColor: addMenuOpen || pressed ? palette.accentSoft : palette.surface }]}
+              onPress={() => { tapFeedback(); setAddMenuOpen(true); }}
+              style={({ pressed }) => [styles.addMore, { borderColor: ink, backgroundColor: pressed ? palette.accentSoft : palette.surface }]}
             >
-              <Icon name={addMenuOpen ? 'chevron-up' : 'chevron-down'} size={14} color={palette.accentStrong} />
+              <Icon name="chevron-down" size={14} color={palette.accentStrong} />
             </Pressable>
           ) : null}
         </View>
-        {bulkAdd}
-        {addMenuOpen && onAddWarmup ? (
-          <View style={[styles.addMenu, { borderColor: ink, backgroundColor: palette.surface }]}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityHint={t('logger.warmupHint')}
-              onPress={() => { tapFeedback(); setAddMenuOpen(false); onAddWarmup(); }}
-              style={({ pressed }) => [styles.addMenuItem, pressed && { backgroundColor: palette.accentSoft }]}
-            >
-              <Icon name="flame-outline" size={16} color={palette.textMuted} />
-              <Text style={[styles.addMenuText, { color: palette.text }]}>{t('logger.addWarmup')}</Text>
-            </Pressable>
-          </View>
-        ) : null}
+        {addSheet}
       </View>}
 
     </View>
@@ -1776,8 +1762,6 @@ const baseStyles = StyleSheet.create({
   liveAddRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.sm, paddingVertical: 2, borderTopWidth: 1 },
   liveAdd: { flex: 1, minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14 },
   liveAddText: { fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 0.7, textTransform: 'uppercase' },
-  liveAddMenu: { gap: spacing.md, paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.lg },
-  copyForm: { gap: spacing.sm },
   liveFrame: { overflow: 'hidden', borderWidth: 1, borderRadius: 5 },
   liveFrameBorderless: { borderWidth: 0, borderRadius: 0, backgroundColor: 'transparent' },
   liveHeadBorderless: { paddingHorizontal: 0, paddingTop: spacing.xs, paddingBottom: 2 },
@@ -1934,9 +1918,6 @@ const baseStyles = StyleSheet.create({
   addSetJoined: { borderTopRightRadius: 0, borderBottomRightRadius: 0 },
   addSetText: { fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 1, textTransform: 'uppercase', flexShrink: 1 },
   addMore: { minWidth: 36, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderLeftWidth: 0, borderTopRightRadius: radii.control, borderBottomRightRadius: radii.control },
-  addMenu: { minWidth: 200, maxWidth: '100%', borderWidth: 1, borderRadius: radii.control, overflow: 'hidden' },
-  addMenuItem: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: MIN_TOUCH_TARGET, paddingHorizontal: spacing.md },
-  addMenuText: { fontFamily: fonts.body, fontSize: 15, flexShrink: 1 },
 });
 
 /** The set's note typed in place: the keyboard opens at once, and the text is saved on blur or when the field closes. */

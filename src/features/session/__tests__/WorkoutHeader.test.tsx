@@ -10,7 +10,7 @@ jest.mock('expo-router', () => ({ router: { canGoBack: jest.fn(() => true), back
 const metrics = { frame: { x: 0, y: 0, width: 360, height: 780 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 
 function show() {
-  const handlers = { onTitleLongPress: jest.fn(), onMenu: jest.fn() };
+  const handlers = { onLeave: jest.fn(), onTitleLongPress: jest.fn(), onMenu: jest.fn() };
   render(
     <SafeAreaProvider initialMetrics={metrics}>
       <ThemeProvider>

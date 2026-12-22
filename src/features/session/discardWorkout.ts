@@ -1,6 +1,7 @@
 import { deleteWorkout } from './repository';
 import { cancelRestFinishedNotification } from './restNotifications';
 import { clearEmomPlan } from './emomPlan';
+import { runningRests } from './runningRest';
 import { clearTimedPlan } from './timedMethodPlan';
 
 /**
@@ -12,5 +13,6 @@ export async function discardActiveWorkout(workoutId: string): Promise<void> {
   await deleteWorkout(workoutId);
   clearEmomPlan(workoutId);
   clearTimedPlan(workoutId);
+  runningRests.delete(workoutId);
   void cancelRestFinishedNotification().catch(() => undefined);
 }

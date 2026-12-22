@@ -55,6 +55,9 @@ import {
   removeExerciseEntryWithUndo,
   removeSetWithUndo,
   clearSetsWithUndo,
+  deleteWorkoutIfEmpty,
+  removeOpenSetsWithUndo,
+  workoutHasContent,
   discardRemoved,
   restoreRemoved,
   uncompleteSet,
@@ -82,6 +85,7 @@ import { TelemetryPanel } from '../../src/features/session/telemetry/ExerciseTel
 import { useExerciseTelemetry } from '../../src/features/session/telemetry/useExerciseTelemetry';
 import { useEmom, type EmomAlertText } from '../../src/features/session/useEmom';
 import { discardActiveWorkout } from '../../src/features/session/discardWorkout';
+import { runningRests } from '../../src/features/session/runningRest';
 import { getExerciseGoals, type ExerciseGoalProgress } from '../../src/features/dailyGoals/repository';
 import { EmomSetupSheet, emomFieldFor } from '../../src/features/session/EmomSetupSheet';
 import { emomLabel, firstRoundStart, type EmomPhase, type EmomPlan } from '../../src/domain/emom';
@@ -651,6 +655,18 @@ export default function WorkoutScreen() {
     });
     return () => back.remove();
   }, [emom.plan, emomStage, timed.plan, timedStage, exerciseOpen, showOverview]));
+  // Opened and left as it was: the workout goes away, so it is not "in progress" for the next one.
+  const untouched = workout !== null && workout.exercises.length === 0;
+  const leaveWorkout = useCallback(() => {
+    const go = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)/today'));
+    if (!untouched || !id) { go(); return; }
+    void deleteWorkoutIfEmpty(id).catch(() => false).then(go);
+  }, [id, untouched]);
+  useFocusEffect(useCallback(() => {
+    if (!untouched) return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => { leaveWorkout(); return true; });
+    return () => back.remove();
+  }, [untouched, leaveWorkout]));
   const openExerciseNote = (exercise: SessionExercise) => setNoteTarget({
     kind: 'exerciseNote', id: exercise.entryId, context: t('liveWorkout.exerciseNoteContext', { name: exercise.name }), value: exercise.notes,
   });
@@ -838,6 +854,14 @@ export default function WorkoutScreen() {
     router.replace({ pathname: '/workout/summary/[id]', params: { id: workout.id } });
   };
 
+  /** Asks before throwing away something recorded; a workout with nothing logged goes at once. */
+  const askDiscard = async () => {
+    if (!workout) return;
+    const busy = hold.active || emom.plan || timed.plan;
+    if (busy || await workoutHasContent(workout.id).catch(() => true)) { setDiscardOpen(true); return; }
+    await confirmDiscard();
+  };
+
   const confirmDiscard = async () => {
     if (!workout) return;
     setDiscardOpen(false);
@@ -887,8 +911,11 @@ export default function WorkoutScreen() {
     await refresh(workout.id);
   };
 
-  /** Empties an exercise (or the whole workout) of sets and keeps the exercises; "Restore" puts them back. */
-  const clearSets = async (scope: { exercise: SessionExercise } | null) => {
+  /**
+   * Empties an exercise (or the whole workout) of sets and keeps the exercises; "Restore" puts them back. With
+   * `openOnly` the logged sets of the exercise stay.
+   */
+  const clearSets = async (scope: { exercise: SessionExercise } | null, openOnly = false) => {
     setOptionsFor(null);
     setClearAllOpen(false);
     if (!workout) return;
@@ -896,6 +923,12 @@ export default function WorkoutScreen() {
     if (hold.active) hold.stop();
     if (targets.some((exercise) => exercise.entryId === timed.plan?.entryId) && !await timed.stop()) return;
     if (targets.some((exercise) => exercise.entryId === emomEntryId)) await emom.stop();
+    if (scope && openOnly) {
+      const removed = await removeOpenSetsWithUndo(scope.exercise.entryId);
+      offerUndo(t('logger.clearedSets', { count: groupSets(removed?.sets ?? []).length }), removed);
+      await refresh(workout.id);
+      return;
+    }
     const count = targets.reduce((sum, exercise) => sum + exercise.sets.length, 0);
     offerUndo(t('logger.clearedSets', { count }), await clearSetsWithUndo(scope ? { entryId: scope.exercise.entryId } : { workoutId: workout.id }));
     await refresh(workout.id);
@@ -1126,6 +1159,7 @@ export default function WorkoutScreen() {
         onAddCopies={exercise.entryId === emomEntryId ? undefined : (count) => void addCopiesForExercise(exercise, count)}
         onAddWarmup={() => void addWarmupForExercise(exercise)}
         onCopyAllLast={canCopyAll ? () => void copyAllLastForExercise(exercise) : undefined}
+        onClearPrefilled={exercise.sets.length > 0 && exercise.sets.every((set) => !set.completedAt) ? () => void clearSets({ exercise }, true) : undefined}
         onSetOptions={(set, view) => openSetOptions(exercise, set, view)}
         onToggleWarmup={(set) => void toggleWarmup(set)}
         setRecords={records.sets}
@@ -1355,6 +1389,7 @@ export default function WorkoutScreen() {
           done={completedCount}
           total={totalSets}
           onBack={focused ? showOverview : undefined}
+          onLeave={leaveWorkout}
           onOpenExercises={focused ? () => setDrawerOpen(true) : undefined}
           onTitleLongPress={() => setDetailsOpen(true)}
           titleLongPressLabel={t('workoutDetails.editHint')}
@@ -1438,7 +1473,7 @@ export default function WorkoutScreen() {
         onVoice={toggleVoiceCues}
         onNarrate={() => setNarrationSetup({ subtitle: workoutName })}
         onOverview={focused ? showOverview : undefined}
-        onDiscard={() => setDiscardOpen(true)}
+        onDiscard={() => void askDiscard()}
         onDetails={() => setDetailsOpen(true)}
         onSave={() => setSaveOpen(true)}
         onClear={() => setClearAllOpen(true)}
@@ -1727,6 +1762,7 @@ export default function WorkoutScreen() {
                 ) : null}
               </MenuList>
               <MenuList>
+                {openSetCount(optionsFor) > 0 ? <MenuRow icon="remove-outline" label={t('logger.clearOpenSets')} value={String(openSetCount(optionsFor))} onPress={() => void clearSets({ exercise: optionsFor }, true)} /> : null}
                 {optionsFor.sets.length > 0 ? <MenuRow tone="danger" icon="remove-circle-outline" label={t('logger.clearSets')} onPress={() => void clearSets({ exercise: optionsFor })} /> : null}
                 <MenuRow tone="danger" icon="trash-outline" label={t('logger.removeExercise')} onPress={() => void removeExerciseOrConfirm(optionsFor)} />
               </MenuList>
@@ -1871,13 +1907,11 @@ export default function WorkoutScreen() {
   );
 }
 
+/** Sets of an exercise not logged yet; a left / right pair counts once, and not at all with one side logged. */
+const openSetCount = (exercise: SessionExercise) => groupSets(exercise.sets).filter((group) => group.every((set) => !set.completedAt)).length;
+
 /** The current time, read inside event handlers only. */
 const nowMs = () => Date.now();
-
-type RunningRest = { endsAt: number; setId: string | null; startedAt: number; total: number };
-/** Running rest state by workout id, so leaving and reopening the workout keeps the same countdown and elapsed tracking. */
-const runningRests = new Map<string, RunningRest>();
-
 
 /** Used by the rest preview and the timer that actually runs after recording the set. */
 function recoveryAfterSet(workout: ActiveWorkout, exercise: SessionExercise, set: SessionSet) {

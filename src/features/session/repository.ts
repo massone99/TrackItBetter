@@ -332,7 +332,9 @@ async function latestBodyweightKg(): Promise<number | null> {
   return latest ? latest.unit === 'lb' ? latest.value * 0.45359237 : latest.value : null;
 }
 
-export async function startWorkout(name = 'Workout', notes?: string | null): Promise<string> {
+const DEFAULT_WORKOUT_NAME = 'Workout';
+
+export async function startWorkout(name = DEFAULT_WORKOUT_NAME, notes?: string | null): Promise<string> {
   await initializeDatabase();
   const workoutId = id();
   await db.insert(workouts).values({ id: workoutId, name, notes: notes?.trim() || null, startedAt: new Date(), bodyweightKg: await latestBodyweightKg() });
@@ -377,6 +379,26 @@ export async function getActiveWorkout(id?: string): Promise<ActiveWorkout | nul
     soreness: workout.soreness,
     exercises: sessionExercises,
   };
+}
+
+/** How long after its last activity a workout in progress still reopens by itself when the app starts. */
+const RESUME_WINDOW_MS = 3 * 3_600_000;
+
+/**
+ * The workout to go straight back to after the app was closed or restarted by Android: the one in progress, if it
+ * was started or had a set logged in the last three hours. An older one waits on Today instead.
+ */
+export async function findResumableWorkout(now: number): Promise<string | null> {
+  await initializeDatabase();
+  const [workout] = await db.select({ id: workouts.id, startedAt: workouts.startedAt }).from(workouts)
+    .where(isNull(workouts.endedAt)).orderBy(desc(workouts.startedAt)).limit(1);
+  if (!workout) return null;
+  const [last] = await db.select({ at: trainingSets.completedAt }).from(trainingSets)
+    .innerJoin(exerciseEntries, eq(trainingSets.entryId, exerciseEntries.id))
+    .where(and(eq(exerciseEntries.workoutId, workout.id), isNotNull(trainingSets.completedAt)))
+    .orderBy(desc(trainingSets.completedAt)).limit(1);
+  const active = Math.max(workout.startedAt.getTime(), last?.at?.getTime() ?? 0);
+  return now - active <= RESUME_WINDOW_MS ? workout.id : null;
 }
 
 export async function updateWorkoutReadiness(
@@ -975,6 +997,37 @@ export async function deleteWorkout(workoutId: string): Promise<void> {
   bumpFinishedVersion();
 }
 
+/**
+ * Whether a workout holds something worth asking about before it is thrown away: a logged set, a note, a check-in
+ * or a clip. Exercises alone do not count: nothing was recorded in them yet.
+ */
+export async function workoutHasContent(workoutId: string): Promise<boolean> {
+  await initializeDatabase();
+  const [workout] = await db.select().from(workouts).where(eq(workouts.id, workoutId)).limit(1);
+  if (!workout) return false;
+  if (workout.notes || workout.sleep !== null || workout.energy !== null || workout.soreness !== null) return true;
+  const entries = await db.select({ id: exerciseEntries.id, notes: exerciseEntries.notes }).from(exerciseEntries).where(eq(exerciseEntries.workoutId, workoutId));
+  if (entries.some((entry) => entry.notes)) return true;
+  if (entries.length === 0) return false;
+  const sets = await db.select({ id: trainingSets.id, completedAt: trainingSets.completedAt, note: trainingSets.note })
+    .from(trainingSets).where(inArray(trainingSets.entryId, entries.map((entry) => entry.id)));
+  if (sets.some((set) => set.completedAt || set.note)) return true;
+  if (sets.length === 0) return false;
+  const [clip] = await db.select({ id: formCheckVideos.id }).from(formCheckVideos).where(inArray(formCheckVideos.setId, sets.map((set) => set.id))).limit(1);
+  return clip !== undefined;
+}
+
+/** Removes a workout in progress that was opened and left as it was (no exercises, no content, default name). */
+export async function deleteWorkoutIfEmpty(workoutId: string): Promise<boolean> {
+  await initializeDatabase();
+  const [workout] = await db.select({ name: workouts.name, endedAt: workouts.endedAt }).from(workouts).where(eq(workouts.id, workoutId)).limit(1);
+  if (!workout || workout.endedAt || workout.name !== DEFAULT_WORKOUT_NAME) return false;
+  const [entry] = await db.select({ id: exerciseEntries.id }).from(exerciseEntries).where(eq(exerciseEntries.workoutId, workoutId)).limit(1);
+  if (entry || await workoutHasContent(workoutId)) return false;
+  await deleteWorkout(workoutId);
+  return true;
+}
+
 export const WORKOUT_NAME_MAX = 60;
 
 /** Edits a finished workout without changing its completion status. */
@@ -1455,6 +1508,30 @@ export async function clearSetsWithUndo(scope: { entryId: string } | { workoutId
     await tx.delete(trainingSets).where(inArray(trainingSets.id, sets.map((set) => set.id)));
   });
   if (finished) bumpFinishedVersion();
+  return { entry: null, sets, videos };
+}
+
+/**
+ * Removes the sets of an exercise that are not logged yet and keeps the logged ones, renumbered. A left / right
+ * pair with one side logged stays whole. Returns a snapshot for `restoreRemoved`, or null with nothing to remove.
+ */
+export async function removeOpenSetsWithUndo(entryId: string): Promise<RemovedRows | null> {
+  await initializeDatabase();
+  const all = await db.select().from(trainingSets).where(eq(trainingSets.entryId, entryId)).orderBy(asc(trainingSets.index));
+  const groups = groupSets(all);
+  const kept = groups.filter((group) => group.some((set) => set.completedAt));
+  const sets = groups.filter((group) => !group.some((set) => set.completedAt)).flat();
+  if (sets.length === 0) return null;
+  const videos = await db.select().from(formCheckVideos).where(inArray(formCheckVideos.setId, sets.map((set) => set.id)));
+  retainClipFiles(videos.map((video) => video.fileName));
+  await db.transaction(async (tx) => {
+    if (videos.length > 0) await tx.delete(formCheckVideos).where(inArray(formCheckVideos.id, videos.map((video) => video.id)));
+    await tx.delete(trainingSets).where(inArray(trainingSets.id, sets.map((set) => set.id)));
+    for (const [position, group] of kept.entries()) for (const set of group) {
+      if (set.index !== position + 1) await tx.update(trainingSets).set({ index: position + 1 }).where(eq(trainingSets.id, set.id));
+    }
+  });
+  await bumpIfFinished({ entryId });
   return { entry: null, sets, videos };
 }
 

@@ -88,9 +88,20 @@ describe('ExerciseCard table rows', () => {
     const addCopies = jest.fn();
     show([set(1)], { onAddWarmup: jest.fn(), onAddCopies: addCopies });
     fireEvent.press(screen.getByLabelText(i18n.t('logger.addMore')));
-    fireEvent.changeText(screen.getByLabelText(i18n.t('logger.copies')), '6');
-    fireEvent.press(screen.getByText(i18n.t('logger.addCopies')));
-    expect(addCopies).toHaveBeenCalledWith(6);
+    // A sheet, not a menu under the card (which opened behind the bottom bar), and no keyboard for the number.
+    fireEvent.press(screen.getByRole('button', { name: '5' }));
+    fireEvent.press(screen.getByText(i18n.t('logger.addCopiesCount', { count: 5 })));
+    expect(addCopies).toHaveBeenCalledWith(5);
+    expect(screen.queryByText(i18n.t('logger.addWarmup'))).toBeNull();
+  });
+
+  it('adds a warm-up from the same sheet, without copies when there is no set to copy', () => {
+    const addWarmup = jest.fn();
+    show([], { onAddWarmup: addWarmup, onAddCopies: jest.fn() });
+    fireEvent.press(screen.getByLabelText(i18n.t('logger.addMore')));
+    expect(screen.queryByText(i18n.t('logger.copiesOfLast'))).toBeNull();
+    fireEvent.press(screen.getByText(i18n.t('logger.addWarmup')));
+    expect(addWarmup).toHaveBeenCalledTimes(1);
   });
 
   it('opens and closes a row on tap', () => {
