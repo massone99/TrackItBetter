@@ -19,7 +19,7 @@ import { ThemeProvider, useTheme } from "../src/shared/theme/ThemeProvider";
 import { fontsForSelection } from "../src/shared/theme/typography";
 import { useTranslation } from "react-i18next";
 import { AnimationProvider, useAnimationSettings } from "../src/shared/settings/AnimationProvider";
-import { setCurrentUsageScreen, trackAppStateChange } from "../src/features/usage/tracker";
+import { installUsageErrorTracking, setCurrentUsageScreen, trackAppStateChange } from "../src/features/usage/tracker";
 import { VbtProcessingBanner } from "../src/features/vbt/components/VbtProcessingBanner";
 import { PhoneFrame, shouldHostPhoneFrame } from "../src/shared/web/PhoneFrame";
 
@@ -27,6 +27,7 @@ import { PhoneFrame, shouldHostPhoneFrame } from "../src/shared/web/PhoneFrame";
 if (__DEV__ && process.env.EXPO_OS === "web") require("../src/dev/webSeed");
 
 initializeRmTable();
+installUsageErrorTracking();
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 /** Desktop browser: this page only shows the app inside a phone-sized frame (see PhoneFrame). */

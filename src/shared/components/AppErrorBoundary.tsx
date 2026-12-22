@@ -1,3 +1,4 @@
+import { trackUsageError } from "../../features/usage/tracker";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import i18n from "../i18n";
@@ -23,6 +24,7 @@ export class AppErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: unknown, info: ErrorInfo): void {
     console.error("Unhandled app render error", error, info);
+    trackUsageError("render", error);
   }
 
   private handleReload = () => {

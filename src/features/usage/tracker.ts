@@ -19,7 +19,13 @@ export interface UsageEvent {
   meta?: Record<string, string | number | boolean>;
 }
 
+/** 3: ids folded to `[id]`, screen time counted only with the app in front, errors recorded. */
+const ROLLUP_VERSION = 3;
+
 export interface UsageLifetimeRollup {
+  version: number;
+  /** The screen in front right now, null in the background: still set at the next start, the app closed on its own. */
+  inUse: string | null;
   firstSeenAt: number | null;
   lastSeenAt: number | null;
   sessions: number;
@@ -41,7 +47,7 @@ export interface UsageSummary {
 }
 
 export interface UsageExportPayload {
-  schemaVersion: 2;
+  schemaVersion: 3;
   exportedAt: string;
   appVersion: string;
   platform: string;
@@ -54,7 +60,36 @@ export interface UsageExportPayload {
 export const MAX_USAGE_EVENTS = 1000;
 const FLUSH_DEBOUNCE_MS = 1500;
 
+const ID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const ITEM_ID = new RegExp(`${ID}`, 'g');
+/** Screens whose last part is the item's own name (the exercise library, programs, skills), not another screen. */
+const NAMED_ITEM = /^(\/(?:exercise(?:\/history)?|program|skill|vbt\/exercise|pose|chain))\/(?!new$|user$|history$)([^/]+)$/;
+
+/** The screen without the item it shows: "/workout/9148…" is "/workout/[id]", so visits to it add up. */
+export function usageScreenName(pathname: string): string {
+  return pathname.replace(ITEM_ID, '[id]').replace(NAMED_ITEM, '$1/[id]');
+}
+
+/** A short name for the item a screen shows, to follow one workout through the log. */
+function itemRef(pathname: string): string | undefined {
+  const id = pathname.match(ITEM_ID)?.[0];
+  return id ? id.slice(0, 8) : pathname.match(NAMED_ITEM)?.[2];
+}
+
+/** Adds up the counts of an older log whose keys start with a screen that still has its id. */
+function foldKeys(counts: Record<string, number>): Record<string, number> {
+  const folded: Record<string, number> = {};
+  for (const [key, value] of Object.entries(counts)) {
+    const [screen, ...rest] = key.split(' · ');
+    const name = [usageScreenName(screen), ...rest].join(' · ');
+    folded[name] = (folded[name] ?? 0) + value;
+  }
+  return folded;
+}
+
 const emptyRollup = (): UsageLifetimeRollup => ({
+  version: ROLLUP_VERSION,
+  inUse: null,
   firstSeenAt: null,
   lastSeenAt: null,
   sessions: 0,
@@ -71,8 +106,16 @@ let loaded = false;
 let eventsBuffer: UsageEvent[] = [];
 let rollup: UsageLifetimeRollup = emptyRollup();
 let currentScreen: string | undefined;
+/** The path with its item, to tell two workouts apart; `currentScreen` is the folded name. */
+let currentPath: string | undefined;
+/** When the screen came to the front; 0 while the app is in the background. */
 let screenEnteredAt = 0;
+/** Time already spent on the current screen before the app last went to the background. */
+let screenDwellMs = 0;
+/** Where the app was when it closed on its own last time; reported with the first session. */
+let closedOn: string | null = null;
 let sessionStartedAt = 0;
+let inBackground = false;
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 
 function ensureLoaded(): void {
@@ -93,12 +136,17 @@ function ensureLoaded(): void {
     const rawRollup = readPreference(USAGE_ROLLUP_KEY);
     if (rawRollup) {
       const parsed = JSON.parse(rawRollup) as Partial<UsageLifetimeRollup>;
+      const current = parsed.version === ROLLUP_VERSION;
+      closedOn = parsed.inUse ?? null;
       rollup = {
         ...emptyRollup(),
         ...parsed,
-        screenVisits: parsed.screenVisits ?? {},
-        screenDwellMs: parsed.screenDwellMs ?? {},
-        actionCounts: parsed.actionCounts ?? {},
+        version: ROLLUP_VERSION,
+        inUse: null,
+        screenVisits: current ? parsed.screenVisits ?? {} : foldKeys(parsed.screenVisits ?? {}),
+        // Older logs counted hours in the background as time on the screen: that cannot be told apart, so it starts over.
+        screenDwellMs: current ? parsed.screenDwellMs ?? {} : {},
+        actionCounts: current ? parsed.actionCounts ?? {} : foldKeys(parsed.actionCounts ?? {}),
         sheetCounts: parsed.sheetCounts ?? {},
         errorCounts: parsed.errorCounts ?? {},
       };
@@ -173,27 +221,32 @@ export function setUsageTrackingEnabled(enabled: boolean): void {
  */
 export function setCurrentUsageScreen(pathname: string): void {
   try {
+    const name = usageScreenName(pathname);
     if (!isUsageTrackingEnabled()) {
-      currentScreen = pathname;
+      currentScreen = name;
+      currentPath = pathname;
       screenEnteredAt = Date.now();
+      screenDwellMs = 0;
       return;
     }
+    if (currentPath === pathname) return;
+    ensureLoaded();
     const now = Date.now();
-    if (currentScreen === pathname) return;
     const prevScreen = currentScreen;
-    const prevMs = prevScreen && screenEnteredAt > 0 ? Math.max(0, now - screenEnteredAt) : undefined;
-    currentScreen = pathname;
-    screenEnteredAt = now;
-    const meta: Record<string, string | number | boolean> | undefined =
-      prevScreen !== undefined && prevMs !== undefined
-        ? { prevScreen, prevMs }
-        : undefined;
+    const prevMs = screenDwellMs + (screenEnteredAt > 0 ? Math.max(0, now - screenEnteredAt) : 0);
+    currentScreen = name;
+    currentPath = pathname;
+    screenEnteredAt = inBackground ? 0 : now;
+    screenDwellMs = 0;
+    if (!inBackground) rollup.inUse = name;
+    const ref = itemRef(pathname);
+    const meta = { ...(prevScreen !== undefined ? { prevScreen, prevMs } : {}), ...(ref ? { ref } : {}) };
     appendEvent({
       t: now,
       k: 'screen',
-      name: pathname,
-      screen: pathname,
-      ...(meta ? { meta } : {}),
+      name,
+      screen: name,
+      ...(Object.keys(meta).length > 0 ? { meta } : {}),
     });
   } catch {
     // Never throw from analytics.
@@ -211,10 +264,22 @@ export function trackAppStateChange(nextState: AppStateStatus): void {
     if (nextState === 'active') {
       if (sessionStartedAt === 0) {
         sessionStartedAt = now;
+        if (inBackground) screenEnteredAt = now;
+        inBackground = false;
+        if (closedOn) {
+          appendEvent({ t: now, k: 'error', name: 'closed while in use', screen: closedOn });
+          closedOn = null;
+        }
         rollup.sessions += 1;
-        appendEvent({ t: now, k: 'session', name: 'foreground', ...(currentScreen ? { screen: currentScreen } : {}) });
+        rollup.inUse = currentScreen ?? null;
+        const version = Constants.expoConfig?.version;
+        appendEvent({ t: now, k: 'session', name: 'foreground', ...(currentScreen ? { screen: currentScreen } : {}), ...(version ? { meta: { version } } : {}) });
       }
     } else if (nextState === 'background' || nextState === 'inactive') {
+      if (screenEnteredAt > 0) screenDwellMs += Math.max(0, now - screenEnteredAt);
+      screenEnteredAt = 0;
+      inBackground = true;
+      rollup.inUse = null;
       if (sessionStartedAt > 0) {
         const activeMs = Math.max(0, now - sessionStartedAt);
         rollup.activeMs += activeMs;
@@ -250,6 +315,36 @@ export function trackUsage(
   }
 }
 
+/** An error the user met: a screen that failed to render, or one nobody caught. Saved at once: the app may be closing. */
+export function trackUsageError(name: string, error: unknown): void {
+  trackUsage('error', name, { message: String(error instanceof Error ? error.message : error).slice(0, 160) });
+  try {
+    if (isUsageTrackingEnabled()) flushNow();
+  } catch {
+    // Never throw from analytics.
+  }
+}
+
+let errorsInstalled = false;
+
+/** Records JavaScript errors nobody caught, then lets React Native handle them as before. */
+export function installUsageErrorTracking(): void {
+  type Handler = (error: unknown, isFatal?: boolean) => void;
+  const utils = (globalThis as { ErrorUtils?: { getGlobalHandler: () => Handler; setGlobalHandler: (handler: Handler) => void } }).ErrorUtils;
+  if (errorsInstalled || !utils) return;
+  errorsInstalled = true;
+  const previous = utils.getGlobalHandler();
+  utils.setGlobalHandler((error, isFatal) => {
+    trackUsageError(isFatal ? 'fatal' : 'uncaught', error);
+    previous?.(error, isFatal);
+  });
+}
+
+/** Writes what is still waiting to be saved. */
+export function flushUsage(): void {
+  flushNow();
+}
+
 export function getUsageEvents(): readonly UsageEvent[] {
   ensureLoaded();
   return [...eventsBuffer];
@@ -280,6 +375,11 @@ export function clearUsageEvents(): void {
   flushNow();
 }
 
+/** Forgets everything in memory, as a new start of the app does. For tests. */
+export function restartUsageTrackerForTest(): void {
+  resetUsageTrackerForTest();
+}
+
 /** Resets in-memory state for unit tests. */
 export function resetUsageTrackerForTest(): void {
   if (flushTimer) {
@@ -290,7 +390,11 @@ export function resetUsageTrackerForTest(): void {
   eventsBuffer = [];
   rollup = emptyRollup();
   currentScreen = undefined;
+  currentPath = undefined;
   screenEnteredAt = 0;
+  screenDwellMs = 0;
+  closedOn = null;
+  inBackground = false;
   sessionStartedAt = 0;
 }
 
@@ -342,7 +446,7 @@ export function exportUsageJson(): string {
   const eventsRaw = JSON.stringify(eventsBuffer);
   const rollupRaw = JSON.stringify(rollup);
   const payload: UsageExportPayload = {
-    schemaVersion: 2,
+    schemaVersion: 3,
     exportedAt: new Date().toISOString(),
     appVersion,
     platform: Platform.OS,
