@@ -2,7 +2,7 @@ import { countHardSets } from '../../domain/hardSets';
 import { readHardRpe } from '../../shared/settings/preferences';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { IconButton, Text, tapFeedback } from '../../shared/components/ui';
+import { Icon, IconButton, Text, tapFeedback } from '../../shared/components/ui';
 import { useTheme } from '../../shared/theme/ThemeProvider';
 import { spacing } from '../../shared/theme/tokens';
 import { fonts } from '../../shared/theme/typography';
@@ -43,7 +43,26 @@ export function WorkoutHeader({ title, startedAt, done, total, exercises, curren
   const hardSets = countHardSets(exercises.flatMap((exercise) => exercise.sets.filter((set) => set.completedAt)), readHardRpe());
   const sets = [t('simple.setsCount', { done, total }), hardSets.rated > 0 ? t('hardSets.short', { value: hardSets.hard }) : null].filter(Boolean).join(' · ');
   const progressLine = position ? `${t('simple.exercisePosition', { current: position, total: exercises.length })} · ${sets}` : sets;
-  const titleBlock = (
+  const openOutline = onOpenExercises ?? onBack;
+  // On an exercise the title is the way to the others: "1 of 7 · 4/22 sets" over the workout's name, and a chevron.
+  const onExercise = !largeText && Boolean(position && openOutline);
+  const titleBlock = onExercise ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${progressLine}. ${t('simple.allExercises')}`}
+      accessibilityHint={titleLongPressLabel}
+      onPress={() => { tapFeedback(); openOutline?.(); }}
+      onLongPress={onTitleLongPress}
+      delayLongPress={500}
+      style={({ pressed }) => [styles.middle, pressed && { opacity: 0.72 }]}
+    >
+      <Text numberOfLines={1} style={[styles.mono, { color: palette.textMuted }]}>{`${position}/${exercises.length} · ${t('simple.setsCount', { done, total })}`}</Text>
+      <View style={styles.titleRow}>
+        <Text numberOfLines={1} style={[styles.title, styles.titleShrink, { color: palette.text }]}>{name}</Text>
+        <Icon name="chevron-down" size={18} color={palette.accentStrong} />
+      </View>
+    </Pressable>
+  ) : (
     <Pressable
       accessibilityRole="header"
       accessibilityLabel={title}
@@ -57,17 +76,8 @@ export function WorkoutHeader({ title, startedAt, done, total, exercises, curren
       <Text numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.65} style={[styles.title, { color: palette.text }]}>{name}</Text>
     </Pressable>
   );
-  const openOutline = onOpenExercises ?? onBack;
-  const compactTrigger = `${position}/${exercises.length} · ${t('simple.allExercisesLink')}`;
-  const progress = !largeText && position && openOutline ? (
-    <View style={styles.progressInlineRow}>
-      {exercises.length > 0 ? (
-        <View style={styles.segmentsFlex}>
-          <ExerciseSegments exercises={exercises} currentId={currentId} done={done} total={total} />
-        </View>
-      ) : null}
-      <Text style={[styles.mono, styles.allLink, { color: palette.accentStrong }]}>{compactTrigger}</Text>
-    </View>
+  const progress = onExercise ? (
+    <ExerciseSegments exercises={exercises} currentId={currentId} done={done} total={total} />
   ) : (
     <>
       {exercises.length > 0 ? <ExerciseSegments exercises={exercises} currentId={currentId} done={done} total={total} /> : null}
@@ -103,7 +113,7 @@ export function WorkoutHeader({ title, startedAt, done, total, exercises, curren
           </View>
         </View>
       )}
-      {position && openOutline ? (
+      {onExercise ? <View accessible={false} style={styles.segmentsOnly}>{progress}</View> : position && openOutline ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${progressLine}. ${t('simple.allExercises')}`}
@@ -127,6 +137,9 @@ const baseStyles = StyleSheet.create({
   middle: { flex: 1, minWidth: 0, justifyContent: 'center', minHeight: 42 },
   middleFull: { width: '100%', justifyContent: 'center', minHeight: 36, paddingHorizontal: spacing.xs },
   title: { fontFamily: fonts.display, fontSize: 21, lineHeight: 24, textTransform: 'uppercase' },
+  segmentsOnly: { paddingTop: 2 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  titleShrink: { flexShrink: 1 },
   progress: { gap: 4, paddingVertical: 2, minHeight: 28, justifyContent: 'center' },
   progressInlineRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   segmentsFlex: { flex: 1, minWidth: 0 },

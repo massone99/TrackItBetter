@@ -23,6 +23,7 @@ import { fonts } from '../../shared/theme/typography';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
 import { formatClock, formatNumber } from '../../shared/utils/format';
 import { Gauge, RegistrationMarks, Tag, useInk } from './instrument';
+import { RpeTiles } from './RateSetStrip';
 import { useMotion } from '../../shared/components/useMotion';
 import { countHardSets } from '../../domain/hardSets';
 import { SET_RATINGS_KEY, readHardRpe, readBooleanPreference, writePreference } from '../../shared/settings/preferences';
@@ -63,7 +64,7 @@ const BANDS_FOLDED_KEY = 'workout.bandsFolded';
 const ADD_SLOP = { top: spacing.sm, bottom: spacing.sm, left: spacing.sm, right: 0 };
 const ADD_MORE_SLOP = { top: spacing.sm, bottom: spacing.sm, left: 0, right: spacing.md };
 
-export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCollapsed, previous, hold = null, holdModeFor, onHoldMode, onChange, onSetValue, onClusterChange, onApplyClusterSuggestion, onComplete, onCompleteBoth, onStartHold, onFinishHold, onAddSet, onAddCopies, showRatings = readBooleanPreference(SET_RATINGS_KEY, true), onAddWarmup, onCopyAllLast, onClearPrefilled, onSetOptions, onUncomplete, onRemoveSet, onSwiped, showRpe, onRpe, onOptions, onToggleWarmup, setRecords = NO_RECORDS, onPressRecord, onOpenVbt, vbtActive = false, onOpenTelemetry, inolPill, volumeRecords = [], sameLoadRecords = [], onEntryNote, timeGoals = null, supersetLabel = null, emomLabel: emomBadgeLabel, defaultRest = 0, onFormRating, onRomRating, onNote, focus = false, nowLabel = null, figure = null, editDone = false, typeDone = false, compare = true, apparatusLabel = null, firstTimeLabel, describeBands, compareBands, renderBandsEditor, fixedAction = false, onSetExpanded, liveLayout, onOpenExerciseNote, wrapSetEditor, exerciseNavigation, footerAction = false, progressionRule = null }: {
+export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCollapsed, previous, hold = null, holdModeFor, onHoldMode, onChange, onSetValue, onClusterChange, onApplyClusterSuggestion, onComplete, onCompleteBoth, ratedInBar = null, onStartHold, onFinishHold, onAddSet, onAddCopies, showRatings = readBooleanPreference(SET_RATINGS_KEY, true), onAddWarmup, onCopyAllLast, onClearPrefilled, onSetOptions, onUncomplete, onRemoveSet, onSwiped, showRpe, onRpe, onOptions, onToggleWarmup, setRecords = NO_RECORDS, onPressRecord, onOpenVbt, vbtActive = false, onOpenTelemetry, inolPill, volumeRecords = [], sameLoadRecords = [], onEntryNote, timeGoals = null, supersetLabel = null, emomLabel: emomBadgeLabel, defaultRest = 0, onFormRating, onRomRating, onNote, focus = false, nowLabel = null, figure = null, editDone = false, typeDone = false, compare = true, apparatusLabel = null, firstTimeLabel, describeBands, compareBands, renderBandsEditor, fixedAction = false, onSetExpanded, liveLayout, onOpenExerciseNote, wrapSetEditor, exerciseNavigation, footerAction = false, progressionRule = null }: {
   /** One-at-a-time mode: the screen's footer logs the set to do, so the editor drops its own button. */
   footerAction?: boolean;
   handle?: ReactNode;
@@ -91,6 +92,8 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
   onComplete: (set: SessionSet) => void;
   /** Logs both sides of a pair with the value of the side in hand. */
   onCompleteBoth?: (set: SessionSet) => void;
+  /** The set (or pair) the rest bar is asking an RPE for: opened again, it does not ask a second time. */
+  ratedInBar?: string | null;
   onStartHold?: (set: SessionSet) => void;
   onFinishHold?: () => void;
   showRatings?: boolean;
@@ -420,7 +423,16 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
     const name = set.kind === 'warmup' ? t('ledger.warmup') : t('liveWorkout.setOf', { number, total: workingSets });
     return set.side === 'left' || set.side === 'right' ? `${name} · ${sideWord(set.side, t)}` : name;
   };
-  const renderSet = (set: SessionSet, summaryOnly = false) => {
+  /** The other side, when a pair can be one row: neither side in hand, both done or both to do, and set up alike. */
+  const pairOnOneRow = (group: SessionSet[], inHandSet: string | undefined): SessionSet | undefined => {
+    const [a, b] = group;
+    if (!b || group.length !== 2 || emomBadgeLabel || group.some((set) => set.id === inHandSet || set.id === hold?.setId || set.cluster)) return undefined;
+    // Logging both sides copies one value, so a pair still to do shares a row only when its sides agree. Holds are timed one side at a time.
+    if (!a.completedAt && (!onCompleteBoth || timed || a.reps !== b.reps || a.distanceM !== b.distanceM)) return undefined;
+    return Boolean(a.completedAt) === Boolean(b.completedAt) && a.addedLoadKg === b.addedLoadKg && JSON.stringify(a.bands) === JSON.stringify(b.bands) ? b : undefined;
+  };
+  /** `other`: the second side of a pair drawn on the same row. */
+  const renderSet = (set: SessionSet, summaryOnly = false, other?: SessionSet) => {
     const done = Boolean(set.completedAt);
     // In a running EMOM a recorded round stays editable in place and keeps its check, so the round count holds.
     const emomLocked = done && Boolean(emomBadgeLabel);
@@ -888,7 +900,12 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
           completeLabel={t('logger.swipeComplete')}
           reopenLabel={t('logger.swipeReopen')}
           removeLabel={t('logger.swipeRemove')}
-          onSwipeRight={() => { onSwiped?.(); if (done) uncomplete(set); else complete(set); }}
+          onSwipeRight={() => {
+            onSwiped?.();
+            if (done) { uncomplete(set); if (other) uncomplete(other); }
+            else if (other) completeBoth(set);
+            else complete(set);
+          }}
           onSwipeLeft={() => { onSwiped?.(); onRemoveSet(set); }}
         >
           {node}
@@ -901,6 +918,23 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
         const row = { label, side, warmup: set.kind === 'warmup', value: timed ? value : distance ? `${value} m` : value, load: rowLoad ? loadText : null, bands, withLoad: rowLoad, onOpen: openSet, onMenu: openMenu,
           live: Boolean(liveLayout), note: liveLayout ? set.note : null, clips: liveLayout ? set.clipCount : 0, active: Boolean(liveLayout && setInHand(set)), units: liveLayout && !timed && !distance ? t('history.units.reps') : undefined,
           record: liveLayout && Boolean(setRecords.get(set.id)?.length), onRecordPress: onPressRecord && setRecords.get(set.id)?.length ? () => onPressRecord(set) : undefined, progression };
+
+        if (other) {
+          const otherStored = timed ? other.durationSec ?? 0 : distance ? other.distanceM ?? 0 : other.reps ?? 0;
+          const record = [set, other].find((item) => setRecords.get(item.id)?.length);
+          const text = (amount: number) => (timed ? formatClock(amount) : formatNumber(amount));
+          const pairRow = {
+            // At large text the wider "1L/R" leaves no room for the unit on the same line.
+            ...row, side: 'L/R' as const, units: textIsLarge ? undefined : row.units, value: `${stored === otherStored ? text(stored) : `${text(stored)}/${text(otherStored)}`}${distance ? ' m' : ''}`,
+            note: set.note ?? other.note, clips: set.clipCount + other.clipCount,
+            record: Boolean(record), onRecordPress: onPressRecord && record ? () => onPressRecord(record) : undefined,
+          };
+          const rated = [set.rpe, other.rpe].filter((rpe): rpe is number => rpe !== null);
+          const rpeText = !showRatings || rated.length === 0 ? null : [...new Set([set.rpe, other.rpe].map((rpe) => (rpe === null ? '–' : formatRpe(rpe))))].join('/');
+          return done
+            ? swipe(<LedgerDoneRow {...pairRow} rpe={rpeText} hard={set.kind === 'working' && rated.length === 2 && (rated[0] + rated[1]) / 2 >= hardRpe} />, 'pd')
+            : swipe(<LedgerUpcomingRow {...pairRow} next={set.id === nextSetId || other.id === nextSetId} />, 'pu');
+        }
 
         return done
           ? swipe(<LedgerDoneRow {...row} rpe={showRatings && set.rpe !== null ? formatRpe(set.rpe) : null} hard={set.kind === 'working' && set.rpe !== null && set.rpe >= hardRpe} />, 'ld')
@@ -964,6 +998,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
                 fieldLabel: t(timed ? 'liveWorkout.hold' : distance ? 'liveWorkout.distance' : 'liveWorkout.reps'),
                 unit: distance ? 'm' : !timed ? t('history.units.reps') : undefined,
                 comparable,
+                rating: canRpe && done && ratedInBar !== (set.pairId ?? set.id) ? <RpeTiles rpe={set.rpe} target={set.targetRpe} onRpe={(rpe) => onRpe(set, rpe)} /> : undefined,
                 delta: change === 0 ? null : { text: `${change > 0 ? '+' : '−'}${formatNumber(Math.abs(change))}`, up: change > 0 },
                 both: canBoth ? { label: t('hardSets.bothSides'), onPress: () => completeBoth(set) } : undefined,
                 bandsText: described?.label ?? described?.text, done, holding, disabled: emomLocked,
@@ -1488,14 +1523,16 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
           {compare && (previous || formattedStep || progression) ? (
             <View style={[styles.liveLast, borderless ? [styles.liveLastBorderless, { borderBottomColor: palette.border }] : { backgroundColor: palette.background }]}>
               <View style={styles.liveLastHeader}>
-                <Label style={styles.liveLastLabel}>{previous ? t('simple.lastLabel', { date: previous.workoutStartedAt.toLocaleDateString(i18n.language, { month: 'short', day: 'numeric' }) }) : firstTimeLabel ?? t('simple.firstTime')}</Label>
-                {onCopyAllLast ? <Pressable accessibilityRole="button" accessibilityLabel={t('logger.copyAllPrevious')} onPress={() => { tapFeedback(); onCopyAllLast(); }} style={pressable(styles.liveCopy)}>
+                <Text style={[styles.liveLastValue, styles.liveLastLabel, { color: palette.text }]}>
+                  <Text style={{ color: palette.textMuted }}>{previous ? t('simple.lastLabel', { date: previous.workoutStartedAt.toLocaleDateString(i18n.language, { month: 'short', day: 'numeric' }) }) : firstTimeLabel ?? t('simple.firstTime')}</Text>
+                  {previousText ? `   ${previousText}` : null}
+                </Text>
+                {onCopyAllLast ? <Pressable accessibilityRole="button" accessibilityLabel={t('logger.copyAllPrevious')} onPress={() => { tapFeedback(); onCopyAllLast(); }} hitSlop={6} style={pressable(styles.liveCopy)}>
                   <Text style={[styles.liveCopyText, { color: palette.accentStrong }]}>{t('simple.copy')}</Text>
-                </Pressable> : onClearPrefilled ? <Pressable accessibilityRole="button" accessibilityLabel={t('logger.clearPrefilled')} onPress={() => { tapFeedback(); onClearPrefilled(); }} style={pressable(styles.liveCopy)}>
+                </Pressable> : onClearPrefilled ? <Pressable accessibilityRole="button" accessibilityLabel={t('logger.clearPrefilled')} onPress={() => { tapFeedback(); onClearPrefilled(); }} hitSlop={6} style={pressable(styles.liveCopy)}>
                   <Text style={[styles.liveCopyText, { color: palette.accentStrong }]}>{t('simple.clear')}</Text>
                 </Pressable> : null}
               </View>
-              {previousText ? <Text style={[styles.liveLastValue, { color: palette.text }]}>{previousText}</Text> : null}
               {formattedStep ? (
                 <View style={styles.liveStepRow}>
                   <Text style={[styles.liveLastProgression, styles.liveStepText, { color: formattedStep.tone === 'warning' ? palette.warning : palette.accentStrong }]}>
@@ -1515,9 +1552,13 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
               {progression ? <Text style={[styles.liveLastProgression, { color: palette.accentStrong }]}>{progression}</Text> : null}
             </View>
           ) : null}
-          {exercise.sets.map((set) => (
-            <View key={set.id} ref={editor?.id === set.id ? inHandRef : undefined} collapsable={false}>{editor?.id === set.id ? wrap(renderSet(editor)) : renderSet(set, true)}</View>
-          ))}
+          {groupSets(exercise.sets).flatMap((group) => {
+            const other = pairOnOneRow(group, editor?.id);
+            if (other) return [<View key={`${group[0].id}-pair`}>{renderSet(group[0], true, other)}</View>];
+            return group.map((set) => (
+              <View key={set.id} ref={editor?.id === set.id ? inHandRef : undefined} collapsable={false}>{editor?.id === set.id ? wrap(renderSet(editor)) : renderSet(set, true)}</View>
+            ));
+          })}
           {addRow}
         </View>
         {recordBadges}
@@ -1778,18 +1819,18 @@ const baseStyles = StyleSheet.create({
   liveAddGroup: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   liveTarget: { fontFamily: fonts.body, fontSize: 14, lineHeight: 19, marginTop: 2 },
   liveQuickRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: spacing.md, rowGap: spacing.xs, marginTop: spacing.xs },
-  liveQuickRowBorderless: { borderBottomWidth: StyleSheet.hairlineWidth, paddingBottom: spacing.sm, marginTop: 6 },
+  liveQuickRowBorderless: { borderBottomWidth: StyleSheet.hairlineWidth, paddingBottom: 6, marginTop: 2 },
   liveQuickBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 28, maxWidth: '100%' },
   liveQuickText: { fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 0.4, flexShrink: 1 },
   liveLast: { gap: spacing.xs, marginHorizontal: spacing.md, marginBottom: spacing.sm, paddingHorizontal: 10, paddingVertical: 7, borderRadius: radii.control, minHeight: 34 },
   liveLastBorderless: { backgroundColor: 'transparent', marginHorizontal: 0, marginBottom: 4, paddingHorizontal: 2, paddingVertical: 4, minHeight: 28, borderRadius: 0, borderBottomWidth: 1, borderStyle: 'dashed' },
   liveLastHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: spacing.sm },
-  liveLastLabel: { flexShrink: 1 },
-  liveLastValue: { fontFamily: fonts.body, fontSize: 15, lineHeight: 22 },
+  liveLastLabel: { flexGrow: 1, flexShrink: 1, flexBasis: 200 },
+  liveLastValue: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20 },
   liveLastProgression: { fontFamily: fonts.semibold, fontSize: 13 },
   liveStepRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   liveStepText: { flexGrow: 1, flexShrink: 1, flexBasis: 160 },
-  liveCopy: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 12 },
+  liveCopy: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 12 },
   liveCopyText: { fontFamily: fonts.monoSemibold, fontSize: 12, letterSpacing: 0.7, textTransform: 'uppercase' },
   liveAddRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.sm, paddingVertical: 2, borderTopWidth: 1 },
   liveAdd: { flex: 1, minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14 },

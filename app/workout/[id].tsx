@@ -129,7 +129,7 @@ import { WorkoutHeader } from '../../src/features/session/WorkoutHeader';
 import { FreeRestBar } from '../../src/features/session/FreeRestBar';
 import { WorkoutDockFrame } from '../../src/features/session/WorkoutDock';
 import { WorkoutMenuSheet } from '../../src/features/session/WorkoutMenuSheet';
-import { RateSetStrip } from '../../src/features/session/RateSetStrip';
+import { RateSetLabel, RateSetMore, RateSetStrip, RpeTiles } from '../../src/features/session/RateSetStrip';
 import { TotalGoalSheet } from '../../src/features/session/TotalGoalSheet';
 import { nextSetValue, totalProgress } from '../../src/domain/totalGoal';
 import { SaveToProgramSheet } from '../../src/features/programs/SaveToProgramSheet';
@@ -1140,6 +1140,12 @@ export default function WorkoutScreen() {
       <OverviewButton label={t('liveWorkout.finish')} grow={largeText} onPress={() => setFinishOpen(true)} />
     </View>
   );
+  // On an exercise the rest bar rates the set just done with one tap; its title sits on the bar's handle line, except at large text.
+  const barRates = Boolean(restEndsAt !== null && rateTarget && showRatings && showRpe && focused && !hold.active && !emomView && !timedView);
+  const ratingOnHandle = barRates && !largeText;
+  // Naming the next exercise only helps when it is not the one on screen.
+  const restNextName = next && next.entryId !== focused?.entryId ? next.name : undefined;
+
   const renderExercise = (exercise: SessionExercise) => {
     const prev = previous.get(exercise.exerciseId);
     const copyable = copyableSets(exercise, prev);
@@ -1193,6 +1199,7 @@ export default function WorkoutScreen() {
         onApplyClusterSuggestion={(plan: ActionableClusterPlan) => void applyClusterSuggestion(exercise, plan)}
         onComplete={(set) => void completeHoldManually(set.id)}
         onCompleteBoth={(set) => void completeBothSides(exercise, set)}
+        ratedInBar={barRates && !dockMinimized && rateTarget ? rateTarget.set.pairId ?? rateTarget.set.id : null}
         onStartHold={startHoldFor}
         onFinishHold={() => void finishCurrentHold()}
         onAddSet={() => void addSetForExercise(exercise)}
@@ -1251,7 +1258,7 @@ export default function WorkoutScreen() {
             ? t('logger.holdingTarget', { time: formatClock(hold.active.targetSec) })
             : t('logger.holding')
         : restEndsAt !== null
-          ? next?.name ? t('liveWorkout.restingNext', { name: next.name }) : t('logger.resting')
+          ? restNextName ? t('liveWorkout.restingNext', { name: restNextName }) : t('logger.resting')
           : freeRest
             ? t('totalGoal.freeRest')
             : focused
@@ -1388,6 +1395,8 @@ export default function WorkoutScreen() {
             activeTimer={dockActiveTimer}
             summaryLabel={dockSummaryLabel}
             summaryValue={dockSummaryValue}
+            leading={ratingOnHandle ? <RateSetLabel setLabel={rateTarget!.label} done={rateTarget!.set.rpe !== null && rateTarget!.set.formRating !== null} /> : undefined}
+            trailing={ratingOnHandle ? <RateSetMore setLabel={rateTarget!.label} onMore={() => openSetOptions(rateTarget!.exercise, rateTarget!.set)} /> : undefined}
           >
             {/* Large text: logging comes first, so the timer never pushes it out of the bar. */}
             {largeText ? logAction : null}
@@ -1397,7 +1406,9 @@ export default function WorkoutScreen() {
               <EmomMiniDock view={emomView} label={emomBadge(emomView.phase, emom.plan!, t)} onOpen={() => setEmomStage(true)} />
             ) : hold.active || restEndsAt !== null ? (
               <>
-                {restEndsAt !== null && rateTarget && showRatings ? (
+                {ratingOnHandle && rateTarget ? (
+                  <RpeTiles key={rateTarget.set.id} rpe={rateTarget.set.rpe} target={rateTarget.set.targetRpe} onRpe={(rpe) => void rateWholeSet(rateTarget.exercise, rateTarget.set, rpe)} />
+                ) : restEndsAt !== null && rateTarget && showRatings ? (
                   <RateSetStrip
                     key={rateTarget.set.id}
                     setLabel={rateTarget.label}
@@ -1421,7 +1432,7 @@ export default function WorkoutScreen() {
                   onExtend={() => adjustRest(REST_STEP_SEC)}
                   onReduce={() => adjustRest(-REST_STEP_SEC)}
                   onSkip={skipRest}
-                  nextName={next?.name}
+                  nextName={restNextName}
                 />
               </>
             ) : freeRest ? (
@@ -2050,7 +2061,9 @@ function TimerBar({ hold, restEndsAt, restDurationSec, voiceCues, onRestEnd, onF
       : hold.mode === 'target'
         ? t('logger.holdingTarget', { time: formatClock(hold.targetSec) })
         : t('logger.holding');
-  const isCollapsed = !holding && collapsed;
+  // Resting before another set of the same exercise: the clock and its buttons say it all, on one row.
+  const oneRow = !holding && !nextName && !largeText;
+  const isCollapsed = !holding && !oneRow && collapsed;
   return (
     <View style={[styles.timerBar, { backgroundColor: palette.hero }]}>
       <View style={styles.timerBody}>
@@ -2061,7 +2074,7 @@ function TimerBar({ hold, restEndsAt, restDurationSec, voiceCues, onRestEnd, onF
               <Text numberOfLines={1} style={[styles.timerLabel, { color: palette.heroText }]}>{label}</Text>
             </View>
           </View>
-        ) : (
+        ) : oneRow ? null : (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={label}
@@ -2160,7 +2173,7 @@ function RestCountdown({ endsAt, voiceCues, onEnd, compact = false }: { endsAt: 
     return () => clearInterval(timer);
   }, [endsAt, i18n.resolvedLanguage, t]);
   const finalTen = seconds > 0 && seconds <= 10;
-  return <Text style={[compact ? styles.minTimerValue : styles.timerValue, { color: finalTen ? palette.recordSoft : palette.heroText }]}>{formatClock(seconds)}</Text>;
+  return <Text accessibilityLabel={`${t('logger.resting')} ${formatClock(seconds)}`} style={[compact ? styles.minTimerValue : styles.timerValue, { color: finalTen ? palette.recordSoft : palette.heroText }]}>{formatClock(seconds)}</Text>;
 }
 
 function FreeRestElapsed({ since }: { since: number }) {

@@ -16,8 +16,8 @@ export interface LedgerBands { colors: string[]; assist: string | null }
 export interface LedgerCommon {
   /** "W" for a warm-up, else the working number. */
   label: string;
-  /** "L" / "R" for a pair side. */
-  side?: 'L' | 'R' | null;
+  /** "L" / "R" for a pair side, "L/R" for a whole pair on one row. */
+  side?: 'L' | 'R' | 'L/R' | null;
   warmup?: boolean;
 }
 
@@ -93,6 +93,8 @@ export interface LedgerActiveRowProps extends LedgerCommon {
     bandsText?: string;
     action: string;
     done: boolean;
+    /** One-tap RPE of a finished set opened again. */
+    rating?: ReactNode;
     holding?: boolean;
     disabled?: boolean;
     onAction: () => void;
@@ -116,7 +118,7 @@ export interface LedgerActiveRowProps extends LedgerCommon {
   };
 }
 
-function setText(label: string, side: 'L' | 'R' | null | undefined) {
+function setText(label: string, side: 'L' | 'R' | 'L/R' | null | undefined) {
   return side ? `${label}${side}` : label;
 }
 
@@ -202,17 +204,23 @@ function StaticRow(props: LedgerRowProps & { done: boolean }) {
     return (
       <Pressable accessibilityRole="button" accessibilityLabel={summary(t, props, done ? 'rowDone' : 'rowUpcoming', name)}
         accessibilityState={{ expanded: Boolean(props.active) }}
+        accessibilityActions={props.onRecordPress ? [{ name: 'record', label: t('records.prExplainAction') }] : undefined}
+        onAccessibilityAction={({ nativeEvent }) => { if (nativeEvent.actionName === 'record') props.onRecordPress?.(); }}
         onPress={() => { tapFeedback(); props.onOpen(); }} onLongPress={props.onMenu}
         style={pressable([styles.row, styles.liveRow, props.progression && styles.progressionRow, { borderBottomColor: palette.border, backgroundColor: current || props.progression ? palette.accentSoft : 'transparent' }])}>
         <View style={styles.liveRowNumber}>
           <Text style={[styles.figure, { color: current ? palette.accentStrong : color }]}>{props.warmup ? setText(props.label, props.side) : setText(props.label, props.side).padStart(2, '0')}</Text>
+        </View>
+        <View style={[styles.colField, styles.valueMarks]}>
+          <Text style={[styles.figure, { color }]}>{[props.value, props.units].filter(Boolean).join(' ')}</Text>
           {props.note ? <Icon name="document-text-outline" size={13} color={palette.accentStrong} /> : null}
           {props.clips && props.clips > 0 ? <Icon name="videocam-outline" size={13} color={palette.accentStrong} /> : null}
           {props.record ? (
             props.onRecordPress ? (
+              // Inside the row's own button: screen readers reach it as an action of the row.
               <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('records.prExplainAction')}
+                accessible={false}
+                accessibilityRole="none"
                 hitSlop={10}
                 onPress={(e) => {
                   e.stopPropagation();
@@ -227,7 +235,6 @@ function StaticRow(props: LedgerRowProps & { done: boolean }) {
             )
           ) : null}
         </View>
-        <Text style={[styles.figure, styles.colField, { color }]}>{[props.value, props.units].filter(Boolean).join(' ')}</Text>
         {withLoad ? <View style={styles.colField}>
           <Text style={[styles.figure, { color }]}>{props.load ? `${props.load} kg` : '—'}</Text>
           {props.bands?.colors.length ? <View style={styles.bandsCell}>
@@ -258,7 +265,7 @@ function StaticRow(props: LedgerRowProps & { done: boolean }) {
           ? <NumberTag text={setText(props.label, props.side)} tone="next" warmup={props.warmup} />
           : <Text style={[styles.setLabel, { color }, props.warmup && styles.warmup]}>{setText(props.label, props.side)}</Text>}
       </View>
-      <View style={[styles.colField, styles.valueCell]}>
+      <View style={[styles.colField, styles.valueMarks]}>
         <Text style={[styles.figure, { color }]}>{props.value}</Text>
         {props.rpe ? <Text style={[styles.small, { color: palette.textMuted }]}>{` · ${t('ledger.withRpe', { value: props.rpe })}`}</Text> : null}
         {next ? <Text style={[styles.statusTag, { color: palette.accentStrong }]}>{`  ${t('ledger.next')}`}</Text> : null}
@@ -398,6 +405,7 @@ function LiveSetEditor({ label, live, note, bands, bandsInUse = false, side, val
       {showLoad ? <LiveField stacked={largeText} label={t('liveWorkout.addedLoad')} unit="kg" down={loadDown} up={loadUp}>{loadField}</LiveField> : null}
     </View>
     {live.comparable ? <Text style={[styles.comparable, { color: palette.textMuted }]}>{t('liveWorkout.comparable', { value: live.comparable })}{live.delta ? <Text style={[styles.delta, { color: live.delta.up ? palette.success : palette.textMuted }]}>{`  ${live.delta.text}`}</Text> : null}</Text> : null}
+    {live.done ? live.rating : null}
     <View style={styles.editorChips}>{chips}</View>
     {live.inlineAction === false && !live.done ? null : (
       <Pressable accessibilityRole="button" accessibilityLabel={live.action} disabled={live.disabled}
@@ -406,9 +414,10 @@ function LiveSetEditor({ label, live, note, bands, bandsInUse = false, side, val
         accessibilityActions={live.onManual ? [{ name: 'longpress', label: t('logger.markDoneNoTimer') }] : undefined}
         onAccessibilityAction={(event) => { if (event.nativeEvent.actionName === 'longpress') live.onManual?.(); }}
         onPress={() => { tapFeedback(); live.onAction(); }} onLongPress={live.onManual} delayLongPress={400}
-        style={({ pressed }) => [styles.liveComplete, { backgroundColor: palette.accent, opacity: live.disabled || pressed ? 0.65 : 1 }]}>
-        <Icon name={live.done ? 'arrow-undo' : live.holding ? 'stop' : live.onManual ? 'play' : 'checkmark'} size={20} color={palette.accentText} />
-        <Text style={[styles.liveCompleteText, { color: palette.accentText }]}>{live.action}</Text>
+        // Reopening is rare: only logging a set gets the filled button.
+        style={({ pressed }) => [styles.liveComplete, live.done ? { borderWidth: 1, borderColor: palette.border } : { backgroundColor: palette.accent }, { opacity: live.disabled || pressed ? 0.65 : 1 }]}>
+        <Icon name={live.done ? 'arrow-undo' : live.holding ? 'stop' : live.onManual ? 'play' : 'checkmark'} size={live.done ? 16 : 20} color={live.done ? palette.textMuted : palette.accentText} />
+        <Text style={[styles.liveCompleteText, { color: live.done ? palette.textMuted : palette.accentText }]}>{live.action}</Text>
       </Pressable>
     )}
   </Pressable>;
@@ -588,6 +597,7 @@ const baseStyles = StyleSheet.create({
   // Every row starts 8 dp in, so the set number does not touch the card's edge.
   header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 32, paddingLeft: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth },
   headText: { fontFamily: fonts.mono, fontSize: 12, lineHeight: 16 },
+  valueMarks: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: spacing.sm },
   colSet: { width: 28, alignItems: 'flex-start', justifyContent: 'center' },
   colField: { flex: 1, minWidth: 0 },
   colDone: { width: MIN_TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },

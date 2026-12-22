@@ -19,6 +19,8 @@ export function WorkoutDockFrame({
   activeTimer = false,
   summaryLabel,
   summaryValue,
+  leading,
+  trailing,
   children,
 }: {
   minimized: boolean;
@@ -29,6 +31,9 @@ export function WorkoutDockFrame({
   activeTimer?: boolean;
   summaryLabel: string;
   summaryValue?: ReactNode;
+  /** On the handle's own line, at its left and right, so a title costs no height. */
+  leading?: ReactNode;
+  trailing?: ReactNode;
   children: ReactNode;
 }) {
   const styles = useScaledStyles(baseStyles);
@@ -96,18 +101,22 @@ export function WorkoutDockFrame({
   return (
     <View style={styles.expanded}>
       {collapsible ? (
+        <View style={styles.handleRow}>
+        {leading || trailing ? <View style={styles.handleEnd}>{leading}</View> : null}
         <Pressable
           {...collapseSwipe.panHandlers}
           accessibilityRole="button"
           accessibilityLabel={t('liveWorkout.minimizeDock')}
           accessibilityState={{ expanded: true }}
-          hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}
+          hitSlop={{ top: 16, bottom: 16, left: leading || trailing ? 0 : 16, right: leading || trailing ? 0 : 16 }}
           onPress={() => { tapFeedback(); onToggle(); }}
-          style={({ pressed }) => [styles.handle, pressed && { opacity: 0.6 }]}
+          style={({ pressed }) => [styles.handle, leading || trailing ? styles.handleBetween : styles.handleAlone, pressed && { opacity: 0.6 }]}
         >
           <View style={[styles.pill, { backgroundColor: palette.border }]} />
           <Icon name="chevron-down" size={16} color={palette.textMuted} />
         </Pressable>
+        {leading || trailing ? <View style={styles.handleEnd}>{trailing}</View> : null}
+        </View>
       ) : null}
       <View style={styles.body}>{children}</View>
     </View>
@@ -117,6 +126,10 @@ export function WorkoutDockFrame({
 const baseStyles = StyleSheet.create({
   expanded: { gap: 2 },
   handle: { minHeight: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs },
+  handleRow: { flexDirection: 'row', alignItems: 'center' },
+  handleEnd: { flex: 1, minWidth: 0 },
+  handleAlone: { flex: 1 },
+  handleBetween: { minWidth: 64 },
   pill: { width: 32, height: 4, borderRadius: 2 },
   body: { gap: spacing.sm },
   minimized: {

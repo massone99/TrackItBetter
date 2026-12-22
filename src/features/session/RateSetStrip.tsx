@@ -26,7 +26,6 @@ export function RateSetStrip({ setLabel, rpe, target = null, form, showRpe, onRp
   const styles = useScaledStyles(baseStyles);
   const { t } = useTranslation();
   const { palette, largeText } = useTheme();
-  const ink = useInk();
   const complete = form !== null && (!showRpe || rpe !== null);
   const summary = [
     // With the tiles the RPE is already in view.
@@ -67,33 +66,72 @@ export function RateSetStrip({ setLabel, rpe, target = null, form, showRpe, onRp
   return (
     <View>
       {head}
-      <View style={[styles.tiles, { borderColor: ink, backgroundColor: palette.surface }]}>
-        {RPE_TILES.map((tile, index) => {
-          const selected = rpe !== null && (tile === RPE_SUB_SIX ? rpe < 6 : Math.floor(rpe) === tile);
-          const planned = rpe === null && target !== null && (tile === RPE_SUB_SIX ? target < 6 : Math.floor(target) === tile);
-          return (
-            <Pressable
-              key={tile}
-              accessibilityRole="button"
-              accessibilityLabel={`${t('ledger.rpe')} ${formatRpe(selected ? rpe : tile)}${planned ? ` · ${t('logger.rpeTargetShort')}` : ''}`}
-              accessibilityHint={tile > RPE_SUB_SIX && tile < 10 ? t('hardSets.halfHint') : undefined}
-              accessibilityState={{ selected }}
-              onPress={() => { tapFeedback(); onRpe(cycleRpeTile(rpe, tile)); }}
-              style={pressable([
-                styles.tile,
-                index > 0 && { borderLeftWidth: 1, borderLeftColor: ink },
-                planned && { backgroundColor: palette.accentSoft },
-                selected && { backgroundColor: palette.accent },
-              ])}
-            >
-              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={[styles.tileText, { color: selected ? palette.accentText : planned ? palette.accentStrong : palette.text }]}>
-                {selected && rpe % 1 !== 0 ? `${tile}½` : formatRpe(tile)}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      <RpeTiles rpe={rpe} target={target} onRpe={onRpe} />
     </View>
+  );
+}
+
+/** Six RPE values in one row, a tap each: in the rest bar for the set just done, and on a finished set opened again. */
+export function RpeTiles({ rpe, target = null, onRpe }: { rpe: number | null; target?: number | null; onRpe: (value: number | null) => void }) {
+  const styles = useScaledStyles(baseStyles);
+  const { t } = useTranslation();
+  const { palette } = useTheme();
+  const ink = useInk();
+  return (
+    <View style={[styles.tiles, { borderColor: ink, backgroundColor: palette.surface }]}>
+      {RPE_TILES.map((tile, index) => {
+        const selected = rpe !== null && (tile === RPE_SUB_SIX ? rpe < 6 : Math.floor(rpe) === tile);
+        const planned = rpe === null && target !== null && (tile === RPE_SUB_SIX ? target < 6 : Math.floor(target) === tile);
+        return (
+          <Pressable
+            key={tile}
+            accessibilityRole="button"
+            accessibilityLabel={`${t('ledger.rpe')} ${formatRpe(selected ? rpe : tile)}${planned ? ` · ${t('logger.rpeTargetShort')}` : ''}`}
+            accessibilityHint={tile > RPE_SUB_SIX && tile < 10 ? t('hardSets.halfHint') : undefined}
+            accessibilityState={{ selected }}
+            onPress={() => { tapFeedback(); onRpe(cycleRpeTile(rpe, tile)); }}
+            style={pressable([
+              styles.tile,
+              index > 0 && { borderLeftWidth: 1, borderLeftColor: ink },
+              planned && { backgroundColor: palette.accentSoft },
+              selected && { backgroundColor: palette.accent },
+            ])}
+          >
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={[styles.tileText, { color: selected ? palette.accentText : planned ? palette.accentStrong : palette.text }]}>
+              {selected && rpe % 1 !== 0 ? `${tile}½` : formatRpe(tile)}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** "Rate set 1", at the left of the bar's handle. */
+export function RateSetLabel({ setLabel, done }: { setLabel: string; done: boolean }) {
+  const styles = useScaledStyles(baseStyles);
+  const { t } = useTranslation();
+  const { palette } = useTheme();
+  return (
+    <View style={styles.end}>
+      <Text numberOfLines={1} style={[styles.title, { color: palette.text }]}>{t('simple.rateSet', { set: setLabel })}</Text>
+      {done ? <Icon name="checkmark-circle" size={15} color={palette.success} /> : null}
+    </View>
+  );
+}
+
+/** "More", at the right of the bar's handle: form, range of motion, note and video of the set. */
+export function RateSetMore({ setLabel, onMore }: { setLabel: string; onMore: () => void }) {
+  const styles = useScaledStyles(baseStyles);
+  const { t } = useTranslation();
+  const { palette } = useTheme();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${t('simple.rateSet', { set: setLabel })}, ${t('simple.more')}`}
+      hitSlop={{ top: 10, bottom: 6, left: 12, right: 8 }} onPress={() => { tapFeedback(); onMore(); }}
+      style={({ pressed }) => [styles.end, styles.endRight, pressed && { opacity: 0.7 }]}>
+      <Text style={[styles.moreText, { color: palette.accentStrong }]}>{t('simple.more')}</Text>
+      <Icon name="chevron-forward" size={15} color={palette.accentStrong} />
+    </Pressable>
   );
 }
 
@@ -107,6 +145,8 @@ const baseStyles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
     paddingVertical: 6,
   },
+  end: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.xs },
+  endRight: { justifyContent: 'flex-end' },
   tiles: { flexDirection: 'row', borderWidth: 1, borderRadius: radii.control, overflow: 'hidden' },
   tile: { flex: 1, minHeight: MIN_TOUCH_TARGET, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 },
   tileText: { fontFamily: fonts.monoSemibold, fontSize: 16, lineHeight: 22, fontVariant: ['tabular-nums'] },
