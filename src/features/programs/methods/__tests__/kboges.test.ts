@@ -202,13 +202,15 @@ describe('K Boges block', () => {
   });
 
   it('remembers the numbers of a rotation of one\'s own while another is in use', () => {
-    const block = { style: 'balanced', custom: settings.custom } as const;
     const mine = { first: Array(12).fill([3, 4, 5]), second: Array(12).fill([3, 4, 5]) };
-    expect(writtenNumbers(null, block)).toBeNull();
-    expect(writtenNumbers({ style: 'linear', custom: settings.custom }, block)).toBeNull();
-    expect(writtenNumbers({ style: 'linear', custom: mine }, block)).toBe(mine);
-    expect(writtenNumbers({ style: 'custom', custom: settings.custom }, block)).toBe(settings.custom);
-    expect([writtenNumbers(settings, null), writtenNumbers({ style: 'hard', custom: mine }, null)]).toEqual([null, mine]);
+    expect(writtenNumbers(null)).toBeNull();
+    // A copy of the block's numbers is not a choice made here, whatever the block does later.
+    expect(writtenNumbers({ style: 'linear', custom: mine })).toBeNull();
+    expect(writtenNumbers({ style: 'linear', custom: mine, written: true })).toBe(mine);
+    expect(writtenNumbers({ style: 'custom', custom: mine })).toBe(mine);
+    expect([writtenNumbers(settings, true), writtenNumbers({ style: 'hard', custom: mine }, true)]).toEqual([null, mine]);
+    const legs = { style: 'linear', custom: mine, written: true } as const;
+    expect(kbogesMethod.parse(JSON.parse(JSON.stringify({ ...settings, groupEffort: { ...settings.groupEffort, legs } }))).groupEffort.legs).toEqual(legs);
     expect([0, 9, 10, 20, 21].map(weekAdvice)).toEqual(['none', 'low', 'inside', 'inside', 'high']);
   });
 });

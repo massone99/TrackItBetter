@@ -47,12 +47,12 @@ export async function listMaxes(): Promise<Map<string, EstablishedMax>> {
 }
 
 /** Sets (or with null removes) the max of some exercises. */
-export async function saveMaxes(changes: ReadonlyMap<string, { value: number; loadKg?: number | null; workoutId?: string | null } | null>, now = new Date()): Promise<void> {
+export async function saveMaxes(changes: ReadonlyMap<string, { value: number; loadKg?: number | null; workoutId?: string | null; /** When it was set, if not now. */ at?: string } | null>, now = new Date()): Promise<void> {
   if (changes.size === 0) return;
   const current = await listMaxes();
   for (const [id, change] of changes) {
     if (!change) { current.delete(id); continue; }
-    current.set(id, { value: change.value, loadKg: change.loadKg ?? null, at: now.toISOString(), previous: current.get(id)?.value ?? null, workoutId: change.workoutId ?? null });
+    current.set(id, { value: change.value, loadKg: change.loadKg ?? null, at: change.at ?? now.toISOString(), previous: current.get(id)?.value ?? null, workoutId: change.workoutId ?? null });
   }
   await writeJson(KEY, Object.fromEntries(current));
 }

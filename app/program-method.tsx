@@ -11,6 +11,7 @@ import { describePrescription } from '../src/features/programs/describe';
 import { listMaxes } from '../src/features/programs/maxes';
 import { findMethod, programMethods } from '../src/features/programs/methods';
 import { readDraft, writeDraft, type MethodDraft } from '../src/features/programs/methods/drafts';
+import { trailAfter } from '../src/features/programs/methods/trail';
 import { StepBar } from '../src/features/programs/methods/StepBar';
 import { methodPanels } from '../src/features/programs/methods/panels';
 import { createFromMethod, draftProgram, editedByHand, newMovements, openSettings, tuneProgram } from '../src/features/programs/methods/save';
@@ -38,7 +39,7 @@ type Loaded = { library: Known[]; maxes: Map<string, EstablishedMax>; program: U
 export default function ProgramMethodScreen() {
   const styles = useScaledStyles(baseStyles);
   const { t, i18n } = useTranslation();
-  const { palette } = useTheme();
+  const { palette, largeText } = useTheme();
   const params = useLocalSearchParams<{ method?: string; programId?: string; step?: string }>();
   const [step, setStep] = useState(() => Math.max(0, Number(params.step) || 0));
   /** Another set of values took the place of the ones on screen: the settings start afresh. */
@@ -122,9 +123,9 @@ export default function ProgramMethodScreen() {
     scroll.current?.scrollTo({ y: 0, animated: false });
     AccessibilityInfo.announceForAccessibility(t(`generator.steps.${stepIds[next]}.title`));
   };
-  const goTo = (next: number) => {
+  const goTo = (next: number, detour = false) => {
     if (next === at) return;
-    setTrail((before) => [...before, at]);
+    setTrail((before) => trailAfter(before, at, next, detour));
     show(next);
   };
   // After the step is gone, so a number still being typed in it counts.
@@ -271,16 +272,16 @@ export default function ProgramMethodScreen() {
         subtitle={program?.name ?? (at === 0 ? method.summary[lang] : undefined)}
         action={<HelpTopicButton title={method.name[lang]} sections={method.help.map((item) => ({ label: item.label[lang], body: item.body[lang] }))} />}
       />
-      <StepBar steps={stepNames} current={at} onSelect={goTo} />
-      {onPreview || sizing.includes(stepId) ? <Text style={[styles.facts, { color: palette.accentStrong }]}>{t('generator.facts', { weeks, perWeek, minutes })}</Text> : null}
+      <StepBar steps={stepNames} current={at} onSelect={(index) => goTo(index)} />
+      {onPreview || (!largeText && sizing.includes(stepId)) ? <Text style={[styles.facts, { color: palette.accentStrong }]}>{t('generator.facts', { weeks, perWeek, minutes })}</Text> : null}
       {warning ? <Text accessibilityRole="alert" style={[styles.error, { color: palette.warning }]}>{warning}</Text> : null}
       {notice && !params.programId ? (
         <View style={styles.resumed}><Label style={styles.resumedText}>{t('generator.resumed')}</Label><ActionButton compact variant="ghost" label={t('generator.startOver')} onPress={startOver} /></View>
       ) : at === 0 && !params.programId ? <Label>{t('generator.intro')}</Label> : null}
 
-      {onPreview ? null : <Panel key={round} step={steps[at]} settings={settings} onChange={(changed: unknown) => { setSettings(changed); setNotice(false); }} lang={lang} library={names} maxes={maxes} onMax={enterMax} started={loaded.started} />}
+      <Panel key={round} step={stepId} settings={settings} onChange={(changed: unknown) => { setSettings(changed); setNotice(false); }} lang={lang} library={names} maxes={maxes} onMax={enterMax} started={loaded.started} />
 
-      {onPreview ? <Summary settings={settings} maxes={maxes} started={loaded.started} onOpen={goTo} /> : null}
+      {onPreview ? <Summary settings={settings} maxes={maxes} started={loaded.started} onOpen={(index) => goTo(index, true)} /> : null}
       {onPreview && made && shown ? (
         <>
           <SectionTitle title={t('generator.preview')} />

@@ -142,6 +142,8 @@ describe('programs made from a method', () => {
     await saveMaxes(new Map([['v-push-up', { value: 15 }]]), new Date('2026-12-02T10:00:00Z'));
     await createFromMethod(kbogesMethod, kbogesMethod.parse(null), 'en');
     expect([(await listMaxes()).get(id)?.value, (await listMaxes()).has('v-push-up')]).toEqual([15, false]);
+    // Moving it does not make it fresh: an old max is still tested again.
+    expect((await listMaxes()).get(id)?.at).toBe('2026-12-02T10:00:00.000Z');
     await saveMaxes(new Map([['v-push-up', { value: 9 }]]), new Date('2026-12-01T10:00:00Z'));
     await createFromMethod(kbogesMethod, kbogesMethod.parse(null), 'en');
     expect((await listMaxes()).get(id)?.value).toBe(15);

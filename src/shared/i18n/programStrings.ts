@@ -56,9 +56,9 @@ export const programStrings = {
       advice: { none: "Left out", low: "Under {{min}}: fine to hold or to build up", inside: "Within {{min}}–{{max}}, where most people grow", high: "Over {{max}}: only if you recover very well" }, real: "{{value}} a week with your changes to single exercises", gripBody: "Hangs at the end of the workout. 0 removes them.",
       
       styles: {
-        careful: { title: "Careful", body: "Poor sleep, stress, or new to this volume" }, balanced: { title: "Balanced", body: "Good recovery with 15–18 weekly sets" }, hard: { title: "Hard", body: "Strong recovery and 10–14 weekly sets" },
+        careful: { title: "Careful", body: "Poor sleep, stress, or new to this volume" }, balanced: { title: "Balanced", body: "You recover well and do 15–18 weekly sets" }, hard: { title: "Hard", body: "You recover very well and do 10–14 weekly sets" },
         waves: { title: "Alternating", body: "Two values a week that take turns, closer to the max over time" },
-        linear: { title: "Linear", body: "One rep closer every week: easy start, hard finish" }, custom: { title: "Custom", body: "Choose the numbers week by week" },
+        linear: { title: "Linear", body: "One rep closer every week: easy start, hard finish" }, custom: { title: "Custom", body: "Choose the numbers yourself" },
       },
       first: "First exercises and legs", second: "Second exercises", reserveList: "{{first}}, second exercises {{second}}", 
       exercises: "Exercises", times: "{{times}}× a week · {{sets}} sets", swap: "Swap exercise", swapTitle: "Choose an exercise",
@@ -92,7 +92,7 @@ export const programStrings = {
       varyOff: "The same every week", varyRfem: "Different every week", varyRfemOn: "Choose the week, then its numbers", rfemAll: "RFEM, every week", turns: "Pick more than one number to alternate them: with 2 and 4, it is done at 2 one time and at 4 the next.",
       oneExercise: "For one exercise only", exceptions: "Muscle groups and exercises", exceptionsBody: "They follow the whole block. Open a group to give it, or one of its exercises, a rotation of its own.",
       edges: "First and last week", edgesBody: "How many reps before your max you stop in the sets after the test, and in the easy week.", lastWeek: "Last week", lastWeekBody: "The easy week: how many reps before your max you stop.", startReserve: "First week (RFEM)", easyReserve: "Easy week (RFEM)",
-      tuneGroup: "Weeks and rest", gripRow: "hang length", structureRow: "Workout rules", order: "Order of the exercises", pairsOff: "All the sets of one exercise, then the next. You may want longer rests.",
+      tuneGroup: "Weeks and rest", gripRow: "hang length", structureRow: "Other rules", order: "Order of the exercises", pairsOff: "All the sets of one exercise, then the next. You may want longer rests.",
       fewer: "Is this your first block? About {{sets}} weekly sets of push and of pull are enough to start.", fewerDo: "Use {{sets}} sets", tuned_one: "{{count}} exercise adjusted", tuned_other: "{{count}} exercises adjusted",
       maxesShared: "They are your maxes for the whole app and stay even if you do not create this block.",
     },
@@ -187,7 +187,7 @@ export const programStrings = {
       styles: {
         careful: { title: "Prudente", body: "Poco sonno, stress, o volume nuovo per te" }, balanced: { title: "Equilibrata", body: "Recuperi bene e fai 15–18 serie a settimana" }, hard: { title: "Dura", body: "Recuperi molto bene e fai 10–14 serie a settimana" },
         waves: { title: "Alternata", body: "Due valori a settimana che si alternano, sempre più vicini al massimale" },
-        linear: { title: "Lineare", body: "Una ripetizione più vicino ogni settimana: inizio facile, finale duro" }, custom: { title: "Su misura", body: "Scegli i numeri settimana per settimana" },
+        linear: { title: "Lineare", body: "Una ripetizione più vicino ogni settimana: inizio facile, finale duro" }, custom: { title: "Su misura", body: "Scegli tu i numeri" },
       },
       first: "Primi esercizi e gambe", second: "Secondi esercizi", reserveList: "{{first}}, secondi esercizi {{second}}", 
       exercises: "Esercizi", times: "{{times}}× a settimana · {{sets}} serie", swap: "Sostituisci esercizio", swapTitle: "Scegli un esercizio",
@@ -221,7 +221,7 @@ export const programStrings = {
       varyOff: "Uguale tutte le settimane", varyRfem: "Diversa ogni settimana", varyRfemOn: "Scegli la settimana, poi i suoi numeri", rfemAll: "RFEM, tutte le settimane", turns: "Scegli più numeri per alternarli: con 2 e 4, l’esercizio si fa una volta a 2 e la volta dopo a 4.",
       oneExercise: "Solo per un esercizio", exceptions: "Gruppi muscolari ed esercizi", exceptionsBody: "Seguono tutto il blocco. Apri un gruppo per dare a lui, o a un suo esercizio, una rotazione propria.",
       edges: "Prima e ultima settimana", edgesBody: "Quante ripetizioni prima del massimale ti fermi nelle serie dopo il test e nella settimana facile.", lastWeek: "Ultima settimana", lastWeekBody: "La settimana facile: quante ripetizioni prima del massimale ti fermi.", startReserve: "Prima settimana (RFEM)", easyReserve: "Settimana facile (RFEM)",
-      tuneGroup: "Settimane e recupero", gripRow: "durata delle sospensioni", structureRow: "Regole dell’allenamento", order: "Ordine degli esercizi", pairsOff: "Tutte le serie di un esercizio, poi il prossimo. Può servire più recupero.",
+      tuneGroup: "Settimane e recupero", gripRow: "durata delle sospensioni", structureRow: "Altre regole", order: "Ordine degli esercizi", pairsOff: "Tutte le serie di un esercizio, poi il prossimo. Può servire più recupero.",
       fewer: "È il tuo primo blocco? Per iniziare bastano circa {{sets}} serie a settimana di spinta e di trazione.", fewerDo: "Usa {{sets}} serie", tuned_one: "{{count}} esercizio regolato a parte", tuned_other: "{{count}} esercizi regolati a parte",
       maxesShared: "Sono i tuoi massimali per tutta l’app e restano anche se non crei il blocco.",
     },

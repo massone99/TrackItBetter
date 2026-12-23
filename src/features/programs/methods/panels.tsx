@@ -14,7 +14,7 @@ export interface PanelProps<Settings> {
   maxes: ReadonlyMap<string, EstablishedMax>;
   /** A max entered by hand; null removes it. */
   onMax: (reference: string, next: MaxEntry | null) => void;
-  /** Which of the method's steps to show. */
+  /** Which of the method's steps to show; nothing for any other, so what was open is still there on coming back. */
   step: string;
   /** A workout of the program was already done. */
   started: boolean;

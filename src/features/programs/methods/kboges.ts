@@ -44,7 +44,7 @@ export type Style = (typeof STYLES)[number];
  */
 export interface Reserve { first: number[][]; second: number[][] }
 /** How close to the max the sets go: a ready rotation, or the person's own. */
-export interface Effort { style: Style; custom: Reserve }
+export interface Effort { style: Style; custom: Reserve; /** `custom` holds numbers chosen here, kept while another rotation is in use. */ written?: true }
 const single = (values: number[]) => values.map((value) => [value]);
 const WAVES = [[3, 4], [2, 4], [2, 3], [1, 4], [1, 3]];
 /** Written over five weeks; other lengths stretch them. */
@@ -191,7 +191,7 @@ function parseTurns(value: unknown, fallback: number[]): number[] {
 function parseEffort(value: Record<string, unknown>, base: Effort): Effort {
   const custom = isObject(value.custom) ? value.custom : {};
   const turns = (part: keyof Reserve) => base.custom[part].map((fallback, week) => parseTurns(weekAt(custom[part], week), fallback));
-  return { style: STYLES.includes(value.style as Style) ? value.style as Style : base.style, custom: { first: turns('first'), second: turns('second') } };
+  return { style: STYLES.includes(value.style as Style) ? value.style as Style : base.style, custom: { first: turns('first'), second: turns('second') }, ...(value.written === true ? { written: true as const } : {}) };
 }
 const ownEffort = (value: unknown, base: Effort): Effort | null => (isObject(value) ? parseEffort(value, base) : null);
 const restOr = <T,>(value: unknown, fallback: T): number | T => (typeof value === 'number' && Number.isFinite(value) ? whole(value, LIMITS.rest.min, LIMITS.rest.max, LIMITS.rest.min) : fallback);
@@ -309,11 +309,12 @@ export function weekTotals(days: readonly PlannedDay[]): { groups: Record<Volume
 
 /**
  * The numbers someone wrote for a rotation of their own, also while another one is in use; null when they never did.
- * `above` is what they would follow otherwise: numbers equal to those were only copied from there.
+ * A group or an exercise says so itself (`written`), as it also carries a copy of the block's numbers; the block does
+ * not need to: it starts from known ones.
  */
-export function writtenNumbers(own: Effort | null, above: Effort | null): Reserve | null {
+export function writtenNumbers(own: Effort | null, isBlock = false): Reserve | null {
   if (!own) return null;
-  return own.style === 'custom' || JSON.stringify(own.custom) !== JSON.stringify(above?.custom ?? defaults().custom) ? own.custom : null;
+  return own.style === 'custom' || own.written || (isBlock && JSON.stringify(own.custom) !== JSON.stringify(defaults().custom)) ? own.custom : null;
 }
 
 /** Sets a week for each group to start with, when training this way is new. */
@@ -471,7 +472,7 @@ export const kbogesMethod: ProgramMethod<KBogesSettings> = {
     { label: { en: 'Missed reps, two workouts in a row', it: 'Ripetizioni mancate, due allenamenti di fila' }, body: { en: 'Take 3 weekly sets off that muscle group and stay there until the block ends.', it: 'Togli 3 serie a settimana a quel gruppo e resta lì fino a fine blocco.' } },
     { label: { en: 'Bad sleep, stress, always tired', it: 'Poco sonno, stress, sempre stanco' }, body: { en: 'Choose the Careful effort. If it lasts, lower push and pull to 14–15 sets.', it: 'Scegli lo sforzo Prudente. Se dura, porta spinta e trazione a 14–15 serie.' } },
     { label: { en: 'Everything feels easy', it: 'Sembra tutto facile' }, body: { en: 'Change nothing now. If you recovered well, add 1–3 weekly sets or a harder effort in the next block.', it: 'Per ora non cambiare nulla. Se hai recuperato bene, aggiungi 1–3 serie a settimana o più sforzo nel prossimo blocco.' } },
-    { label: { en: 'One exercise is too hard or too easy', it: 'Un esercizio è troppo duro o facile' }, body: { en: 'Change its reserve by one rep. With a max under 8 or over 20 (legs 30), take the easier or harder version and test again.', it: 'Cambia la sua riserva di una ripetizione. Con un massimale sotto 8 o sopra 20 (gambe 30), passa alla versione più facile o più dura e ritesta.' } },
+    { label: { en: 'One exercise is too hard or too easy', it: 'Un esercizio è troppo duro o facile' }, body: { en: 'In the Exercises step, move its “Reps from max” by one. With a max under 8 or over 20 (legs 30), take the easier or harder version and test again.', it: 'Nel passo Esercizi sposta di uno le sue «Ripetizioni dal massimale». Con un massimale sotto 8 o sopra 20 (gambe 30), passa alla versione più facile o più dura e ritesta.' } },
     { label: { en: 'Elbows ache', it: 'Gomiti doloranti' }, body: { en: 'Set grip to 0, then replace chin-ups in the second place, for example with ring rows.', it: 'Porta la presa a 0, poi sostituisci le trazioni supine al secondo posto, per esempio con rematori agli anelli.' } },
     { label: { en: 'Shoulders or breastbone ache', it: 'Spalle o sterno doloranti' }, body: { en: 'Give dips fewer places, or swap them for ring push-ups.', it: 'Dai meno posti ai dip, o sostituiscili con piegamenti agli anelli.' } },
     { label: { en: 'Workouts are too long', it: 'Allenamenti troppo lunghi' }, body: { en: 'Choose 4 workouts a week: the weekly sets stay the same.', it: 'Scegli 4 allenamenti a settimana: le serie settimanali restano uguali.' } },

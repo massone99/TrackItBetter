@@ -204,10 +204,10 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMax, s
     const oneList = target !== null || group === 'legs';
     const active = own ?? inherited!;
     const choose = (style: Effort['style']) => {
-      if (style !== 'custom') { save({ style, custom: active.custom }); return; }
+      if (style !== 'custom') { save({ style, custom: active.custom, ...(group && writtenNumbers(own) ? { written: true } : {}) }); return; }
       if (own?.style === 'custom') return;
       // Numbers written before come back; without any, it starts from the rotation in use.
-      const written = writtenNumbers(own, inherited) ?? dropped[key];
+      const written = writtenNumbers(own, !group) ?? dropped[key];
       if (written) { save({ style, custom: written }); return; }
       const { custom } = customFrom(active, weeks);
       const late = target && !rotation[target.group === 'pull' ? 'pull1' : target.group === 'push' ? 'push1' : 'legs'].slice(0, days).includes(target.letter);
@@ -222,7 +222,7 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMax, s
       save({ style: 'custom', custom: { first, second: oneList ? first : switchWeekly(`${key}/second`, active.custom.second, on) } });
     };
     const follow = () => {
-      const written = writtenNumbers(own, inherited);
+      const written = writtenNumbers(own);
       if (written) setDropped((before) => ({ ...before, [key]: written }));
       save(null);
     };
@@ -573,7 +573,7 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMax, s
 
   return (
     <>
-      {step === 'schedule' ? scheduleStep : step === 'exercises' ? exercisesStep : step === 'maxes' ? maxesStep : effortStep}
+      {step === 'schedule' ? scheduleStep : step === 'exercises' ? exercisesStep : step === 'maxes' ? maxesStep : step === 'effort' ? effortStep : null}
       <Sheet visible={current !== undefined && picking === null} onClose={close} title={current ? titleOf(current) : ''} subtitle={current ? ownerOf(current) : undefined} contentKey={JSON.stringify(current)}>
         {current ? contentOf(current) : null}
         {before ? <ActionButton label={t('generator.backTo', { name: titleOf(before) })} onPress={back} /> : null}
