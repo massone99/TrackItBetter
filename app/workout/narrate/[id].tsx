@@ -72,7 +72,7 @@ export default function NarratedWorkoutScreen() {
       const ordered = chain.flatMap((setId) => byId.get(setId) ?? []);
       if (exercise && ordered.some((set) => set.pairId)) {
         return buildTimedSideNarration(ordered.map((set) => ({
-          ...set, restSec: restForSet(exercise.exerciseId, set), done: !!set.completedAt,
+          ...set, restSec: restForSet(exercise.exerciseId, set), done: !!set.completedAt, first: set.index === exercise.sets.find((row) => row.kind === 'working')?.index,
           chained: chain.indexOf(set.id) > 0 && set.note !== 'Timed · max reps',
         })), stepIndex, timed.prepSec ?? prepSec, openedAt);
       }
@@ -85,7 +85,7 @@ export default function NarratedWorkoutScreen() {
       unilateralRestMode: exercise.unilateralRestMode,
       sets: exercise.sets.filter((set) => !timed || (exercise.entryId === timed.entryId && chain.includes(set.id))).map((set) => ({
         id: set.id, pairId: set.pairId, side: set.side, durationSec: set.durationSec, reps: set.reps,
-        restSec: restForSet(exercise.exerciseId, set), done: !!set.completedAt,
+        restSec: restForSet(exercise.exerciseId, set), done: !!set.completedAt, first: set.index === exercise.sets.find((row) => row.kind === 'working')?.index,
         chained: chain.indexOf(set.id) > 0 && set.note !== 'Timed · max reps',
       })),
     }));

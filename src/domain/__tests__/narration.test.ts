@@ -24,6 +24,12 @@ describe('buildNarrationPlan', () => {
     expect(kinds(plan)).toEqual(['work0:1', 'rest1:10', 'work1:1']);
   });
 
+  it('gives the first round of a superset its own rest', () => {
+    const group = { groupId: 'g', groupType: 'superset:between:10:first:40' };
+    const plan = buildNarrationPlan([exercise('a', [set('1', { first: true, restSec: 0 }), set('2', { restSec: 0 })], group), exercise('b', [set('3', { restSec: 0 }), set('4', { restSec: 0 })], group)], 0);
+    expect(kinds(plan)).toEqual(['work0:1', 'rest1:40', 'work1:1', 'work0:2', 'rest1:10', 'work1:2']);
+  });
+
   it('does both sides of a unilateral pair with a switch at least as long as the preparation', () => {
     const left = set('1', { pairId: 'p', side: 'left' });
     const right = set('2', { pairId: 'p', side: 'right' });

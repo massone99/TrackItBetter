@@ -7,11 +7,11 @@ import { useTheme } from '../../../shared/theme/ThemeProvider';
 import { spacing } from '../../../shared/theme/tokens';
 import { fonts } from '../../../shared/theme/typography';
 import { useScaledStyles } from '../../../shared/theme/useScaledStyles';
-import { AFTER_LIMITS, afterReps, afterValues, type AfterTest } from './afterTest';
+import { AFTER_LIMITS, afterReps, afterValues, withSize, type AfterTest } from './afterTest';
 
 /** How one or more sets are sized: "max − 4", "max − 3/4/5", "70 % of max"; on a hold every step is a tenth of it. */
 const sizeText = (after: Pick<AfterTest, 'kind'>, values: readonly number[], timed: boolean, t: TFunction) => {
-  const list = values.map((value) => (after.kind === 'short' && timed ? value * 10 : value));
+  const list = values.map((value) => (after.kind === 'short' && timed ? Math.min(90, value * 10) : value));
   const value = list.every((item) => item === list[0]) ? list[0] : list.join('/');
   return t(after.kind === 'percent' ? 'cycle.describe.percent' : timed ? 'cycle.describe.shortHold' : 'cycle.describe.short', { value });
 };
@@ -39,12 +39,9 @@ export function AfterTestOutcome({ after, metric, max }: { after: AfterTest; met
 }
 
 /** The sets after a max test: how many, how far from it, all alike or one by one, and the rest between them. */
-export function AfterTestEditor({ after, onChange, each, onEach, testRest, metric }: {
+export function AfterTestEditor({ after, onChange, testRest, metric }: {
   after: AfterTest;
   onChange: (after: AfterTest) => void;
-  /** Every set has its own number. */
-  each: boolean;
-  onEach: (each: boolean) => void;
   /** Rest after the all-out set, which these sets take when they have none of their own. */
   testRest: number;
   metric: string | undefined;
@@ -53,12 +50,13 @@ export function AfterTestEditor({ after, onChange, each, onEach, testRest, metri
   const { t } = useTranslation();
   const timed = isTimedMetric(metric);
   const list = after[after.kind];
-  const limits = AFTER_LIMITS[after.kind];
-  const setSize = (index: number | null, value: number) => onChange({ ...after, [after.kind]: list.map((item, position) => (index === null || position === index ? value : item)) });
+  const { each } = after;
+  // On a hold every step is a tenth, and ten of them would leave nothing.
+  const limits = after.kind === 'short' && timed ? { min: 1, max: 9 } : AFTER_LIMITS[after.kind];
   const size = (label: string, index: number | null) => {
-    const value = list[index ?? 0];
+    const value = Math.min(limits.max, list[index ?? 0]);
     // Fewer reps short of the max is harder, so − and + follow the number that is shown.
-    return <Stepper key={label} layout="row" label={label} value={value} display={after.kind === 'percent' ? t('generator.percentValue', { value }) : `− ${timed ? t('generator.percentValue', { value: value * 10 }) : value}`} step={after.kind === 'percent' ? 5 : 1} min={limits.min} max={limits.max} onChange={(next) => setSize(index, next)} />;
+    return <Stepper key={label} layout="row" label={label} value={value} display={after.kind === 'percent' ? t('generator.percentValue', { value }) : `− ${timed ? t('generator.percentValue', { value: value * 10 }) : value}`} step={after.kind === 'percent' ? 5 : 1} min={limits.min} max={limits.max} onChange={(next) => onChange(withSize(after, index, next))} />;
   };
   return (
     <>
@@ -69,10 +67,10 @@ export function AfterTestEditor({ after, onChange, each, onEach, testRest, metri
             <SegmentedControl value={after.kind} onChange={(kind) => onChange({ ...after, kind })} options={[{ value: 'short', label: t(timed ? 'generator.afterShortHold' : 'generator.afterShort') }, { value: 'percent', label: t('generator.afterPercent') }]} />
             <Label>{t(after.kind === 'percent' ? 'generator.afterPercentBody' : timed ? 'generator.afterShortHoldBody' : 'generator.afterShortBody')}</Label>
           </View>
-          {after.sets > 1 ? <SwitchRow title={t('generator.afterEach')} subtitle={t(each ? 'generator.afterEachOn' : 'generator.afterEachOff')} value={each} onChange={onEach} /> : null}
+          {after.sets > 1 ? <SwitchRow title={t('generator.afterEach')} subtitle={t(each ? 'generator.afterEachOn' : 'generator.afterEachOff')} value={each} onChange={(on) => onChange({ ...after, each: on })} /> : null}
           {each && after.sets > 1 ? Array.from({ length: after.sets }, (_, index) => size(t('generator.afterSet', { number: index + 1 }), index)) : size(t('generator.afterSize'), null)}
           <View style={styles.field}>
-            <Stepper layout="row" label={t('generator.afterRest')} value={after.rest ?? testRest} step={15} min={AFTER_LIMITS.rest.min} max={AFTER_LIMITS.rest.max} editable onChange={(rest) => onChange({ ...after, rest })} />
+            <Stepper layout="row" label={t('generator.afterRest')} value={after.rest ?? testRest} step={15} min={AFTER_LIMITS.rest.min} max={AFTER_LIMITS.rest.max} editable onChange={(rest) => onChange({ ...after, rest: rest === testRest ? null : rest })} />
             {after.rest === null ? <Label>{t('generator.afterRestLike')}</Label> : null}
           </View>
         </>

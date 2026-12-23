@@ -15,7 +15,7 @@ import { ReferenceLinkSheet } from '../../src/features/exercises/ReferenceLinkSh
 import { openExercisePage } from '../../src/features/exercises/openExercise';
 import { cancelRestFinishedNotification, scheduleRestFinishedNotification } from '../../src/features/session/restNotifications';
 import { restForSet } from '../../src/features/session/restDefaults';
-import { supersetStep, restBetween } from '../../src/features/session/superset';
+import { supersetStep } from '../../src/features/session/superset';
 import { SupersetActions, SupersetSettings } from '../../src/features/session/SupersetFields';
 import type { ScrollHandle } from '../../src/shared/components/keyboard';
 import { getSessionRecords } from '../../src/features/analytics/repository';
@@ -2003,6 +2003,9 @@ const openSetCount = (exercise: SessionExercise) => groupSets(exercise.sets).fil
 /** The current time, read inside event handlers only. */
 const nowMs = () => Date.now();
 
+/** The exercise's first working set, both sides of it. */
+const isFirstRound = (exercise: SessionExercise, set: SessionSet) => set.index === exercise.sets.find((row) => row.kind === 'working')?.index;
+
 /** Used by the rest preview and the timer that actually runs after recording the set. */
 function recoveryAfterSet(workout: ActiveWorkout, exercise: SessionExercise, set: SessionSet) {
   const normal = restForSet(exercise.exerciseId, set);
@@ -2013,7 +2016,7 @@ function recoveryAfterSet(workout: ActiveWorkout, exercise: SessionExercise, set
     ? { ...entry, sets: entry.sets.map((row) => row.id === set.id ? { ...row, completedAt: workout.startedAt } : row) }
     : entry);
   const step = supersetStep(marked, exercise.entryId);
-  const seconds = !step || step.endOfRound ? normal : step.mode === 'between' ? restBetween(exercise.sets, set, step.betweenSec) : 0;
+  const seconds = !step || step.endOfRound ? normal : step.mode === 'between' ? (isFirstRound(exercise, set) ? step.firstSec : undefined) ?? step.betweenSec : 0;
   return { seconds, nextEntryId: step?.nextEntryId ?? null };
 }
 

@@ -1,5 +1,5 @@
 import { blockOf } from './blocks';
-import { fitPerSet, resolveLadder, sizeFromMax, sizeOfSet, type EstablishedMax, type MaxSize } from './maxSizing';
+import { fitPerSet, resolveLadder, sizeAfterTest, sizeFromMax, sizeOfSet, type EstablishedMax, type MaxSize } from './maxSizing';
 import { fitRpePerSet, isLoadMetric, type UserProgram, type UserProgramExercise, type UserProgramSession } from './userProgram';
 
 /**
@@ -228,8 +228,13 @@ function resolveExercise(exercise: UserProgramExercise, context: ResolveContext,
   if (sized && exercise.perSet?.some((plan) => plan.test)) {
     const rest = exercise.perSet.filter((plan) => !plan.test);
     const fresh = !exercise.perSet.some((plan) => plan.always) && Boolean(max && context.now && context.now.getTime() - new Date(max.at).getTime() < FRESH_MAX_DAYS * DAY);
-    if (fresh && rest.length > 0) return resolveExercise({ ...exercise, perSet: rest, sets: rest.length }, context, cycle, state, workouts);
-    const setTargets = exercise.perSet.map((_, index) => (max ? sizeFromMax(sizeOfSet(exercise, index)!, max.value, metric) : null));
+    if (fresh && rest.length > 0) {
+      const due = resolveExercise({ ...exercise, perSet: rest, sets: rest.length }, context, cycle, state, workouts);
+      if (cycle || !max || sized.kind === 'max') return due;
+      const under = (value: number | null) => (value === null ? null : Math.max(1, Math.min(value, Math.round(max.value) - 1)));
+      return { ...due, target: under(due.target), ...(due.setTargets ? { setTargets: due.setTargets.map(under) } : {}) };
+    }
+    const setTargets = exercise.perSet.map((_, index) => (max ? sizeAfterTest(sizeOfSet(exercise, index)!, max.value, metric) : null));
     return { ...exercise, sets: setTargets.length, target: setTargets[0], setTargets, loadKg: isLoadMetric(metric) ? exercise.loadKg ?? max?.loadKg ?? null : exercise.loadKg, test: true };
   }
 

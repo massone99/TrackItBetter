@@ -58,6 +58,12 @@ export function sizeFromMax(size: MaxSize, max: number, metric: string | undefin
   return Math.max(1, Math.round(max) - size.by);
 }
 
+/** A set that follows the all-out one: always easier than it, also where rounding a share up gives the max itself. */
+export function sizeAfterTest(size: MaxSize, max: number, metric: string | undefined): number {
+  const value = sizeFromMax(size, max, metric);
+  return size.kind === 'max' ? value : Math.max(1, Math.min(value, Math.round(max) - 1));
+}
+
 /** The size of set `index` of an exercise: its own number when the plan goes set by set, else the shared one. */
 export function sizeOfSet(exercise: Pick<UserProgramExercise, 'fromMax' | 'perSet'>, index: number): MaxSize | null {
   const base = exercise.fromMax ?? null;

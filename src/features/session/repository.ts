@@ -1711,6 +1711,8 @@ export interface PlannedEntry {
   /** Neighbours with the same mark become a superset, with this rest between them. */
   superset?: string | null;
   supersetRestSec?: number;
+  /** The rest between them in the first round, when it differs. */
+  supersetFirstRestSec?: number;
   sets: PlannedSet[];
 }
 
@@ -1752,7 +1754,7 @@ export async function addPlannedEntries(workoutId: string, planned: readonly Pla
     else if (superset?.mark !== mark) {
       // One exercise alone is no superset.
       const rest = entry.supersetRestSec ?? 0;
-      superset = planned[place + 1]?.superset === mark ? { mark, id: id(), type: formatSupersetType({ mode: rest > 0 ? 'between' : 'round', betweenSec: rest }) } : null;
+      superset = planned[place + 1]?.superset === mark ? { mark, id: id(), type: formatSupersetType({ mode: rest > 0 ? 'between' : 'round', betweenSec: rest, firstSec: entry.supersetFirstRestSec }) } : null;
     }
     const exercise = kindOf.get(entry.exerciseId);
     if (!exercise) throw new Error('Exercise not found');

@@ -2,6 +2,8 @@ import { SIDE_SWITCH_SEC, type MobilitySegment, type MobilitySide } from './mobi
 import { groupSets } from './setPairs';
 
 export interface NarrationSet {
+  /** The exercise's first working set, both sides of it. */
+  first?: boolean;
   id: string;
   pairId?: string | null;
   side?: string;
@@ -54,10 +56,10 @@ export function buildTimedSideNarration(
   return segments;
 }
 
-/** Seconds of rest between two exercises of a superset, 0 when the superset only rests after a round. */
-function betweenSeconds(groupType: string | null): number {
-  const match = /^superset:between:(\d+)$/.exec(groupType ?? '');
-  return match ? Number(match[1]) : 0;
+/** Seconds of rest between two exercises of a superset, 0 when the superset only rests after a round. The first round can have its own. */
+function betweenSeconds(groupType: string | null, first: boolean): number {
+  const match = /^superset:between:(\d+)(?::first:(\d+))?$/.exec(groupType ?? '');
+  return match ? Number((first ? match[2] : undefined) ?? match[1]) : 0;
 }
 
 interface Unit { exerciseIndex: number; sets: NarrationSet[]; setNumber: number; endOfRound: boolean }
@@ -136,7 +138,7 @@ export function buildNarrationPlan(
     const next = units[position + 1];
     if (!next) return;
     const last = sets[sets.length - 1];
-    const rest = exercise.groupId && !unit.endOfRound ? betweenSeconds(exercise.groupType) : Math.round(last.restSec);
+    const rest = exercise.groupId && !unit.endOfRound ? betweenSeconds(exercise.groupType, last.first === true) : Math.round(last.restSec);
     const intoChain = next.sets.every((set) => set.chained);
     if (rest > 0) segments.push({ kind: 'rest', stepIndex: next.exerciseIndex, durationSec: rest, ...(intoChain ? { brief: true } : {}) });
   });

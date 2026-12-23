@@ -295,6 +295,13 @@ export const effortOfSlot = (settings: KBogesSettings, group: Group, letter: Let
 /** The sets after a max test that a group or an exercise does: its own, else those of the next level up. */
 export const afterOfGroup = (settings: KBogesSettings, when: TestTime, group: VolumeGroup): AfterTest => settings.groupAfterTest[group][when] ?? settings.afterTest[when];
 export const afterOfSlot = (settings: KBogesSettings, when: TestTime, group: Group, letter: Letter): AfterTest => settings.exercises[group][letter].afterTest[when] ?? afterOfGroup(settings, when, group);
+/** Groups and exercises whose sets after a test differ from the block's; the hang left alone, as at the start, is no exception. */
+export const ownAfterCount = (settings: KBogesSettings, when: TestTime): number => VOLUME_GROUPS.filter((group) => {
+  const own = settings.groupAfterTest[group][when];
+  return own !== null && (group !== 'grip' || own.sets > 0);
+}).length + GROUPS.flatMap((group) => settings.exercises[group]).filter((slot) => slot.afterTest[when]).length;
+/** The hang is tested alone, as at the start. */
+export const gripUntouched = (settings: KBogesSettings, when: TestTime): boolean => settings.groupAfterTest.grip[when]?.sets === 0;
 /** Workouts the last tests are spread over. */
 export const testDaysOf = ({ testDays, days }: Pick<KBogesSettings, 'testDays' | 'days'>): number => testDays ?? (days >= 4 ? 2 : 1);
 /** A rotation of one's own, starting from the one in use. */
@@ -391,12 +398,16 @@ function size(settings: KBogesSettings): { minutes: number; perWeek: number; wee
 }
 
 /** The workouts that test the maxes, as they will be done: sets and minutes of each. */
-export function testWorkouts(settings: KBogesSettings, metricOf: MetricOf): Record<TestTime, { sets: number; minutes: number }[]> {
+export function testWorkouts(settings: KBogesSettings, metricOf: MetricOf): Record<TestTime, { sets: number; minutes: number }[]> & { easy: number } {
   const program = file(settings, 'en', metricOf)?.programs?.[0];
-  const found: Record<TestTime, { sets: number; minutes: number }[]> = { start: [], end: [] };
+  const found = { start: [], end: [], easy: 0 } as Record<TestTime, { sets: number; minutes: number }[]> & { easy: number };
+  const last = program?.sessions[program.sessions.length - 1]?.group;
   const first = `${words.week.en} 1 · ${words.maxes.en}`;
   for (const session of program?.sessions ?? []) {
-    if (!session.exercises.some((exercise) => exercise.fromMax === 'max' || exercise.perSet?.some((plan) => plan.test))) continue;
+    if (!session.exercises.some((exercise) => exercise.fromMax === 'max' || exercise.perSet?.some((plan) => plan.test))) {
+      if (session.group === last) found.easy += 1;
+      continue;
+    }
     let sets = 0;
     let seconds = 0;
     for (const { exercise, sets: count, perSet, restSeconds } of session.exercises) {

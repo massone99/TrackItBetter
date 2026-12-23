@@ -1,13 +1,13 @@
 import { and, asc, eq, gte, inArray, isNotNull, max } from 'drizzle-orm';
 import { db, initializeDatabase } from '../../db/client';
 import { exerciseEntries, exercises, settings, trainingSets, workouts } from '../../db/schema';
-import { isMaxSize, sizeFromMax, type EstablishedMax, type MaxSize } from '../../domain/maxSizing';
+import { isMaxSize, sizeAfterTest, type EstablishedMax, type MaxSize } from '../../domain/maxSizing';
 import { isTimedMetric } from '../../domain/userProgram';
 
 const KEY = 'established_maxes_v1';
 /** Workouts in progress whose all-out sets will set a max, with the exercises tested. */
 const PENDING_KEY = 'max_tests_v1';
-/** For the workout in progress: the size of every set of the exercises that open with a max test. */
+/** For the workout in progress: the size of every set of the exercises that open with a max test, one list for each time the exercise comes up. */
 const FOLLOW_KEY = 'max_test_followups_v1';
 
 async function readJson(key: string): Promise<Record<string, unknown>> {
@@ -58,7 +58,7 @@ export async function saveMaxes(changes: ReadonlyMap<string, { value: number; lo
 }
 
 /** Notes that the all-out sets of a workout just started will set the max of these exercises. */
-export async function markMaxTests(workoutId: string, exerciseIds: readonly string[], followUps: ReadonlyMap<string, readonly MaxSize[]> = new Map()): Promise<void> {
+export async function markMaxTests(workoutId: string, exerciseIds: readonly string[], followUps: ReadonlyMap<string, readonly (readonly MaxSize[] | null)[]> = new Map()): Promise<void> {
   if (exerciseIds.length === 0) return;
   if (followUps.size > 0) await writeJson(FOLLOW_KEY, { [workoutId]: Object.fromEntries(followUps) });
   // Only one workout can be in progress, so older notes are leftovers of discarded workouts.
@@ -67,11 +67,11 @@ export async function markMaxTests(workoutId: string, exerciseIds: readonly stri
 
 /**
  * After the max test that opens an exercise: gives its open sets their reps (or seconds) from the number just done.
- * Any other set changes nothing. With two sides the weaker one counts. Returns whether sets changed.
+ * They also take the load it was done with. Any other set changes nothing. With two sides the weaker one counts. Returns whether sets changed.
  */
 export async function sizeFromTest(workoutId: string, setId: string): Promise<boolean> {
   const rows = await db
-    .select({ id: trainingSets.id, index: trainingSets.index, exerciseId: exerciseEntries.exerciseId, metric: exercises.metric, reps: trainingSets.reps, durationSec: trainingSets.durationSec, completedAt: trainingSets.completedAt })
+    .select({ id: trainingSets.id, index: trainingSets.index, exerciseId: exerciseEntries.exerciseId, metric: exercises.metric, entryId: trainingSets.entryId, side: trainingSets.side, loadKg: trainingSets.addedLoadKg, reps: trainingSets.reps, durationSec: trainingSets.durationSec, completedAt: trainingSets.completedAt })
     .from(trainingSets)
     .innerJoin(exerciseEntries, eq(trainingSets.entryId, exerciseEntries.id))
     .innerJoin(exercises, eq(exerciseEntries.exerciseId, exercises.id))
@@ -80,16 +80,25 @@ export async function sizeFromTest(workoutId: string, setId: string): Promise<bo
   const positions = [...new Set(rows.map((row) => row.index))];
   const test = rows.filter((row) => row.index === positions[0]);
   if (positions.length < 2 || !test.some((row) => row.id === setId) || test.some((row) => !row.completedAt)) return false;
-  const plan = ((await readJson(FOLLOW_KEY))[workoutId] as Record<string, unknown> | undefined)?.[rows[0].exerciseId];
+  const plans = ((await readJson(FOLLOW_KEY))[workoutId] as Record<string, unknown> | undefined)?.[rows[0].exerciseId];
+  if (!Array.isArray(plans)) return false;
+  const entries = await db.select({ id: exerciseEntries.id }).from(exerciseEntries)
+    .where(and(eq(exerciseEntries.workoutId, workoutId), eq(exerciseEntries.exerciseId, rows[0].exerciseId))).orderBy(asc(exerciseEntries.order));
+  // A workout started before an update holds one plain list.
+  const plan: unknown = isMaxSize(plans[0]) ? plans : plans[entries.findIndex((entry) => entry.id === rows[0].entryId)];
   if (!Array.isArray(plan)) return false;
   const timed = isTimedMetric(rows[0].metric);
   const max = Math.min(...test.map((row) => (timed ? row.durationSec : row.reps) ?? 0));
   if (max <= 0) return false;
+  // Loads planned set by set stay as planned.
+  const later = rows.filter((row) => row.index !== positions[0]);
+  const oneLoad = later.every((row) => row.loadKg === later[0].loadKg);
   for (const row of rows) {
     const size: unknown = plan[positions.indexOf(row.index)];
     if (row.completedAt || !isMaxSize(size) || size.kind === 'max') continue;
-    const value = sizeFromMax(size, max, row.metric);
-    await db.update(trainingSets).set(timed ? { durationSec: value } : { reps: value }).where(eq(trainingSets.id, row.id));
+    const value = sizeAfterTest(size, max, row.metric);
+    const loadKg = oneLoad ? (test.find((item) => item.side === row.side) ?? test[0]).loadKg : row.loadKg;
+    await db.update(trainingSets).set({ ...(timed ? { durationSec: value } : { reps: value }), addedLoadKg: loadKg }).where(eq(trainingSets.id, row.id));
   }
   return true;
 }

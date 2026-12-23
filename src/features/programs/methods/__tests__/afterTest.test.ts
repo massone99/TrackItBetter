@@ -1,7 +1,7 @@
 import catalog from '../../../../db/seed/exercises.json';
 import { resolveSession } from '../../../../domain/programCycle';
-import { afterReps, newAfterTest, testedSets } from '../afterTest';
-import { afterOfSlot, kbogesMethod, testWorkouts, type KBogesSettings } from '../kboges';
+import { afterReps, afterValues, newAfterTest, testedSets, withSize } from '../afterTest';
+import { afterOfSlot, kbogesMethod, ownAfterCount, testWorkouts, type KBogesSettings } from '../kboges';
 import { draftProgram } from '../save';
 
 jest.mock('../../../../db/client', () => ({ db: {}, initializeDatabase: jest.fn(async () => undefined) }));
@@ -19,10 +19,34 @@ const find = (settings: KBogesSettings, week: 'first' | 'last', exercise: string
 
 describe('sets after a max test', () => {
   it('sizes each set from the max, in reps, in shares and for holds', () => {
-    expect(afterReps(newAfterTest(3, 4, { short: [2, 3, 4, 4, 4, 4] }), 12, 'reps')).toEqual([10, 9, 8]);
-    expect(afterReps(newAfterTest(2, 4, { kind: 'percent', percent: [80, 60, 60, 60, 60, 60] }), 10, 'reps')).toEqual([8, 6]);
+    expect(afterReps(newAfterTest(3, 4, { each: true, short: [2, 3, 4, 4, 4, 4] }), 12, 'reps')).toEqual([10, 9, 8]);
+    expect(afterReps(newAfterTest(2, 4, { kind: 'percent', each: true, percent: [80, 60, 60, 60, 60, 60] }), 10, 'reps')).toEqual([8, 6]);
     expect(afterReps(newAfterTest(2, 3), 40, 'time')).toEqual([28, 28]);
     expect(afterReps(newAfterTest(0, 4), 12, 'reps')).toEqual([]);
+  });
+
+  it('keeps every set easier than the max, also when a share rounds up to it', () => {
+    const share = (percent: number, max: number) => afterReps(newAfterTest(1, 4, { kind: 'percent', percent: Array(6).fill(percent) }), max, 'reps')[0];
+    expect([share(70, 2), share(70, 3), share(95, 12), share(70, 1), share(70, 10)]).toEqual([1, 2, 11, 1, 7]);
+  });
+
+  it('says what it does: the same for all or set by set, with nothing lost between the two', () => {
+    const own = withSize({ ...newAfterTest(3, 4), each: true }, 0, 2);
+    expect(afterValues(own)).toEqual([2, 4, 4]);
+    const alike = { ...own, each: false };
+    expect(afterValues(alike)).toEqual([2, 2, 2]);
+    expect(afterValues({ ...withSize(alike, null, 3), each: true })).toEqual([3, 4, 4]);
+    // One set for a while, then three again.
+    expect(afterValues({ ...withSize({ ...own, sets: 1 }, null, 3), sets: 3 })).toEqual([3, 4, 4]);
+    // Never told apart: one number moves them all.
+    expect(afterValues({ ...withSize(newAfterTest(2, 4), null, 1), each: true })).toEqual([1, 1]);
+    expect(afterValues({ ...alike, kind: 'percent' })).toEqual([70, 70, 70]);
+  });
+
+  it('counts the groups and exercises that differ from the block', () => {
+    expect([ownAfterCount(base, 'start'), ownAfterCount(base, 'end')]).toEqual([0, 0]);
+    const grip = (end: ReturnType<typeof newAfterTest> | null) => ownAfterCount({ ...base, groupAfterTest: { ...base.groupAfterTest, push: { start: null, end: newAfterTest(1, 2) }, grip: { start: null, end } } }, 'end');
+    expect([grip(newAfterTest(0, 3)), grip(null), grip(newAfterTest(2, 3))]).toEqual([1, 1, 2]);
   });
 
   it('keeps the long rest after the max only when the others rest less', () => {
@@ -68,6 +92,7 @@ describe('sets after a max test', () => {
     const one = testWorkouts(base, metricOf).end;
     const more = testWorkouts({ ...base, afterTest: { ...base.afterTest, end: newAfterTest(3, 4) } }, metricOf).end;
     expect([one.length, one[0].sets, more[0].sets]).toEqual([1, 10, 37]);
+    expect(testWorkouts({ ...base, testDays: 3 }, metricOf)).toMatchObject({ easy: 2, end: [{}, {}, {}] });
     expect(more[0].minutes).toBeGreaterThan(one[0].minutes);
     expect(testWorkouts({ ...base, testWeek: false }, metricOf).start).toEqual([]);
   });

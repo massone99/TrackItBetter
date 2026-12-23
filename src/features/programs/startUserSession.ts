@@ -71,11 +71,14 @@ export async function startPrescribedWorkout(name: string, prescriptions: readon
   return workoutId;
 }
 
-/** Exercises that open with a max test, with the size of each of their sets. */
-function followUps(prescriptions: readonly Prescription[]): Map<string, MaxSize[]> {
-  return new Map(prescriptions
-    .filter((item) => item.test && item.perSet?.some((plan) => plan.test))
-    .map((item) => [item.exerciseId, item.perSet!.map((_, index) => sizeOfSet(item, index)!)]));
+/** Exercises that open with a max test: the size of each set, for every time the exercise comes up (null where it is not tested). */
+function followUps(prescriptions: readonly Prescription[]): Map<string, (MaxSize[] | null)[]> {
+  const opens = (item: Prescription) => Boolean(item.test && item.perSet?.some((plan) => plan.test));
+  const found = new Map<string, (MaxSize[] | null)[]>();
+  for (const { exerciseId } of prescriptions.filter(opens)) {
+    found.set(exerciseId, prescriptions.filter((item) => item.exerciseId === exerciseId).map((item) => (opens(item) ? item.perSet!.map((_, index) => sizeOfSet(item, index)!) : null)));
+  }
+  return found;
 }
 
 /**
@@ -201,7 +204,7 @@ async function fillWorkout(workoutId: string, known: readonly KnownPrescription[
       // The EMOM timer opens with the plan already in it.
       writeEmomConfig(prescription.exerciseId, field, { rounds: sets.length, intervalSec: prescription.everySec, target: Math.max(1, first?.[field] ?? 1) });
     }
-    return { exerciseId: prescription.exerciseId, notes: planNote(prescription, metric), totalTarget: prescription.totalTarget ?? null, block: prescription.block ?? null, superset: prescription.superset ?? null, supersetRestSec: prescription.restSeconds ?? 0, sets };
+    return { exerciseId: prescription.exerciseId, notes: planNote(prescription, metric), totalTarget: prescription.totalTarget ?? null, block: prescription.block ?? null, superset: prescription.superset ?? null, supersetRestSec: prescription.restSeconds ?? 0, supersetFirstRestSec: prescription.perSet?.[0]?.restSec ?? undefined, sets };
   });
   await addPlannedEntries(workoutId, planned);
 }

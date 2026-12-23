@@ -87,9 +87,30 @@ describe('programs made from a method', () => {
     expect(again.exercises[0].sets.map((set) => set.reps)).toEqual([8, 8]);
   });
 
+  it('keeps each plan apart when an exercise comes up twice, and the long rest after the first round of a pair', async () => {
+    const settings = kbogesMethod.parse(null);
+    const own = (sets: number, short: number) => ({ start: null, end: { ...settings.afterTest.end, sets, short: Array(6).fill(short) } });
+    const [first, , third] = settings.exercises.push;
+    const program = await createFromMethod(kbogesMethod, {
+      ...settings, afterTest: { ...settings.afterTest, start: { ...settings.afterTest.start, rest: 90 } },
+      exercises: { ...settings.exercises, push: [{ ...first, exercise: 'push-up', afterTest: own(1, 2) }, { ...first, exercise: 'push-up', afterTest: own(3, 5) }, third] },
+    }, 'en');
+    const paired = (await getActiveWorkout(await startUserProgramSession(program, program.sessions[0])))!;
+    expect(paired.exercises[0].groupType).toBe('superset:between:90:first:180');
+    real.sqlite.prepare('DELETE FROM workout').run();
+    const workoutId = await startUserProgramSession(program, program.sessions[program.sessions.length - 1]);
+    const twice = async () => (await getActiveWorkout(workoutId))!.exercises.filter((exercise) => exercise.exerciseId === 'push-up');
+    for (const [index, reps] of [[0, 12], [1, 11]]) {
+      const [test] = (await twice())[index].sets;
+      await updateSet(test.id, 'reps', reps); await completeSet(test.id);
+      expect(await sizeFromTest(workoutId, test.id)).toBe(true);
+    }
+    expect((await twice()).map((exercise) => exercise.sets.map((set) => set.reps))).toEqual([[12, 10], [11, 6, 6, 6]]);
+  });
+
   it('sizes different sets, with a shorter rest, from the test that closes the block', async () => {
     const settings = kbogesMethod.parse(null);
-    const end = { sets: 3, kind: 'percent' as const, short: [4, 4, 4, 4, 4, 4], percent: [80, 70, 60, 60, 60, 60], rest: 90 };
+    const end = { sets: 3, kind: 'percent' as const, short: [4, 4, 4, 4, 4, 4], each: true, percent: [80, 70, 60, 60, 60, 60], rest: 90 };
     const program = await createFromMethod(kbogesMethod, { ...settings, afterTest: { ...settings.afterTest, end } }, 'en');
     const pull = settingsOf(program).exercises.pull[0].exercise;
     // Measured yesterday: the last test is done all the same.
@@ -101,9 +122,10 @@ describe('programs made from a method', () => {
     expect(before.sets).toHaveLength(4);
     expect(before.sets.map((set) => set.restSec)).toEqual([180, 90, 90, 90]);
     await updateSet(before.sets[0].id, 'reps', 10);
+    await updateSet(before.sets[0].id, 'addedLoadKg', 5);
     await completeSet(before.sets[0].id);
     expect(await sizeFromTest(workoutId, before.sets[0].id)).toBe(true);
-    expect((await entry()).sets.map((set) => set.reps)).toEqual([10, 8, 7, 6]);
+    expect((await entry()).sets.map((set) => [set.reps, set.addedLoadKg])).toEqual([[10, 5], [8, 5], [7, 5], [6, 5]]);
     await finishWorkout(workoutId);
     await recordMaxTests(workoutId);
     expect((await listMaxes()).get(pull)?.value).toBe(10);

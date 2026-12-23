@@ -1,15 +1,20 @@
 import { groupSets } from '../../domain/setPairs';
 /** How rest works inside a superset: none until the round ends, or a short rest between exercises. */
-export interface SupersetRest { mode: 'round' | 'between'; betweenSec: number }
+export interface SupersetRest {
+  mode: 'round' | 'between';
+  betweenSec: number;
+  /** Rest between the exercises in the first round, when it differs: after all-out sets. */
+  firstSec?: number;
+}
 
-/** Stored in exercise_entry.group_type: "superset" or "superset:between:<seconds>". */
+/** Stored in exercise_entry.group_type: "superset", "superset:between:<seconds>" or "superset:between:<seconds>:first:<seconds>". */
 export function parseSupersetType(groupType: string | null): SupersetRest {
-  const match = /^superset:between:(\d+)$/.exec(groupType ?? '');
-  return match ? { mode: 'between', betweenSec: Number(match[1]) } : { mode: 'round', betweenSec: 0 };
+  const match = /^superset:between:(\d+)(?::first:(\d+))?$/.exec(groupType ?? '');
+  return match ? { mode: 'between', betweenSec: Number(match[1]), ...(match[2] ? { firstSec: Number(match[2]) } : {}) } : { mode: 'round', betweenSec: 0 };
 }
 
 export function formatSupersetType(rest: SupersetRest): string {
-  return rest.mode === 'between' ? `superset:between:${Math.max(0, Math.round(rest.betweenSec))}` : 'superset';
+  return rest.mode === 'between' ? `superset:between:${Math.max(0, Math.round(rest.betweenSec))}${rest.firstSec !== undefined ? `:first:${Math.max(0, Math.round(rest.firstSec))}` : ''}` : 'superset';
 }
 
 interface GroupedExercise {
@@ -39,13 +44,4 @@ export function supersetStep(exercises: readonly GroupedExercise[], entryId: str
   const later = group.slice(group.indexOf(current) + 1).find(open);
   if (later) return { nextEntryId: later.entryId, endOfRound: false, ...rest };
   return { nextEntryId: group.find(open)?.entryId ?? null, endOfRound: true, ...rest };
-}
-
-/**
- * Seconds before the next exercise of the round. A set planned with a longer rest than the exercise's last one
- * (an all-out set before easier ones) keeps it.
- */
-export function restBetween(sets: readonly { restSec: number | null }[], set: { restSec: number | null }, betweenSec: number): number {
-  const usual = sets[sets.length - 1]?.restSec ?? null;
-  return set.restSec !== null && usual !== null && set.restSec > usual ? Math.max(set.restSec, betweenSec) : betweenSec;
 }
