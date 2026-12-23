@@ -5,14 +5,16 @@ import { StyleSheet, View } from 'react-native';
 import { resolveSession } from '../src/domain/programCycle';
 import { sessionsInGroup } from '../src/domain/programStructure';
 import type { EstablishedMax } from '../src/domain/maxSizing';
-import type { UserProgram } from '../src/domain/userProgram';
+import { programSessionWorkoutName, type UserProgram } from '../src/domain/userProgram';
 import { listExercises } from '../src/features/exercises/repository';
 import { describePrescription } from '../src/features/programs/describe';
-import { listMaxes } from '../src/features/programs/maxes';
+import { listMaxes, saveMaxes } from '../src/features/programs/maxes';
 import { findMethod, programMethods } from '../src/features/programs/methods';
 import { methodPanels } from '../src/features/programs/methods/panels';
 import { createFromMethod, draftProgram, editedByHand, newMovements, openSettings, tuneProgram } from '../src/features/programs/methods/save';
 import { getUserProgram } from '../src/features/programs/userPrograms';
+import { listRecentWorkoutNames } from '../src/features/session/repository';
+import type { MaxChanges } from '../src/features/programs/methods/CalibrateSheet';
 import { HelpTopicButton } from '../src/shared/components/Help';
 import { ActionButton, Card, FooterAction, Label, PageHeading, Screen, SectionTitle, SegmentedControl, Sheet, SkeletonCard, SkeletonList, Text } from '../src/shared/components/ui';
 import { useSaveOnLeave } from '../src/shared/forms/useSaveOnLeave';
@@ -23,7 +25,7 @@ import { fonts } from '../src/shared/theme/typography';
 import { useScaledStyles } from '../src/shared/theme/useScaledStyles';
 
 type Known = { id: string; name: string; metric: string };
-type Loaded = { library: Known[]; maxes: Map<string, EstablishedMax>; program: UserProgram | null };
+type Loaded = { library: Known[]; maxes: Map<string, EstablishedMax>; program: UserProgram | null; started: boolean };
 
 /**
  * A program made from an author's method: a few settings with good defaults, and what they give week by week.
@@ -49,9 +51,10 @@ export default function ProgramMethodScreen() {
 
   useFocusEffect(useCallback(() => {
     let mounted = true;
-    void Promise.all([listExercises(), listMaxes(), params.programId ? getUserProgram(params.programId) : null]).then(([library, maxes, found]) => {
+    void Promise.all([listExercises(), listMaxes(), params.programId ? getUserProgram(params.programId) : null, params.programId ? listRecentWorkoutNames() : []]).then(([library, maxes, found, done]) => {
       if (!mounted) return;
-      setLoaded({ library, maxes, program: found });
+      const names = new Set(done);
+      setLoaded({ library, maxes, program: found, started: Boolean(found?.sessions.some((session) => names.has(programSessionWorkoutName(found, session)))) });
       const using = params.programId ? findMethod(found?.recipe?.method) : findMethod(params.method) ?? programMethods[0];
       if (!using) return;
       const first = openSettings(using, found?.recipe?.settings ?? null, found?.recipe?.lang ?? 'en', library);
@@ -125,6 +128,9 @@ export default function ProgramMethodScreen() {
     if (ok) leave();
   };
 
+  const enterMaxes = (changes: MaxChanges) => {
+    void saveMaxes(changes).then(listMaxes).then((maxes) => setLoaded((current) => current && { ...current, maxes })).catch(() => setError(t('generator.maxesError')));
+  };
   const Panel = methodPanels[method.id];
   const { minutes, perWeek, weeks } = method.size(settings);
   const made = draft?.made ?? null;
@@ -149,7 +155,7 @@ export default function ProgramMethodScreen() {
       <Text style={[styles.facts, { color: palette.accentStrong }]}>{t('generator.facts', { weeks, perWeek, minutes })}</Text>
       {error || problem ? <Text accessibilityRole="alert" style={[styles.error, { color: palette.warning }]}>{error ?? t(`generator.${problem!}`)}</Text> : null}
 
-      <Panel settings={settings} onChange={setSettings} lang={lang} library={names} maxes={loaded.maxes} />
+      <Panel settings={settings} onChange={setSettings} lang={lang} library={names} maxes={loaded.maxes} onMaxes={enterMaxes} started={loaded.started} />
 
       {made && shown ? (
         <>

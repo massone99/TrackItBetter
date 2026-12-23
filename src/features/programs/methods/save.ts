@@ -3,6 +3,7 @@ import type { ProgramRecipe, UserProgram, UserProgramSession } from '../../../do
 import { applyImport, planImport, toProgram } from '../../data/importJson';
 import { listExercises } from '../../exercises/repository';
 import { uniqueSessionName } from '../../../domain/prescriptionSync';
+import { listMaxes, saveMaxes } from '../maxes';
 import { getUserProgram, listUserPrograms, saveUserProgram, updateUserProgram } from '../userPrograms';
 import type { AnyMethod } from './index';
 import type { Lang } from './types';
@@ -58,6 +59,15 @@ export function editedByHand(program: UserProgram, method: AnyMethod, library: r
   return !written || written.sessions.some((session) => { const current = now.get(session.name); return !current || content(current) !== content(session); });
 }
 
+/** Maxes entered before a movement was in the library wait under its key: they move to its id. */
+async function adoptMaxes(ids: ReadonlyMap<string, string>): Promise<void> {
+  const maxes = await listMaxes();
+  await saveMaxes(new Map([...ids].flatMap(([key, id]) => {
+    const waiting = key === id ? undefined : maxes.get(key);
+    return waiting ? [[key, null] as const, ...(maxes.has(id) ? [] : [[id, waiting] as const])] : [];
+  })));
+}
+
 /** Adds the movements the method brings that the library does not have; returns the settings pointing at them. */
 async function settle(method: AnyMethod, settings: unknown, lang: Lang): Promise<{ settings: unknown; library: readonly Known[] }> {
   const plan = planOf(method, settings, lang, await listExercises());
@@ -65,6 +75,7 @@ async function settle(method: AnyMethod, settings: unknown, lang: Lang): Promise
   if (plan.create.length > 0) await applyImport({ ...plan, file: { ...plan.file, programs: [] } });
   const library = await listExercises();
   const { existing } = planOf(method, settings, lang, library)!;
+  await adoptMaxes(existing);
   return { settings: method.withExercises(settings, (reference: string) => existing.get(reference) ?? reference), library };
 }
 

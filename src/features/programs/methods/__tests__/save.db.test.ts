@@ -4,7 +4,7 @@ import { newCycle } from '../../../../domain/programCycle';
 import { nextSessionInRotation } from '../../../../domain/userProgram';
 import { listExercises } from '../../../exercises/repository';
 import { completeSet, finishWorkout, getActiveWorkout, listRecentWorkoutNames, updateSet } from '../../../session/repository';
-import { listMaxes, recordMaxTests, sizeFromTest } from '../../maxes';
+import { listMaxes, recordMaxTests, saveMaxes, sizeFromTest } from '../../maxes';
 import { startUserProgramSession } from '../../startUserSession';
 import { duplicateUserProgram, getUserProgram, saveUserProgram, updateUserProgram } from '../../userPrograms';
 import { kbogesMethod, type KBogesSettings } from '../kboges';
@@ -132,5 +132,22 @@ describe('programs made from a method', () => {
     const without = library.filter((exercise) => exercise.id !== 'pull-up');
     expect(editedByHand(program, kbogesMethod, without)).toBe(true);
     expect(openSettings(kbogesMethod, program.recipe!.settings, 'en', without)).toMatchObject({ days: 3 });
+  });
+
+  it('trains from maxes entered by hand, also for a movement not in the library yet', async () => {
+    // As on a phone where the movement was never added.
+    real.sqlite.prepare("UPDATE exercise SET name = 'Something else ' || id WHERE name = 'Tuck Front Pull-up'").run();
+    const settings = kbogesMethod.parse(null);
+    await saveMaxes(new Map([['ring-dip', { value: 12 }], ['tuck-front-pull-up', { value: 9 }]]));
+    const program = await createFromMethod(kbogesMethod, { ...settings, testWeek: false }, 'it');
+    const tuck = settingsOf(program).exercises.pull[1].exercise;
+    const maxes = await listMaxes();
+    expect(tuck).not.toBe('tuck-front-pull-up');
+    expect([maxes.get('ring-dip')?.value, maxes.get(tuck)?.value, maxes.has('tuck-front-pull-up')]).toEqual([12, 9, false]);
+    const workout = (await getActiveWorkout(await startUserProgramSession(program, program.sessions[0])))!;
+    expect(workout.exercises[0].sets.map((set) => set.reps)).toEqual([9, 9, 9]);
+    expect(workout.exercises[1].sets.map((set) => set.reps)).toEqual([6, 6, 6]);
+    // No max for this one: it opens with an all-out set.
+    expect(workout.exercises[2].sets.map((set) => set.reps)).toEqual([null]);
   });
 });

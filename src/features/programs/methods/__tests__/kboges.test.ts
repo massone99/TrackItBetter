@@ -180,4 +180,15 @@ describe('K Boges block', () => {
       first: [[2, 4], [3], [2], [6], [6], [6], [6], [6]], second: settings.custom.second,
     });
   });
+
+  it('starts training at once without the test week, the weeks counted from one', () => {
+    const program = draft({ testWeek: false })!;
+    expect(program.sessions).toHaveLength(5 * 3 + 3);
+    expect(program.groups!.map((group) => group.name)).toEqual(['Week 1', 'Week 2', 'Week 3', 'Week 4', 'Week 5', 'Week 6 · easy']);
+    const numbers = (list: typeof program.sessions) => list.map((session) => session.exercises.map(({ exerciseId, sets, fromMax }) => [exerciseId, sets, fromMax]));
+    expect(numbers(program.sessions)).toEqual(numbers(draft()!.sessions.slice(3)));
+    expect(program.sessions[0].name).toBe('W1 · Day 1');
+    expect(kbogesMethod.size({ ...settings, testWeek: false }).weeks).toBe(6);
+    expect(program.sessions.at(-1)!.notes).not.toContain('week 1');
+  });
 });

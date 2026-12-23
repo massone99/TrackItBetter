@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react';
 import type { EstablishedMax } from '../../../domain/maxSizing';
+import type { MaxChanges } from './CalibrateSheet';
 import { KBogesPanel } from './KBogesPanel';
 import type { Lang } from './types';
 
@@ -11,6 +12,10 @@ export interface PanelProps<Settings> {
   /** Name and measure of an exercise of the library. */
   library: ReadonlyMap<string, { name: string; metric: string }>;
   maxes: ReadonlyMap<string, EstablishedMax>;
+  /** Saves maxes entered by hand; null removes one. */
+  onMaxes: (changes: MaxChanges) => void;
+  /** A workout of the program was already done. */
+  started: boolean;
 }
 
 /** The settings of each method, by its id. */

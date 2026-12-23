@@ -12,6 +12,8 @@ export type MetricOf = (reference: string) => string | undefined;
  * method in `index.ts` plus its settings in `panels.tsx`.
  *
  * Workout names must stay the same whatever the settings: the rotation, and so the person's place in it, goes by them.
+ * A setting that has to change them (K Boges: without the test week the weeks count from the first training one) is
+ * offered only until the program is `started`.
  */
 export interface ProgramMethod<Settings> {
   id: string;

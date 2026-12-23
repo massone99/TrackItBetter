@@ -66,6 +66,8 @@ export interface Slot {
 
 export interface KBogesSettings extends Effort {
   days: number;
+  /** Opens with a week that finds the maxes; without it the training weeks start at once, from the maxes entered by hand. */
+  testWeek: boolean;
   /** Training weeks, between the first week and the last. */
   weeks: number;
   /** Most sets of one exercise in a workout. */
@@ -128,6 +130,7 @@ const lasting = <T,>(values: readonly T[]): T[] => Array.from({ length: MAX_WEEK
 const slot = (exercise: string): Slot => ({ exercise, effort: null, reserve: 0, sets: 0, rest: null, loadKg: null, note: null });
 const defaults = (): KBogesSettings => ({
   days: 3,
+  testWeek: true,
   weeks: 5,
   maxSets: 4,
   pairs: true,
@@ -201,6 +204,7 @@ function parse(value: unknown): KBogesSettings {
   const effort = parseEffort(value, base);
   return {
     days,
+    testWeek: typeof value.testWeek === 'boolean' ? value.testWeek : base.testWeek,
     weeks: whole(value.weeks, LIMITS.weeks.min, LIMITS.weeks.max, base.weeks),
     maxSets,
     pairs: typeof value.pairs === 'boolean' ? value.pairs : base.pairs,
@@ -219,6 +223,9 @@ function parse(value: unknown): KBogesSettings {
     })])) as KBogesSettings['rotation'],
   };
 }
+
+/** The number of the first training week. */
+export const firstTrainingWeek = ({ testWeek }: Pick<KBogesSettings, 'testWeek'>): number => (testWeek ? 2 : 1);
 
 /** The RFEM of each training week. */
 export function reserveWeeks({ style, custom }: Effort, weeks: number): Reserve {
@@ -304,7 +311,7 @@ function size(settings: KBogesSettings): { minutes: number; perWeek: number; wee
   const seconds = first.reduce((sum, { places, hangs }) => sum + hangs * (WORK_SECONDS.grip + settings.rest.grip)
     + places.reduce((added, { place, letter, sets }) => added + sets * (WORK_SECONDS[groupOfPlace(place)] + restOfSlot(settings, groupOfPlace(place), letter)), 0), 0);
   // Twelve minutes of warm-up.
-  return { minutes: Math.round((12 + seconds / 60 / settings.days) / 5) * 5, perWeek: settings.days, weeks: settings.weeks + 2 };
+  return { minutes: Math.round((12 + seconds / 60 / settings.days) / 5) * 5, perWeek: settings.days, weeks: settings.weeks + firstTrainingWeek(settings) };
 }
 
 const words = {
@@ -318,6 +325,7 @@ const words = {
   missNote: { en: 'If you miss a target, keep the plan and write what you did.', it: 'Se manchi un obiettivo, tieni il piano e scrivi quello che hai fatto.' },
   easyNote: { en: 'Leave fresh: this workout is for recovering.', it: 'Finisci fresco: questo allenamento serve a recuperare.' },
   retestNote: { en: 'Same setup and load as in week 1. Rest 3–5 minutes between exercises.', it: 'Stessa esecuzione e stesso carico della settimana 1. Recupera 3–5 minuti tra gli esercizi.' },
+  retestNoteByHand: { en: 'Same setup and load as in the weeks before. Rest 3–5 minutes between exercises.', it: 'Stessa esecuzione e stesso carico delle settimane prima. Recupera 3–5 minuti tra gli esercizi.' },
 } satisfies Record<string, Text2>;
 const byFeel = (reps: number, lang: Lang) => (lang === 'it' ? `A sensazione: fermati circa ${reps} ripetizioni prima del cedimento.` : `By feel: stop about ${reps} reps before failure.`);
 const takeTurns = (rest: number | null, lang: Lang) => (lang === 'it'
@@ -364,8 +372,9 @@ function file(settings: KBogesSettings, lang: Lang, metricOf: MetricOf): ImportF
   const kept = (rows: Row[]) => rows.filter(([group]) => trains(group)).map(([, exercise]) => exercise);
 
   const weekName = (number: number) => `${words.week[lang]} ${number}`;
-  const lastWeek = weeks + 2;
-  const groups = [`${weekName(1)} · ${words.maxes[lang]}`, ...Array.from({ length: weeks }, (_, index) => weekName(index + 2)), `${weekName(lastWeek)} · ${words.easy[lang]}`];
+  const firstWeek = firstTrainingWeek(settings);
+  const lastWeek = weeks + firstWeek;
+  const groups = [...(settings.testWeek ? [`${weekName(1)} · ${words.maxes[lang]}`] : []), ...Array.from({ length: weeks }, (_, index) => weekName(index + firstWeek)), `${weekName(lastWeek)} · ${words.easy[lang]}`];
   const sessions: SessionInput[] = [];
   const add = (week: number, day: number, notes: string, exercises: ExerciseInput[]) => {
     if (exercises.length > 0) sessions.push({ name: `${words.shortWeek[lang]}${week} · ${words.day[lang]} ${day}`, group: groups[week - 1], notes, exercises });
@@ -376,7 +385,7 @@ function file(settings: KBogesSettings, lang: Lang, metricOf: MetricOf): ImportF
     [['push', tested('push', 1, 'a')], ['pull', tested('pull', 1, 'a')], ['push', known('push', 0, 'b')], ['pull', known('pull', 0, 'b')], ['legs', tested('legs', 1)], ['grip', { exercise: settings.grip, sets: 1, fromMax: 'max' }]],
     [['push', tested('push', 2, 'a')], ['pull', tested('pull', 2, 'a')], ['push', known('push', 1, 'b')], ['pull', known('pull', 1, 'b')], ['legs', tested('legs', 2)]],
   ];
-  start.forEach((rows, day) => add(1, day + 1, words.startNote[lang], kept(rows)));
+  if (settings.testWeek) start.forEach((rows, day) => add(1, day + 1, words.startNote[lang], kept(rows)));
 
   const planned = planWeeks(settings);
   const workNote = [pairs && trains('push') && trains('pull') ? takeTurns(rest.push === rest.pull ? rest.push : null, lang) : null, words.missNote[lang]].filter(Boolean).join(' ');
@@ -386,7 +395,7 @@ function file(settings: KBogesSettings, lang: Lang, metricOf: MetricOf): ImportF
       return { ...at(group, letter), sets, fromMax: { short: Math.min(10, reserve) }, ...paced(group, letter, place.endsWith('1') ? 'a' : 'b') };
     });
     if (hangs > 0) exercises.push({ exercise: settings.grip, sets: hangs, fromMax: { percent: settings.gripPercent[index] }, restSeconds: rest.grip });
-    add(index + 2, day + 1, workNote, exercises);
+    add(index + firstWeek, day + 1, workNote, exercises);
   }));
 
   // The last week: only the first exercises and half the legs, then every max again (over two workouts when there are four or more).
@@ -401,8 +410,9 @@ function file(settings: KBogesSettings, lang: Lang, metricOf: MetricOf): ImportF
     ['grip', { exercise: settings.grip, sets: 1, fromMax: 'max' }],
   ]);
   const half = settings.days >= 4 ? Math.ceil(retests.length / 2) : retests.length;
-  add(lastWeek, 3, words.retestNote[lang], retests.slice(0, half));
-  add(lastWeek, 4, words.retestNote[lang], retests.slice(half));
+  const retestNote = words[settings.testWeek ? 'retestNote' : 'retestNoteByHand'][lang];
+  add(lastWeek, 3, retestNote, retests.slice(0, half));
+  add(lastWeek, 4, retestNote, retests.slice(half));
 
   if (sessions.length === 0) return null;
   const used = new Set(sessions.flatMap((session) => session.exercises.map((exercise) => exercise.exercise)));
