@@ -1,6 +1,6 @@
 # Ubiquitous language
 
-Version 6 · 2026-12-22. Bump the version and add a line to "History" whenever a term changes. UI
+Version 7 · 2026-12-23. Bump the version and add a line to "History" whenever a term changes. UI
 strings, code, tests and conversations use these words with these meanings.
 
 | Term (en) | Termine (it) | Meaning | Code today |
@@ -29,6 +29,7 @@ strings, code, tests and conversations use these words with these meanings.
 | Method | Metodo | An author's way of building a program from a few settings. | `ProgramMethod` |
 | Program settings | Impostazioni del programma | What a generated program was made from; tuning it changes these and writes its workouts again. | `ProgramRecipe`, `UserProgram.recipe` |
 | Reserve | Riserva | Reps left before the max in a set. Same number as "short of the max", said as effort. | `reserveOf`, `MaxSize.short` |
+| RFEM rotation | Rotazione RFEM | Reps From your Established Max, week by week: the same number as the reserve, with the method's own name. More than one value in a week take turns. Set for the whole block, a muscle group or an exercise. | `Effort`, `reserveWeeks` |
 | Notes | Note | Free text. Prescribed-workout notes are planned; workout notes are about this performance. | `UserProgramSession.notes`, `workout.notes` |
 
 ## Rules
@@ -54,3 +55,4 @@ strings, code, tests and conversations use these words with these meanings.
 - 4 · 2026-10-08: net load, estimated 1RM with assistance.
 - 5 · 2026-12-22: max, all-out set, short of the max, weekly progression and its weeks, ladder.
 - 6 · 2026-12-22: method, program settings, reserve.
+- 7 · 2026-12-23: RFEM rotation.

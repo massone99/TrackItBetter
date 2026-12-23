@@ -126,7 +126,7 @@ export default function ProgramMethodScreen() {
   };
 
   const Panel = methodPanels[method.id];
-  const { minutes, perWeek } = method.size(settings);
+  const { minutes, perWeek, weeks } = method.size(settings);
   const made = draft?.made ?? null;
   const groups = made?.groups ?? [];
   const shown = groups[Math.min(week, groups.length - 1)];
@@ -146,7 +146,7 @@ export default function ProgramMethodScreen() {
         subtitle={method.summary[lang]}
         action={<HelpTopicButton title={method.name[lang]} sections={method.help.map((item) => ({ label: item.label[lang], body: item.body[lang] }))} />}
       />
-      <Text style={[styles.facts, { color: palette.accentStrong }]}>{t('generator.facts', { perWeek, minutes })}</Text>
+      <Text style={[styles.facts, { color: palette.accentStrong }]}>{t('generator.facts', { weeks, perWeek, minutes })}</Text>
       {error || problem ? <Text accessibilityRole="alert" style={[styles.error, { color: palette.warning }]}>{error ?? t(`generator.${problem!}`)}</Text> : null}
 
       <Panel settings={settings} onChange={setSettings} lang={lang} library={names} maxes={loaded.maxes} />

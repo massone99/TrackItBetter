@@ -941,7 +941,7 @@ class WhileOpen extends Component<PropsWithChildren<{ open: boolean }>> {
 }
 
 /** Bottom sheet for confirmations and short choices; works the same on web and native. */
-export function Sheet({ visible, onClose, title, subtitle, headerAction, body, children, compact = false }: PropsWithChildren<{ compact?: boolean; visible: boolean; onClose: () => void; title: string; /** A quiet line under the title (mono, muted). */ subtitle?: string; /** One control beside the close button (e.g. a "more" menu). */ headerAction?: ReactNode; body?: string }>) {
+export function Sheet({ visible, onClose, title, subtitle, headerAction, body, children, compact = false, contentKey }: PropsWithChildren<{ compact?: boolean; /** A sheet with several pages: another key starts the next one from its top. */ contentKey?: string; visible: boolean; onClose: () => void; title: string; /** A quiet line under the title (mono, muted). */ subtitle?: string; /** One control beside the close button (e.g. a "more" menu). */ headerAction?: ReactNode; body?: string }>) {
   const styles = useScaledStyles(baseStyles);
   const { t } = useTranslation();
   const { palette } = useTheme();
@@ -1048,7 +1048,7 @@ export function Sheet({ visible, onClose, title, subtitle, headerAction, body, c
                   </WhileOpen>
                 </View>
               </GestureDetector>
-              <ScrollView nestedScrollEnabled bounces={false} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.sheetContent}>
+              <ScrollView key={contentKey} nestedScrollEnabled bounces={false} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.sheetContent}>
                 <WhileOpen open={visible}>
                   {body ? <Body>{body}</Body> : null}
                   <View style={styles.sheetActions}>{children}</View>

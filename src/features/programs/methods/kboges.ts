@@ -5,12 +5,15 @@ import { METHOD_AUTHOR } from '../guided';
 import type { Lang, MetricOf, ProgramMethod, Text2 } from './types';
 
 /**
- * A seven-week block after the calisthenics method of Kyle Boggeman (K Boges): a week that finds the maxes, five
- * training weeks closing in on them, an easy week with a new test. Three push, pull and leg exercises (A, B, C) rotate
- * through the workouts; every number is the person's max minus a reserve.
+ * A block after the calisthenics method of Kyle Boggeman (K Boges): a week that finds the maxes, some training weeks
+ * closing in on them (five unless changed), an easy week with a new test. Three push, pull and leg exercises (A, B, C)
+ * rotate through the workouts; every number is the person's max minus a reserve, the RFEM of the method.
+ *
+ * Settings go from general to specific: what a muscle group says wins over the whole block, what an exercise says wins
+ * over its group. Lists that go week by week always hold `MAX_WEEKS` values; only the first `weeks` are used, so a
+ * block can be made shorter and longer again without losing anything.
  */
-export const TRAINING_WEEKS = 5;
-export const MAX_SETS_PER_WORKOUT = 4;
+export const MAX_WEEKS = 8;
 /** Weekly hard sets per muscle group the method aims for. */
 export const WEEKLY_RANGE = { min: 10, max: 20 } as const;
 
@@ -25,35 +28,56 @@ export const PLACES = ['push1', 'pull1', 'push2', 'pull2', 'legs'] as const;
 export type Place = (typeof PLACES)[number];
 export const groupOfPlace = (place: Place): Group => (place === 'legs' ? 'legs' : place.startsWith('push') ? 'push' : 'pull');
 
-export const STYLES = ['careful', 'balanced', 'hard', 'linear', 'custom'] as const;
+export const STYLES = ['careful', 'balanced', 'hard', 'waves', 'linear', 'custom'] as const;
 export type Style = (typeof STYLES)[number];
-/** Reps kept in reserve, week by week: `first` for the exercises done fresh and legs, `second` for the later ones. */
-export interface Reserve { first: number[]; second: number[] }
-export const STYLE_RESERVE: Record<Exclude<Style, 'custom'>, Reserve> = {
-  careful: { first: [4, 3, 3, 3, 2], second: [5, 5, 4, 4, 4] },
-  balanced: { first: [3, 3, 2, 2, 1], second: [4, 4, 4, 3, 3] },
-  hard: { first: [2, 2, 1, 1, 1], second: [3, 3, 3, 2, 2] },
-  linear: { first: [5, 4, 3, 2, 1], second: [5, 4, 3, 2, 1] },
+/**
+ * RFEM week by week: `first` for the exercises done fresh and legs, `second` for the later ones. More than one value in
+ * a week take turns, each time the exercise comes up.
+ */
+export interface Reserve { first: number[][]; second: number[][] }
+/** How close to the max the sets go: a ready rotation, or the person's own. */
+export interface Effort { style: Style; custom: Reserve }
+const single = (values: number[]) => values.map((value) => [value]);
+const WAVES = [[3, 4], [2, 4], [2, 3], [1, 4], [1, 3]];
+/** Written over five weeks; other lengths stretch them. */
+const STYLE_RESERVE: Record<Exclude<Style, 'custom'>, Reserve> = {
+  careful: { first: single([4, 3, 3, 3, 2]), second: single([5, 5, 4, 4, 4]) },
+  balanced: { first: single([3, 3, 2, 2, 1]), second: single([4, 4, 4, 3, 3]) },
+  hard: { first: single([2, 2, 1, 1, 1]), second: single([3, 3, 3, 2, 2]) },
+  waves: { first: WAVES, second: WAVES },
+  linear: { first: single([5, 4, 3, 2, 1]), second: single([5, 4, 3, 2, 1]) },
 };
 
 export interface Slot {
   /** Id of an exercise of the library, or the key of a movement the method brings. */
   exercise: string;
+  /** Its own RFEM rotation; null follows the muscle group. */
+  effort: Effort | null;
   /** Reps added to (or taken from) the reserve of the week. */
   reserve: number;
   /** Sets added every time the exercise comes up. */
   sets: number;
+  /** Seconds; null follows the muscle group. */
+  rest: number | null;
   loadKg: number | null;
   /** How to set it up. Null leaves the method's own words, an empty text none. */
   note: string | null;
 }
 
-export interface KBogesSettings {
-  days: 3 | 4;
+export interface KBogesSettings extends Effort {
+  days: number;
+  /** Training weeks, between the first week and the last. */
+  weeks: number;
+  /** Most sets of one exercise in a workout. */
+  maxSets: number;
+  /** Push and pull take turns, set by set. */
+  pairs: boolean;
   /** Sets of each group in each training week. */
   weeklySets: Record<VolumeGroup, number[]>;
-  style: Style;
-  custom: Reserve;
+  /** RFEM rotation of a muscle group; null follows the whole block. */
+  groupEffort: Record<Group, Effort | null>;
+  /** Seconds between sets, and after a max set. */
+  rest: Record<VolumeGroup | 'test', number>;
   /** Share of the longest hang, week by week. */
   gripPercent: number[];
   /** Reps in reserve in the first and in the last week. */
@@ -61,8 +85,8 @@ export interface KBogesSettings {
   easyReserve: number;
   exercises: Record<Group, [Slot, Slot, Slot]>;
   grip: string;
-  /** Which exercise goes where, for up to four workouts. */
-  rotation: Record<Place, Letter[]>;
+  /** Which exercise goes where, for every workout a week can have; null leaves the place empty. */
+  rotation: Record<Place, (Letter | null)[]>;
 }
 
 type NewExercise = NonNullable<ImportFileInput['exercises']>[number];
@@ -96,14 +120,23 @@ interface Starting { exercise: string; note?: Text2; easier: Text2; harder: Text
 /** The name and measure of a movement the method brings, before it is in the library. */
 export const bringsExercise = (reference: string): { name: string; metric: string } | undefined => CUSTOM[reference];
 
-const all = (value: number) => Array.from({ length: TRAINING_WEEKS }, () => value);
-const slot = (exercise: string): Slot => ({ exercise, reserve: 0, sets: 0, loadKg: null, note: null });
+const all = (value: number) => Array.from({ length: MAX_WEEKS }, () => value);
+/** Values written for some weeks, over `weeks` of them: the first and the last stay at the ends. */
+const stretch = <T,>(values: readonly T[], weeks: number): T[] => Array.from({ length: weeks }, (_, week) => values[weeks === 1 ? values.length - 1 : Math.round((week * (values.length - 1)) / (weeks - 1))]);
+/** A list kept week by week: the last value goes on. */
+const lasting = <T,>(values: readonly T[]): T[] => Array.from({ length: MAX_WEEKS }, (_, week) => values[Math.min(week, values.length - 1)]);
+const slot = (exercise: string): Slot => ({ exercise, effort: null, reserve: 0, sets: 0, rest: null, loadKg: null, note: null });
 const defaults = (): KBogesSettings => ({
   days: 3,
+  weeks: 5,
+  maxSets: 4,
+  pairs: true,
   weeklySets: { push: all(18), pull: all(18), legs: all(9), grip: all(9) },
   style: 'balanced',
-  custom: { first: [...STYLE_RESERVE.balanced.first], second: [...STYLE_RESERVE.balanced.second] },
-  gripPercent: [70, 70, 75, 75, 80],
+  custom: { first: lasting(STYLE_RESERVE.balanced.first), second: lasting(STYLE_RESERVE.balanced.second) },
+  groupEffort: { push: null, pull: null, legs: null },
+  rest: { push: 90, pull: 90, legs: 150, grip: 120, test: 180 },
+  gripPercent: lasting([70, 70, 75, 75, 80]),
   startReserve: 4,
   easyReserve: 5,
   exercises: {
@@ -112,23 +145,47 @@ const defaults = (): KBogesSettings => ({
     legs: [slot(STARTING.legs[0].exercise), slot(STARTING.legs[1].exercise), slot(STARTING.legs[2].exercise)],
   },
   grip: 'dead-hang',
-  rotation: { push1: [0, 1, 0, 2], pull1: [1, 0, 1, 0], push2: [2, 0, 2, 1], pull2: [0, 2, 2, 2], legs: [0, 1, 2, 0] },
+  rotation: { push1: [0, 1, 0, 2, 1, 0], pull1: [1, 0, 1, 0, 1, 0], push2: [2, 0, 2, 1, 0, 2], pull2: [0, 2, 2, 2, 0, 2], legs: [0, 1, 2, 0, 1, 2] },
 });
 
-export const LIMITS = { reserve: { min: -2, max: 3 }, sets: { min: -2, max: 2 }, loadKg: { min: 0, max: 200 }, edge: { min: 1, max: 8 }, custom: { min: 1, max: 6 }, gripPercent: { min: 50, max: 95 } } as const;
-/** Most weekly sets that still fit the workouts. */
-export const maxWeeklySets = (group: VolumeGroup, days: number): number => days * MAX_SETS_PER_WORKOUT * (group === 'push' || group === 'pull' ? 2 : 1);
+export const LIMITS = {
+  days: { min: 3, max: 6 }, weeks: { min: 2, max: MAX_WEEKS }, maxSets: { min: 3, max: 8 }, rest: { min: 15, max: 600 },
+  reserve: { min: -3, max: 3 }, sets: { min: -3, max: 5 }, loadKg: { min: 0, max: 200 }, edge: { min: 1, max: 8 }, custom: { min: 1, max: 6 }, gripPercent: { min: 50, max: 95 },
+} as const;
+const placesOf = (group: Group): Place[] => PLACES.filter((place) => groupOfPlace(place) === group);
+/** Places of a group that hold an exercise, in the order they get their sets: every first place, then every second one. */
+const filledPlaces = ({ rotation, days }: Pick<KBogesSettings, 'rotation' | 'days'>, group: Group) => placesOf(group).flatMap((place) => rotation[place].slice(0, days).flatMap((letter, day) => (letter === null ? [] : [`${place}-${day}`])));
+/** Most weekly sets that fit the workouts; more than that are kept in the settings but not trained. */
+export const maxWeeklySets = (settings: Pick<KBogesSettings, 'rotation' | 'days' | 'maxSets'>, group: VolumeGroup): number => settings.maxSets * (group === 'grip' ? settings.days : filledPlaces(settings, group).length);
 
 const whole = (value: unknown, min: number, max: number, fallback: number) => (typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : fallback);
-const weeksOf = (value: unknown, min: number, max: number, fallback: readonly number[]) => fallback.map((base, index) => whole(Array.isArray(value) ? value[index] : undefined, min, max, base));
+/** Settings saved by an older version hold fewer weeks: the last one goes on. */
+const weekAt = (value: unknown, week: number): unknown => (Array.isArray(value) && value.length > 0 ? value[Math.min(week, value.length - 1)] : undefined);
+const weeksOf = (value: unknown, min: number, max: number, fallback: readonly number[]) => fallback.map((base, week) => whole(weekAt(value, week), min, max, base));
 const isObject = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === 'object';
 
-function parseSlot(value: unknown, base: Slot): Slot {
+const { min: MIN_RFEM, max: MAX_RFEM } = LIMITS.custom;
+/** The RFEM values of one week; one number alone is how they were saved at first. */
+function parseTurns(value: unknown, fallback: number[]): number[] {
+  const list = (Array.isArray(value) ? value : [value]).filter((item): item is number => typeof item === 'number' && Number.isFinite(item)).map((item) => whole(item, MIN_RFEM, MAX_RFEM, MIN_RFEM));
+  return list.length > 0 ? [...new Set(list)].sort((a, b) => a - b) : fallback;
+}
+function parseEffort(value: Record<string, unknown>, base: Effort): Effort {
+  const custom = isObject(value.custom) ? value.custom : {};
+  const turns = (part: keyof Reserve) => base.custom[part].map((fallback, week) => parseTurns(weekAt(custom[part], week), fallback));
+  return { style: STYLES.includes(value.style as Style) ? value.style as Style : base.style, custom: { first: turns('first'), second: turns('second') } };
+}
+const ownEffort = (value: unknown, base: Effort): Effort | null => (isObject(value) ? parseEffort(value, base) : null);
+const restOr = <T,>(value: unknown, fallback: T): number | T => (typeof value === 'number' && Number.isFinite(value) ? whole(value, LIMITS.rest.min, LIMITS.rest.max, LIMITS.rest.min) : fallback);
+
+function parseSlot(value: unknown, base: Slot, effort: Effort): Slot {
   if (!isObject(value)) return base;
   return {
     exercise: typeof value.exercise === 'string' && value.exercise ? value.exercise : base.exercise,
+    effort: ownEffort(value.effort, effort),
     reserve: whole(value.reserve, LIMITS.reserve.min, LIMITS.reserve.max, 0),
     sets: whole(value.sets, LIMITS.sets.min, LIMITS.sets.max, 0),
+    rest: restOr(value.rest, null),
     loadKg: typeof value.loadKg === 'number' && Number.isFinite(value.loadKg) && value.loadKg > 0 ? Math.min(LIMITS.loadKg.max, value.loadKg) : null,
     note: typeof value.note === 'string' ? value.note.slice(0, 300) : null,
   };
@@ -137,58 +194,85 @@ function parseSlot(value: unknown, base: Slot): Slot {
 function parse(value: unknown): KBogesSettings {
   const base = defaults();
   if (!isObject(value)) return base;
-  const days = value.days === 4 ? 4 : 3;
   const part = (key: string) => (isObject(value[key]) ? value[key] : {});
-  const [sets, custom, exercises, rotation] = ['weeklySets', 'custom', 'exercises', 'rotation'].map(part);
-  const { min, max } = LIMITS.custom;
+  const [sets, exercises, rotation, groupEffort, rest] = ['weeklySets', 'exercises', 'rotation', 'groupEffort', 'rest'].map(part);
+  const days = whole(value.days, LIMITS.days.min, LIMITS.days.max, base.days);
+  const maxSets = whole(value.maxSets, LIMITS.maxSets.min, LIMITS.maxSets.max, base.maxSets);
+  const effort = parseEffort(value, base);
   return {
     days,
-    weeklySets: Object.fromEntries(VOLUME_GROUPS.map((group) => [group, weeksOf(sets[group], 0, maxWeeklySets(group, days), base.weeklySets[group])])) as KBogesSettings['weeklySets'],
-    style: STYLES.includes(value.style as Style) ? value.style as Style : base.style,
-    custom: { first: weeksOf(custom.first, min, max, base.custom.first), second: weeksOf(custom.second, min, max, base.custom.second) },
+    weeks: whole(value.weeks, LIMITS.weeks.min, LIMITS.weeks.max, base.weeks),
+    maxSets,
+    pairs: typeof value.pairs === 'boolean' ? value.pairs : base.pairs,
+    weeklySets: Object.fromEntries(VOLUME_GROUPS.map((group) => [group, weeksOf(sets[group], 0, days * maxSets * 2, base.weeklySets[group])])) as KBogesSettings['weeklySets'],
+    ...effort,
+    groupEffort: Object.fromEntries(GROUPS.map((group) => [group, ownEffort(groupEffort[group], effort)])) as KBogesSettings['groupEffort'],
+    rest: Object.fromEntries(Object.entries(base.rest).map(([key, seconds]) => [key, restOr(rest[key], seconds)])) as KBogesSettings['rest'],
     gripPercent: weeksOf(value.gripPercent, LIMITS.gripPercent.min, LIMITS.gripPercent.max, base.gripPercent),
     startReserve: whole(value.startReserve, LIMITS.edge.min, LIMITS.edge.max, base.startReserve),
     easyReserve: whole(value.easyReserve, LIMITS.edge.min, LIMITS.edge.max, base.easyReserve),
-    exercises: Object.fromEntries(GROUPS.map((group) => [group, base.exercises[group].map((item, index) => parseSlot(Array.isArray(exercises[group]) ? (exercises[group] as unknown[])[index] : null, item))])) as KBogesSettings['exercises'],
+    exercises: Object.fromEntries(GROUPS.map((group) => [group, base.exercises[group].map((item, index) => parseSlot(Array.isArray(exercises[group]) ? (exercises[group] as unknown[])[index] : null, item, effort))])) as KBogesSettings['exercises'],
     grip: typeof value.grip === 'string' && value.grip ? value.grip : base.grip,
-    rotation: Object.fromEntries(PLACES.map((place) => [place, base.rotation[place].map((letter, index) => whole(Array.isArray(rotation[place]) ? (rotation[place] as unknown[])[index] : undefined, 0, 2, letter))])) as KBogesSettings['rotation'],
+    rotation: Object.fromEntries(PLACES.map((place) => [place, base.rotation[place].map((letter, index) => {
+      const own = Array.isArray(rotation[place]) ? (rotation[place] as unknown[])[index] : undefined;
+      return own === null ? null : whole(own, 0, 2, letter ?? 0);
+    })])) as KBogesSettings['rotation'],
   };
 }
 
-export const reserveOf = (settings: KBogesSettings): Reserve => (settings.style === 'custom' ? settings.custom : STYLE_RESERVE[settings.style]);
+/** The RFEM of each training week. */
+export function reserveWeeks({ style, custom }: Effort, weeks: number): Reserve {
+  if (style === 'custom') return { first: custom.first.slice(0, weeks), second: custom.second.slice(0, weeks) };
+  const { first, second } = STYLE_RESERVE[style];
+  return { first: stretch(first, weeks), second: stretch(second, weeks) };
+}
+/** What a muscle group follows, and what an exercise follows: its own, else the next one up. */
+export const effortOfGroup = (settings: KBogesSettings, group: Group): Effort => settings.groupEffort[group] ?? { style: settings.style, custom: settings.custom };
+export const effortOfSlot = (settings: KBogesSettings, group: Group, letter: Letter): Effort => settings.exercises[group][letter].effort ?? effortOfGroup(settings, group);
+/** A rotation of one's own, starting from the one in use. */
+export function customFrom(effort: Effort, weeks: number): Effort {
+  if (effort.style === 'custom') return effort;
+  const { first, second } = reserveWeeks(effort, weeks);
+  return { style: 'custom', custom: { first: lasting(first), second: lasting(second) } };
+}
+export const restOfSlot = (settings: KBogesSettings, group: Group, letter: Letter): number => settings.exercises[group][letter].rest ?? settings.rest[group];
 
-export interface PlannedPlace { place: Place; letter: Letter; slot: Slot; sets: number; reserve: number }
+export interface PlannedPlace { place: Place; letter: Letter; slot: Slot; sets: number; reserve: number; /** Its extra sets do not all fit the workout. */ capped: boolean }
+export interface PlannedDay { places: PlannedPlace[]; hangs: number }
 
 /**
- * One training week as it will be trained. The weekly sets are shared out evenly; the ones left over go to the first
- * places, day by day. Each exercise then adds its own sets (four in a workout at most) and reserve (one rep at least).
+ * The training weeks as they will be trained. The weekly sets are shared out evenly; the ones left over go to the first
+ * places, day by day. Each exercise then adds its own sets (up to `maxSets` in a workout) and reserve (one rep at least).
  */
-export function planWeek(settings: KBogesSettings, week: number): { places: PlannedPlace[]; hangs: number }[] {
-  const { days } = settings;
+export function planWeeks(settings: KBogesSettings): PlannedDay[][] {
+  const { days, weeks, maxSets, rotation } = settings;
   const share = (total: number, shares: number, position: number) => Math.floor(total / shares) + (position < total % shares ? 1 : 0);
-  const reserve = reserveOf(settings);
-  return Array.from({ length: days }, (_, day) => ({
-    places: PLACES.map((place): PlannedPlace => {
+  const filled = Object.fromEntries(GROUPS.map((group) => [group, filledPlaces(settings, group)])) as Record<Group, string[]>;
+  const reserves = Object.fromEntries(GROUPS.map((group) => [group, LETTERS.map((_, letter) => reserveWeeks(effortOfSlot(settings, group, letter as Letter), weeks))])) as Record<Group, Reserve[]>;
+  const times = new Map<string, number>();
+  return Array.from({ length: weeks }, (_, week) => Array.from({ length: days }, (_unused, day): PlannedDay => ({
+    places: PLACES.flatMap((place): PlannedPlace[] => {
       const group = groupOfPlace(place);
-      const letter = settings.rotation[place][day];
+      const letter = rotation[place][day];
+      if (letter === null) return [];
       const own = settings.exercises[group][letter];
-      const second = place === 'push2' || place === 'pull2';
-      const planned = share(settings.weeklySets[group][week], group === 'legs' ? days : days * 2, day + (second ? days : 0));
-      return {
-        place, letter, slot: own,
-        sets: planned === 0 ? 0 : Math.min(MAX_SETS_PER_WORKOUT, Math.max(0, planned + own.sets)),
-        reserve: Math.max(1, (second ? reserve.second : reserve.first)[week] + own.reserve),
-      };
+      const planned = Math.min(maxSets, share(settings.weeklySets[group][week], filled[group].length, filled[group].indexOf(`${place}-${day}`)));
+      const sets = planned === 0 ? 0 : Math.min(maxSets, Math.max(0, planned + own.sets));
+      const key = `${group}${letter}`;
+      const time = times.get(key) ?? 0;
+      if (sets > 0) times.set(key, time + 1);
+      const turns = reserves[group][letter][place === 'push2' || place === 'pull2' ? 'second' : 'first'][week];
+      return [{ place, letter, slot: own, sets, reserve: Math.max(1, turns[time % turns.length] + own.reserve), capped: planned > 0 && planned + own.sets > maxSets }];
     }),
     hangs: share(settings.weeklySets.grip[week], days, day),
-  }));
+  })));
 }
 
 /** Sets a week of each group once the exercises' own changes are in, and of each exercise. */
-export function weekTotals(settings: KBogesSettings, week: number): { groups: Record<VolumeGroup, number>; slots: Record<Group, { sets: number; times: number }[]> } {
+export function weekTotals(days: readonly PlannedDay[]): { groups: Record<VolumeGroup, number>; slots: Record<Group, { sets: number; times: number }[]> } {
   const groups: Record<VolumeGroup, number> = { push: 0, pull: 0, legs: 0, grip: 0 };
   const slots = Object.fromEntries(GROUPS.map((group) => [group, LETTERS.map(() => ({ sets: 0, times: 0 }))])) as Record<Group, { sets: number; times: number }[]>;
-  for (const day of planWeek(settings, week)) {
+  for (const day of days) {
     groups.grip += day.hangs;
     for (const { place, letter, sets } of day.places) {
       const group = groupOfPlace(place);
@@ -202,7 +286,7 @@ export function weekTotals(settings: KBogesSettings, week: number): { groups: Re
 
 export type VolumeAdvice = 'none' | 'low' | 'inside' | 'high';
 export function volumeAdvice(settings: KBogesSettings, group: Group): VolumeAdvice {
-  const totals = Array.from({ length: TRAINING_WEEKS }, (_, week) => weekTotals(settings, week).groups[group]);
+  const totals = planWeeks(settings).map((week) => weekTotals(week).groups[group]);
   if (totals.every((value) => value === 0)) return 'none';
   return Math.max(...totals) > WEEKLY_RANGE.max ? 'high' : Math.min(...totals) < WEEKLY_RANGE.min ? 'low' : 'inside';
 }
@@ -213,11 +297,14 @@ export function maxAdvice(group: Group, max: number): 'hard' | 'easy' | null {
   return max > (group === 'legs' ? 30 : 20) ? 'easy' : null;
 }
 
-function size(settings: KBogesSettings): { minutes: number; perWeek: number } {
-  const { groups } = weekTotals(settings, 0);
-  // Warm-up, three minutes for a set of push or pull with its rest, four for legs, three for a hang.
-  const minutes = 12 + (3 * (groups.push + groups.pull) + 4 * groups.legs + 3 * groups.grip) / settings.days;
-  return { minutes: Math.round(minutes / 5) * 5, perWeek: settings.days };
+/** Seconds a set takes, besides its rest. */
+const WORK_SECONDS = { push: 90, pull: 90, legs: 90, grip: 60 } as const;
+function size(settings: KBogesSettings): { minutes: number; perWeek: number; weeks: number } {
+  const [first] = planWeeks(settings);
+  const seconds = first.reduce((sum, { places, hangs }) => sum + hangs * (WORK_SECONDS.grip + settings.rest.grip)
+    + places.reduce((added, { place, letter, sets }) => added + sets * (WORK_SECONDS[groupOfPlace(place)] + restOfSlot(settings, groupOfPlace(place), letter)), 0), 0);
+  // Twelve minutes of warm-up.
+  return { minutes: Math.round((12 + seconds / 60 / settings.days) / 5) * 5, perWeek: settings.days, weeks: settings.weeks + 2 };
 }
 
 const words = {
@@ -228,16 +315,14 @@ const words = {
     en: 'Warm up for 5 minutes, then do 1–2 very easy sets of the exercises you test. Rest 3–5 minutes between max sets.',
     it: 'Scaldati 5 minuti, poi 1–2 serie molto facili degli esercizi da testare. Recupera 3–5 minuti tra le serie massimali.',
   },
-  workNote: { en: 'Push and pull take turns, 90 s apart. If you miss a target, keep the plan and write what you did.', it: 'Spinta e trazione si alternano, a 90 s l’una dall’altra. Se manchi un obiettivo, tieni il piano e scrivi quello che hai fatto.' },
+  missNote: { en: 'If you miss a target, keep the plan and write what you did.', it: 'Se manchi un obiettivo, tieni il piano e scrivi quello che hai fatto.' },
   easyNote: { en: 'Leave fresh: this workout is for recovering.', it: 'Finisci fresco: questo allenamento serve a recuperare.' },
   retestNote: { en: 'Same setup and load as in week 1. Rest 3–5 minutes between exercises.', it: 'Stessa esecuzione e stesso carico della settimana 1. Recupera 3–5 minuti tra gli esercizi.' },
 } satisfies Record<string, Text2>;
 const byFeel = (reps: number, lang: Lang) => (lang === 'it' ? `A sensazione: fermati circa ${reps} ripetizioni prima del cedimento.` : `By feel: stop about ${reps} reps before failure.`);
-
-const PAIR_REST = 90;
-const TEST_REST = 180;
-const LEGS_REST = 150;
-const GRIP_REST = 120;
+const takeTurns = (rest: number | null, lang: Lang) => (lang === 'it'
+  ? `Spinta e trazione si alternano${rest === null ? '' : `, a ${rest} s l’una dall’altra`}.`
+  : `Push and pull take turns${rest === null ? '' : `, ${rest} s apart`}.`);
 
 type ProgramInput = NonNullable<ImportFileInput['programs']>[number];
 type SessionInput = ProgramInput['sessions'][number];
@@ -257,7 +342,8 @@ export function startingFor(settings: KBogesSettings, group: Group, letter: Lett
 }
 
 function file(settings: KBogesSettings, lang: Lang, metricOf: MetricOf): ImportFileInput | null {
-  const trains = (group: VolumeGroup) => settings.weeklySets[group].some((sets) => sets > 0);
+  const { startReserve, easyReserve, weeks, rest, pairs } = settings;
+  const trains = (group: VolumeGroup) => settings.weeklySets[group].slice(0, weeks).some((sets) => sets > 0) && (group === 'grip' || filledPlaces(settings, group).length > 0);
   const metric = (reference: string) => CUSTOM[reference]?.metric ?? metricOf(reference);
   const at = (group: Group, letter: Letter): ExerciseInput => {
     const { exercise, loadKg } = settings.exercises[group][letter];
@@ -265,21 +351,21 @@ function file(settings: KBogesSettings, lang: Lang, metricOf: MetricOf): ImportF
     const note = [loadKg && !loadable ? `+${formatNumber(loadKg)} kg` : null, setupNote(settings, group, letter, lang).trim() || null].filter(Boolean).join(' · ');
     return { exercise, ...(note ? { note } : {}), ...(loadKg && loadable ? { loadKg } : {}) };
   };
-  const { startReserve, easyReserve } = settings;
-  const restOf = (group: Group, rest: number) => (group === 'legs' ? LEGS_REST : rest);
+  /** Its rest, and its turn with the other half of the pair. */
+  const paced = (group: Group, letter: Letter, pair?: string) => ({ restSeconds: restOfSlot(settings, group, letter), ...(pair && pairs && group !== 'legs' ? { superset: pair } : {}) });
   /** A max set, then two sets sized from it. */
-  const tested = (group: Group, letter: Letter, superset?: string): ExerciseInput => ({ ...at(group, letter), fromMax: { short: startReserve }, perSet: [{ test: true }, { value: startReserve }, { value: startReserve }], restSeconds: TEST_REST, superset });
-  const known = (group: Group, letter: Letter, superset?: string): ExerciseInput => ({ ...at(group, letter), sets: 2, fromMax: { short: startReserve }, restSeconds: PAIR_REST, superset });
+  const tested = (group: Group, letter: Letter, superset?: string): ExerciseInput => ({ ...at(group, letter), fromMax: { short: startReserve }, perSet: [{ test: true }, { value: startReserve }, { value: startReserve }], restSeconds: rest.test, ...(superset && pairs ? { superset } : {}) });
+  const known = (group: Group, letter: Letter, superset?: string): ExerciseInput => ({ ...at(group, letter), sets: 2, fromMax: { short: startReserve }, ...paced(group, letter, superset) });
   const felt = (group: Group, letter: Letter, superset?: string): ExerciseInput => {
     const base = at(group, letter);
-    return { ...base, sets: 2, rpe: Math.max(5, 10 - startReserve), note: [byFeel(startReserve, lang), base.note].filter(Boolean).join(' '), restSeconds: PAIR_REST, superset };
+    return { ...base, sets: 2, rpe: Math.max(5, 10 - startReserve), note: [byFeel(startReserve, lang), base.note].filter(Boolean).join(' '), ...paced(group, letter, superset) };
   };
   type Row = [Group | 'grip', ExerciseInput];
   const kept = (rows: Row[]) => rows.filter(([group]) => trains(group)).map(([, exercise]) => exercise);
 
   const weekName = (number: number) => `${words.week[lang]} ${number}`;
-  const lastWeek = TRAINING_WEEKS + 2;
-  const groups = [`${weekName(1)} · ${words.maxes[lang]}`, ...Array.from({ length: TRAINING_WEEKS }, (_, index) => weekName(index + 2)), `${weekName(lastWeek)} · ${words.easy[lang]}`];
+  const lastWeek = weeks + 2;
+  const groups = [`${weekName(1)} · ${words.maxes[lang]}`, ...Array.from({ length: weeks }, (_, index) => weekName(index + 2)), `${weekName(lastWeek)} · ${words.easy[lang]}`];
   const sessions: SessionInput[] = [];
   const add = (week: number, day: number, notes: string, exercises: ExerciseInput[]) => {
     if (exercises.length > 0) sessions.push({ name: `${words.shortWeek[lang]}${week} · ${words.day[lang]} ${day}`, group: groups[week - 1], notes, exercises });
@@ -292,30 +378,29 @@ function file(settings: KBogesSettings, lang: Lang, metricOf: MetricOf): ImportF
   ];
   start.forEach((rows, day) => add(1, day + 1, words.startNote[lang], kept(rows)));
 
-  for (let week = 0; week < TRAINING_WEEKS; week += 1) {
-    planWeek(settings, week).forEach(({ places, hangs }, day) => {
-      const exercises = places.filter(({ sets }) => sets > 0).map(({ place, letter, sets, reserve }): ExerciseInput => {
-        const group = groupOfPlace(place);
-        return { ...at(group, letter), sets, fromMax: { short: Math.min(10, reserve) }, restSeconds: restOf(group, PAIR_REST), ...(group === 'legs' ? {} : { superset: place.endsWith('1') ? 'a' : 'b' }) };
-      });
-      if (hangs > 0) exercises.push({ exercise: settings.grip, sets: hangs, fromMax: { percent: settings.gripPercent[week] }, restSeconds: GRIP_REST });
-      add(week + 2, day + 1, words.workNote[lang], exercises);
+  const planned = planWeeks(settings);
+  const workNote = [pairs && trains('push') && trains('pull') ? takeTurns(rest.push === rest.pull ? rest.push : null, lang) : null, words.missNote[lang]].filter(Boolean).join(' ');
+  planned.forEach((week, index) => week.forEach(({ places, hangs }, day) => {
+    const exercises = places.filter(({ sets }) => sets > 0).map(({ place, letter, sets, reserve }): ExerciseInput => {
+      const group = groupOfPlace(place);
+      return { ...at(group, letter), sets, fromMax: { short: Math.min(10, reserve) }, ...paced(group, letter, place.endsWith('1') ? 'a' : 'b') };
     });
-  }
+    if (hangs > 0) exercises.push({ exercise: settings.grip, sets: hangs, fromMax: { percent: settings.gripPercent[index] }, restSeconds: rest.grip });
+    add(index + 2, day + 1, workNote, exercises);
+  }));
 
-  // The last week: only the first exercises and half the legs, then every max again (over two workouts when there are four).
-  const last = planWeek(settings, TRAINING_WEEKS - 1);
-  last.slice(0, 2).forEach(({ places }, day) => add(lastWeek, day + 1, words.easyNote[lang], places
+  // The last week: only the first exercises and half the legs, then every max again (over two workouts when there are four or more).
+  planned[weeks - 1].slice(0, 2).forEach(({ places }, day) => add(lastWeek, day + 1, words.easyNote[lang], places
     .filter(({ place, sets }) => sets > 0 && place !== 'push2' && place !== 'pull2')
     .map(({ place, letter, sets }): ExerciseInput => {
       const group = groupOfPlace(place);
-      return { ...at(group, letter), sets: group === 'legs' ? Math.ceil(sets / 2) : sets, fromMax: { short: easyReserve }, restSeconds: restOf(group, PAIR_REST), ...(group === 'legs' ? {} : { superset: 'a' }) };
+      return { ...at(group, letter), sets: group === 'legs' ? Math.ceil(sets / 2) : sets, fromMax: { short: easyReserve }, ...paced(group, letter, 'a') };
     })));
   const retests = kept([
-    ...([0, 1, 2] as const).flatMap((letter): Row[] => GROUPS.map((group) => [group, { ...at(group, letter), sets: 1, fromMax: 'max', restSeconds: TEST_REST }])),
+    ...([0, 1, 2] as const).flatMap((letter): Row[] => GROUPS.map((group) => [group, { ...at(group, letter), sets: 1, fromMax: 'max', restSeconds: rest.test }])),
     ['grip', { exercise: settings.grip, sets: 1, fromMax: 'max' }],
   ]);
-  const half = settings.days === 4 ? Math.ceil(retests.length / 2) : retests.length;
+  const half = settings.days >= 4 ? Math.ceil(retests.length / 2) : retests.length;
   add(lastWeek, 3, words.retestNote[lang], retests.slice(0, half));
   add(lastWeek, 4, words.retestNote[lang], retests.slice(half));
 
@@ -337,8 +422,10 @@ export const kbogesMethod: ProgramMethod<KBogesSettings> = {
   id: 'kboges-block',
   author: METHOD_AUTHOR,
   name: { en: 'Your K Boges block', it: 'Il tuo blocco K Boges' },
-  summary: { en: 'Seven weeks: find your maxes, train below them, test again.', it: 'Sette settimane: trova i massimali, allenati sotto, ritesta.' },
+  summary: { en: 'Find your maxes, train below them, test again.', it: 'Trova i massimali, allenati sotto, ritesta.' },
   help: [
+    { label: { en: 'What RFEM is', it: 'Cos’è l’RFEM' }, body: { en: 'Reps From your Established Max: how many reps before your max a set stops. With a max of 12, RFEM 3 is 9 reps. A lower number is harder. In a week written 2/4, the exercise is done at 2 one time and at 4 the next.', it: 'Reps From Established Max: quante ripetizioni prima del massimale si ferma una serie. Con massimale 12, RFEM 3 sono 9 ripetizioni. Più è basso, più è dura. In una settimana scritta 2/4, l’esercizio si fa una volta a 2 e la volta dopo a 4.' } },
+    { label: { en: 'Which setting wins', it: 'Quale impostazione vale' }, body: { en: 'The most specific one: an exercise over its muscle group, a muscle group over the whole block. What you do not touch follows the level above.', it: 'La più specifica: l’esercizio sul suo gruppo, il gruppo su tutto il blocco. Quello che non tocchi segue il livello sopra.' } },
     { label: { en: 'One thing at a time', it: 'Una cosa alla volta' }, body: { en: 'Keep changes small, best between one block and the next. Otherwise you cannot tell what helped.', it: 'Cambia poco, meglio tra un blocco e l’altro. Altrimenti non capisci cosa ha funzionato.' } },
     { label: { en: 'Missed reps, two workouts in a row', it: 'Ripetizioni mancate, due allenamenti di fila' }, body: { en: 'Take 3 weekly sets off that muscle group and stay there until the block ends.', it: 'Togli 3 serie a settimana a quel gruppo e resta lì fino a fine blocco.' } },
     { label: { en: 'Bad sleep, stress, always tired', it: 'Poco sonno, stress, sempre stanco' }, body: { en: 'Choose the Careful effort. If it lasts, lower push and pull to 14–15 sets.', it: 'Scegli lo sforzo Prudente. Se dura, porta spinta e trazione a 14–15 serie.' } },

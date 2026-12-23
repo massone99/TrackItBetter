@@ -1,7 +1,7 @@
 import { draftProgram } from '../save';
 import catalog from '../../../../db/seed/exercises.json';
 import { resolveSession } from '../../../../domain/programCycle';
-import { GROUPS, kbogesMethod, planWeek, volumeAdvice, weekTotals, type KBogesSettings } from '../kboges';
+import { GROUPS, kbogesMethod, maxWeeklySets, planWeeks, volumeAdvice, weekTotals, type KBogesSettings } from '../kboges';
 import sheetCases from './sheetCases.json';
 
 jest.mock('../../../../db/client', () => ({ db: {}, initializeDatabase: jest.fn(async () => undefined) }));
@@ -24,11 +24,12 @@ describe.each(sheetCases.map((item, index) => [index, item] as const))('spreadsh
   const settings = settingsOf(item);
 
   it('plans the same sets, exercises and reserve in every training week', () => {
+    const plan = planWeeks(settings);
     item.expected.forEach((days, week) => {
-      const planned = planWeek(settings, week).map(({ places, hangs }) => [...places.map(({ letter, sets, reserve }) => [letter, sets, reserve]), hangs]);
+      const planned = plan[week].map(({ places, hangs }) => [...places.map(({ letter, sets, reserve }) => [letter, sets, reserve]), hangs]);
       expect(planned).toEqual(days.map((rows) => [...rows.slice(0, 5).map((row) => row.slice(0, 3)), rows[5][0]]));
     });
-    expect(GROUPS.map((group) => [0, 1, 2, 3, 4].map((week) => weekTotals(settings, week).groups[group]))).toEqual(item.totals);
+    expect(GROUPS.map((group) => plan.map((week) => weekTotals(week).groups[group]))).toEqual(item.totals);
     expect(`about ${kbogesMethod.size(settings).minutes} min`).toBe(item.minutes);
   });
 
@@ -66,7 +67,7 @@ describe('K Boges block', () => {
   it('keeps every setting through storage and repairs damaged ones', () => {
     expect(kbogesMethod.parse(JSON.parse(JSON.stringify(settings)))).toEqual(settings);
     const repaired = kbogesMethod.parse({ days: 9, style: 'x', weeklySets: { push: [99, -4, 'a'] }, exercises: { push: 'no' }, rotation: { legs: [7] }, custom: null });
-    expect(repaired).toMatchObject({ days: 3, style: 'balanced', weeklySets: { push: [24, 0, 18, 18, 18] }, exercises: settings.exercises });
+    expect(repaired).toMatchObject({ days: 6, style: 'balanced', weeklySets: { push: [48, 0, 18, 18, 18, 18, 18, 18] }, exercises: settings.exercises });
     expect(repaired.rotation.legs[0]).toBe(2);
   });
 
@@ -110,5 +111,73 @@ describe('K Boges block', () => {
     expect(volumeAdvice(settings, 'push')).toBe('inside');
     expect(volumeAdvice(settings, 'legs')).toBe('low');
     expect(volumeAdvice({ ...settings, weeklySets: { ...settings.weeklySets, pull: [18, 18, 21, 18, 18] } }, 'pull')).toBe('high');
+  });
+
+  const reservesOf = (change: Partial<KBogesSettings>, group: 'push' | 'pull' | 'legs', letter: number) => planWeeks({ ...settings, ...change })
+    .map((week) => week.flatMap(({ places }) => places.filter((place) => place.place.startsWith(group) && place.letter === letter).map((place) => place.reserve)));
+  const push = settings.exercises.push;
+
+  it('lets a group win over the block, and an exercise over its group', () => {
+    const groupEffort = { ...settings.groupEffort, push: { style: 'linear', custom: settings.custom } as const };
+    expect(reservesOf({ groupEffort }, 'push', 0)).toEqual([[5, 5, 5], [4, 4, 4], [3, 3, 3], [2, 2, 2], [1, 1, 1]]);
+    expect(reservesOf({ groupEffort }, 'legs', 0)).toEqual([[3], [3], [2], [2], [1]]);
+    const own = { ...settings.exercises, push: [{ ...push[0], effort: { style: 'hard', custom: settings.custom } as const }, push[1], push[2]] as typeof push };
+    expect(reservesOf({ groupEffort, exercises: own }, 'push', 0)[0]).toEqual([2, 3, 2]);
+    expect(reservesOf({ groupEffort, exercises: own }, 'push', 1)[0]).toEqual([5]);
+  });
+
+  it('takes turns with the values of a rotation each time the exercise comes up, across the weeks', () => {
+    expect(reservesOf({ style: 'waves' }, 'push', 0)).toEqual([[3, 4, 3], [4, 2, 4], [2, 3, 2], [4, 1, 4], [1, 3, 1]]);
+    // Once a week: the turn goes on from the week before.
+    expect(reservesOf({ style: 'waves' }, 'push', 1)).toEqual([[3], [4], [2], [4], [1]]);
+  });
+
+  it('stretches a ready rotation over a shorter or longer block', () => {
+    expect(reservesOf({ style: 'linear', weeks: 8 }, 'legs', 0).flat()).toEqual([5, 4, 4, 3, 3, 2, 2, 1]);
+    expect(reservesOf({ style: 'linear', weeks: 2 }, 'legs', 0).flat()).toEqual([5, 1]);
+    const program = draft({ weeks: 8, days: 6 })!;
+    expect(program.groups).toHaveLength(10);
+    expect(program.sessions).toHaveLength(3 + 8 * 6 + 4);
+    expect(draft({ weeks: 2 })!.sessions).toHaveLength(3 + 2 * 3 + 3);
+  });
+
+  it('adds sets and rest to one exercise only, up to the most allowed', () => {
+    const exercises = { ...settings.exercises, push: [{ ...push[0], sets: 3, rest: 240 }, push[1], push[2]] as typeof push };
+    const first = (change: Partial<KBogesSettings>) => draft({ exercises, ...change })!.sessions.find((session) => session.name === 'W2 · Day 1')!.exercises;
+    expect(first({ maxSets: 6 }).slice(0, 3).map((exercise) => [exercise.exerciseId, exercise.sets, exercise.restSeconds])).toEqual([['ring-dip', 6, 240], ['tuck-front-pull-up', 3, 90], ['pike-push-up', 3, 90]]);
+    expect(first({})[0].sets).toBe(4);
+    expect(planWeeks({ ...settings, exercises })[0][0].places.map((place) => place.capped)).toEqual([true, false, false, false, false]);
+  });
+
+  it('shares the weekly sets among the places in use', () => {
+    const rotation = { ...settings.rotation, push2: [null, null, null, null, null, null], legs: [0, null, 1, 0, 1, 2] as (0 | 1 | 2 | null)[] };
+    const week = planWeeks({ ...settings, rotation, weeklySets: { ...settings.weeklySets, push: settings.weeklySets.push.map(() => 9), legs: settings.weeklySets.legs.map(() => 7) } })[0];
+    expect(week.map(({ places }) => places.filter(({ place }) => place !== 'pull1' && place !== 'pull2').map(({ place, sets }) => [place, sets]))).toEqual([[['push1', 3], ['legs', 4]], [['push1', 3]], [['push1', 3], ['legs', 3]]]);
+    expect(maxWeeklySets({ ...settings, rotation }, 'push')).toBe(12);
+    // A group with no place left is not tested either.
+    const none = { ...settings.rotation, legs: [null, null, null, null, null, null] };
+    expect(draft({ rotation: none })!.sessions.flatMap((session) => session.exercises).some((exercise) => exercise.exerciseId === 'heels-raised-squat')).toBe(false);
+  });
+
+  it('does push and pull one after the other when they do not alternate', () => {
+    const program = draft({ pairs: false })!;
+    expect(program.sessions.flatMap((session) => session.exercises).some((exercise) => exercise.superset)).toBe(false);
+    expect(program.sessions[3].notes).toBe('If you miss a target, keep the plan and write what you did.');
+    expect(draft()!.sessions[3].notes).toBe('Push and pull take turns, 90 s apart. If you miss a target, keep the plan and write what you did.');
+  });
+
+  it('opens the settings saved by 0.92.0: one number a week, five weeks', () => {
+    const old = { days: 4, weeklySets: { push: [10, 11, 12, 13, 14] }, style: 'custom', custom: { first: [3, 3, 2, 2, 1], second: [4, 4, 4, 3, 2] }, gripPercent: [60, 65, 70, 75, 80], rotation: { push1: [2, 1, 0, 0] }, exercises: { push: [{ exercise: 'ring-dip', reserve: 1, sets: 1, loadKg: null, note: null }] } };
+    const opened = kbogesMethod.parse(old);
+    expect(opened).toMatchObject({ days: 4, weeks: 5, maxSets: 4, pairs: true, groupEffort: { push: null }, custom: { second: [[4], [4], [4], [3], [2], [2], [2], [2]] } });
+    expect(opened.weeklySets.push).toEqual([10, 11, 12, 13, 14, 14, 14, 14]);
+    expect(opened.rotation.push1.slice(0, 4)).toEqual([2, 1, 0, 0]);
+    expect(opened.exercises.push[0]).toMatchObject({ reserve: 1, sets: 1, effort: null, rest: null });
+  });
+
+  it('repairs a damaged rotation', () => {
+    expect(kbogesMethod.parse({ style: 'custom', custom: { first: [[4, 2, 2], [], 'x', [99]], second: null } }).custom).toEqual({
+      first: [[2, 4], [3], [2], [6], [6], [6], [6], [6]], second: settings.custom.second,
+    });
   });
 });

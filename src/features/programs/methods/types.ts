@@ -26,6 +26,6 @@ export interface ProgramMethod<Settings> {
   file: (settings: Settings, lang: Lang, metricOf: MetricOf) => ImportFileInput | null;
   /** The same settings with every exercise reference replaced, once new movements have an id. */
   withExercises: (settings: Settings, idOf: (reference: string) => string) => Settings;
-  /** Length of a normal workout in minutes, and workouts a week. */
-  size: (settings: Settings) => { minutes: number; perWeek: number };
+  /** Length of a normal workout in minutes, workouts a week, and weeks. */
+  size: (settings: Settings) => { minutes: number; perWeek: number; weeks: number };
 }
