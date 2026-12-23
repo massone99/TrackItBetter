@@ -256,7 +256,7 @@ export const uiAuditRegistry: AuditScreenDefinition[] = [
   { id: 'program-builder', render: () => wrap(<ProgramBuilderScreen />), states: withParams((ids) => ({ id: ids.program })) },
   { id: 'program-workout', render: () => wrap(<ProgramWorkoutScreen />), states: withParams((ids) => ({ programId: ids.program, sessionId: ids.session })) },
   { id: 'program-cycle', render: () => wrap(<ProgramCycleScreen />), states: withParams((ids) => ({ programId: ids.program })) },
-  { id: 'program-method', render: () => wrap(<ProgramMethodScreen />), states: withParams(() => ({ method: 'kboges-block' })) },
+  { id: 'program-method', render: () => wrap(<ProgramMethodScreen />), states: { ...withParams(() => ({ method: 'kboges-block' })), ...Object.fromEntries([1, 2, 3, 4].map((step) => [`step_${step + 1}`, withParams(() => ({ method: 'kboges-block', step: String(step) })).long_text])) } },
   { id: 'program-guided-id', render: () => wrap(<GuidedProgramScreen />), states: withParams(() => ({ id: 'barbell-calisthenics' })) },
   { id: 'import-format', render: () => wrap(<ImportFormatScreen />), states: { default: states.default, long_text: states.long_text } },
   { id: 'program-id', render: () => wrap(<ProgramIdScreen />), states: withParams((ids) => ({ id: 'beginner-full-body' })) },

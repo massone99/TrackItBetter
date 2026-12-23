@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 import { sizeFromMax } from '../../../domain/maxSizing';
@@ -11,17 +12,18 @@ import { useScaledStyles } from '../../../shared/theme/useScaledStyles';
 import { formatNumber } from '../../../shared/utils/format';
 import { ExercisePicker } from '../../exercises/ExercisePicker';
 import {
-  bringsExercise, customFrom, effortOfGroup, effortOfSlot, firstTrainingWeek, groupOfPlace, GROUPS, LETTERS, LEVEL_WEEKS, levelOf, LEVELS, LIMITS, maxAdvice, maxWeeklySets, PLACES, planWeeks, reserveWeeks, restOfSlot, setupNote, startingFor, STYLES,
+  bringsExercise, customFrom, effortOfGroup, effortOfSlot, firstTrainingWeek, groupOfPlace, GROUPS, kbogesMethod, LETTERS, LEVEL_WEEKS, levelOf, LEVELS, LIMITS, maxAdvice, maxWeeklySets, PLACES, planWeeks, reserveWeeks, restOfSlot, setupNote, startingFor, STYLES,
   VOLUME_GROUPS, volumeAdvice, WEEKLY_RANGE, weekTotals, type Effort, type Group, type KBogesSettings, type Letter, type Slot, type VolumeGroup,
 } from './kboges';
-import { CalibrateSheet, type CalibrateItem } from './CalibrateSheet';
-import type { PanelProps } from './panels';
+import { MaxList, type CalibrateItem } from './MaxList';
+import type { PanelProps, SummaryProps } from './panels';
+import { WeekValues } from './WeekValues';
 
 type Target = { group: Group; letter: Letter };
 /** What the sheet shows. Pages opened from another one go back to it. */
 type Page =
-  | { page: 'volume' | 'duration' | 'structure' | 'order' }
-  | { page: 'effort'; group?: Group; letter?: Letter }
+  | { page: 'structure' | 'order' }
+  | { page: 'effort'; group: Group; letter?: Letter }
   | { page: 'group'; group: VolumeGroup }
   | ({ page: 'exercise' } & Target);
 
@@ -32,13 +34,66 @@ const range = (values: readonly number[]) => { const [low, high] = [Math.min(...
 /** "3 3 2 2 1", or "3/4 · 2/4" when a week has more than one value. */
 const weeksText = (weeks: readonly number[][]) => weeks.map((turns) => turns.join('/')).join(weeks.some((turns) => turns.length > 1) ? ' · ' : ' ');
 
-/** The settings of a K Boges block, from general to specific: the whole block, each muscle group, each exercise. */
-export function KBogesPanel({ settings, onChange, lang, library, maxes, onMaxes, started }: PanelProps<KBogesSettings>) {
+/** "3 → 1": where a rotation starts and where it ends. */
+const spanText = (weeks: readonly number[][]) => { const [from, to] = [weeks[0].join('/'), weeks[weeks.length - 1].join('/')]; return from === to ? from : `${from} → ${to}`; };
+
+/** What to set, in the order one would decide it: when, what, from which maxes, how hard. */
+export const KBOGES_STEPS = ['schedule', 'exercises', 'maxes', 'effort'] as const;
+
+type Library = PanelProps<KBogesSettings>['library'];
+const metricFrom = (library: Library, reference: string) => library.get(reference)?.metric ?? bringsExercise(reference)?.metric;
+
+/** The groups that get some sets, and every exercise the block sizes from a max, once. */
+function sizedExercises(settings: KBogesSettings): Map<string, { group: VolumeGroup; loadKg: number | null }> {
+  const totals = planWeeks(settings).map((week) => weekTotals(week).groups);
+  const found = new Map<string, { group: VolumeGroup; loadKg: number | null }>();
+  for (const group of VOLUME_GROUPS) {
+    if (totals.every((total) => total[group] === 0)) continue;
+    for (const item of group === 'grip' ? [{ exercise: settings.grip, loadKg: null }] : settings.exercises[group]) if (!found.has(item.exercise)) found.set(item.exercise, { group, loadKg: item.loadKg });
+  }
+  return found;
+}
+
+/** What was chosen in each step, to check it beside the preview and go back to it. */
+export function KBogesSummary({ settings, maxes, onOpen }: SummaryProps<KBogesSettings>) {
+  const { t } = useTranslation();
+  const totals = planWeeks(settings).map((week) => weekTotals(week).groups);
+  const sized = [...sizedExercises(settings).keys()];
+  const missing = sized.filter((reference) => !maxes.has(reference)).length;
+  const high = GROUPS.filter((group) => volumeAdvice(settings, group) === 'high');
+  const effort = effortSpan(reserveWeeks(settings, settings.weeks), t);
+  const own = GROUPS.filter((group) => settings.groupEffort[group]).length + GROUPS.flatMap((group) => settings.exercises[group]).filter((item) => item.effort).length;
+  const lines: Record<(typeof KBOGES_STEPS)[number], string> = {
+    schedule: t('generator.scheduleSummary', { perWeek: settings.days, weeks: settings.weeks, level: t(`generator.levels.${levelOf(settings.weeks)}.title`) }),
+    exercises: [
+      t('generator.setsValue', { value: VOLUME_GROUPS.map((group) => t('generator.groupValue', { group: t(`generator.groups.${group}`), value: range(totals.map((total) => total[group])) })).join(' · ') }),
+      high.length > 0 ? t('generator.highWarning', { groups: high.map((group) => t(`generator.groups.${group}`)).join(', '), max: WEEKLY_RANGE.max }) : null,
+    ].filter(Boolean).join('\n'),
+    maxes: settings.testWeek ? t('generator.maxesTestBody') : missing > 0 ? t('generator.maxesMissing', { done: sized.length - missing, total: sized.length }) : t('generator.maxesDone'),
+    effort: [`${t(`generator.styles.${settings.style}.title`)} · RFEM ${effort}`, own > 0 ? t('generator.ownRotations', { count: own }) : null].filter(Boolean).join('\n'),
+  };
+  return (
+    <ListGroup>
+      {KBOGES_STEPS.map((step, index) => <ListRow key={step} title={t(`generator.steps.${step}.name`)} subtitle={lines[step]} onPress={() => onOpen(index)} />)}
+    </ListGroup>
+  );
+}
+
+/** Start and end of a rotation in words; the second exercises only when they differ. */
+const effortSpan = ({ first, second }: { first: number[][]; second: number[][] }, t: TFunction, only?: 'first' | 'second') => {
+  const [one, two] = [spanText(first), spanText(second)];
+  if (only) return only === 'first' ? one : two;
+  return weeksText(first) === weeksText(second) ? one : t('generator.reserveList', { first: one, second: two });
+};
+
+const UNTOUCHED_CUSTOM = JSON.stringify(kbogesMethod.parse(null).custom);
+
+/** The settings of a K Boges block, one step at a time. What concerns a group or an exercise opens in a sheet. */
+export function KBogesPanel({ settings, onChange, lang, library, maxes, onMax, started, step }: PanelProps<KBogesSettings>) {
   const styles = useScaledStyles(baseStyles);
   const { t } = useTranslation();
   const { palette } = useTheme();
   const [pages, setPages] = useState<Page[]>([]);
-  const [calibrating, setCalibrating] = useState(false);
   const [picking, setPicking] = useState<Target | 'grip' | null>(null);
   const [pickedWeek, setWeek] = useState(0);
   const [pickedDay, setDay] = useState(0);
@@ -61,17 +116,25 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMaxes,
   const totals = plan.map((item) => weekTotals(item));
   const groupLabel = (group: VolumeGroup) => t(`generator.groups.${group}`);
   const nameOf = (reference: string) => library.get(reference)?.name ?? bringsExercise(reference)?.name ?? t('userProgram.exerciseMissing');
-  const metricOf = (reference: string) => library.get(reference)?.metric ?? bringsExercise(reference)?.metric;
+  const metricOf = (reference: string) => metricFrom(library, reference);
   const unused = t(testWeek ? 'generator.unused' : 'generator.unusedLast');
   const seconds = (value: number | string) => t('generator.seconds', { value });
 
-  /** RFEM in numbers; legs and exercises that only come first have nothing to say about the second place. */
-  const effortText = (effort: Effort, { group, letter }: { group?: Group; letter?: Letter } = {}) => {
-    const { first, second } = reserveWeeks(effort, weeks);
-    const [one, two] = [weeksText(first), weeksText(second)];
-    const used = group && letter !== undefined ? PLACES.filter((place) => groupOfPlace(place) === group && rotation[place].slice(0, days).includes(letter)) : null;
-    if (one === two || group === 'legs' || (used && used.length > 0 && used.every((place) => place.endsWith('1')))) return one;
-    return used && used.length > 0 && used.every((place) => place.endsWith('2')) ? two : t('generator.reserveList', { first: one, second: two });
+  /** Which of the two lists of a rotation concerns a group or an exercise: legs come first, and so do some exercises. */
+  const placeOf = ({ group, letter }: { group?: Group; letter?: Letter }): 'first' | 'second' | undefined => {
+    if (group === 'legs') return 'first';
+    if (!group || letter === undefined) return undefined;
+    const used = PLACES.filter((place) => groupOfPlace(place) === group && rotation[place].slice(0, days).includes(letter));
+    return used.length === 0 ? undefined : used.every((place) => place.endsWith('1')) ? 'first' : used.every((place) => place.endsWith('2')) ? 'second' : undefined;
+  };
+  const effortText = (effort: Effort, target: { group?: Group; letter?: Letter } = {}) => effortSpan(reserveWeeks(effort, weeks), t, placeOf(target));
+  /** The whole rotation, week by week. */
+  const effortWeeks = (effort: Effort, target: { group?: Group; letter?: Letter } = {}) => {
+    const reserve = reserveWeeks(effort, weeks);
+    const cells = (values: number[][]) => values.map((turns, index) => ({ name: t('generator.week', { number: index + firstWeek }), value: turns.join('/') }));
+    const only = placeOf(target);
+    if (only || weeksText(reserve.first) === weeksText(reserve.second)) return <WeekValues title={t('generator.rfemWeeks')} weeks={cells(reserve[only ?? 'first'])} />;
+    return <><WeekValues title={t(target.group ? 'generator.firstHere' : 'generator.first')} weeks={cells(reserve.first)} /><WeekValues title={t(target.group ? 'generator.secondHere' : 'generator.second')} weeks={cells(reserve.second)} /></>;
   };
   const styleTitle = (effort: Effort) => t(`generator.styles.${effort.style}.title`);
 
@@ -79,30 +142,33 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMaxes,
     <SegmentedControl value={String(week)} onChange={(value) => setWeek(Number(value))} options={Array.from({ length: weeks }, (_, index) => ({ value: String(index), label: t('generator.week', { number: index + firstWeek }) }))} />
   );
 
-  const volumeFields = (groups: readonly VolumeGroup[]) => {
-    const varies = groups.some((group) => varying.has(group));
-    const setVolume = (group: VolumeGroup, sets: number) => patch({ weeklySets: { ...settings.weeklySets, [group]: varies ? replaced(settings.weeklySets[group], week, sets) : settings.weeklySets[group].map(() => sets) } });
+  const setVolume = (group: VolumeGroup, sets: number, at: number | null) => patch({ weeklySets: { ...settings.weeklySets, [group]: at === null ? settings.weeklySets[group].map(() => sets) : replaced(settings.weeklySets[group], at, sets) } });
+  const volumeField = (group: VolumeGroup) => {
+    const varies = varying.has(group);
+    const at = varies ? week : 0;
+    const most = maxWeeklySets(settings, group);
+    const sets = Math.min(most, settings.weeklySets[group][at]);
+    const real = totals[at].groups[group];
+    const advice = group === 'grip' ? null : volumeAdvice(settings, group);
+    return (
+      <View style={styles.field}>
+        <Stepper layout="row" label={varies ? t('generator.setsInWeek', { number: at + firstWeek }) : t('generator.volume')} value={sets} min={0} max={most} onChange={(value) => setVolume(group, value, varies ? week : null)} />
+        <Label style={advice === 'high' ? { color: palette.warning } : undefined}>{[advice ? t(`generator.advice.${advice}`, WEEKLY_RANGE) : t('generator.gripBody'), real !== sets ? t('generator.real', { value: real }) : null].filter(Boolean).join(' · ')}</Label>
+      </View>
+    );
+  };
+  /** The sets of one group, and whether they change from week to week. */
+  const volumePage = (group: VolumeGroup) => {
+    const varies = varying.has(group);
     const setVaries = (value: boolean) => {
-      setVarying((before) => { const next = new Set(before); groups.forEach((group) => (value ? next.add(group) : next.delete(group))); return next; });
-      if (!value) patch({ weeklySets: { ...settings.weeklySets, ...Object.fromEntries(groups.map((group) => [group, settings.weeklySets[group].map(() => settings.weeklySets[group][0])])) } });
+      setVarying((before) => { const next = new Set(before); if (value) next.add(group); else next.delete(group); return next; });
+      if (!value) setVolume(group, settings.weeklySets[group][0], null);
     };
     return (
       <>
-        {groups.map((group) => {
-          const at = varies ? week : 0;
-          const most = maxWeeklySets(settings, group);
-          const sets = Math.min(most, settings.weeklySets[group][at]);
-          const real = totals[at].groups[group];
-          const advice = group === 'grip' ? null : volumeAdvice(settings, group);
-          return (
-            <View key={group} style={styles.field}>
-              <Stepper layout="row" label={groups.length === 1 ? t('generator.volume') : groupLabel(group)} value={sets} min={0} max={most} onChange={(value) => setVolume(group, value)} />
-              <Label style={advice === 'high' ? { color: palette.warning } : undefined}>{[advice ? t(`generator.advice.${advice}`, WEEKLY_RANGE) : t('generator.gripBody'), real !== sets ? t('generator.real', { value: real }) : null].filter(Boolean).join(' · ')}</Label>
-            </View>
-          );
-        })}
         <SwitchRow title={t('generator.vary')} subtitle={varies ? t('generator.varyBody') : undefined} value={varies} onChange={setVaries} />
         {varies ? weekPicker : null}
+        {volumeField(group)}
       </>
     );
   };
@@ -122,8 +188,8 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMaxes,
     const choose = (style: Effort['style']) => {
       if (style !== 'custom') { save({ style, custom: active.custom }); return; }
       if (active.style === 'custom') { save({ ...active }); return; }
-      // The whole block keeps the numbers written before; a level below starts from what it was following.
-      if (!group) { save({ style, custom: settings.custom }); return; }
+      // Numbers written before come back; without any, it starts from the rotation in use.
+      if (!group && JSON.stringify(settings.custom) !== UNTOUCHED_CUSTOM) { save({ style, custom: settings.custom }); return; }
       const { custom } = customFrom(active, weeks);
       const late = target && !rotation[target.group === 'pull' ? 'pull1' : target.group === 'push' ? 'push1' : 'legs'].slice(0, days).includes(target.letter);
       const list = late ? custom.second : custom.first;
@@ -138,12 +204,12 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMaxes,
     };
     return (
       <>
-        <Body>{t('generator.effortBody')}</Body>
+        {group ? <Body>{t('generator.effortBody')}</Body> : null}
         <ListGroup>
           {inherited ? (
             <ListRow
               title={target ? t('generator.likeGroup', { group: groupLabel(target.group) }) : t('generator.likeBlock')}
-              subtitle={`${styleTitle(inherited)}\n${effortText(inherited, { group, letter })}`}
+              subtitle={`${styleTitle(inherited)} · RFEM ${effortText(inherited, { group, letter })}`}
               selected={own === null}
               onPress={() => save(null)}
             />
@@ -152,12 +218,13 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMaxes,
             <ListRow
               key={style}
               title={t(`generator.styles.${style}.title`)}
-              subtitle={style === 'custom' && own?.style !== 'custom' ? t('generator.styles.custom.body') : `${t(`generator.styles.${style}.body`)}\n${effortText({ style, custom: active.custom }, { group, letter })}`}
+              subtitle={style === 'custom' && own?.style !== 'custom' ? t('generator.styles.custom.body') : `${t(`generator.styles.${style}.body`)}\nRFEM ${effortText({ style, custom: active.custom }, { group, letter })}`}
               selected={own?.style === style}
               onPress={() => choose(style)}
             />
           ))}
         </ListGroup>
+        {effortWeeks(active, { group, letter })}
         {own?.style === 'custom' ? (
           <>
             <Body>{t('generator.turns')}</Body>
@@ -233,7 +300,7 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMaxes,
 
   const groupPage = (group: VolumeGroup) => (
     <>
-      {volumeFields([group])}
+      {volumePage(group)}
       {group === 'grip' ? (
         <>
           {varying.has('grip') ? null : weekPicker}
@@ -244,16 +311,10 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMaxes,
         </>
       ) : (
         <ListGroup>
-          <ListRow title={t('generator.effort')} subtitle={`${settings.groupEffort[group] ? styleTitle(settings.groupEffort[group]) : t('generator.likeBlock')} · ${effortText(effortOfGroup(settings, group), { group })}`} onPress={() => open({ page: 'effort', group })} />
+          <ListRow title={t('generator.effort')} subtitle={`${settings.groupEffort[group] ? styleTitle(settings.groupEffort[group]) : t('generator.likeBlock')} · RFEM ${effortText(effortOfGroup(settings, group), { group })}`} onPress={() => open({ page: 'effort', group })} />
         </ListGroup>
       )}
       <Stepper layout="row" label={t('generator.rest')} value={settings.rest[group]} step={15} min={LIMITS.rest.min} max={LIMITS.rest.max} editable onChange={(value) => setRest(group, value)} />
-      <SectionTitle title={t(group === 'grip' ? 'generator.exercise' : 'generator.exercises')} />
-      <ListGroup>
-        {group === 'grip'
-          ? <ListRow title={nameOf(settings.grip)} subtitle={t('generator.swap')} onPress={() => setPicking('grip')} />
-          : ([0, 1, 2] as const).map((letter) => <ListRow key={letter} title={`${LETTERS[letter]} · ${nameOf(exercises[group][letter].exercise)}`} subtitle={exerciseLine({ group, letter })} onPress={() => open({ page: 'exercise', group, letter })} />)}
-      </ListGroup>
     </>
   );
 
@@ -266,13 +327,14 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMaxes,
     return (
       <>
         {outcome(target)}
+        <ActionButton icon="swap-horizontal" secondary label={t('generator.swap')} onPress={() => setPicking(target)} />
         <View style={styles.field}>
           <Stepper layout="row" label={t('generator.extraSets')} value={own.sets} display={signed(own.sets)} min={LIMITS.sets.min} max={LIMITS.sets.max} onChange={(sets) => setSlot(target, { sets })} />
           <Label style={capped ? { color: palette.warning } : undefined}>{capped ? t('generator.capped', { max: settings.maxSets }) : t('generator.extraSetsBody')}</Label>
           {canRaise ? <ActionButton compact secondary label={t('generator.raise', { max: settings.maxSets + 1 })} onPress={() => patch({ maxSets: settings.maxSets + 1 })} /> : null}
         </View>
         <ListGroup>
-          <ListRow title={t('generator.effort')} subtitle={`${own.effort ? styleTitle(own.effort) : t('generator.likeGroup', { group: groupLabel(group) })} · ${effortText(effortOfSlot(settings, group, letter), target)}`} onPress={() => open({ page: 'effort', group, letter })} />
+          <ListRow title={t('generator.effort')} subtitle={`${own.effort ? styleTitle(own.effort) : t('generator.likeGroup', { group: groupLabel(group) })} · RFEM ${effortText(effortOfSlot(settings, group, letter), target)}`} onPress={() => open({ page: 'effort', group, letter })} />
         </ListGroup>
         <View style={styles.field}>
           <Stepper layout="row" label={t('generator.reserve')} value={own.reserve} display={signed(own.reserve)} min={LIMITS.reserve.min} max={LIMITS.reserve.max} onChange={(reserve) => setSlot(target, { reserve })} />
@@ -290,25 +352,10 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMaxes,
             <Label>{t('generator.harder', { value: starting.harder[lang] })}</Label>
           </View>
         ) : null}
-        <ActionButton icon="swap-horizontal" secondary label={t('generator.swap')} onPress={() => setPicking(target)} />
         {changes(target).length > 0 || own.note !== null ? <ActionButton variant="ghost" label={t('generator.reset')} onPress={() => setSlot(target, { effort: null, reserve: 0, sets: 0, rest: null, loadKg: null, note: null })} /> : null}
       </>
     );
   };
-
-  const durationPage = (
-    <>
-      <Body>{t('generator.durationBody')}</Body>
-      <ListGroup>
-        {LEVELS.map((level) => <ListRow key={level} title={t(`generator.levels.${level}.title`)} subtitle={t(`generator.levels.${level}.body`)} selected={levelOf(weeks) === level} onPress={() => { if (levelOf(weeks) !== level) patch({ weeks: LEVEL_WEEKS[level] }); }} />)}
-      </ListGroup>
-      <View style={styles.field}>
-        <Stepper layout="row" label={t('generator.weeks')} value={weeks} min={LIMITS.weeks.min} max={LIMITS.weeks.max} onChange={(value) => patch({ weeks: value })} />
-        <Label>{t(testWeek ? 'generator.weeksBody' : 'generator.weeksBodyNoTest', { total: weeks + firstWeek })}</Label>
-      </View>
-      <Label>{t('generator.durationRfem', { list: effortText(settings) })}</Label>
-    </>
-  );
 
   const structurePage = (
     <>
@@ -317,10 +364,12 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMaxes,
         <Label>{t('generator.maxSetsBody')}</Label>
       </View>
       <SwitchRow title={t('generator.pairs')} subtitle={t(settings.pairs ? 'generator.pairsOn' : 'generator.pairsOff')} value={settings.pairs} onChange={(pairs) => patch({ pairs })} />
+      <SectionTitle title={t('generator.rests')} />
+      {VOLUME_GROUPS.map((group) => <Stepper key={group} layout="row" label={groupLabel(group)} value={settings.rest[group]} step={15} min={LIMITS.rest.min} max={LIMITS.rest.max} editable onChange={(value) => setRest(group, value)} />)}
+      <Stepper layout="row" label={t('generator.testRest')} value={settings.rest.test} step={15} min={LIMITS.rest.min} max={LIMITS.rest.max} editable onChange={(value) => setRest('test', value)} />
       <SectionTitle title={t(testWeek ? 'generator.edges' : 'generator.lastWeek')} />
       {testWeek ? <Stepper layout="row" label={t('generator.startReserve')} value={settings.startReserve} min={LIMITS.edge.min} max={LIMITS.edge.max} onChange={(startReserve) => patch({ startReserve })} /> : null}
       <Stepper layout="row" label={t('generator.easyReserve')} value={settings.easyReserve} min={LIMITS.edge.min} max={LIMITS.edge.max} onChange={(easyReserve) => patch({ easyReserve })} />
-      <Stepper layout="row" label={t('generator.testRest')} value={settings.rest.test} step={15} min={LIMITS.rest.min} max={LIMITS.rest.max} editable onChange={(value) => setRest('test', value)} />
     </>
   );
 
@@ -355,12 +404,10 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMaxes,
     return t(`generator.${page.page}`);
   };
   /** Whose RFEM it is, under the title. */
-  const ownerOf = (page: Page) => (page.page !== 'effort' ? undefined : !page.group ? t('generator.block') : page.letter === undefined ? groupLabel(page.group) : nameOf(exercises[page.group][page.letter].exercise));
+  const ownerOf = (page: Page) => (page.page !== 'effort' ? undefined : page.letter === undefined ? groupLabel(page.group) : nameOf(exercises[page.group][page.letter].exercise));
   const contentOf = (page: Page) => {
     switch (page.page) {
-      case 'volume': return <><Body>{t('generator.volumeBody')}</Body>{volumeFields(VOLUME_GROUPS)}</>;
       case 'effort': return effortPage(page);
-      case 'duration': return durationPage;
       case 'structure': return structurePage;
       case 'order': return orderPage;
       case 'group': return groupPage(page.group);
@@ -369,69 +416,102 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMaxes,
   };
   const before = pages[pages.length - 2];
 
-  /** Every exercise the block sizes from a max, once. */
-  const calibrated = new Map<string, CalibrateItem>();
-  for (const group of GROUPS) {
-    if (totals.every((total) => total.groups[group] === 0)) continue;
-    exercises[group].forEach((item) => {
-      if (calibrated.has(item.exercise)) return;
-      calibrated.set(item.exercise, { reference: item.exercise, name: nameOf(item.exercise), metric: metricOf(item.exercise), section: groupLabel(group), loadKg: item.loadKg, warn: (value) => { const advice = maxAdvice(group, value); return advice ? t(advice === 'hard' ? 'generator.tooHard' : 'generator.tooEasy', { max: value }) : null; } });
-    });
-  }
-  if (totals.some((total) => total.groups.grip > 0) && !calibrated.has(settings.grip)) calibrated.set(settings.grip, { reference: settings.grip, name: nameOf(settings.grip), metric: metricOf(settings.grip), section: groupLabel('grip'), loadKg: null });
-  const items = [...calibrated.values()];
-  const missing = items.filter((item) => !maxes.has(item.reference)).length;
+  const maxItems = [...sizedExercises(settings)].map(([reference, { group, loadKg }]): CalibrateItem => ({
+    reference, loadKg, name: nameOf(reference), metric: metricOf(reference), section: groupLabel(group),
+    warn: (value) => { const advice = group === 'grip' ? null : maxAdvice(group, value); return advice ? t(advice === 'hard' ? 'generator.tooHard' : 'generator.tooEasy', { max: value }) : null; },
+  }));
+  const missing = maxItems.filter((item) => !maxes.has(item.reference)).length;
 
-  const groupLine = (group: VolumeGroup) => {
-    const sets = t('generator.setsValue', { value: range(totals.map((total) => total.groups[group])) });
-    if (group === 'grip') return `${sets} · ${nameOf(settings.grip)}`;
-    const tuned = ([0, 1, 2] as const).filter((letter) => changes({ group, letter }).length > 0).length;
-    return [
-      sets,
-      settings.groupEffort[group] ? `RFEM ${effortText(settings.groupEffort[group], { group })}` : null,
-      exercises[group].map((item) => nameOf(item.exercise)).join(', '),
-      tuned > 0 ? t('generator.tuned', { count: tuned }) : null,
-    ].filter(Boolean).join(' · ');
-  };
+  /** What a group changes of the whole block, or what can be changed. */
+  const groupLine = (group: VolumeGroup) => [
+    varying.has(group) ? t('generator.varies') : null,
+    group !== 'grip' && settings.groupEffort[group] ? `RFEM ${effortText(settings.groupEffort[group], { group })}` : null,
+    t('generator.restValue', { value: settings.rest[group] }),
+  ].filter(Boolean).join(' · ');
 
-  return (
+  const scheduleStep = (
     <>
       <View style={styles.field}>
         <Label>{t('generator.days')}</Label>
         <SegmentedControl value={String(days)} onChange={(value) => patch({ days: Number(value) })} options={Array.from({ length: LIMITS.days.max - LIMITS.days.min + 1 }, (_, index) => ({ value: String(LIMITS.days.min + index), label: String(LIMITS.days.min + index) }))} />
+        <Label>{t('generator.daysBody')}</Label>
       </View>
-
+      <SectionTitle title={t('generator.duration')} />
+      <Label>{t('generator.durationBody')}</Label>
+      <ListGroup>
+        {LEVELS.map((level) => <ListRow key={level} title={t(`generator.levels.${level}.title`)} subtitle={t(`generator.levels.${level}.body`)} selected={levelOf(weeks) === level} onPress={() => { if (levelOf(weeks) !== level) patch({ weeks: LEVEL_WEEKS[level] }); }} />)}
+      </ListGroup>
       <View style={styles.field}>
-        <Label>{t('generator.maxes')}</Label>
-        {started ? null : <SegmentedControl value={testWeek ? 'test' : 'enter'} onChange={(value) => patch({ testWeek: value === 'test' })} options={[{ value: 'test', label: t('generator.maxesTest') }, { value: 'enter', label: t('generator.maxesEnter') }]} />}
-        {started || !testWeek ? null : <Label>{t('generator.maxesTestBody')}</Label>}
+        <Stepper layout="row" label={t('generator.weeks')} value={weeks} min={LIMITS.weeks.min} max={LIMITS.weeks.max} onChange={(value) => patch({ weeks: value })} />
+        <Label>{t(testWeek ? 'generator.weeksBody' : 'generator.weeksBodyNoTest', { total: weeks + firstWeek })}</Label>
+        <Label>{t('generator.durationRfem', { list: effortText(settings) })}</Label>
       </View>
-      {started || !testWeek ? (
+    </>
+  );
+
+  const exercisesStep = (
+    <>
+      <Label>{t('generator.volumeBody')}</Label>
+      {VOLUME_GROUPS.map((group) => (
+        <View key={group} style={styles.group}>
+          <SectionTitle title={groupLabel(group)} />
+          {varying.has(group) ? <Label>{t('generator.variesBody', { value: range(totals.map((total) => total.groups[group])) })}</Label> : volumeField(group)}
+          <ListGroup>
+            {group === 'grip'
+              ? <ListRow title={nameOf(settings.grip)} subtitle={t('generator.swap')} onPress={() => setPicking('grip')} />
+              : ([0, 1, 2] as const).map((letter) => <ListRow key={letter} title={`${LETTERS[letter]} · ${nameOf(exercises[group][letter].exercise)}`} subtitle={exerciseLine({ group, letter })} onPress={() => open({ page: 'exercise', group, letter })} />)}
+            <ListRow icon="options-outline" title={t('generator.tuneGroup', { group: groupLabel(group) })} subtitle={groupLine(group)} onPress={() => open({ page: 'group', group })} />
+          </ListGroup>
+        </View>
+      ))}
+      <SectionTitle title={t('generator.order')} />
+      <ListGroup>
+        <ListRow icon="list" title={t('generator.orderRow')} subtitle={t('generator.orderValue')} onPress={() => open({ page: 'order' })} />
+      </ListGroup>
+    </>
+  );
+
+  const maxesStep = (
+    <>
+      {started ? <Label>{t('generator.maxesStarted')}</Label> : (
         <ListGroup>
-          <ListRow title={t('generator.yourMaxes')} subtitle={missing > 0 ? t('generator.maxesMissing', { done: items.length - missing, total: items.length }) : t('generator.maxesDone')} onPress={() => setCalibrating(true)} />
+          <ListRow title={t('generator.maxesTest')} subtitle={t('generator.maxesTestBody')} selected={testWeek} onPress={() => patch({ testWeek: true })} />
+          <ListRow title={t('generator.maxesEnter')} subtitle={t('generator.maxesEnterBody')} selected={!testWeek} onPress={() => patch({ testWeek: false })} />
         </ListGroup>
+      )}
+      {started || !testWeek ? (
+        <>
+          <Label>{t('generator.calibrateBody')}</Label>
+          <Label>{missing > 0 ? t('generator.maxesMissing', { done: maxItems.length - missing, total: maxItems.length }) : t('generator.maxesDone')}</Label>
+          <MaxList items={maxItems} maxes={maxes} onChange={onMax} />
+        </>
       ) : null}
+    </>
+  );
 
-      <SectionTitle title={t('generator.block')} />
+  const effortStep = (
+    <>
+      <Label>{t('generator.effortBody')}</Label>
+      {effortPage({})}
+      <SectionTitle title={t('generator.exceptions')} />
+      <Label>{t('generator.exceptionsBody')}</Label>
       <ListGroup>
-        <ListRow title={t('generator.duration')} subtitle={t('generator.durationValue', { weeks, level: t(`generator.levels.${levelOf(weeks)}.title`) })} onPress={() => open({ page: 'duration' })} />
-        <ListRow title={t('generator.volume')} subtitle={VOLUME_GROUPS.map((group) => t('generator.groupValue', { group: groupLabel(group), value: range(totals.map((total) => total.groups[group])) })).join(' · ')} onPress={() => open({ page: 'volume' })} />
-        <ListRow title={t('generator.effort')} subtitle={`${styleTitle(settings)} · ${effortText(settings)}`} onPress={() => open({ page: 'effort' })} />
-        <ListRow title={t('generator.structure')} subtitle={t(settings.pairs ? 'generator.structureValue' : 'generator.structureValueApart', { max: settings.maxSets })} onPress={() => open({ page: 'structure' })} />
-        <ListRow title={t('generator.order')} subtitle={t('generator.orderValue')} onPress={() => open({ page: 'order' })} />
+        {GROUPS.map((group) => <ListRow key={group} title={groupLabel(group)} subtitle={`${settings.groupEffort[group] ? styleTitle(settings.groupEffort[group]) : t('generator.likeBlock')} · RFEM ${effortText(effortOfGroup(settings, group), { group })}`} onPress={() => open({ page: 'effort', group })} />)}
       </ListGroup>
-
-      <SectionTitle title={t('generator.byGroup')} />
-      <Label>{t('generator.byGroupBody')}</Label>
+      <SectionTitle title={t('generator.structure')} />
       <ListGroup>
-        {VOLUME_GROUPS.map((group) => <ListRow key={group} title={groupLabel(group)} subtitle={groupLine(group)} onPress={() => open({ page: 'group', group })} />)}
+        <ListRow icon="options-outline" title={t('generator.structureRow')} subtitle={t(settings.pairs ? 'generator.structureValue' : 'generator.structureValueApart', { max: settings.maxSets })} onPress={() => open({ page: 'structure' })} />
       </ListGroup>
+    </>
+  );
 
+  return (
+    <>
+      {step === 'schedule' ? scheduleStep : step === 'exercises' ? exercisesStep : step === 'maxes' ? maxesStep : effortStep}
       <Sheet visible={current !== undefined && picking === null} onClose={close} title={current ? titleOf(current) : ''} subtitle={current ? ownerOf(current) : undefined} contentKey={JSON.stringify(current)}>
         {current ? contentOf(current) : null}
         {before ? <ActionButton label={t('generator.backTo', { name: titleOf(before) })} onPress={back} /> : null}
       </Sheet>
-      <CalibrateSheet visible={calibrating} items={items} maxes={maxes} onClose={(changes) => { setCalibrating(false); if (changes.size > 0) onMaxes(changes); }} />
       <ExercisePicker
         visible={picking !== null}
         title={t('generator.swapTitle')}
@@ -452,6 +532,7 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMaxes,
 
 const baseStyles = StyleSheet.create({
   field: { gap: spacing.xs },
+  group: { gap: spacing.sm },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   outcome: { gap: spacing.xs },
   outcomeLine: { flexDirection: 'row', gap: spacing.md },

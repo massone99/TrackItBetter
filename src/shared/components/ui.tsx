@@ -426,7 +426,7 @@ export function IconButton({ icon, onPress, label, tone = "muted", size = 40, co
 }
 
 /** Page title with an automatic back button on every non-tab screen. */
-export function PageHeading({ title, subtitle, action, onTitleLongPress, titleLongPressLabel }: { title: string; subtitle?: string; action?: ReactNode; onTitleLongPress?: () => void; titleLongPressLabel?: string }) {
+export function PageHeading({ title, subtitle, action, onTitleLongPress, titleLongPressLabel, onBack }: { /** Where the arrow goes instead of the page before, e.g. the step before. */ onBack?: () => void; title: string; subtitle?: string; action?: ReactNode; onTitleLongPress?: () => void; titleLongPressLabel?: string }) {
   const styles = useScaledStyles(baseStyles);
   const { largeText } = useTheme();
   const segments = useSegments();
@@ -439,7 +439,7 @@ export function PageHeading({ title, subtitle, action, onTitleLongPress, titleLo
       <View style={[styles.pageTitleRow, largeText && action ? styles.pageTitleStacked : null]}>
         {showBack ? (
           <View style={styles.pageBack}>
-            <IconButton icon="arrow-back" tone="plain" label={t("common.back")} onPress={goBack} />
+            <IconButton icon="arrow-back" tone="plain" label={t("common.back")} onPress={onBack ?? goBack} />
           </View>
         ) : null}
         {onTitleLongPress ? (

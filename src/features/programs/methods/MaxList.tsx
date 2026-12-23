@@ -3,14 +3,15 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 import type { EstablishedMax } from '../../../domain/maxSizing';
 import { isLoadMetric, isTimedMetric } from '../../../domain/userProgram';
-import { ActionButton, Body, Chip, Label, SectionTitle, Sheet, Stepper } from '../../../shared/components/ui';
+import { Chip, Label, SectionTitle, Stepper } from '../../../shared/components/ui';
 import { useTheme } from '../../../shared/theme/ThemeProvider';
 import { spacing } from '../../../shared/theme/tokens';
 import { formatNumber } from '../../../shared/utils/format';
 import { recentBests } from '../maxes';
 
+export type MaxEntry = Pick<EstablishedMax, 'value' | 'loadKg'>;
 /** Maxes entered by hand, by exercise reference; null removes one. */
-export type MaxChanges = ReadonlyMap<string, { value: number; loadKg: number | null } | null>;
+export type MaxChanges = ReadonlyMap<string, MaxEntry | null>;
 
 export interface CalibrateItem {
   /** Id of an exercise, or key of a movement not in the library yet. */
@@ -25,55 +26,28 @@ export interface CalibrateItem {
   warn?: (value: number) => string | null;
 }
 
-interface Props {
-  items: readonly CalibrateItem[];
-  maxes: ReadonlyMap<string, EstablishedMax>;
-  /** Closing keeps what was entered: only what really changed. */
-  onClose: (changes: MaxChanges) => void;
-}
-
 /** All the maxes of a program in one list, to start training without a test week. */
-export function CalibrateSheet({ visible, items, maxes, onClose }: Props & { visible: boolean }) {
-  const { t } = useTranslation();
-  const [entered, setEntered] = useState<MaxChanges>(new Map());
+export function MaxList({ items, maxes, onChange }: { items: readonly CalibrateItem[]; maxes: ReadonlyMap<string, Pick<EstablishedMax, 'value' | 'loadKg'>>; onChange: (reference: string, next: MaxEntry | null) => void }) {
   const [recent, setRecent] = useState<ReadonlyMap<string, number>>(new Map());
   const references = items.map((item) => item.reference).join('|');
   useEffect(() => {
-    if (!visible) return;
     let mounted = true;
     void recentBests(references.split('|')).then((found) => { if (mounted) setRecent(found); }).catch(() => undefined);
     return () => { mounted = false; };
-  }, [visible, references]);
-
-  const close = () => {
-    const changes = new Map([...entered].filter(([reference, next]) => {
-      const before = maxes.get(reference);
-      return next ? next.value !== before?.value || next.loadKg !== (before.loadKg ?? null) : before !== undefined;
-    }));
-    setEntered(new Map());
-    onClose(changes);
-  };
-
+  }, [references]);
   return (
-    <Sheet visible={visible} onClose={close} title={t('generator.maxes')}>
-      <Body>{t('generator.calibrateBody')}</Body>
+    <>
       {items.map((item, index) => (
         <View key={item.reference} style={styles.item}>
           {item.section !== items[index - 1]?.section ? <SectionTitle title={item.section} /> : null}
-          <MaxField
-            item={item}
-            max={entered.has(item.reference) ? entered.get(item.reference)! : maxes.get(item.reference) ?? null}
-            recent={recent.get(item.reference) ?? null}
-            onChange={(next) => setEntered((current) => new Map(current).set(item.reference, next))}
-          />
+          <MaxField item={item} max={maxes.get(item.reference) ?? null} recent={recent.get(item.reference) ?? null} onChange={(next) => onChange(item.reference, next)} />
         </View>
       ))}
-      <ActionButton icon="checkmark" label={t('generator.maxesDoneAction')} onPress={close} />
-    </Sheet>
+    </>
   );
 }
 
-function MaxField({ item, max, recent, onChange }: { item: CalibrateItem; max: { value: number; loadKg: number | null } | null; recent: number | null; onChange: (next: { value: number; loadKg: number | null } | null) => void }) {
+function MaxField({ item, max, recent, onChange }: { item: CalibrateItem; max: MaxEntry | null; recent: number | null; onChange: (next: MaxEntry | null) => void }) {
   const { t } = useTranslation();
   const { palette } = useTheme();
   const timed = isTimedMetric(item.metric);
