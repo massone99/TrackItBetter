@@ -1,14 +1,14 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AppState, BackHandler, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, AppState, BackHandler, StyleSheet, View } from 'react-native';
 import { resolveSession } from '../src/domain/programCycle';
 import { sessionsInGroup } from '../src/domain/programStructure';
 import type { EstablishedMax } from '../src/domain/maxSizing';
 import { programSessionWorkoutName, type UserProgram } from '../src/domain/userProgram';
 import { listExercises } from '../src/features/exercises/repository';
 import { describePrescription } from '../src/features/programs/describe';
-import { listMaxes, saveMaxes } from '../src/features/programs/maxes';
+import { listMaxes } from '../src/features/programs/maxes';
 import { findMethod, programMethods } from '../src/features/programs/methods';
 import { readDraft, writeDraft, type MethodDraft } from '../src/features/programs/methods/drafts';
 import { StepBar } from '../src/features/programs/methods/StepBar';
@@ -16,9 +16,10 @@ import { methodPanels } from '../src/features/programs/methods/panels';
 import { createFromMethod, draftProgram, editedByHand, newMovements, openSettings, tuneProgram } from '../src/features/programs/methods/save';
 import { getUserProgram } from '../src/features/programs/userPrograms';
 import { listRecentWorkoutNames } from '../src/features/session/repository';
-import type { MaxEntry } from '../src/features/programs/methods/MaxList';
+import { useMaxEntries } from '../src/features/programs/methods/useMaxEntries';
 import { HelpTopicButton } from '../src/shared/components/Help';
 import { ActionButton, Card, FooterAction, Label, PageHeading, Screen, SectionTitle, SegmentedControl, Sheet, SkeletonCard, SkeletonList, Text, Toast } from '../src/shared/components/ui';
+import { settleTyping } from '../src/shared/forms/settleTyping';
 import { useSaveOnLeave } from '../src/shared/forms/useSaveOnLeave';
 import { goBack } from '../src/shared/navigation/goBack';
 import { useTheme } from '../src/shared/theme/ThemeProvider';
@@ -42,11 +43,13 @@ export default function ProgramMethodScreen() {
   const [step, setStep] = useState(() => Math.max(0, Number(params.step) || 0));
   /** Another set of values took the place of the ones on screen: the settings start afresh. */
   const [round, setRound] = useState(0);
+  /** There was a program left unfinished; `notice` says so until something is done with it. */
   const [resumed, setResumed] = useState(false);
+  const [notice, setNotice] = useState(false);
+  /** Steps seen before this one, for the system's back button. */
+  const [trail, setTrail] = useState<readonly number[]>([]);
   const [undo, setUndo] = useState<{ settings: unknown; step: number } | null>(null);
   const scroll = useRef<{ scrollTo: (options: { y: number; animated?: boolean }) => void } | null>(null);
-  /** Maxes typed here and not stored yet; null removes one. */
-  const [entered, setEntered] = useState<ReadonlyMap<string, MaxEntry | null>>(new Map());
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [settings, setSettings] = useState<unknown>(undefined);
   const [snapshot, setSnapshot] = useState('');
@@ -72,7 +75,7 @@ export default function ProgramMethodScreen() {
       const using = params.programId ? findMethod(found?.recipe?.method) : findMethod(params.method) ?? programMethods[0];
       if (!using) return;
       const first = openSettings(using, found?.recipe?.settings ?? kept?.settings ?? null, found?.recipe?.lang ?? 'en', library);
-      if (kept && !opened.current) { setResumed(true); if (params.step === undefined) setStep(kept.step); }
+      if (kept && !opened.current) { setResumed(true); setNotice(true); if (params.step === undefined) setStep(kept.step); }
       opened.current = true;
       setSettings((current: unknown) => current ?? first);
       setSnapshot((current) => current || JSON.stringify(first));
@@ -89,58 +92,57 @@ export default function ProgramMethodScreen() {
     void writeDraft(draft).catch(() => undefined);
   }, []);
   const unsaved = settings !== undefined && JSON.stringify(settings) !== snapshot;
+  const hasDraft = useRef(false);
   useEffect(() => {
-    if (params.programId || !method || created.current || (!unsaved && !resumed)) return;
+    if (params.programId || !method || settings === undefined || created.current) return;
+    if (!unsaved && !resumed && step === 0) {
+      // Back to the values it started from: nothing to come back to.
+      if (hasDraft.current) { hasDraft.current = false; keep.current = null; flushDraft(); }
+      return;
+    }
+    hasDraft.current = true;
     keep.current = { method: method.id, settings, step };
     const timer = setTimeout(flushDraft, 500);
     return () => clearTimeout(timer);
   }, [params.programId, method, settings, step, unsaved, resumed, flushDraft]);
 
-  // Typed maxes are stored together, not at every tap: leaving the step, the page or the app.
-  const pending = useRef(entered);
-  useEffect(() => { pending.current = entered; }, [entered]);
-  const flushMaxes = useCallback(async () => {
-    const changes = pending.current;
-    if (changes.size === 0) return;
-    pending.current = new Map();
-    try {
-      const before = await listMaxes();
-      await saveMaxes(new Map([...changes].filter(([reference, next]) => {
-        const old = before.get(reference);
-        return next ? next.value !== old?.value || next.loadKg !== (old.loadKg ?? null) : old !== undefined;
-      })));
-      const maxes = await listMaxes();
-      setLoaded((current) => current && { ...current, maxes });
-      setEntered((current) => new Map([...current].filter(([reference, next]) => changes.get(reference) !== next)));
-    } catch {
-      setError(t('generator.maxesError'));
-    }
-  }, [t]);
+  const { maxes, enter: enterMax, flush: flushMaxes, failed: maxesFailed, waiting: maxesWaiting } = useMaxEntries(loaded?.maxes, (stored) => setLoaded((current) => current && { ...current, maxes: stored }));
   useFocusEffect(useCallback(() => () => { flushDraft(); void flushMaxes(); }, [flushDraft, flushMaxes]));
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => { if (state !== 'active') { flushDraft(); void flushMaxes(); } });
     return () => subscription.remove();
   }, [flushDraft, flushMaxes]);
-  const maxes = useMemo(() => {
-    const all = new Map<string, EstablishedMax>(loaded?.maxes);
-    for (const [reference, next] of entered) if (next) all.set(reference, { ...next, at: new Date().toISOString() }); else all.delete(reference);
-    return all;
-  }, [loaded, entered]);
-
   const steps = method ? methodPanels[method.id].steps : [];
   const at = Math.min(step, steps.length);
-  const goTo = useCallback((next: number) => {
+  const stepIds = [...steps, 'preview'];
+  const show = (next: number) => {
     setStep(next);
-    void flushMaxes();
+    setError(null);
+    setNotice(false);
     scroll.current?.scrollTo({ y: 0, animated: false });
-  }, [flushMaxes]);
-  // While creating, back goes to the step before, as the arrow does.
-  const canStepBack = !params.programId && at > 0;
+    AccessibilityInfo.announceForAccessibility(t(`generator.steps.${stepIds[next]}.title`));
+  };
+  const goTo = (next: number) => {
+    if (next === at) return;
+    setTrail((before) => [...before, at]);
+    show(next);
+  };
+  // After the step is gone, so a number still being typed in it counts.
+  useEffect(() => { void flushMaxes(); }, [at, flushMaxes]);
+  // The system's back button goes back through the steps seen; the arrow leaves, and what was chosen is kept.
+  const stepBack = useRef<() => boolean>(() => false);
+  useEffect(() => {
+    stepBack.current = () => {
+      if (trail.length === 0) return false;
+      setTrail(trail.slice(0, -1));
+      show(trail[trail.length - 1]);
+      return true;
+    };
+  });
   useFocusEffect(useCallback(() => {
-    if (!canStepBack) return;
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => { goTo(at - 1); return true; });
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => stepBack.current());
     return () => subscription.remove();
-  }, [canStepBack, at, goTo]));
+  }, []));
 
   const names = useMemo(() => new Map(loaded?.library.map((exercise) => [exercise.id, exercise])), [loaded]);
   // Typing in a note must not wait for the whole program to be worked out again.
@@ -156,11 +158,15 @@ export default function ProgramMethodScreen() {
   }, [loaded, method, shownSettings, lang]);
 
   const dirty = unsaved;
+  // What a button saves is what is there once a number being typed is in, not what was there when it was pressed.
+  const latest = useRef({ settings, dirty });
+  useEffect(() => { latest.current = { settings, dirty }; });
   const write = async (): Promise<boolean> => {
+    const { settings: chosen } = latest.current;
     if (!method || !params.programId || draft?.problem) return false;
     try {
-      if (!(await tuneProgram(params.programId, method, settings))) throw new Error('Program not found');
-      setSnapshot(JSON.stringify(settings));
+      if (!(await tuneProgram(params.programId, method, chosen))) throw new Error('Program not found');
+      setSnapshot(JSON.stringify(chosen));
       return true;
     } catch {
       setError(t('generator.saveError'));
@@ -173,6 +179,8 @@ export default function ProgramMethodScreen() {
     save: async () => (byHand ? false : write()),
     onInvalid: (resume) => { if (draft?.problem) resume(); else setAsking({ resume }); },
   });
+
+  const suggested = useMemo(() => (loaded && method ? openSettings(method, null, lang, loaded.library) : null), [loaded, method, lang]);
 
   if (loaded && !method) {
     return (
@@ -189,8 +197,9 @@ export default function ProgramMethodScreen() {
     setSaving(true);
     setError(null);
     try {
-      await flushMaxes();
-      const made = await createFromMethod(method, settings, lang);
+      await settleTyping();
+      if (!(await flushMaxes())) { setSaving(false); return; }
+      const made = await createFromMethod(method, latest.current.settings, lang);
       created.current = true;
       keep.current = null;
       flushDraft();
@@ -203,15 +212,16 @@ export default function ProgramMethodScreen() {
   const leave = () => { allowLeave(); goBack({ pathname: '/program/user/[id]', params: { id: params.programId! } }); };
   const finish = async (confirmed = false) => {
     if (saving) return;
-    if (dirty && byHand && !confirmed) { setAsking({ resume: null }); return; }
     setSaving(true);
-    await flushMaxes();
-    const ok = !dirty || await write();
+    await settleTyping();
+    if (!(await flushMaxes())) { setSaving(false); return; }
+    if (latest.current.dirty && byHand && !confirmed) { setSaving(false); setAsking({ resume: null }); return; }
+    const ok = !latest.current.dirty || await write();
     setSaving(false);
     if (ok) leave();
   };
 
-  const { Panel, Summary } = methodPanels[method.id];
+  const { Panel, Summary, sizing } = methodPanels[method.id];
   const { minutes, perWeek, weeks } = method.size(settings);
   const made = draft?.made ?? null;
   const groups = made?.groups ?? [];
@@ -221,45 +231,56 @@ export default function ProgramMethodScreen() {
   const context = { maxes, metricOf };
   const problem = draft?.problem ?? null;
   const onPreview = at === steps.length;
-  const stepNames = [...steps, 'preview'].map((id) => t(`generator.steps.${id}.name`));
-  const stepId = onPreview ? 'preview' : steps[at];
+  const stepNames = stepIds.map((id) => t(`generator.steps.${id}.name`));
+  const stepId = stepIds[at];
+  const warning = maxesFailed ? t('generator.maxesError') : error ?? (problem ? t(`generator.${problem}`) : null);
   const startOver = () => {
     setUndo({ settings, step: at });
     setRound((value) => value + 1);
-    setSettings(method.parse(null));
-    setSnapshot(JSON.stringify(method.parse(null)));
+    setSettings(suggested);
+    setSnapshot(JSON.stringify(suggested));
     setResumed(false);
+    setTrail([]);
     keep.current = null;
     flushDraft();
-    goTo(0);
+    show(0);
   };
-  const next = <FooterAction key="next" secondary={Boolean(params.programId)} label={t('generator.next')} onPress={() => goTo(at + 1)} />;
-  const previous = <FooterAction key="previous" secondary label={t('generator.previous')} onPress={() => goTo(at - 1)} />;
+  const undoStartOver = () => {
+    if (!undo) return;
+    setSettings(undo.settings);
+    setRound((value) => value + 1);
+    setResumed(true);
+    show(undo.step);
+    setUndo(null);
+  };
+  const next = <FooterAction key="next" label={t('generator.next')} onPress={() => goTo(at + 1)} />;
+  const previous = at > 0
+    ? <FooterAction key="previous" secondary label={t('generator.previous')} onPress={() => goTo(at - 1)} />
+    : <FooterAction key="skip" secondary label={t('generator.steps.preview.name')} onPress={() => goTo(steps.length)} />;
 
   return (
     <Screen
       scrollRef={scroll}
       footer={params.programId
-        ? <>{onPreview ? previous : next}<FooterAction icon="checkmark" label={t(dirty ? 'generator.save' : 'generator.saved')} disabled={saving || problem !== null} onPress={() => void finish()} /></>
-        : <>{at > 0 ? previous : null}{onPreview ? <FooterAction icon="add" label={t(saving ? 'generator.creating' : 'generator.create')} disabled={saving || problem !== null} onPress={() => void create()} /> : next}</>}
-      overlay={<Toast message={undo ? t('generator.startedOver') : null} actionLabel={t('userProgram.undo')} onAction={() => { if (undo) { setSettings(undo.settings); setRound((value) => value + 1); setResumed(true); goTo(undo.step); } setUndo(null); }} onHide={() => setUndo(null)} bottomOffset={72} />}
+        ? <FooterAction icon="checkmark" label={t(dirty || maxesWaiting ? 'generator.save' : 'generator.saved')} disabled={saving || problem !== null} onPress={() => void finish()} />
+        : <>{previous}{onPreview ? <FooterAction label={t(saving ? 'generator.creating' : 'generator.create')} disabled={saving || problem !== null} onPress={() => void create()} /> : next}</>}
+      overlay={<Toast message={undo ? t('generator.startedOver') : null} actionLabel={t('userProgram.undo')} onAction={undoStartOver} onHide={() => setUndo(null)} bottomOffset={72} />}
     >
       <PageHeading
         title={t(`generator.steps.${stepId}.title`)}
-        subtitle={t('generator.stepOf', { number: at + 1, total: stepNames.length, name: program?.name ?? method.name[lang] })}
-        onBack={canStepBack ? () => goTo(at - 1) : undefined}
+        subtitle={program?.name ?? (at === 0 ? method.summary[lang] : undefined)}
         action={<HelpTopicButton title={method.name[lang]} sections={method.help.map((item) => ({ label: item.label[lang], body: item.body[lang] }))} />}
       />
       <StepBar steps={stepNames} current={at} onSelect={goTo} />
-      <Text style={[styles.facts, { color: palette.accentStrong }]}>{t('generator.facts', { weeks, perWeek, minutes })}</Text>
-      {error || problem ? <Text accessibilityRole="alert" style={[styles.error, { color: palette.warning }]}>{error ?? t(`generator.${problem!}`)}</Text> : null}
-      {resumed && !params.programId ? (
+      {onPreview || sizing.includes(stepId) ? <Text style={[styles.facts, { color: palette.accentStrong }]}>{t('generator.facts', { weeks, perWeek, minutes })}</Text> : null}
+      {warning ? <Text accessibilityRole="alert" style={[styles.error, { color: palette.warning }]}>{warning}</Text> : null}
+      {notice && !params.programId ? (
         <View style={styles.resumed}><Label style={styles.resumedText}>{t('generator.resumed')}</Label><ActionButton compact variant="ghost" label={t('generator.startOver')} onPress={startOver} /></View>
       ) : at === 0 && !params.programId ? <Label>{t('generator.intro')}</Label> : null}
 
-      {onPreview ? null : <Panel key={round} step={steps[at]} settings={settings} onChange={setSettings} lang={lang} library={names} maxes={maxes} onMax={(reference: string, entry: MaxEntry | null) => setEntered((current) => new Map(current).set(reference, entry))} started={loaded.started} />}
+      {onPreview ? null : <Panel key={round} step={steps[at]} settings={settings} onChange={(changed: unknown) => { setSettings(changed); setNotice(false); }} lang={lang} library={names} maxes={maxes} onMax={enterMax} started={loaded.started} />}
 
-      {onPreview ? <Summary settings={settings} maxes={maxes} onOpen={goTo} /> : null}
+      {onPreview ? <Summary settings={settings} maxes={maxes} started={loaded.started} onOpen={goTo} /> : null}
       {onPreview && made && shown ? (
         <>
           <SectionTitle title={t('generator.preview')} />
@@ -284,6 +305,7 @@ export default function ProgramMethodScreen() {
         </>
       ) : null}
       {onPreview ? <Label>{t('guided.credit')}</Label> : null}
+      {onPreview && !params.programId && !notice && JSON.stringify(settings) !== JSON.stringify(suggested) ? <ActionButton variant="ghost" label={t('generator.startOver')} onPress={startOver} /> : null}
 
       <Sheet visible={asking !== null} onClose={() => setAsking(null)} title={t('generator.editedTitle')} body={t('generator.editedBody')}>
         <ActionButton label={t('generator.overwrite')} onPress={() => {

@@ -20,17 +20,19 @@ export interface PanelProps<Settings> {
   started: boolean;
 }
 
-export interface SummaryProps<Settings> extends Pick<PanelProps<Settings>, 'settings' | 'maxes'> {
+export interface SummaryProps<Settings> extends Pick<PanelProps<Settings>, 'settings' | 'maxes' | 'started'> {
   onOpen: (step: number) => void;
 }
 
 export interface MethodSteps {
   /** The wizard's steps before the preview, in order; their names are in `generator.steps`. */
   steps: readonly string[];
+  /** The steps that change how long the program and its workouts are: the length is shown there. */
+  sizing: readonly string[];
   Panel: ComponentType<PanelProps<any>>;
   /** What was chosen in each step, beside the preview. */
   Summary: ComponentType<SummaryProps<any>>;
 }
 
 /** The settings of each method, by its id. */
-export const methodPanels: Record<string, MethodSteps> = { 'kboges-block': { steps: KBOGES_STEPS, Panel: KBogesPanel, Summary: KBogesSummary } };
+export const methodPanels: Record<string, MethodSteps> = { 'kboges-block': { steps: KBOGES_STEPS, sizing: ['schedule', 'exercises'], Panel: KBogesPanel, Summary: KBogesSummary } };

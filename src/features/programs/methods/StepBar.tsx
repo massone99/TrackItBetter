@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text, tapFeedback } from '../../../shared/components/ui';
 import { useTheme } from '../../../shared/theme/ThemeProvider';
-import { MIN_TOUCH_TARGET, spacing } from '../../../shared/theme/tokens';
+import { MIN_TOUCH_TARGET, radii, spacing } from '../../../shared/theme/tokens';
 import { fonts } from '../../../shared/theme/typography';
 import { useScaledStyles } from '../../../shared/theme/useScaledStyles';
 import { pressable } from '../../../shared/components/pressable';
@@ -39,6 +39,6 @@ export function StepBar({ steps, current, onSelect }: { steps: readonly string[]
 const baseStyles = StyleSheet.create({
   row: { flexDirection: 'row', gap: spacing.xs },
   step: { flex: 1, gap: spacing.xs, justifyContent: 'flex-start' },
-  line: { height: 4, borderRadius: 2 },
+  line: { height: 4, borderRadius: radii.small },
   name: { fontSize: 12, lineHeight: 16, textAlign: 'center' },
 });

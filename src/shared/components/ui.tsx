@@ -20,6 +20,7 @@ import { Text } from "./Text";
 import { useScaledStyles } from "../theme/useScaledStyles";
 import { parseNumberInput, sanitizeNumberInput } from "../utils/format";
 import { MAX_FONT_SCALE } from '../theme/scale';
+import { Chevron } from "./Unfold";
 import { pressable } from "./pressable";
 
 export { Text } from "./Text";
@@ -426,7 +427,7 @@ export function IconButton({ icon, onPress, label, tone = "muted", size = 40, co
 }
 
 /** Page title with an automatic back button on every non-tab screen. */
-export function PageHeading({ title, subtitle, action, onTitleLongPress, titleLongPressLabel, onBack }: { /** Where the arrow goes instead of the page before, e.g. the step before. */ onBack?: () => void; title: string; subtitle?: string; action?: ReactNode; onTitleLongPress?: () => void; titleLongPressLabel?: string }) {
+export function PageHeading({ title, subtitle, action, onTitleLongPress, titleLongPressLabel }: { title: string; subtitle?: string; action?: ReactNode; onTitleLongPress?: () => void; titleLongPressLabel?: string }) {
   const styles = useScaledStyles(baseStyles);
   const { largeText } = useTheme();
   const segments = useSegments();
@@ -439,7 +440,7 @@ export function PageHeading({ title, subtitle, action, onTitleLongPress, titleLo
       <View style={[styles.pageTitleRow, largeText && action ? styles.pageTitleStacked : null]}>
         {showBack ? (
           <View style={styles.pageBack}>
-            <IconButton icon="arrow-back" tone="plain" label={t("common.back")} onPress={onBack ?? goBack} />
+            <IconButton icon="arrow-back" tone="plain" label={t("common.back")} onPress={goBack} />
           </View>
         ) : null}
         {onTitleLongPress ? (
@@ -462,7 +463,7 @@ export function PageHeading({ title, subtitle, action, onTitleLongPress, titleLo
   );
 }
 
-export function ListRow({ icon, title, subtitle, value, onPress, onLongPress, longPressLabel, trailing, tint, selected }: {
+export function ListRow({ icon, title, subtitle, value, onPress, onLongPress, longPressLabel, trailing, tint, selected, expanded }: {
   icon?: IconName;
   /** Current value, muted on the right inside the row (before the chevron). */
   value?: string;
@@ -476,6 +477,8 @@ export function ListRow({ icon, title, subtitle, value, onPress, onLongPress, lo
   tint?: string;
   /** For a list of choices: true marks the current one with a check; false leaves room for it. Leave undefined for a normal row. */
   selected?: boolean;
+  /** For a row that opens something under it: whether it is open. */
+  expanded?: boolean;
 }) {
   const styles = useScaledStyles(baseStyles);
   const { palette, largeText } = useTheme();
@@ -498,7 +501,7 @@ export function ListRow({ icon, title, subtitle, value, onPress, onLongPress, lo
       {value && !largeText ? <Text style={[styles.listValue, { color: palette.textMuted }]}>{value}</Text> : null}
       {selected !== undefined ? (
         <View style={styles.listCheck}>{selected ? <Icon name="checkmark-circle" size={22} color={palette.accentStrong} /> : null}</View>
-      ) : !trailing && onPress ? <Icon name="chevron-forward" size={18} color={palette.textMuted} /> : null}
+      ) : expanded !== undefined ? <Chevron open={expanded} color={palette.textMuted} /> : !trailing && onPress ? <Icon name="chevron-forward" size={18} color={palette.textMuted} /> : null}
     </>
   );
   // A custom trailing control (e.g. a favourite toggle) sits beside the pressable area, never inside it.
@@ -509,7 +512,7 @@ export function ListRow({ icon, title, subtitle, value, onPress, onLongPress, lo
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={[title, subtitle, value].filter(Boolean).join(", ")}
-            accessibilityState={selected !== undefined ? { selected } : undefined}
+            accessibilityState={selected !== undefined ? { selected } : expanded !== undefined ? { expanded } : undefined}
             onPressIn={onPressIn}
             onPressOut={onPressOut}
             onPress={() => { tapFeedback("light"); trackUsage("press", title); onPress(); }}
@@ -580,8 +583,12 @@ function StepperButton({ icon, label, disabled, onStep }: { icon: IconName; labe
  * Value with - and + buttons (hold to repeat). With `editable` the value is tappable and typed
  * ("1:30" works when `clock`); `presets` adds one-tap chips for the usual values.
  */
-export function Stepper({ label, value, display, step = 1, min = 0, max = 999, layout = "column", editable = false, clock = false, presets, presetLabel, onChange }: {
+export function Stepper({ label, spokenLabel = label, blank = false, value, display, step = 1, min = 0, max = 999, layout = "column", editable = false, clock = false, presets, presetLabel, onChange }: {
   label: string;
+  /** What a screen reader says, when the label alone is not clear (the same one comes up several times). */
+  spokenLabel?: string;
+  /** Nothing chosen yet: typing starts from an empty field. */
+  blank?: boolean;
   /** "row" puts the label on the left and the controls on the right, for stacked settings. */
   layout?: "column" | "row";
   value: number;
@@ -615,13 +622,13 @@ export function Stepper({ label, value, display, step = 1, min = 0, max = 999, l
       <View style={layout === "row" ? [styles.stepperRow, largeText && styles.stepperRowStacked] : styles.stepper}>
         <Text style={[layout === "row" ? styles.stepperRowLabel : styles.stepperLabel, { color: layout === "row" ? palette.text : palette.textMuted }]}>{label}</Text>
         <View style={styles.stepperControls}>
-          <StepperButton icon="remove" label={`${label} −`} disabled={value <= min} onStep={(multiplier) => change(-step * multiplier)} />
+          <StepperButton icon="remove" label={`${spokenLabel} −`} disabled={value <= min} onStep={(multiplier) => change(-step * multiplier)} />
           {editable ? (
-            <NumberEdit value={value} display={shown} initialDraft={value < 0 ? "" : undefined} clock={clock} integer={!clock && Number.isInteger(step) && Number.isInteger(min)} allowNegative={min < 0} label={label} onControl={(control) => { editor.current = control; }} onCommit={(next) => onChange(clamp(next))} style={[styles.stepperValue, styles.stepperInput]} />
+            <NumberEdit value={value} display={shown} initialDraft={value < 0 || blank ? "" : undefined} clock={clock} integer={!clock && Number.isInteger(step) && Number.isInteger(min)} allowNegative={min < 0} label={spokenLabel} onControl={(control) => { editor.current = control; }} onCommit={(next) => onChange(clamp(next))} style={[styles.stepperValue, styles.stepperInput]} />
           ) : (
             <Text style={styles.stepperValue}>{shown}</Text>
           )}
-          <StepperButton icon="add" label={`${label} +`} disabled={value >= max} onStep={(multiplier) => change(step * multiplier)} />
+          <StepperButton icon="add" label={`${spokenLabel} +`} disabled={value >= max} onStep={(multiplier) => change(step * multiplier)} />
         </View>
       </View>
       {presets && presets.length > 0 ? (

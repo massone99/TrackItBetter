@@ -10,8 +10,6 @@ import { formatNumber } from '../../../shared/utils/format';
 import { recentBests } from '../maxes';
 
 export type MaxEntry = Pick<EstablishedMax, 'value' | 'loadKg'>;
-/** Maxes entered by hand, by exercise reference; null removes one. */
-export type MaxChanges = ReadonlyMap<string, MaxEntry | null>;
 
 export interface CalibrateItem {
   /** Id of an exercise, or key of a movement not in the library yet. */
@@ -57,9 +55,9 @@ function MaxField({ item, max, recent, onChange }: { item: CalibrateItem; max: M
   const warning = max ? item.warn?.(max.value) ?? null : null;
   return (
     <>
-      <Stepper layout="row" label={item.name} value={max?.value ?? 0} display={max ? (timed ? t('generator.seconds', { value: max.value }) : String(max.value)) : '–'} min={0} max={timed ? 3600 : 500} editable onChange={(value) => set(value)} />
+      <Stepper layout="row" label={item.name} value={max?.value ?? 0} display={max ? (timed ? t('generator.seconds', { value: max.value }) : String(max.value)) : '–'} blank={!max} min={0} max={timed ? 3600 : 500} editable onChange={(value) => set(value)} />
       {item.loadKg ? <Label>{t('userProgram.kgValue', { value: `+${formatNumber(item.loadKg)}` })}</Label> : null}
-      {loaded && !item.loadKg && max ? <Stepper layout="row" label={t('cycle.maxLoad')} value={load ?? 0} display={formatNumber(load ?? 0)} step={2.5} min={0} max={400} editable onChange={(loadKg) => set(max.value, loadKg)} /> : null}
+      {loaded && !item.loadKg && max ? <Stepper layout="row" label={t('cycle.maxLoad')} spokenLabel={`${item.name}, ${t('cycle.maxLoad')}`} value={load ?? 0} display={formatNumber(load ?? 0)} step={2.5} min={0} max={400} editable onChange={(loadKg) => set(max.value, loadKg)} /> : null}
       {warning ? <Label style={{ color: palette.warning }}>{warning}</Label> : null}
       {recent && recent !== max?.value ? <View style={styles.chips}><Chip icon="time-outline" label={t('cycle.maxUseRecent', { value: recent })} onPress={() => set(recent)} /></View> : null}
     </>

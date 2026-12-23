@@ -59,12 +59,13 @@ export function editedByHand(program: UserProgram, method: AnyMethod, library: r
   return !written || written.sessions.some((session) => { const current = now.get(session.name); return !current || content(current) !== content(session); });
 }
 
-/** Maxes entered before a movement was in the library wait under its key: they move to its id. */
+/** Maxes entered before a movement was in the library wait under its key: they move to its id, unless it has a newer one. */
 async function adoptMaxes(ids: ReadonlyMap<string, string>): Promise<void> {
   const maxes = await listMaxes();
   await saveMaxes(new Map([...ids].flatMap(([key, id]) => {
     const waiting = key === id ? undefined : maxes.get(key);
-    return waiting ? [[key, null] as const, ...(maxes.has(id) ? [] : [[id, waiting] as const])] : [];
+    const known = maxes.get(id);
+    return waiting ? [[key, null] as const, ...(known && known.at > waiting.at ? [] : [[id, waiting] as const])] : [];
   })));
 }
 

@@ -307,7 +307,21 @@ export function weekTotals(days: readonly PlannedDay[]): { groups: Record<Volume
   return { groups, slots };
 }
 
+/**
+ * The numbers someone wrote for a rotation of their own, also while another one is in use; null when they never did.
+ * `above` is what they would follow otherwise: numbers equal to those were only copied from there.
+ */
+export function writtenNumbers(own: Effort | null, above: Effort | null): Reserve | null {
+  if (!own) return null;
+  return own.style === 'custom' || JSON.stringify(own.custom) !== JSON.stringify(above?.custom ?? defaults().custom) ? own.custom : null;
+}
+
+/** Sets a week for each group to start with, when training this way is new. */
+export const FIRST_SETS = WEEKLY_RANGE.min;
+
 export type VolumeAdvice = 'none' | 'low' | 'inside' | 'high';
+/** What to say about the sets of one week. */
+export const weekAdvice = (sets: number): VolumeAdvice => (sets === 0 ? 'none' : sets > WEEKLY_RANGE.max ? 'high' : sets < WEEKLY_RANGE.min ? 'low' : 'inside');
 export function volumeAdvice(settings: KBogesSettings, group: Group): VolumeAdvice {
   const totals = planWeeks(settings).map((week) => weekTotals(week).groups[group]);
   if (totals.every((value) => value === 0)) return 'none';

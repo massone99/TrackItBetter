@@ -90,7 +90,7 @@ updated as features change): `docs/FEATURES.md` (also indexed in `AGENTS.md`). V
   `resolveSession` (`src/domain/programCycle.ts`). Read what is due through `dueNow.ts` (pure) and `loadDue.ts` (database), never
   `session.exercises` directly. An all-out set has `reps`/`durationSec` null until done: show "max", never 0.
 - Generated programs (`src/features/programs/methods/`): a method turns settings into an import file with one program; page, preview, saving
-  and tuning again are shared. New author = one `ProgramMethod` in `index.ts` plus its settings panel in `panels.tsx`. Workout names never depend
+  and tuning again are shared. New author = one `ProgramMethod` in `index.ts` plus its steps, panel and summary in `panels.tsx`. Workout names never depend
   on the settings (the rotation goes by name). `sheetCases.json` holds the author's spreadsheet recalculated with ten settings: keep it passing.
 - Apparatus and band sets are global, stored as one JSON setting (`src/features/equipment`); a set's bands
   and assistance kg live on `training_set` (schema v17). Comparisons by apparatus go through

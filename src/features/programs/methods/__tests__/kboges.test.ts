@@ -1,7 +1,7 @@
 import { draftProgram } from '../save';
 import catalog from '../../../../db/seed/exercises.json';
 import { resolveSession } from '../../../../domain/programCycle';
-import { GROUPS, kbogesMethod, levelOf, maxWeeklySets, planWeeks, volumeAdvice, weekTotals, type KBogesSettings } from '../kboges';
+import { GROUPS, kbogesMethod, levelOf, maxWeeklySets, planWeeks, volumeAdvice, weekTotals, type KBogesSettings, weekAdvice, writtenNumbers } from '../kboges';
 import sheetCases from './sheetCases.json';
 
 jest.mock('../../../../db/client', () => ({ db: {}, initializeDatabase: jest.fn(async () => undefined) }));
@@ -199,5 +199,16 @@ describe('K Boges block', () => {
     expect(program.sessions[0].name).toBe('W1 · Day 1');
     expect(kbogesMethod.size({ ...settings, testWeek: false }).weeks).toBe(6);
     expect(program.sessions.at(-1)!.notes).not.toContain('week 1');
+  });
+
+  it('remembers the numbers of a rotation of one\'s own while another is in use', () => {
+    const block = { style: 'balanced', custom: settings.custom } as const;
+    const mine = { first: Array(12).fill([3, 4, 5]), second: Array(12).fill([3, 4, 5]) };
+    expect(writtenNumbers(null, block)).toBeNull();
+    expect(writtenNumbers({ style: 'linear', custom: settings.custom }, block)).toBeNull();
+    expect(writtenNumbers({ style: 'linear', custom: mine }, block)).toBe(mine);
+    expect(writtenNumbers({ style: 'custom', custom: settings.custom }, block)).toBe(settings.custom);
+    expect([writtenNumbers(settings, null), writtenNumbers({ style: 'hard', custom: mine }, null)]).toEqual([null, mine]);
+    expect([0, 9, 10, 20, 21].map(weekAdvice)).toEqual(['none', 'low', 'inside', 'inside', 'high']);
   });
 });

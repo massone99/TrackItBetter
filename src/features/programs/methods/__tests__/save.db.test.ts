@@ -8,6 +8,7 @@ import { listMaxes, recordMaxTests, saveMaxes, sizeFromTest } from '../../maxes'
 import { startUserProgramSession } from '../../startUserSession';
 import { duplicateUserProgram, getUserProgram, saveUserProgram, updateUserProgram } from '../../userPrograms';
 import { kbogesMethod, type KBogesSettings } from '../kboges';
+import { readDraft, writeDraft } from '../drafts';
 import { createFromMethod, editedByHand, openSettings, tuneProgram } from '../save';
 
 jest.mock('../../../../db/client', () => {
@@ -132,6 +133,31 @@ describe('programs made from a method', () => {
     const without = library.filter((exercise) => exercise.id !== 'pull-up');
     expect(editedByHand(program, kbogesMethod, without)).toBe(true);
     expect(openSettings(kbogesMethod, program.recipe!.settings, 'en', without)).toMatchObject({ days: 3 });
+  });
+
+  it('keeps the newer max when a movement has one under its key and one under its id', async () => {
+    const program = await createFromMethod(kbogesMethod, kbogesMethod.parse(null), 'en');
+    const id = settingsOf(program).exercises.push[1].exercise;
+    await saveMaxes(new Map([[id, { value: 10 }]]), new Date('2026-12-01T10:00:00Z'));
+    await saveMaxes(new Map([['v-push-up', { value: 15 }]]), new Date('2026-12-02T10:00:00Z'));
+    await createFromMethod(kbogesMethod, kbogesMethod.parse(null), 'en');
+    expect([(await listMaxes()).get(id)?.value, (await listMaxes()).has('v-push-up')]).toEqual([15, false]);
+    await saveMaxes(new Map([['v-push-up', { value: 9 }]]), new Date('2026-12-01T10:00:00Z'));
+    await createFromMethod(kbogesMethod, kbogesMethod.parse(null), 'en');
+    expect((await listMaxes()).get(id)?.value).toBe(15);
+  });
+
+  it('keeps one unfinished program, and forgives a damaged one', async () => {
+    const draft = { method: kbogesMethod.id, settings: kbogesMethod.parse({ days: 5 }), step: 3 };
+    expect(await readDraft(kbogesMethod.id)).toBeNull();
+    await writeDraft(draft);
+    expect(await readDraft(kbogesMethod.id)).toEqual(draft);
+    expect(await readDraft('another-method')).toBeNull();
+    real.sqlite.prepare("UPDATE settings SET value = '{broken' WHERE key = 'program_method_draft_v1'").run();
+    expect(await readDraft(kbogesMethod.id)).toBeNull();
+    await writeDraft(draft);
+    await writeDraft(null);
+    expect(await readDraft(kbogesMethod.id)).toBeNull();
   });
 
   it('trains from maxes entered by hand, also for a movement not in the library yet', async () => {
