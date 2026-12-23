@@ -11,7 +11,7 @@ import { useScaledStyles } from '../../../shared/theme/useScaledStyles';
 import { formatNumber } from '../../../shared/utils/format';
 import { ExercisePicker } from '../../exercises/ExercisePicker';
 import {
-  bringsExercise, customFrom, effortOfGroup, effortOfSlot, firstTrainingWeek, groupOfPlace, GROUPS, LETTERS, LIMITS, maxAdvice, maxWeeklySets, PLACES, planWeeks, reserveWeeks, restOfSlot, setupNote, startingFor, STYLES,
+  bringsExercise, customFrom, effortOfGroup, effortOfSlot, firstTrainingWeek, groupOfPlace, GROUPS, LETTERS, LEVEL_WEEKS, levelOf, LEVELS, LIMITS, maxAdvice, maxWeeklySets, PLACES, planWeeks, reserveWeeks, restOfSlot, setupNote, startingFor, STYLES,
   VOLUME_GROUPS, volumeAdvice, WEEKLY_RANGE, weekTotals, type Effort, type Group, type KBogesSettings, type Letter, type Slot, type VolumeGroup,
 } from './kboges';
 import { CalibrateSheet, type CalibrateItem } from './CalibrateSheet';
@@ -20,7 +20,7 @@ import type { PanelProps } from './panels';
 type Target = { group: Group; letter: Letter };
 /** What the sheet shows. Pages opened from another one go back to it. */
 type Page =
-  | { page: 'volume' | 'structure' | 'order' }
+  | { page: 'volume' | 'duration' | 'structure' | 'order' }
   | { page: 'effort'; group?: Group; letter?: Letter }
   | { page: 'group'; group: VolumeGroup }
   | ({ page: 'exercise' } & Target);
@@ -296,12 +296,22 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMaxes,
     );
   };
 
-  const structurePage = (
+  const durationPage = (
     <>
+      <Body>{t('generator.durationBody')}</Body>
+      <ListGroup>
+        {LEVELS.map((level) => <ListRow key={level} title={t(`generator.levels.${level}.title`)} subtitle={t(`generator.levels.${level}.body`)} selected={levelOf(weeks) === level} onPress={() => { if (levelOf(weeks) !== level) patch({ weeks: LEVEL_WEEKS[level] }); }} />)}
+      </ListGroup>
       <View style={styles.field}>
         <Stepper layout="row" label={t('generator.weeks')} value={weeks} min={LIMITS.weeks.min} max={LIMITS.weeks.max} onChange={(value) => patch({ weeks: value })} />
         <Label>{t(testWeek ? 'generator.weeksBody' : 'generator.weeksBodyNoTest', { total: weeks + firstWeek })}</Label>
       </View>
+      <Label>{t('generator.durationRfem', { list: effortText(settings) })}</Label>
+    </>
+  );
+
+  const structurePage = (
+    <>
       <View style={styles.field}>
         <Stepper layout="row" label={t('generator.maxSets')} value={settings.maxSets} min={LIMITS.maxSets.min} max={LIMITS.maxSets.max} onChange={(maxSets) => patch({ maxSets })} />
         <Label>{t('generator.maxSetsBody')}</Label>
@@ -350,6 +360,7 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMaxes,
     switch (page.page) {
       case 'volume': return <><Body>{t('generator.volumeBody')}</Body>{volumeFields(VOLUME_GROUPS)}</>;
       case 'effort': return effortPage(page);
+      case 'duration': return durationPage;
       case 'structure': return structurePage;
       case 'order': return orderPage;
       case 'group': return groupPage(page.group);
@@ -403,9 +414,10 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMaxes,
 
       <SectionTitle title={t('generator.block')} />
       <ListGroup>
+        <ListRow title={t('generator.duration')} subtitle={t('generator.durationValue', { weeks, level: t(`generator.levels.${levelOf(weeks)}.title`) })} onPress={() => open({ page: 'duration' })} />
         <ListRow title={t('generator.volume')} subtitle={VOLUME_GROUPS.map((group) => t('generator.groupValue', { group: groupLabel(group), value: range(totals.map((total) => total.groups[group])) })).join(' · ')} onPress={() => open({ page: 'volume' })} />
         <ListRow title={t('generator.effort')} subtitle={`${styleTitle(settings)} · ${effortText(settings)}`} onPress={() => open({ page: 'effort' })} />
-        <ListRow title={t('generator.structure')} subtitle={t('generator.structureValue', { weeks, max: settings.maxSets })} onPress={() => open({ page: 'structure' })} />
+        <ListRow title={t('generator.structure')} subtitle={t(settings.pairs ? 'generator.structureValue' : 'generator.structureValueApart', { max: settings.maxSets })} onPress={() => open({ page: 'structure' })} />
         <ListRow title={t('generator.order')} subtitle={t('generator.orderValue')} onPress={() => open({ page: 'order' })} />
       </ListGroup>
 

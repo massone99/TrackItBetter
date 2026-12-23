@@ -13,7 +13,15 @@ import type { Lang, MetricOf, ProgramMethod, Text2 } from './types';
  * over its group. Lists that go week by week always hold `MAX_WEEKS` values; only the first `weeks` are used, so a
  * block can be made shorter and longer again without losing anything.
  */
-export const MAX_WEEKS = 8;
+export const MAX_WEEKS = 12;
+
+export const LEVELS = ['beginner', 'intermediate', 'advanced'] as const;
+export type Level = (typeof LEVELS)[number];
+/** Training weeks between one max test and the next, by level: the more advanced, the slower a max gets old. */
+export const LEVEL_WEEKS: Record<Level, number> = { beginner: 3, intermediate: 5, advanced: 8 };
+/** Up to this many weeks the cycle is a beginner's: it stays further from the max. */
+const SHORT_WEEKS = 3;
+export const levelOf = (weeks: number): Level => (weeks <= SHORT_WEEKS ? 'beginner' : weeks <= 6 ? 'intermediate' : 'advanced');
 /** Weekly hard sets per muscle group the method aims for. */
 export const WEEKLY_RANGE = { min: 10, max: 20 } as const;
 
@@ -47,6 +55,13 @@ const STYLE_RESERVE: Record<Exclude<Style, 'custom'>, Reserve> = {
   waves: { first: WAVES, second: WAVES },
   linear: { first: single([5, 4, 3, 2, 1]), second: single([5, 4, 3, 2, 1]) },
 };
+
+/** The same rotations in a short cycle, where the method closes in on the max less. */
+const SHORT_RESERVE: Partial<typeof STYLE_RESERVE> = {
+  balanced: { first: single([3, 3, 2]), second: single([4, 4, 3]) },
+  linear: { first: single([4, 3, 2]), second: single([4, 3, 2]) },
+};
+const SHORT_WAVES: Record<number, number[][]> = { 2: [[3, 4, 5], [2, 3, 4]], 3: [[3, 4], [2, 3, 4], [1, 2, 3, 4]] };
 
 export interface Slot {
   /** Id of an exercise of the library, or the key of a movement the method brings. */
@@ -230,7 +245,8 @@ export const firstTrainingWeek = ({ testWeek }: Pick<KBogesSettings, 'testWeek'>
 /** The RFEM of each training week. */
 export function reserveWeeks({ style, custom }: Effort, weeks: number): Reserve {
   if (style === 'custom') return { first: custom.first.slice(0, weeks), second: custom.second.slice(0, weeks) };
-  const { first, second } = STYLE_RESERVE[style];
+  if (style === 'waves' && SHORT_WAVES[weeks]) return { first: SHORT_WAVES[weeks], second: SHORT_WAVES[weeks] };
+  const { first, second } = (weeks <= SHORT_WEEKS ? SHORT_RESERVE[style] : undefined) ?? STYLE_RESERVE[style];
   return { first: stretch(first, weeks), second: stretch(second, weeks) };
 }
 /** What a muscle group follows, and what an exercise follows: its own, else the next one up. */
@@ -436,6 +452,7 @@ export const kbogesMethod: ProgramMethod<KBogesSettings> = {
   help: [
     { label: { en: 'What RFEM is', it: 'Cos’è l’RFEM' }, body: { en: 'Reps From your Established Max: how many reps before your max a set stops. With a max of 12, RFEM 3 is 9 reps. A lower number is harder. In a week written 2/4, the exercise is done at 2 one time and at 4 the next.', it: 'Reps From Established Max: quante ripetizioni prima del massimale si ferma una serie. Con massimale 12, RFEM 3 sono 9 ripetizioni. Più è basso, più è dura. In una settimana scritta 2/4, l’esercizio si fa una volta a 2 e la volta dopo a 4.' } },
     { label: { en: 'Which setting wins', it: 'Quale impostazione vale' }, body: { en: 'The most specific one: an exercise over its muscle group, a muscle group over the whole block. What you do not touch follows the level above.', it: 'La più specifica: l’esercizio sul suo gruppo, il gruppo su tutto il blocco. Quello che non tocchi segue il livello sopra.' } },
+    { label: { en: 'How long a cycle', it: 'Quanto dura un ciclo' }, body: { en: 'Beginners improve fast, so their maxes get old in 2–3 weeks. Intermediates test every 4–6, advanced people every 6–8 or more. Short cycles stay further from the max, long ones close in slowly.', it: 'Chi inizia migliora in fretta e il massimale invecchia in 2–3 settimane. Un intermedio ritesta ogni 4–6, un avanzato ogni 6–8 o più. I cicli corti restano più lontani dal massimale, quelli lunghi si avvicinano piano.' } },
     { label: { en: 'One thing at a time', it: 'Una cosa alla volta' }, body: { en: 'Keep changes small, best between one block and the next. Otherwise you cannot tell what helped.', it: 'Cambia poco, meglio tra un blocco e l’altro. Altrimenti non capisci cosa ha funzionato.' } },
     { label: { en: 'Missed reps, two workouts in a row', it: 'Ripetizioni mancate, due allenamenti di fila' }, body: { en: 'Take 3 weekly sets off that muscle group and stay there until the block ends.', it: 'Togli 3 serie a settimana a quel gruppo e resta lì fino a fine blocco.' } },
     { label: { en: 'Bad sleep, stress, always tired', it: 'Poco sonno, stress, sempre stanco' }, body: { en: 'Choose the Careful effort. If it lasts, lower push and pull to 14–15 sets.', it: 'Scegli lo sforzo Prudente. Se dura, porta spinta e trazione a 14–15 serie.' } },

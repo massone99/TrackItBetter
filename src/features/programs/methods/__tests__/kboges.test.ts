@@ -1,7 +1,7 @@
 import { draftProgram } from '../save';
 import catalog from '../../../../db/seed/exercises.json';
 import { resolveSession } from '../../../../domain/programCycle';
-import { GROUPS, kbogesMethod, maxWeeklySets, planWeeks, volumeAdvice, weekTotals, type KBogesSettings } from '../kboges';
+import { GROUPS, kbogesMethod, levelOf, maxWeeklySets, planWeeks, volumeAdvice, weekTotals, type KBogesSettings } from '../kboges';
 import sheetCases from './sheetCases.json';
 
 jest.mock('../../../../db/client', () => ({ db: {}, initializeDatabase: jest.fn(async () => undefined) }));
@@ -67,7 +67,7 @@ describe('K Boges block', () => {
   it('keeps every setting through storage and repairs damaged ones', () => {
     expect(kbogesMethod.parse(JSON.parse(JSON.stringify(settings)))).toEqual(settings);
     const repaired = kbogesMethod.parse({ days: 9, style: 'x', weeklySets: { push: [99, -4, 'a'] }, exercises: { push: 'no' }, rotation: { legs: [7] }, custom: null });
-    expect(repaired).toMatchObject({ days: 6, style: 'balanced', weeklySets: { push: [48, 0, 18, 18, 18, 18, 18, 18] }, exercises: settings.exercises });
+    expect(repaired).toMatchObject({ days: 6, style: 'balanced', weeklySets: { push: [48, 0, ...Array(10).fill(18)] }, exercises: settings.exercises });
     expect(repaired.rotation.legs[0]).toBe(2);
   });
 
@@ -134,11 +134,20 @@ describe('K Boges block', () => {
 
   it('stretches a ready rotation over a shorter or longer block', () => {
     expect(reservesOf({ style: 'linear', weeks: 8 }, 'legs', 0).flat()).toEqual([5, 4, 4, 3, 3, 2, 2, 1]);
-    expect(reservesOf({ style: 'linear', weeks: 2 }, 'legs', 0).flat()).toEqual([5, 1]);
+    expect(reservesOf({ style: 'linear', weeks: 12 }, 'legs', 0).flat()).toEqual([5, 5, 4, 4, 4, 3, 3, 2, 2, 2, 1, 1]);
     const program = draft({ weeks: 8, days: 6 })!;
     expect(program.groups).toHaveLength(10);
     expect(program.sessions).toHaveLength(3 + 8 * 6 + 4);
     expect(draft({ weeks: 2 })!.sessions).toHaveLength(3 + 2 * 3 + 3);
+  });
+
+  it('keeps a short cycle further from the max, as the method does for beginners', () => {
+    expect(reservesOf({ style: 'linear', weeks: 3 }, 'legs', 0).flat()).toEqual([4, 3, 2]);
+    expect(reservesOf({ style: 'linear', weeks: 2 }, 'legs', 0).flat()).toEqual([4, 2]);
+    expect(reservesOf({ style: 'linear', weeks: 4 }, 'legs', 0).flat()).toEqual([5, 4, 2, 1]);
+    expect(reservesOf({ style: 'balanced', weeks: 3 }, 'legs', 0).flat()).toEqual([3, 3, 2]);
+    expect(reservesOf({ style: 'waves', weeks: 2 }, 'push', 0)).toEqual([[3, 4, 5], [2, 3, 4]]);
+    expect([2, 3, 4, 6, 7, 12].map(levelOf)).toEqual(['beginner', 'beginner', 'intermediate', 'intermediate', 'advanced', 'advanced']);
   });
 
   it('adds sets and rest to one exercise only, up to the most allowed', () => {
@@ -169,15 +178,15 @@ describe('K Boges block', () => {
   it('opens the settings saved by 0.92.0: one number a week, five weeks', () => {
     const old = { days: 4, weeklySets: { push: [10, 11, 12, 13, 14] }, style: 'custom', custom: { first: [3, 3, 2, 2, 1], second: [4, 4, 4, 3, 2] }, gripPercent: [60, 65, 70, 75, 80], rotation: { push1: [2, 1, 0, 0] }, exercises: { push: [{ exercise: 'ring-dip', reserve: 1, sets: 1, loadKg: null, note: null }] } };
     const opened = kbogesMethod.parse(old);
-    expect(opened).toMatchObject({ days: 4, weeks: 5, maxSets: 4, pairs: true, groupEffort: { push: null }, custom: { second: [[4], [4], [4], [3], [2], [2], [2], [2]] } });
-    expect(opened.weeklySets.push).toEqual([10, 11, 12, 13, 14, 14, 14, 14]);
+    expect(opened).toMatchObject({ days: 4, weeks: 5, maxSets: 4, pairs: true, groupEffort: { push: null }, custom: { second: [[4], [4], [4], ...[3, 2, 2, 2, 2, 2, 2, 2, 2].map((value) => [value])] } });
+    expect(opened.weeklySets.push).toEqual([10, 11, 12, 13, ...Array(8).fill(14)]);
     expect(opened.rotation.push1.slice(0, 4)).toEqual([2, 1, 0, 0]);
     expect(opened.exercises.push[0]).toMatchObject({ reserve: 1, sets: 1, effort: null, rest: null });
   });
 
   it('repairs a damaged rotation', () => {
     expect(kbogesMethod.parse({ style: 'custom', custom: { first: [[4, 2, 2], [], 'x', [99]], second: null } }).custom).toEqual({
-      first: [[2, 4], [3], [2], [6], [6], [6], [6], [6]], second: settings.custom.second,
+      first: [[2, 4], [3], [2], ...Array(9).fill([6])], second: settings.custom.second,
     });
   });
 
