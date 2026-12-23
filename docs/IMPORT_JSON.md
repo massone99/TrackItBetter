@@ -54,7 +54,8 @@ works as an addendum: importing it adds just the missing pictures and creates no
 ```
 
 `perSet` with `fromMax` can open with an all-out set, `[{ "test": true }, { "value": 4 }, { "value": 4 }]`: the sets after it
-follow from what was done. Neighbours with the same `superset` mark (`"a"`) take turns, set by set, with their `restSeconds` in between.
+follow from what was done. A max less than two weeks old skips the all-out set, unless it also has `"always": true`. `restSec` on
+a set of `perSet` is the rest after it, when it differs from `restSeconds`. Neighbours with the same `superset` mark (`"a"`) take turns, set by set, with their `restSeconds` in between.
 
 A week can set, for itself only: `sets`, `target`, `total`, `restSec`, `weeklySets` (per movement), `short` and `retest`.
 An easy week halves the sets; a test week is one all-out set per exercise. Without a max, the first workout finds it.

@@ -71,7 +71,7 @@ export function importGuide(exercises: readonly { id: string; name: string; metr
     '- `block`: "warmup", "main" (default) or "mobility".',
     '- `totalTarget`: a total to reach in as many sets as it takes, instead of sets and reps.',
     '- `fromMax`: sizes the sets from the person’s own max. { "short": 3 } stops 3 reps before it (10 % each on a hold), { "percent": 70 } takes a share of it, "max" is an all-out set. The first workout finds the max by itself.',
-    '- `perSet`: set by set, [{ "value": 10, "loadPct": 50 }, { "value": 5, "loadPct": 100 }]. `value` is the reps, or the distance from the max with `fromMax`; `loadPct` is a share of `loadKg`. With `fromMax`, { "test": true } makes that set all-out: the sets after it follow from what was done.',
+    '- `perSet`: set by set, [{ "value": 10, "loadPct": 50 }, { "value": 5, "loadPct": 100 }]. `value` is the reps, or the distance from the max with `fromMax`; `loadPct` is a share of `loadKg`. With `fromMax`, { "test": true } makes that set all-out: the sets after it follow from what was done. It is skipped when the max is less than two weeks old, unless it also has "always": true. `restSec` is the rest after that set, when it differs from `restSeconds`.',
     '- `cluster`: mini-sets inside one set, { "miniSets": [1, 2, 3], "intraRestSec": 30 }. { "ladder": "max", "intraRestSec": 30 } climbs 1, 2, 3… to about half the max.',
     '- `everySec`: 60 makes it an EMOM, a new set every 60 seconds.',
     '- `superset`: neighbours with the same mark ("a") take turns, set by set, with their `restSeconds` in between.',

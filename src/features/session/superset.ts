@@ -40,3 +40,12 @@ export function supersetStep(exercises: readonly GroupedExercise[], entryId: str
   if (later) return { nextEntryId: later.entryId, endOfRound: false, ...rest };
   return { nextEntryId: group.find(open)?.entryId ?? null, endOfRound: true, ...rest };
 }
+
+/**
+ * Seconds before the next exercise of the round. A set planned with a longer rest than the exercise's last one
+ * (an all-out set before easier ones) keeps it.
+ */
+export function restBetween(sets: readonly { restSec: number | null }[], set: { restSec: number | null }, betweenSec: number): number {
+  const usual = sets[sets.length - 1]?.restSec ?? null;
+  return set.restSec !== null && usual !== null && set.restSec > usual ? Math.max(set.restSec, betweenSec) : betweenSec;
+}

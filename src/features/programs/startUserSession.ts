@@ -174,7 +174,7 @@ async function fillWorkout(workoutId: string, known: readonly KnownPrescription[
         ...values,
         addedLoadKg: load != null && loads.length > 0 ? load : 0,
         // Without a rest of its own the set keeps none, and the exercise's or Profile's rest applies.
-        restSec: prescription.restSeconds ?? null,
+        restSec: prescription.perSet?.[setIndex]?.restSec ?? prescription.restSeconds ?? null,
         targetRpe: targetRpeFor(prescription, setIndex),
         bands: repeat?.bands,
         assistKg: repeat?.assistKg,

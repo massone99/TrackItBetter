@@ -16,6 +16,10 @@ export interface SetPlan {
   loadPct?: number | null;
   /** This set is all-out and finds the max; the others are sized from it as soon as it is done. */
   test?: boolean;
+  /** With `test`: all-out even when the max is recent, as at the end of a block. */
+  always?: boolean;
+  /** Seconds after this set, when they differ from the exercise's rest (longer after an all-out set). */
+  restSec?: number | null;
 }
 
 /** The most clean reps (or seconds) of one exercise, and the load it was done with. */

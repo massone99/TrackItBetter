@@ -117,7 +117,7 @@ const prescriptionSchema = z.object({
   cluster: clusterPrescriptionSchema.nullable().default(null),
   block: z.enum(BLOCKS).optional(),
   fromMax: fromMaxSchema.nullable().optional(),
-  perSet: z.array(z.object({ value: z.number().min(0).nullable().default(null), loadPct: z.number().positive().max(150).optional(), test: z.boolean().optional() })).min(1).max(20).nullable().optional(),
+  perSet: z.array(z.object({ value: z.number().min(0).nullable().default(null), loadPct: z.number().positive().max(150).optional(), test: z.boolean().optional(), always: z.boolean().optional(), restSec: z.number().int().min(0).max(3600).optional() })).min(1).max(20).nullable().optional(),
   everySec: count(15, 300).nullable().optional(),
   superset: z.string().trim().min(1).max(20).nullable().optional(),
 });

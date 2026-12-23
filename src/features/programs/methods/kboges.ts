@@ -1,4 +1,5 @@
 import type { ImportFileInput } from '../../data/importJson';
+import { newAfterTest, parseAfterTest, testedSets, type AfterTest } from './afterTest';
 import { isLoadMetric } from '../../../domain/userProgram';
 import { formatNumber } from '../../../shared/utils/format';
 import { METHOD_AUTHOR } from '../guided';
@@ -45,6 +46,11 @@ export type Style = (typeof STYLES)[number];
 export interface Reserve { first: number[][]; second: number[][] }
 /** How close to the max the sets go: a ready rotation, or the person's own. */
 export interface Effort { style: Style; custom: Reserve; /** `custom` holds numbers chosen here, kept while another rotation is in use. */ written?: true }
+/** The two times the maxes are tested: the week that opens the block, and the end of its last week. */
+export const TESTS = ['start', 'end'] as const;
+export type TestTime = (typeof TESTS)[number];
+/** The sets after each max test; null follows the level above. */
+export type OwnAfterTest = Record<TestTime, AfterTest | null>;
 const single = (values: number[]) => values.map((value) => [value]);
 const WAVES = [[3, 4], [2, 4], [2, 3], [1, 4], [1, 3]];
 /** Written over five weeks; other lengths stretch them. */
@@ -75,6 +81,8 @@ export interface Slot {
   /** Seconds; null follows the muscle group. */
   rest: number | null;
   loadKg: number | null;
+  /** Its own sets after a max test. */
+  afterTest: OwnAfterTest;
   /** How to set it up. Null leaves the method's own words, an empty text none. */
   note: string | null;
 }
@@ -97,8 +105,17 @@ export interface KBogesSettings extends Effort {
   rest: Record<VolumeGroup | 'test', number>;
   /** Share of the longest hang, week by week. */
   gripPercent: number[];
-  /** Reps in reserve in the first and in the last week. */
+  /** The sets after every max test, sized from what it gave. */
+  afterTest: Record<TestTime, AfterTest>;
+  groupAfterTest: Record<VolumeGroup, OwnAfterTest>;
+  /** In the first week a max found less than two weeks before counts, and its test is skipped. */
+  skipRecent: boolean;
+  /** Workouts the last tests are spread over; null leaves it to the workouts a week. */
+  testDays: number | null;
+  /** Sets, and reps in reserve, of the exercises trained but not tested in a workout of the first week. */
+  startSets: number;
   startReserve: number;
+  /** Reps in reserve in the easy workouts of the last week. */
   easyReserve: number;
   exercises: Record<Group, [Slot, Slot, Slot]>;
   grip: string;
@@ -142,7 +159,7 @@ const all = (value: number) => Array.from({ length: MAX_WEEKS }, () => value);
 const stretch = <T,>(values: readonly T[], weeks: number): T[] => Array.from({ length: weeks }, (_, week) => values[weeks === 1 ? values.length - 1 : Math.round((week * (values.length - 1)) / (weeks - 1))]);
 /** A list kept week by week: the last value goes on. */
 const lasting = <T,>(values: readonly T[]): T[] => Array.from({ length: MAX_WEEKS }, (_, week) => values[Math.min(week, values.length - 1)]);
-const slot = (exercise: string): Slot => ({ exercise, effort: null, reserve: 0, sets: 0, rest: null, loadKg: null, note: null });
+const slot = (exercise: string): Slot => ({ exercise, effort: null, reserve: 0, sets: 0, rest: null, loadKg: null, afterTest: { start: null, end: null }, note: null });
 const defaults = (): KBogesSettings => ({
   days: 3,
   testWeek: true,
@@ -155,6 +172,12 @@ const defaults = (): KBogesSettings => ({
   groupEffort: { push: null, pull: null, legs: null },
   rest: { push: 90, pull: 90, legs: 150, grip: 120, test: 180 },
   gripPercent: lasting([70, 70, 75, 75, 80]),
+  afterTest: { start: newAfterTest(2, 4), end: newAfterTest(0, 4) },
+  // A hang is tested alone unless asked otherwise.
+  groupAfterTest: { push: { start: null, end: null }, pull: { start: null, end: null }, legs: { start: null, end: null }, grip: { start: newAfterTest(0, 3, { kind: 'percent' }), end: newAfterTest(0, 3, { kind: 'percent' }) } },
+  skipRecent: true,
+  testDays: null,
+  startSets: 2,
   startReserve: 4,
   easyReserve: 5,
   exercises: {
@@ -168,7 +191,7 @@ const defaults = (): KBogesSettings => ({
 
 export const LIMITS = {
   days: { min: 3, max: 6 }, weeks: { min: 2, max: MAX_WEEKS }, maxSets: { min: 3, max: 8 }, rest: { min: 15, max: 600 },
-  reserve: { min: -3, max: 3 }, sets: { min: -3, max: 5 }, loadKg: { min: 0, max: 200 }, edge: { min: 1, max: 8 }, custom: { min: 1, max: 6 }, gripPercent: { min: 50, max: 95 },
+  reserve: { min: -3, max: 3 }, sets: { min: -3, max: 5 }, loadKg: { min: 0, max: 200 }, edge: { min: 1, max: 8 }, startSets: { min: 0, max: 5 }, testDays: { min: 1, max: 3 }, custom: { min: 1, max: 6 }, gripPercent: { min: 50, max: 95 },
 } as const;
 const placesOf = (group: Group): Place[] => PLACES.filter((place) => groupOfPlace(place) === group);
 /** Places of a group that hold an exercise, in the order they get their sets: every first place, then every second one. */
@@ -196,7 +219,13 @@ function parseEffort(value: Record<string, unknown>, base: Effort): Effort {
 const ownEffort = (value: unknown, base: Effort): Effort | null => (isObject(value) ? parseEffort(value, base) : null);
 const restOr = <T,>(value: unknown, fallback: T): number | T => (typeof value === 'number' && Number.isFinite(value) ? whole(value, LIMITS.rest.min, LIMITS.rest.max, LIMITS.rest.min) : fallback);
 
-function parseSlot(value: unknown, base: Slot, effort: Effort): Slot {
+/** Null is a choice (follow the level above); something missing takes the starting value. */
+const parseOwnAfter = (value: unknown, base: OwnAfterTest, above: Record<TestTime, AfterTest>): OwnAfterTest => Object.fromEntries(TESTS.map((when) => {
+  const item = isObject(value) ? value[when] : undefined;
+  return [when, item === null ? null : isObject(item) ? parseAfterTest(item, base[when] ?? above[when]) : base[when]];
+})) as OwnAfterTest;
+
+function parseSlot(value: unknown, base: Slot, effort: Effort, above: Record<TestTime, AfterTest>): Slot {
   if (!isObject(value)) return base;
   return {
     exercise: typeof value.exercise === 'string' && value.exercise ? value.exercise : base.exercise,
@@ -205,6 +234,7 @@ function parseSlot(value: unknown, base: Slot, effort: Effort): Slot {
     sets: whole(value.sets, LIMITS.sets.min, LIMITS.sets.max, 0),
     rest: restOr(value.rest, null),
     loadKg: typeof value.loadKg === 'number' && Number.isFinite(value.loadKg) && value.loadKg > 0 ? Math.min(LIMITS.loadKg.max, value.loadKg) : null,
+    afterTest: parseOwnAfter(value.afterTest, base.afterTest, above),
     note: typeof value.note === 'string' ? value.note.slice(0, 300) : null,
   };
 }
@@ -217,6 +247,11 @@ function parse(value: unknown): KBogesSettings {
   const days = whole(value.days, LIMITS.days.min, LIMITS.days.max, base.days);
   const maxSets = whole(value.maxSets, LIMITS.maxSets.min, LIMITS.maxSets.max, base.maxSets);
   const effort = parseEffort(value, base);
+  const startReserve = whole(value.startReserve, LIMITS.edge.min, LIMITS.edge.max, base.startReserve);
+  const after = part('afterTest');
+  // Before the sets after a test had settings of their own, they followed the RFEM of the first week.
+  const afterTest = { start: parseAfterTest(after.start, newAfterTest(2, startReserve)), end: parseAfterTest(after.end, base.afterTest.end) };
+  const groupAfter = part('groupAfterTest');
   return {
     days,
     testWeek: typeof value.testWeek === 'boolean' ? value.testWeek : base.testWeek,
@@ -228,9 +263,14 @@ function parse(value: unknown): KBogesSettings {
     groupEffort: Object.fromEntries(GROUPS.map((group) => [group, ownEffort(groupEffort[group], effort)])) as KBogesSettings['groupEffort'],
     rest: Object.fromEntries(Object.entries(base.rest).map(([key, seconds]) => [key, restOr(rest[key], seconds)])) as KBogesSettings['rest'],
     gripPercent: weeksOf(value.gripPercent, LIMITS.gripPercent.min, LIMITS.gripPercent.max, base.gripPercent),
-    startReserve: whole(value.startReserve, LIMITS.edge.min, LIMITS.edge.max, base.startReserve),
+    afterTest,
+    groupAfterTest: Object.fromEntries(VOLUME_GROUPS.map((group) => [group, parseOwnAfter(groupAfter[group], base.groupAfterTest[group], afterTest)])) as KBogesSettings['groupAfterTest'],
+    skipRecent: typeof value.skipRecent === 'boolean' ? value.skipRecent : base.skipRecent,
+    testDays: typeof value.testDays === 'number' && Number.isFinite(value.testDays) ? whole(value.testDays, LIMITS.testDays.min, LIMITS.testDays.max, 1) : null,
+    startSets: whole(value.startSets, LIMITS.startSets.min, LIMITS.startSets.max, base.startSets),
+    startReserve,
     easyReserve: whole(value.easyReserve, LIMITS.edge.min, LIMITS.edge.max, base.easyReserve),
-    exercises: Object.fromEntries(GROUPS.map((group) => [group, base.exercises[group].map((item, index) => parseSlot(Array.isArray(exercises[group]) ? (exercises[group] as unknown[])[index] : null, item, effort))])) as KBogesSettings['exercises'],
+    exercises: Object.fromEntries(GROUPS.map((group) => [group, base.exercises[group].map((item, index) => parseSlot(Array.isArray(exercises[group]) ? (exercises[group] as unknown[])[index] : null, item, effort, afterTest))])) as KBogesSettings['exercises'],
     grip: typeof value.grip === 'string' && value.grip ? value.grip : base.grip,
     rotation: Object.fromEntries(PLACES.map((place) => [place, base.rotation[place].map((letter, index) => {
       const own = Array.isArray(rotation[place]) ? (rotation[place] as unknown[])[index] : undefined;
@@ -252,6 +292,11 @@ export function reserveWeeks({ style, custom }: Effort, weeks: number): Reserve 
 /** What a muscle group follows, and what an exercise follows: its own, else the next one up. */
 export const effortOfGroup = (settings: KBogesSettings, group: Group): Effort => settings.groupEffort[group] ?? { style: settings.style, custom: settings.custom };
 export const effortOfSlot = (settings: KBogesSettings, group: Group, letter: Letter): Effort => settings.exercises[group][letter].effort ?? effortOfGroup(settings, group);
+/** The sets after a max test that a group or an exercise does: its own, else those of the next level up. */
+export const afterOfGroup = (settings: KBogesSettings, when: TestTime, group: VolumeGroup): AfterTest => settings.groupAfterTest[group][when] ?? settings.afterTest[when];
+export const afterOfSlot = (settings: KBogesSettings, when: TestTime, group: Group, letter: Letter): AfterTest => settings.exercises[group][letter].afterTest[when] ?? afterOfGroup(settings, when, group);
+/** Workouts the last tests are spread over. */
+export const testDaysOf = ({ testDays, days }: Pick<KBogesSettings, 'testDays' | 'days'>): number => testDays ?? (days >= 4 ? 2 : 1);
 /** A rotation of one's own, starting from the one in use. */
 export function customFrom(effort: Effort, weeks: number): Effort {
   if (effort.style === 'custom') return effort;
@@ -345,6 +390,26 @@ function size(settings: KBogesSettings): { minutes: number; perWeek: number; wee
   return { minutes: Math.round((12 + seconds / 60 / settings.days) / 5) * 5, perWeek: settings.days, weeks: settings.weeks + firstTrainingWeek(settings) };
 }
 
+/** The workouts that test the maxes, as they will be done: sets and minutes of each. */
+export function testWorkouts(settings: KBogesSettings, metricOf: MetricOf): Record<TestTime, { sets: number; minutes: number }[]> {
+  const program = file(settings, 'en', metricOf)?.programs?.[0];
+  const found: Record<TestTime, { sets: number; minutes: number }[]> = { start: [], end: [] };
+  const first = `${words.week.en} 1 · ${words.maxes.en}`;
+  for (const session of program?.sessions ?? []) {
+    if (!session.exercises.some((exercise) => exercise.fromMax === 'max' || exercise.perSet?.some((plan) => plan.test))) continue;
+    let sets = 0;
+    let seconds = 0;
+    for (const { exercise, sets: count, perSet, restSeconds } of session.exercises) {
+      const work = exercise === settings.grip ? WORK_SECONDS.grip : WORK_SECONDS.push;
+      const rests = perSet ? perSet.map((plan) => plan.restSec ?? restSeconds) : Array.from({ length: count ?? 1 }, () => restSeconds);
+      sets += rests.length;
+      seconds += rests.reduce<number>((sum, rest) => sum + work + (rest ?? settings.rest.grip), 0);
+    }
+    found[session.group === first ? 'start' : 'end'].push({ sets, minutes: Math.round((12 + seconds / 60) / 5) * 5 });
+  }
+  return found;
+}
+
 const words = {
   week: { en: 'Week', it: 'Settimana' }, shortWeek: { en: 'W', it: 'S' }, day: { en: 'Day', it: 'Giorno' },
   maxes: { en: 'maxes', it: 'massimali' }, easy: { en: 'easy', it: 'facile' }, retest: { en: 'new maxes', it: 'nuovi massimali' },
@@ -381,7 +446,7 @@ export function startingFor(settings: KBogesSettings, group: Group, letter: Lett
 }
 
 function file(settings: KBogesSettings, lang: Lang, metricOf: MetricOf): ImportFileInput | null {
-  const { startReserve, easyReserve, weeks, rest, pairs } = settings;
+  const { startReserve, startSets, easyReserve, weeks, rest, pairs } = settings;
   const trains = (group: VolumeGroup) => settings.weeklySets[group].slice(0, weeks).some((sets) => sets > 0) && (group === 'grip' || filledPlaces(settings, group).length > 0);
   const metric = (reference: string) => CUSTOM[reference]?.metric ?? metricOf(reference);
   const at = (group: Group, letter: Letter): ExerciseInput => {
@@ -392,15 +457,19 @@ function file(settings: KBogesSettings, lang: Lang, metricOf: MetricOf): ImportF
   };
   /** Its rest, and its turn with the other half of the pair. */
   const paced = (group: Group, letter: Letter, pair?: string) => ({ restSeconds: restOfSlot(settings, group, letter), ...(pair && pairs && group !== 'legs' ? { superset: pair } : {}) });
-  /** A max set, then two sets sized from it. */
-  const tested = (group: Group, letter: Letter, superset?: string): ExerciseInput => ({ ...at(group, letter), fromMax: { short: startReserve }, perSet: [{ test: true }, { value: startReserve }, { value: startReserve }], restSeconds: rest.test, ...(superset && pairs ? { superset } : {}) });
-  const known = (group: Group, letter: Letter, superset?: string): ExerciseInput => ({ ...at(group, letter), sets: 2, fromMax: { short: startReserve }, ...paced(group, letter, superset) });
+  /** A max set, then the sets sized from it. */
+  const tested = (group: Group, letter: Letter, superset?: string): ExerciseInput => ({ ...at(group, letter), ...testedSets(afterOfSlot(settings, 'start', group, letter), rest.test, !settings.skipRecent), ...(superset && pairs ? { superset } : {}) });
+  const known = (group: Group, letter: Letter, superset?: string): ExerciseInput => ({ ...at(group, letter), sets: startSets, fromMax: { short: startReserve }, ...paced(group, letter, superset) });
   const felt = (group: Group, letter: Letter, superset?: string): ExerciseInput => {
     const base = at(group, letter);
-    return { ...base, sets: 2, rpe: Math.max(5, 10 - startReserve), note: [byFeel(startReserve, lang), base.note].filter(Boolean).join(' '), ...paced(group, letter, superset) };
+    return { ...base, sets: startSets, rpe: Math.max(5, 10 - startReserve), note: [byFeel(startReserve, lang), base.note].filter(Boolean).join(' '), ...paced(group, letter, superset) };
   };
   type Row = [Group | 'grip', ExerciseInput];
-  const kept = (rows: Row[]) => rows.filter(([group]) => trains(group)).map(([, exercise]) => exercise);
+  const hang = (when: TestTime): Row => {
+    const after = afterOfGroup(settings, when, 'grip');
+    return ['grip', { exercise: settings.grip, ...(after.sets === 0 ? { sets: 1, fromMax: 'max' as const } : testedSets(after, rest.test, when === 'end' || !settings.skipRecent)) }];
+  };
+  const kept = (rows: Row[]) => rows.filter(([group, exercise]) => trains(group) && exercise.sets !== 0).map(([, exercise]) => exercise);
 
   const weekName = (number: number) => `${words.week[lang]} ${number}`;
   const firstWeek = firstTrainingWeek(settings);
@@ -413,7 +482,7 @@ function file(settings: KBogesSettings, lang: Lang, metricOf: MetricOf): ImportF
 
   const start: Row[][] = [
     [['push', tested('push', 0, 'a')], ['pull', tested('pull', 0, 'a')], ['push', felt('push', 2, 'b')], ['pull', felt('pull', 2, 'b')], ['legs', tested('legs', 0)]],
-    [['push', tested('push', 1, 'a')], ['pull', tested('pull', 1, 'a')], ['push', known('push', 0, 'b')], ['pull', known('pull', 0, 'b')], ['legs', tested('legs', 1)], ['grip', { exercise: settings.grip, sets: 1, fromMax: 'max' }]],
+    [['push', tested('push', 1, 'a')], ['pull', tested('pull', 1, 'a')], ['push', known('push', 0, 'b')], ['pull', known('pull', 0, 'b')], ['legs', tested('legs', 1)], hang('start')],
     [['push', tested('push', 2, 'a')], ['pull', tested('pull', 2, 'a')], ['push', known('push', 1, 'b')], ['pull', known('pull', 1, 'b')], ['legs', tested('legs', 2)]],
   ];
   if (settings.testWeek) start.forEach((rows, day) => add(1, day + 1, words.startNote[lang], kept(rows)));
@@ -429,7 +498,7 @@ function file(settings: KBogesSettings, lang: Lang, metricOf: MetricOf): ImportF
     add(index + firstWeek, day + 1, workNote, exercises);
   }));
 
-  // The last week: only the first exercises and half the legs, then every max again (over two workouts when there are four or more).
+  // The last week: only the first exercises and half the legs, then every max again.
   planned[weeks - 1].slice(0, 2).forEach(({ places }, day) => add(lastWeek, day + 1, words.easyNote[lang], places
     .filter(({ place, sets }) => sets > 0 && place !== 'push2' && place !== 'pull2')
     .map(({ place, letter, sets }): ExerciseInput => {
@@ -437,13 +506,17 @@ function file(settings: KBogesSettings, lang: Lang, metricOf: MetricOf): ImportF
       return { ...at(group, letter), sets: group === 'legs' ? Math.ceil(sets / 2) : sets, fromMax: { short: easyReserve }, ...paced(group, letter, 'a') };
     })));
   const retests = kept([
-    ...([0, 1, 2] as const).flatMap((letter): Row[] => GROUPS.map((group) => [group, { ...at(group, letter), sets: 1, fromMax: 'max', restSeconds: rest.test }])),
-    ['grip', { exercise: settings.grip, sets: 1, fromMax: 'max' }],
+    ...([0, 1, 2] as const).flatMap((letter): Row[] => GROUPS.map((group) => [group, { ...at(group, letter), ...testedSets(afterOfSlot(settings, 'end', group, letter), rest.test, true) }])),
+    hang('end'),
   ]);
-  const half = settings.days >= 4 ? Math.ceil(retests.length / 2) : retests.length;
   const retestNote = words[settings.testWeek ? 'retestNote' : 'retestNoteByHand'][lang];
-  add(lastWeek, 3, retestNote, retests.slice(0, half));
-  add(lastWeek, 4, retestNote, retests.slice(half));
+  const testDays = testDaysOf(settings);
+  let taken = 0;
+  for (let index = 0; index < testDays; index += 1) {
+    const count = Math.floor(retests.length / testDays) + (index < retests.length % testDays ? 1 : 0);
+    add(lastWeek, 3 + index, retestNote, retests.slice(taken, taken + count));
+    taken += count;
+  }
 
   if (sessions.length === 0) return null;
   const used = new Set(sessions.flatMap((session) => session.exercises.map((exercise) => exercise.exercise)));

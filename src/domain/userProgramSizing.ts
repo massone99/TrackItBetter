@@ -6,7 +6,8 @@ function cleanPlan(value: unknown): SetPlan[] {
   const plan = value as Partial<SetPlan>;
   const amount = typeof plan.value === 'number' && Number.isFinite(plan.value) && plan.value >= 0 ? plan.value : null;
   const share = typeof plan.loadPct === 'number' && Number.isFinite(plan.loadPct) && plan.loadPct > 0 && plan.loadPct <= 150 ? plan.loadPct : null;
-  return [{ value: amount, ...(share !== null ? { loadPct: share } : {}), ...(plan.test === true ? { test: true } : {}) }];
+  const rest = typeof plan.restSec === 'number' && Number.isInteger(plan.restSec) && plan.restSec >= 0 && plan.restSec <= 3600 ? plan.restSec : null;
+  return [{ value: amount, ...(share !== null ? { loadPct: share } : {}), ...(plan.test === true ? { test: true, ...(plan.always === true ? { always: true } : {}) } : {}), ...(rest !== null ? { restSec: rest } : {}) }];
 }
 
 /** Drops the parts of a prescription's sizing that make no sense and keeps the rest of it; `sets` follows a set-by-set plan. */

@@ -227,7 +227,7 @@ function resolveExercise(exercise: UserProgramExercise, context: ResolveContext,
   // One all-out set, then sets sized from it.
   if (sized && exercise.perSet?.some((plan) => plan.test)) {
     const rest = exercise.perSet.filter((plan) => !plan.test);
-    const fresh = Boolean(max && context.now && context.now.getTime() - new Date(max.at).getTime() < FRESH_MAX_DAYS * DAY);
+    const fresh = !exercise.perSet.some((plan) => plan.always) && Boolean(max && context.now && context.now.getTime() - new Date(max.at).getTime() < FRESH_MAX_DAYS * DAY);
     if (fresh && rest.length > 0) return resolveExercise({ ...exercise, perSet: rest, sets: rest.length }, context, cycle, state, workouts);
     const setTargets = exercise.perSet.map((_, index) => (max ? sizeFromMax(sizeOfSet(exercise, index)!, max.value, metric) : null));
     return { ...exercise, sets: setTargets.length, target: setTargets[0], setTargets, loadKg: isLoadMetric(metric) ? exercise.loadKg ?? max?.loadKg ?? null : exercise.loadKg, test: true };

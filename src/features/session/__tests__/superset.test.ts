@@ -1,4 +1,4 @@
-import { formatSupersetType, parseSupersetType, supersetStep } from '../superset';
+import { formatSupersetType, parseSupersetType, restBetween, supersetStep } from '../superset';
 
 type Ex = Parameters<typeof supersetStep>[0][number];
 const ex = (entryId: string, groupId: string | null, open: number, groupType: string | null = 'superset'): Ex => ({
@@ -41,4 +41,10 @@ describe('supersetStep', () => {
     expect(supersetStep([ex('a', 'g', 1), ex('b', 'g', 0), ex('c', 'g', 1)], 'a')?.nextEntryId).toBe('c');
     expect(supersetStep([ex('a', 'g', 0), ex('b', 'g', 0)], 'b')).toEqual({ nextEntryId: null, endOfRound: true, mode: 'round', betweenSec: 0 });
   });
+});
+
+it('keeps the long rest after an all-out set of a pair, the short one after the others', () => {
+  const sets = [{ restSec: 180 }, { restSec: 90 }, { restSec: 90 }];
+  expect(sets.map((set) => restBetween(sets, set, 90))).toEqual([180, 90, 90]);
+  expect(restBetween([{ restSec: null }], { restSec: null }, 20)).toBe(20);
 });

@@ -12,9 +12,11 @@ import { fonts } from '../../../shared/theme/typography';
 import { useScaledStyles } from '../../../shared/theme/useScaledStyles';
 import { formatNumber } from '../../../shared/utils/format';
 import { ExercisePicker } from '../../exercises/ExercisePicker';
+import type { AfterTest } from './afterTest';
+import { AfterTestEditor, AfterTestOutcome, afterText } from './AfterTestEditor';
 import {
-  bringsExercise, customFrom, effortOfGroup, effortOfSlot, firstTrainingWeek, FIRST_SETS, groupOfPlace, GROUPS, LETTERS, LEVEL_WEEKS, levelOf, LEVELS, LIMITS, maxAdvice, maxWeeklySets, PLACES, planWeeks, reserveWeeks, restOfSlot, setupNote, startingFor, STYLES,
-  VOLUME_GROUPS, volumeAdvice, WEEKLY_RANGE, weekAdvice, weekTotals, writtenNumbers, type Effort, type Group, type KBogesSettings, type Letter, type Reserve, type Slot, type VolumeGroup,
+  afterOfGroup, afterOfSlot, bringsExercise, customFrom, effortOfGroup, effortOfSlot, firstTrainingWeek, FIRST_SETS, groupOfPlace, GROUPS, LETTERS, LEVEL_WEEKS, levelOf, LEVELS, LIMITS, maxAdvice, maxWeeklySets, PLACES, planWeeks, reserveWeeks, restOfSlot, setupNote, startingFor, STYLES, testDaysOf, TESTS, testWorkouts,
+  VOLUME_GROUPS, volumeAdvice, WEEKLY_RANGE, weekAdvice, weekTotals, writtenNumbers, type Effort, type Group, type KBogesSettings, type Letter, type Reserve, type Slot, type TestTime, type VolumeGroup,
 } from './kboges';
 import { MaxList, type CalibrateItem } from './MaxList';
 import type { PanelProps, SummaryProps } from './panels';
@@ -26,7 +28,11 @@ type Page =
   | { page: 'structure' | 'order' }
   | { page: 'effort'; group: Group; letter?: Letter }
   | { page: 'group'; group: VolumeGroup }
+  | { page: 'afterTest'; group?: VolumeGroup; letter?: Letter }
   | ({ page: 'exercise' } & Target);
+
+/** Minutes over which a workout of tests is worth splitting. */
+const LONG_WORKOUT = 90;
 
 const signed = (value: number) => (value > 0 ? `+${formatNumber(value)}` : value < 0 ? `−${formatNumber(-value)}` : '0');
 const replaced = <T,>(list: readonly T[], index: number, value: T): T[] => list.map((item, position) => (position === index ? value : item));
@@ -64,7 +70,7 @@ export function KBogesSummary({ settings, maxes, started, onOpen }: SummaryProps
   const missing = sized.filter((reference) => !maxes.has(reference)).length;
   const high = GROUPS.filter((group) => volumeAdvice(settings, group) === 'high');
   const effort = effortSpan(reserveWeeks(settings, settings.weeks), t);
-  const tuned = GROUPS.flatMap((group) => settings.exercises[group]).filter((item) => item.sets || item.reserve || item.rest !== null || item.loadKg || item.note !== null).length;
+  const tuned = GROUPS.flatMap((group) => settings.exercises[group]).filter((item) => item.sets || item.reserve || item.rest !== null || item.loadKg || item.note !== null || TESTS.some((when) => item.afterTest[when])).length;
   const own = GROUPS.filter((group) => settings.groupEffort[group]).length + GROUPS.flatMap((group) => settings.exercises[group]).filter((item) => item.effort).length;
   const lines: Record<(typeof KBOGES_STEPS)[number], string> = {
     schedule: t('generator.scheduleSummary', { perWeek: settings.days, weeks: settings.weeks, level: t(`generator.levels.${levelOf(settings.weeks)}.title`) }),
@@ -73,7 +79,10 @@ export function KBogesSummary({ settings, maxes, started, onOpen }: SummaryProps
       high.length > 0 ? t('generator.highWarning', { groups: high.map((group) => t(`generator.groups.${group}`)).join(', '), max: WEEKLY_RANGE.max }) : null,
       tuned > 0 ? t('generator.tuned', { count: tuned }) : null,
     ].filter(Boolean).join('\n'),
-    maxes: settings.testWeek && !started ? t('generator.maxesTestBody') : missing > 0 ? t('generator.maxesMissing', { done: sized.length - missing, total: sized.length }) : t('generator.maxesDone'),
+    maxes: [
+      settings.testWeek && !started ? t('generator.maxesTestBody') : missing > 0 ? t('generator.maxesMissing', { done: sized.length - missing, total: sized.length }) : t('generator.maxesDone'),
+      ...TESTS.filter((when) => when === 'end' || settings.testWeek).map((when) => t('generator.groupValue', { group: `${t(`generator.testTimes.${when}`)}:`, value: afterText(settings.afterTest[when], 'reps', t) })),
+    ].join('\n'),
     effort: [`${t(`generator.styles.${settings.style}.title`)} · RFEM ${effort}`, own > 0 ? t('generator.ownRotations', { count: own }) : null].filter(Boolean).join('\n'),
   };
   return (
@@ -106,8 +115,12 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMax, s
   const [folded, setFolded] = useState<Readonly<Record<string, { from: unknown[]; to: unknown[] }>>>({});
   /** Rotations taken off a group or an exercise by following the level above. */
   const [dropped, setDropped] = useState<Readonly<Record<string, Reserve>>>({});
+  /** The same, for the sets after a max test. */
+  const [droppedAfter, setDroppedAfter] = useState<Readonly<Record<string, AfterTest>>>({});
+  const [pickedTest, setTest] = useState<TestTime>('start');
 
   const { days, weeks, rotation, exercises, testWeek } = settings;
+  const test: TestTime = testWeek ? pickedTest : 'end';
   const firstWeek = firstTrainingWeek(settings);
   const week = Math.min(pickedWeek, weeks - 1);
   const day = Math.min(pickedDay, days - 1);
@@ -121,12 +134,12 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMax, s
   const setRest = (key: VolumeGroup | 'test', seconds: number) => patch({ rest: { ...settings.rest, [key]: seconds } });
 
   const varies = (key: string, ...lists: readonly unknown[][]) => weekly[key] ?? lists.some((list) => differ(list.slice(0, weeks)));
-  /** Turns a list from different weeks to all the same (the week on screen) or back; returns what it holds now. */
-  const switchWeekly = <T,>(key: string, list: T[], on: boolean): T[] => {
+  /** Turns a list from different weeks (or sets) to all the same (the one on screen) or back; returns what it holds now. */
+  const switchWeekly = <T,>(key: string, list: T[], on: boolean, shown = week): T[] => {
     setWeekly((before) => ({ ...before, [key.split('/')[0]]: on }));
     const was = folded[key];
     if (on) return was && JSON.stringify(was.to) === JSON.stringify(list) ? was.from as T[] : list;
-    const same = list.map(() => list[week]);
+    const same = list.map(() => list[shown]);
     setFolded((before) => ({ ...before, [key]: { from: list, to: same } }));
     return same;
   };
@@ -297,6 +310,7 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMax, s
       own.reserve ? `RFEM ${signed(own.reserve)}` : null,
       own.rest !== null ? t('generator.restValue', { value: own.rest }) : null,
       own.loadKg ? t('userProgram.kgValue', { value: signed(own.loadKg) }) : null,
+      TESTS.some((when) => own.afterTest[when] && (when === 'end' || testWeek)) ? t('generator.ownAfter') : null,
     ].filter((item): item is string => item !== null);
   };
   const exerciseLine = ({ group, letter }: Target) => {
@@ -376,6 +390,7 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMax, s
         </View>
         <ListGroup>
           <ListRow title={t('generator.effort')} subtitle={`${own.effort ? styleTitle(own.effort) : t('generator.likeGroup', { group: groupLabel(group) })} · RFEM ${effortText(effortOfSlot(settings, group, letter), target)}`} onPress={() => open({ page: 'effort', group, letter })} />
+          <ListRow title={t('generator.afterTest')} subtitle={afterLines(group, letter)} onPress={() => open({ page: 'afterTest', group, letter })} />
         </ListGroup>
         <View style={styles.field}>
           <Stepper layout="row" label={t('generator.reserve')} value={own.reserve} display={signed(own.reserve)} min={LIMITS.reserve.min} max={LIMITS.reserve.max} onChange={(reserve) => setSlot(target, { reserve })} />
@@ -393,7 +408,7 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMax, s
             <Label>{t('generator.harder', { value: starting.harder[lang] })}</Label>
           </View>
         ) : null}
-        {changes(target).length > 0 || own.note !== null ? <ActionButton variant="ghost" label={t('generator.reset')} onPress={() => setSlot(target, { effort: null, reserve: 0, sets: 0, rest: null, loadKg: null, note: null })} /> : null}
+        {changes(target).length > 0 || own.note !== null || TESTS.some((when) => own.afterTest[when]) ? <ActionButton variant="ghost" label={t('generator.reset')} onPress={() => setSlot(target, { effort: null, reserve: 0, sets: 0, rest: null, loadKg: null, afterTest: { start: null, end: null }, note: null })} /> : null}
       </>
     );
   };
@@ -405,18 +420,102 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMax, s
         <Label>{t('generator.maxSetsBody')}</Label>
       </View>
       <SwitchRow title={t('generator.pairs')} subtitle={t(settings.pairs ? 'generator.pairsOn' : 'generator.pairsOff')} value={settings.pairs} onChange={(pairs) => patch({ pairs })} />
-      <Stepper layout="row" label={t('generator.testRest')} value={settings.rest.test} step={15} min={LIMITS.rest.min} max={LIMITS.rest.max} editable onChange={(value) => setRest('test', value)} />
     </>
   );
 
-  const edges = (
+  const easyWeek = (
     <>
-      <SectionTitle title={t(testWeek ? 'generator.edges' : 'generator.lastWeek')} />
-      <Label>{t(testWeek ? 'generator.edgesBody' : 'generator.lastWeekBody')}</Label>
-      {testWeek ? <Stepper layout="row" label={t('generator.startReserve')} value={settings.startReserve} min={LIMITS.edge.min} max={LIMITS.edge.max} onChange={(startReserve) => patch({ startReserve })} /> : null}
+      <SectionTitle title={t('generator.lastWeek')} />
+      <Label>{t('generator.lastWeekBody')}</Label>
       <Stepper layout="row" label={t('generator.easyReserve')} value={settings.easyReserve} min={LIMITS.edge.min} max={LIMITS.edge.max} onChange={(easyReserve) => patch({ easyReserve })} />
     </>
   );
+
+  const tests = testWorkouts(settings, metricOf);
+  /** "3 workouts, 45–50 min". */
+  const testsText = (when: TestTime) => (tests[when].length > 0 ? t('generator.testWorkouts', { count: tests[when].length, minutes: range(tests[when].map((workout) => workout.minutes)) }) : null);
+  const afterOf = (when: TestTime, group?: VolumeGroup, letter?: Letter) => (group === undefined ? settings.afterTest[when] : letter === undefined || group === 'grip' ? afterOfGroup(settings, when, group) : afterOfSlot(settings, when, group, letter));
+  const ownAfterOf = (when: TestTime, group?: VolumeGroup, letter?: Letter) => (group === undefined ? settings.afterTest[when] : letter === undefined || group === 'grip' ? settings.groupAfterTest[group][when] : exercises[group][letter].afterTest[when]);
+  const afterMetric = (group?: VolumeGroup, letter?: Letter) => (group === 'grip' ? metricOf(settings.grip) ?? 'time' : group && letter !== undefined ? metricOf(exercises[group][letter].exercise) : 'reps');
+  const saveAfter = (when: TestTime, after: AfterTest | null, group?: VolumeGroup, letter?: Letter) => {
+    if (group === undefined) { if (after) patch({ afterTest: { ...settings.afterTest, [when]: after } }); }
+    else if (letter === undefined || group === 'grip') patch({ groupAfterTest: { ...settings.groupAfterTest, [group]: { ...settings.groupAfterTest[group], [when]: after } } });
+    else setSlot({ group, letter }, { afterTest: { ...exercises[group][letter].afterTest, [when]: after } });
+  };
+  /** The sets after both tests, a line each; the first week only when there is one. */
+  const afterLines = (group?: VolumeGroup, letter?: Letter) => TESTS.filter((when) => when === 'end' || testWeek)
+    .map((when) => t('generator.groupValue', { group: `${t(`generator.testTimes.${when}`)}:`, value: afterText(afterOf(when, group, letter), afterMetric(group, letter), t) })).join('\n');
+
+  const afterPage = ({ group, letter }: { group?: VolumeGroup; letter?: Letter }) => {
+    const own = ownAfterOf(test, group, letter);
+    const after = afterOf(test, group, letter);
+    const metric = afterMetric(group, letter);
+    const key = `after-${test}-${group ?? 'block'}-${letter ?? ''}`;
+    const reference = group === 'grip' ? settings.grip : group && letter !== undefined ? exercises[group][letter].exercise : null;
+    const save = (next: AfterTest | null) => saveAfter(test, next, group, letter);
+    const each = weekly[key] ?? differ(after[after.kind].slice(0, after.sets));
+    const setEach = (on: boolean) => save({ ...after, [after.kind]: switchWeekly(`${key}/${after.kind}`, after[after.kind], on, 0) });
+    const above = group === undefined ? null : letter === undefined ? settings.afterTest[test] : afterOfGroup(settings, test, group);
+    const other: TestTime = test === 'start' ? 'end' : 'start';
+    const same = JSON.stringify(ownAfterOf(other, group, letter)) === JSON.stringify(own);
+    return (
+      <>
+        {testWeek ? <SegmentedControl value={test} onChange={setTest} options={TESTS.map((when) => ({ value: when, label: t(`generator.testTimes.${when}`) }))} /> : null}
+        <Label>{t(test === 'start' ? 'generator.afterStartBody' : 'generator.afterEndBody')}</Label>
+        {above ? (
+          <ListGroup>
+            <ListRow
+              title={letter === undefined ? t('generator.likeBlock') : t('generator.likeGroup', { group: groupLabel(group!) })}
+              subtitle={afterText(above, metric, t)}
+              selected={own === null}
+              onPress={() => { if (own) { setDroppedAfter((before) => ({ ...before, [key]: own })); save(null); } }}
+            />
+            <ListRow title={t('generator.afterOwn')} subtitle={own ? afterText(own, metric, t) : t('generator.afterOwnBody')} selected={own !== null} onPress={() => { if (!own) save(droppedAfter[key] ?? above); }} />
+          </ListGroup>
+        ) : null}
+        <AfterTestOutcome after={after} metric={metric} max={reference ? maxes.get(reference)?.value ?? null : null} />
+        {own ? <AfterTestEditor after={own} onChange={(next) => { if (each) setWeekly((before) => ({ ...before, [key]: true })); save(next); }} each={each} onEach={setEach} testRest={settings.rest.test} metric={metric} /> : null}
+        {own && testWeek && !same ? <ActionButton compact secondary label={t('generator.afterCopy', { when: t(`generator.testTimes.${other}`) })} onPress={() => saveAfter(other, own, group, letter)} /> : null}
+        {group === undefined ? (
+          <>
+            <SectionTitle title={t('generator.exceptions')} />
+            <ListGroup>
+              {VOLUME_GROUPS.map((item) => {
+                const tuned = item === 'grip' ? [] : exercises[item].filter((slot) => slot.afterTest[test]);
+                return <ListRow key={item} title={groupLabel(item)} subtitle={[`${settings.groupAfterTest[item][test] ? '' : `${t('generator.likeBlock')} · `}${afterText(afterOf(test, item), afterMetric(item), t)}`, ...tuned.map((slot) => `${nameOf(slot.exercise)}: ${afterText(slot.afterTest[test]!, metricOf(slot.exercise), t)}`)].join('\n')} onPress={() => open({ page: 'afterTest', group: item })} />;
+              })}
+            </ListGroup>
+            {test === 'start' ? (
+              <>
+                <SectionTitle title={t('generator.startOthers')} />
+                <Label>{t('generator.startOthersBody')}</Label>
+                <Stepper layout="row" label={t('generator.startSets')} value={settings.startSets} min={LIMITS.startSets.min} max={LIMITS.startSets.max} onChange={(startSets) => patch({ startSets })} />
+                {settings.startSets > 0 ? <Stepper layout="row" label={t('generator.startReserve')} value={settings.startReserve} min={LIMITS.edge.min} max={LIMITS.edge.max} onChange={(startReserve) => patch({ startReserve })} /> : null}
+                <SwitchRow title={t('generator.skipRecent')} subtitle={t(settings.skipRecent ? 'generator.skipRecentOn' : 'generator.skipRecentOff')} value={settings.skipRecent} onChange={(skipRecent) => patch({ skipRecent })} />
+              </>
+            ) : (
+              <>
+                <SectionTitle title={t('generator.testDays')} />
+                <SegmentedControl value={String(testDaysOf(settings))} onChange={(value) => patch({ testDays: Number(value) })} options={Array.from({ length: LIMITS.testDays.max }, (_, index) => ({ value: String(index + 1), label: String(index + 1) }))} />
+              </>
+            )}
+            {testsText(test) ? <Label style={tests[test].some((workout) => workout.minutes > LONG_WORKOUT) ? { color: palette.warning } : undefined}>{testsText(test)}</Label> : null}
+          </>
+        ) : letter === undefined && group !== 'grip' ? (
+          <>
+            <SectionTitle title={t('generator.oneExercise')} />
+            <ListGroup>
+              {LETTERS.map((_, index) => {
+                const one = index as Letter;
+                const item = exercises[group][one];
+                return <ListRow key={index} title={nameOf(item.exercise)} subtitle={`${item.afterTest[test] ? '' : `${t('generator.likeGroup', { group: groupLabel(group) })} · `}${afterText(afterOf(test, group, one), metricOf(item.exercise), t)}`} onPress={() => open({ page: 'afterTest', group, letter: one })} />;
+              })}
+            </ListGroup>
+          </>
+        ) : null}
+      </>
+    );
+  };
 
   const orderPage = (
     <>
@@ -448,11 +547,12 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMax, s
     if (page.page === 'exercise') return nameOf(exercises[page.group][page.letter].exercise);
     return t(page.page === 'structure' ? 'generator.structureRow' : `generator.${page.page}`);
   };
-  /** Whose RFEM it is, under the title. */
-  const ownerOf = (page: Page) => (page.page !== 'effort' ? undefined : page.letter === undefined ? groupLabel(page.group) : nameOf(exercises[page.group][page.letter].exercise));
+  /** Whose settings they are, under the title. */
+  const ownerOf = (page: Page) => ((page.page !== 'effort' && page.page !== 'afterTest') || page.group === undefined ? undefined : page.letter === undefined || page.group === 'grip' ? groupLabel(page.group) : nameOf(exercises[page.group][page.letter].exercise));
   const contentOf = (page: Page) => {
     switch (page.page) {
       case 'effort': return effortPage(page);
+      case 'afterTest': return afterPage(page);
       case 'structure': return structurePage;
       case 'order': return orderPage;
       case 'group': return groupPage(page.group);
@@ -548,8 +648,18 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMax, s
           <ListRow title={t('generator.maxesEnter')} subtitle={t('generator.maxesEnterBody')} selected={!testWeek} onPress={() => patch({ testWeek: false })} />
         </ListGroup>
       )}
+      <SectionTitle title={t('generator.afterTest')} />
+      <Label>{t('generator.afterBody')}</Label>
+      <ListGroup>
+        {TESTS.filter((when) => when === 'end' || testWeek).map((when) => {
+          const own = VOLUME_GROUPS.filter((group) => group !== 'grip' && settings.groupAfterTest[group][when]).length + GROUPS.flatMap((group) => exercises[group]).filter((item) => item.afterTest[when]).length;
+          return <ListRow key={when} title={t(`generator.testTimes.${when}`)} subtitle={[afterText(settings.afterTest[when], 'reps', t), own > 0 ? t('generator.ownAfterCount', { count: own }) : null, testsText(when)].filter(Boolean).join('\n')} onPress={() => { setTest(when); open({ page: 'afterTest' }); }} />;
+        })}
+      </ListGroup>
+      <Stepper layout="row" label={t('generator.testRest')} value={settings.rest.test} step={15} min={LIMITS.rest.min} max={LIMITS.rest.max} editable onChange={(value) => setRest('test', value)} />
       {started || !testWeek ? (
         <>
+          <SectionTitle title={t('generator.maxes')} />
           <Label>{`${t('generator.calibrateBody')} ${t('generator.maxesShared')}`}</Label>
           <Label>{missing > 0 ? t('generator.maxesMissing', { done: maxItems.length - missing, total: maxItems.length }) : t('generator.maxesDone')}</Label>
           <MaxList items={maxItems} maxes={maxes} onChange={onMax} />
@@ -567,7 +677,7 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMax, s
       <ListGroup>
         {GROUPS.map((group) => <ListRow key={group} title={groupLabel(group)} subtitle={`${settings.groupEffort[group] ? styleTitle(settings.groupEffort[group]) : t('generator.likeBlock')} · RFEM ${effortText(effortOfGroup(settings, group), { group })}${exercises[group].filter((item) => item.effort).map((item) => `\n${nameOf(item.exercise)}: RFEM ${effortText(item.effort!, { group, letter: exercises[group].indexOf(item) as Letter })}`).join('')}`} onPress={() => open({ page: 'effort', group })} />)}
       </ListGroup>
-      {edges}
+      {easyWeek}
     </>
   );
 
@@ -576,7 +686,7 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMax, s
       {step === 'schedule' ? scheduleStep : step === 'exercises' ? exercisesStep : step === 'maxes' ? maxesStep : step === 'effort' ? effortStep : null}
       <Sheet visible={current !== undefined && picking === null} onClose={close} title={current ? titleOf(current) : ''} subtitle={current ? ownerOf(current) : undefined} contentKey={JSON.stringify(current)}>
         {current ? contentOf(current) : null}
-        {before ? <ActionButton label={t('generator.backTo', { name: titleOf(before) })} onPress={back} /> : null}
+        {before ? <ActionButton label={t('generator.backTo', { name: before.page === current?.page ? ownerOf(before) ?? titleOf(before) : titleOf(before) })} onPress={back} /> : null}
       </Sheet>
       <ExercisePicker
         visible={picking !== null}

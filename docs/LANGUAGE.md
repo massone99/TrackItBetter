@@ -1,6 +1,6 @@
 # Ubiquitous language
 
-Version 7 · 2026-12-23. Bump the version and add a line to "History" whenever a term changes. UI
+Version 8 · 2026-12-23. Bump the version and add a line to "History" whenever a term changes. UI
 strings, code, tests and conversations use these words with these meanings.
 
 | Term (en) | Termine (it) | Meaning | Code today |
@@ -22,6 +22,7 @@ strings, code, tests and conversations use these words with these meanings.
 | Assistance | Assistenza | Kg of help from a set's bands, worked out when logged and saved with the set; unknown when a band has no kg. Less assistance is progress. | `training_set.assist_kg` |
 | Max | Massimale | The most clean reps, or the longest hold, in one set of an exercise. Set by hand or by an all-out set. Not the estimated 1RM. | `EstablishedMax`, setting `established_maxes_v1` |
 | All-out set | Serie massimale | One set to the max; starts empty and becomes the max when the workout is finished. | `fromMax: 'max'`, `ResolvedExercise.test` |
+| Sets after the test | Serie dopo il test | Easier sets done right after an all-out set and sized from what it gave. | `AfterTest`, `SetPlan.test` |
 | Short of the max | Ripetizioni dal massimo | How many reps before the max a set stops (10 % each on a hold). | `MaxSize.short` |
 | Weekly progression | Progressione settimanale | A program's weeks, in order, each with what changes in it; then it starts again. | `ProgramCycle` |
 | Training / easy / test week | Settimana di lavoro / facile / test | Moves the progression on / half the sets / one all-out set per exercise. | `CycleWeek.kind` |
@@ -56,3 +57,4 @@ strings, code, tests and conversations use these words with these meanings.
 - 5 · 2026-12-22: max, all-out set, short of the max, weekly progression and its weeks, ladder.
 - 6 · 2026-12-22: method, program settings, reserve.
 - 7 · 2026-12-23: RFEM rotation.
+- 8 · 2026-12-23: sets after the test.

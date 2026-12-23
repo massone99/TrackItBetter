@@ -87,6 +87,28 @@ describe('programs made from a method', () => {
     expect(again.exercises[0].sets.map((set) => set.reps)).toEqual([8, 8]);
   });
 
+  it('sizes different sets, with a shorter rest, from the test that closes the block', async () => {
+    const settings = kbogesMethod.parse(null);
+    const end = { sets: 3, kind: 'percent' as const, short: [4, 4, 4, 4, 4, 4], percent: [80, 70, 60, 60, 60, 60], rest: 90 };
+    const program = await createFromMethod(kbogesMethod, { ...settings, afterTest: { ...settings.afterTest, end } }, 'en');
+    const pull = settingsOf(program).exercises.pull[0].exercise;
+    // Measured yesterday: the last test is done all the same.
+    await saveMaxes(new Map([[pull, { value: 9 }]]), new Date(Date.now() - 86_400_000));
+    const last = program.sessions[program.sessions.length - 1];
+    const workoutId = await startUserProgramSession(program, last);
+    const entry = async () => (await getActiveWorkout(workoutId))!.exercises.find((exercise) => exercise.exerciseId === pull)!;
+    const before = await entry();
+    expect(before.sets).toHaveLength(4);
+    expect(before.sets.map((set) => set.restSec)).toEqual([180, 90, 90, 90]);
+    await updateSet(before.sets[0].id, 'reps', 10);
+    await completeSet(before.sets[0].id);
+    expect(await sizeFromTest(workoutId, before.sets[0].id)).toBe(true);
+    expect((await entry()).sets.map((set) => set.reps)).toEqual([10, 8, 7, 6]);
+    await finishWorkout(workoutId);
+    await recordMaxTests(workoutId);
+    expect((await listMaxes()).get(pull)?.value).toBe(10);
+  });
+
   it('is tuned again without losing the place, the name or what was added by hand', async () => {
     const made = await createFromMethod(kbogesMethod, kbogesMethod.parse(null), 'it');
     await updateUserProgram(made.id, (program) => ({ name: 'Il mio blocco', sessions: [...program.sessions, { id: 'mine', name: 'Extra', exercises: [{ ...program.sessions[0].exercises[0], id: 'x' }], groupId: null }] }));
