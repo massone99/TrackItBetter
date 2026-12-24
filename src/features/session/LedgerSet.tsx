@@ -132,6 +132,7 @@ export function LedgerHeader({ valueLabel, withLoad = true, live = false }: Ledg
   const { t } = useTranslation();
   const styles = useScaledStyles(baseStyles);
   const { palette } = useTheme();
+  const marks = useMarksLayout();
   const ink = useInk();
   const cell = [styles.headText, { color: palette.textMuted }];
   return (
@@ -139,6 +140,7 @@ export function LedgerHeader({ valueLabel, withLoad = true, live = false }: Ledg
       <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[live ? styles.liveRowNumber : styles.colSet, ...cell]}>{live ? t('liveWorkout.setColumn') : t('ledger.setCol')}</Text>
       <Text style={[styles.colField, ...cell]}>{valueLabel}</Text>
       {withLoad ? <Text style={[styles.colField, ...cell]}>{t(live ? 'liveWorkout.loadColumn' : 'ledger.kgCol')}</Text> : null}
+      {live && !marks.below ? <View style={[styles.marks, { width: marks.width }]} /> : null}
       {live ? <View style={styles.colDone} /> : <Text style={[styles.colDone, ...cell]}>{t('ledger.doneCol')}</Text>}
     </View>
   );
@@ -190,10 +192,67 @@ function NumberTag({ text, tone, warmup }: { text: string; tone: 'next' | 'edit'
   );
 }
 
+/** "RPE 6.5" at 12 dp, the smallest text: the slot never gets narrower than this. */
+const MARKS_WIDTH = 52;
+/** Above this text size (times interface size) the slot would squeeze "12 reps" and "62.5 kg" onto two lines. */
+const MARKS_BESIDE_MAX = 1;
+
+/** Where the marks of a live row go: in a slot before the check, or on a line below the figures. */
+function useMarksLayout() {
+  const { fontScale, layoutScale, largeText } = useTheme();
+  return {
+    below: largeText || fontScale * layoutScale > MARKS_BESIDE_MAX,
+    width: Math.ceil(MARKS_WIDTH * Math.max(1, layoutScale) * fontScale),
+  };
+}
+
+/**
+ * Note, clips, trophy and RPE of a live row. Every row reserves the same slot, also when it is empty, so the reps and
+ * the load stay in line from row to row. With larger text there is no room beside them: the marks go on a
+ * line below.
+ */
+function RowMarks({ note, clips, record, onRecordPress, rpe, hard }: LedgerRowProps) {
+  const { t } = useTranslation();
+  const styles = useScaledStyles(baseStyles);
+  const { palette } = useTheme();
+  const { below, width } = useMarksLayout();
+  const hasIcons = Boolean(note || (clips && clips > 0) || record);
+  if (below && !hasIcons && !rpe) return null;
+  return (
+    <View testID="set-marks" style={below ? [styles.marksLine, { paddingLeft: styles.liveRowNumber.width + styles.row.gap }] : [styles.marks, { width }]}>
+      {hasIcons ? <View style={styles.markIcons}>
+        {note ? <Icon name="document-text-outline" size={13} color={palette.accentStrong} /> : null}
+        {clips && clips > 0 ? <Icon name="videocam-outline" size={13} color={palette.accentStrong} /> : null}
+        {record ? (
+          onRecordPress ? (
+            // Inside the row's own button: screen readers reach it as an action of the row.
+            <Pressable
+              accessible={false}
+              accessibilityRole="none"
+              hitSlop={10}
+              onPress={(e) => {
+                e.stopPropagation();
+                tapFeedback();
+                onRecordPress();
+              }} style={pressable()}
+            >
+              <Icon name="trophy-outline" size={14} color={palette.record} />
+            </Pressable>
+          ) : (
+            <Icon name="trophy-outline" size={13} color={palette.record} />
+          )
+        ) : null}
+      </View> : null}
+      {rpe ? <Text style={[styles.small, styles.liveRpe, { color: hard ? palette.accentStrong : palette.textMuted }]}>{t('ledger.withRpe', { value: rpe })}</Text> : null}
+    </View>
+  );
+}
+
 function StaticRow(props: LedgerRowProps & { done: boolean }) {
   const { t } = useTranslation();
   const styles = useScaledStyles(baseStyles);
   const { palette } = useTheme();
+  const marks = useMarksLayout();
   const name = useSetName(props);
   const { done, withLoad = true } = props;
   const next = !done && props.next;
@@ -207,33 +266,12 @@ function StaticRow(props: LedgerRowProps & { done: boolean }) {
         accessibilityActions={props.onRecordPress ? [{ name: 'record', label: t('records.prExplainAction') }] : undefined}
         onAccessibilityAction={({ nativeEvent }) => { if (nativeEvent.actionName === 'record') props.onRecordPress?.(); }}
         onPress={() => { tapFeedback(); props.onOpen(); }} onLongPress={props.onMenu}
-        style={pressable([styles.row, styles.liveRow, props.progression && styles.progressionRow, { borderBottomColor: palette.border, backgroundColor: current || props.progression ? palette.accentSoft : 'transparent' }])}>
+        style={pressable([styles.row, styles.liveRow, (props.progression || marks.below) && styles.wrapRow, { borderBottomColor: palette.border, backgroundColor: current || props.progression ? palette.accentSoft : 'transparent' }])}>
         <View style={styles.liveRowNumber}>
           <Text style={[styles.figure, { color: current ? palette.accentStrong : color }]}>{props.warmup ? setText(props.label, props.side) : setText(props.label, props.side).padStart(2, '0')}</Text>
         </View>
-        <View style={[styles.colField, styles.valueMarks]}>
+        <View style={styles.colField}>
           <Text style={[styles.figure, { color }]}>{[props.value, props.units].filter(Boolean).join(' ')}</Text>
-          {props.note ? <Icon name="document-text-outline" size={13} color={palette.accentStrong} /> : null}
-          {props.clips && props.clips > 0 ? <Icon name="videocam-outline" size={13} color={palette.accentStrong} /> : null}
-          {props.record ? (
-            props.onRecordPress ? (
-              // Inside the row's own button: screen readers reach it as an action of the row.
-              <Pressable
-                accessible={false}
-                accessibilityRole="none"
-                hitSlop={10}
-                onPress={(e) => {
-                  e.stopPropagation();
-                  tapFeedback();
-                  props.onRecordPress?.();
-                }} style={pressable()}
-              >
-                <Icon name="trophy-outline" size={14} color={palette.record} />
-              </Pressable>
-            ) : (
-              <Icon name="trophy-outline" size={13} color={palette.record} />
-            )
-          ) : null}
         </View>
         {withLoad ? <View style={styles.colField}>
           <Text style={[styles.figure, { color }]}>{props.load ? `${props.load} kg` : '—'}</Text>
@@ -242,9 +280,10 @@ function StaticRow(props: LedgerRowProps & { done: boolean }) {
             <Text style={[styles.small, { color: palette.textMuted }]}>{props.bands.assist ? `−${props.bands.assist} kg` : '?'}</Text>
           </View> : null}
         </View> : null}
-        {props.rpe ? <Text style={[styles.small, styles.liveRpe, { color: props.hard ? palette.accentStrong : palette.textMuted }]}>{t('ledger.withRpe', { value: props.rpe })}</Text> : null}
+        {marks.below ? null : <RowMarks {...props} />}
         <View style={styles.colDone}><Icon name={done && !props.active ? 'checkmark' : props.active ? 'chevron-down' : 'chevron-forward'}
           size={17} color={done && !props.active ? palette.success : current ? palette.accentStrong : palette.textMuted} /></View>
+        {marks.below ? <RowMarks {...props} /> : null}
         {props.progression ? <Text style={[styles.progression, styles.progressionLine, { color: palette.accentStrong }]}>{props.progression}</Text> : null}
       </Pressable>
     );
@@ -560,7 +599,7 @@ function ClassicLedgerActiveRow(props: LedgerActiveRowProps) {
 const baseStyles = StyleSheet.create({
   liveHeader: { paddingHorizontal: spacing.md, paddingVertical: spacing.xs },
   liveRow: { minHeight: 42, paddingHorizontal: 4, paddingVertical: 6 },
-  progressionRow: { flexWrap: 'wrap' },
+  wrapRow: { flexWrap: 'wrap' },
   progressionLine: { flexBasis: '100%' },
   progression: { fontSize: 13, fontFamily: fonts.semibold },
   liveRowNumber: { minWidth: MIN_TOUCH_TARGET, width: 52, flexDirection: 'row', flexWrap: 'wrap', gap: 3, alignItems: 'center' },
@@ -610,7 +649,11 @@ const baseStyles = StyleSheet.create({
   warmup: { textDecorationLine: 'underline', textDecorationStyle: 'dashed' },
   figure: { fontFamily: fonts.mono, fontSize: 15, lineHeight: 22 },
   small: { fontFamily: fonts.mono, fontSize: 12, lineHeight: 16 },
-  liveRpe: { flexShrink: 0, fontFamily: fonts.monoSemibold },
+  liveRpe: { fontFamily: fonts.monoSemibold, textAlign: 'right' },
+  // The slot reaches into the empty side of the check column, so the reps and the load keep more room.
+  marks: { flexShrink: 0, alignItems: 'flex-end', justifyContent: 'center', rowGap: 2, marginLeft: -spacing.xs, marginRight: -spacing.lg },
+  marksLine: { flexBasis: '100%', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: spacing.sm },
+  markIcons: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   box: { width: 20, height: 20, borderWidth: 1, borderRadius: radii.small },
   swatch: { width: 12, height: 12, borderRadius: radii.small, borderWidth: 1 },
   active: { borderBottomWidth: StyleSheet.hairlineWidth, paddingVertical: spacing.xs + 2, gap: spacing.xs },

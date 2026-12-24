@@ -61,6 +61,7 @@
 - **Overview header**: Edit (then Done) sits beside the set count in `WorkoutHeader`; a workout with a single group does not repeat the count on the group. The drawer keeps its own Edit.
 - **Compared with last time** (`LastTimeStrip live`): under the sets of an exercise, only once a working set is done, without last time's day and sets (they are at the top); it opens by itself when every set is done.
 - **Bottom bar at large text**: the log, next, start and finish buttons use short labels (the full one is spoken), the clock and Skip share one row and ±15 s opens below on demand. With every set done, the right arrow gives its room to the Next button.
+- **Set rows in columns** (`LedgerSet.tsx`): number, reps and load start at the same place in every row; note, clips, trophy and RPE have their own slot before the check (a line below when text is above 100 %).
 - **No grey fills in a workout**: finished and planned set rows sit on the page itself; the check mark says a set is done.
 - **A done set opened again** shows the RPE tiles, unless the rest bar is already asking for that set, and a quiet outlined Reopen.
 - **Exercise header**: `1/7 · 4/22 sets` over the workout name; the name opens the list of exercises. Last time and its Copy or Clear share one line. At large text the header and the bar keep one item per line.

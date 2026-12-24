@@ -1,6 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import i18n from '../../../shared/i18n';
 import { ThemeProvider } from '../../../shared/theme/ThemeProvider';
@@ -62,6 +62,33 @@ describe('Ledger rows', () => {
     fireEvent(row, 'longPress');
     expect(onOpen).toHaveBeenCalledTimes(1);
     expect(onMenu).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Live row columns', () => {
+  const plain = <LedgerDoneRow live label="1" value="5" units="reps" load="0" onOpen={noop} onMenu={noop} />;
+  const marked = <LedgerDoneRow live label="2" value="5" units="reps" load="0" rpe="6.5" note="slow" clips={1} record onRecordPress={noop} onOpen={noop} onMenu={noop} />;
+  const slotStyle = () => StyleSheet.flatten(screen.getByTestId('set-marks').props.style);
+
+  it('RPE, note, clips and trophy keep to a slot every row reserves, so reps and load stay in line', () => {
+    wrap(plain);
+    const empty = slotStyle();
+    screen.unmount();
+    wrap(marked);
+    expect(slotStyle()).toEqual(empty);
+    expect(empty.width).toBeGreaterThan(0);
+    expect(empty.flexShrink).toBe(0);
+    expect(within(screen.getByTestId('set-marks')).getByText('RPE 6.5')).toBeTruthy();
+    expect(within(screen.getByTestId('set-marks')).queryByText('5 reps')).toBeNull();
+  });
+
+  it('at large text the marks take their own line, and a row without marks has none', () => {
+    mockFontScale = 2;
+    wrap(plain);
+    expect(screen.queryByTestId('set-marks')).toBeNull();
+    screen.unmount();
+    wrap(marked);
+    expect(slotStyle().flexBasis).toBe('100%');
   });
 });
 
