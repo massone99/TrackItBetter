@@ -2,6 +2,14 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.93.0 - 2026-12-24
+
+- **K Boges block, step by step**: the generator is now five short steps with good values already in, open in any order. What you type stays when you go back or look at the preview.
+- **Tune it at three levels**: the whole block, a muscle group or a single exercise, each with its own sets, rest and rotation of reps in reserve. From 3 to 6 workouts a week and from 2 to 12 training weeks, with a length suggested for your level.
+- **Skip the test week**: type the maxes you already know. An exercise left empty starts with an all-out set.
+- **Sets after a max test**: choose how many sets follow and how hard they are, for the block, a group or an exercise. The last tests can be spread over up to three workouts.
+- **Fixed**: in a workout, reps and load stay in line from set to set, also in rows with a trophy, a note or RPE.
+
 ## 0.92.0 - 2026-12-22
 
 - **Build your own K Boges block**: seven weeks from a few settings: workouts a week, weekly sets, effort, exercises and their order, with every week shown before you save. "Tune the program" changes it later and keeps your place and the workouts you added.
