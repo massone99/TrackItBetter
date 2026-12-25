@@ -2,10 +2,9 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 import { TextInput } from '../../shared/components/AppTextInput';
-import { targetMax, type DailyGoal, type DailyGoalMeasure, type DailyGoalScope, type GoalPeriod } from '../../domain/dailyGoals';
+import { exerciseGoalMeasure, targetMax, type DailyGoal, type DailyGoalMeasure, type DailyGoalScope, type GoalPeriod } from '../../domain/dailyGoals';
 import { TAG_ROWS, tagRowsFor, tagRowsToChange, type GoalChange, type GoalDraft, type TagRow, type TagRowKey, type TagRows } from '../../domain/tagGoals';
 import { useGoalT } from './period';
-import { isTimedMetric } from '../../domain/userProgram';
 import { ActionButton, Body, Chip, Label, SegmentedControl, Sheet, Stepper, SwitchRow } from '../../shared/components/ui';
 import { useTheme } from '../../shared/theme/ThemeProvider';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
@@ -30,7 +29,7 @@ const TAG_RESULTS = 12;
 
 /**
  * Adds or edits goals: what they count (category, movement group, tag or one exercise), in minutes or
- * reps (an exercise: minutes), and the total. A movement tag carries up to three goals at once (total, active, passive mobility), each with
+ * reps (an exercise: whichever it is measured in), and the total. A movement tag carries up to three goals at once (total, active, passive mobility), each with
  * its own measure and target. The sheet is keyed by the goal it edits, so it starts from that goal each time.
  */
 export function DailyGoalSheet({ period = 'day', visible, initial, goals = [], onSave, onRemove, onClose }: {
@@ -65,8 +64,6 @@ export function DailyGoalSheet({ period = 'day', visible, initial, goals = [], o
     setKey(null);
     setQuery('');
     setExerciseName(null);
-    // A goal on one exercise is a time goal.
-    if (next === 'exercise' && measure !== 'minutes') changeMeasure('minutes');
   };
   const changeMeasure = (next: DailyGoalMeasure) => { setMeasure(next); setTarget(DEFAULTS[period][next]); };
   const pickTag = (tag: string) => { setKey(tag); setRows(tagRowsFor(goals, tag, DEFAULTS[period])); };
@@ -108,7 +105,7 @@ export function DailyGoalSheet({ period = 'day', visible, initial, goals = [], o
           <>
             {key ? <View style={styles.chips}><Chip label={goalKeyLabel({ scope, key, label: exerciseName ?? undefined }, t)} selected icon="checkmark" /></View> : null}
             <ActionButton icon="search" secondary label={t(key ? 'dailyGoals.changeExercise' : 'dailyGoals.pickExercise')} onPress={() => setPicking(true)} />
-            <Body>{t('dailyGoals.exerciseHint')}</Body>
+            <Body>{t(key === null ? 'dailyGoals.exerciseHint' : measure === 'minutes' ? 'dailyGoals.exerciseHintTime' : 'dailyGoals.exerciseHintReps')}</Body>
           </>
         ) : (
           <>
@@ -159,20 +156,22 @@ export function DailyGoalSheet({ period = 'day', visible, initial, goals = [], o
               <Body>{t(measure === 'minutes' ? 'dailyGoals.minutesHint' : 'dailyGoals.repsHint')}</Body>
             </View>
           )}
-          <Stepper
-            label={tg('totalTitle')}
-            layout="row"
-            value={target}
-            display={goalAmount(measure, target)}
-            step={STEPS[measure]}
-            min={STEPS[measure]}
-            max={targetMax(period, measure)}
-            editable
-            clock={measure === 'minutes'}
-            presets={PRESETS[period][measure]}
-            presetLabel={(value) => goalAmount(measure, value)}
-            onChange={(value) => setTarget(Math.max(1, Math.round(value)))}
-          />
+          {scope === 'exercise' && key === null ? null : (
+            <Stepper
+              label={tg('totalTitle')}
+              layout="row"
+              value={target}
+              display={goalAmount(measure, target)}
+              step={STEPS[measure]}
+              min={STEPS[measure]}
+              max={targetMax(period, measure)}
+              editable
+              clock={measure === 'minutes'}
+              presets={PRESETS[period][measure]}
+              presetLabel={(value) => goalAmount(measure, value)}
+              onChange={(value) => setTarget(Math.max(1, Math.round(value)))}
+            />
+          )}
         </>
       )}
       <ActionButton
@@ -195,8 +194,15 @@ export function DailyGoalSheet({ period = 'day', visible, initial, goals = [], o
         visible={picking}
         title={t('dailyGoals.exercisePickerTitle')}
         subtitle={t('dailyGoals.exercisePickerBody')}
-        include={(choice) => isTimedMetric(choice.metric)}
-        onChoose={(choice) => { setKey(choice.id); setExerciseName(choice.name); setPicking(false); }}
+        include={(choice) => exerciseGoalMeasure(choice.metric) !== null}
+        onChoose={(choice) => {
+          setKey(choice.id);
+          setExerciseName(choice.name);
+          // The exercise says what is counted; the total typed so far stays when that does not change.
+          const next = exerciseGoalMeasure(choice.metric);
+          if (next && next !== measure) changeMeasure(next);
+          setPicking(false);
+        }}
         onClose={() => setPicking(false)}
       />
       {onRemove ? <ActionButton icon="trash-outline" variant="danger" label={t('dailyGoals.remove')} onPress={onRemove} /> : null}

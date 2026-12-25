@@ -1,4 +1,4 @@
-import { dailyGoalProgress, deriveWeeklyGoals, goalMatches, parseDailyGoals, startOfWeek, targetMax, type DailyGoal, type DaySet } from '../dailyGoals';
+import { dailyGoalProgress, deriveWeeklyGoals, exerciseGoalMeasure, goalMatches, parseDailyGoals, startOfWeek, targetMax, type DailyGoal, type DaySet } from '../dailyGoals';
 
 const set = (over: Partial<DaySet>): DaySet => ({
   workoutId: 'w1', workoutName: 'Mini 1', exerciseId: 'e1', exerciseName: 'Couch stretch', completedAt: new Date(2026, 9, 15, 8),
@@ -141,10 +141,11 @@ describe('goals on one exercise', () => {
     expect(goalMatches({ scope: 'exercise', key: 'plank' }, set({}))).toBe(false);
   });
 
-  it('are valid only as time goals', () => {
+  it('are in minutes or reps, as the exercise is measured', () => {
+    expect(['time', 'time_load', 'reps', 'reps_load', 'distance'].map(exerciseGoalMeasure)).toEqual(['minutes', 'minutes', 'reps', 'reps', null]);
     const stored = (over: object) => JSON.stringify([{ id: 'g', scope: 'exercise', key: 'plank', measure: 'minutes', target: 60, ...over }]);
     expect(parseDailyGoals(stored({}))).toHaveLength(1);
-    expect(parseDailyGoals(stored({ measure: 'reps' }))).toEqual([]);
+    expect(parseDailyGoals(stored({ measure: 'reps' }))).toHaveLength(1);
     expect(parseDailyGoals(stored({ key: ' ' }))).toEqual([]);
   });
 

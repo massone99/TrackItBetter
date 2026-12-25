@@ -37,7 +37,7 @@ beforeEach(async () => {
   for (const store of [day, week]) for (const goal of await store.list()) await store.remove(goal.id);
 });
 
-describe('time goals on one exercise', () => {
+describe('goals on one exercise', () => {
   it('count the seconds of that exercise only, over sets and workouts, with its name', async () => {
     await day.put({ scope: 'exercise', key: 'plank', measure: 'minutes', target: 120 });
     await hold('plank', 45);
@@ -50,12 +50,11 @@ describe('time goals on one exercise', () => {
     expect(progress.contributions.map((item) => item.exerciseId)).toEqual(['plank', 'plank']);
   });
 
-  it('are never stored with the name, and only exist as time goals', async () => {
+  it('are never stored with the name', async () => {
     const saved = await day.put({ scope: 'exercise', key: 'plank', measure: 'minutes', target: 60, label: 'Plank' });
     expect(saved.label).toBe('Plank');
     const raw = real.sqlite.prepare("SELECT value FROM settings WHERE key = 'daily_goals'").get() as { value: string };
     expect(JSON.parse(raw.value)[0]).not.toHaveProperty('label');
-    await expect(day.put({ scope: 'exercise', key: 'plank', measure: 'reps', target: 10 })).rejects.toThrow(RangeError);
   });
 
   it('give the day and the week of an exercise, the week counting earlier days too', async () => {
@@ -70,6 +69,19 @@ describe('time goals on one exercise', () => {
     expect([...goals.keys()]).toEqual(['plank']);
     expect(goals.get('plank')!.day!.done).toBe(sinceMonday === 0 ? 140 : 40);
     expect(goals.get('plank')!.week!.done).toBe(140);
+  });
+
+  it('count reps on an exercise measured in reps, today and over the week', async () => {
+    await day.put({ scope: 'exercise', key: 'push-up', measure: 'reps', target: 30 });
+    await week.put({ scope: 'exercise', key: 'push-up', measure: 'reps', target: 150 });
+    for (const [exerciseId, reps] of [['push-up', 12], ['push-up', 20], ['pull-up', 9]] as const) {
+      await hold(exerciseId, 0);
+      real.sqlite.prepare('UPDATE training_set SET reps = ?, duration_sec = NULL WHERE entry_id IN (SELECT id FROM exercise_entry WHERE exercise_id = ?) AND duration_sec = 0').run(reps, exerciseId);
+    }
+    const goals = (await getExerciseGoals(['push-up', 'pull-up'])).get('push-up')!;
+    expect(goals.day).toMatchObject({ done: 32, reached: true });
+    expect(goals.week).toMatchObject({ done: 32, remaining: 118 });
+    expect((await day.snapshot()).progress[0].goal.label).toBe('Push-up');
   });
 
   it('read nothing when none of the asked exercises has a goal', async () => {

@@ -344,14 +344,14 @@ export default function WorkoutScreen() {
     const exerciseKey = `${next.id}:${next.exercises.map((exercise) => `${exercise.exerciseId}@${exercise.apparatusId ?? ''}${exercise.compareWorkoutId ? `#${exercise.compareWorkoutId}` : ''}`).join(',')}`;
     const apparatusOf = new Map(next.exercises.map((exercise) => [exercise.exerciseId, exercise.apparatusId ?? null] as const));
     const needRules = rulesLoadedForRef.current !== next.id;
-    const [previousPerformance, found, timeGoals, rules] = await Promise.all([
+    const [previousPerformance, found, goalsNow, rules] = await Promise.all([
       previousKey.current === exerciseKey ? null : getPreviousPerformance(next.exercises.map((exercise) => exercise.exerciseId), next.id, apparatusOf),
       getSessionRecords(next.id).catch(() => null),
       // Time goals on these exercises move with every set done, so they are read each time.
       getExerciseGoals(next.exercises.map((exercise) => exercise.exerciseId)).catch(() => new Map<string, ExerciseGoalProgress>()),
       needRules ? getAllExerciseRules().catch(() => new Map()) : Promise.resolve(null),
     ]);
-    setExerciseGoals(timeGoals);
+    setExerciseGoals(goalsNow);
     if (rules) {
       rulesLoadedForRef.current = next.id;
       setExerciseRules(rules);
@@ -1250,7 +1250,7 @@ export default function WorkoutScreen() {
         vbtActive={vbtJobs.some((job) => isVbtJobActive(job) && job.exerciseId === exercise.exerciseId)}
         volumeRecords={records.volume.filter((record) => record.exerciseId === exercise.exerciseId)}
         sameLoadRecords={records.sameLoad.filter((record) => record.exerciseId === exercise.exerciseId)}
-        timeGoals={exerciseGoals.get(exercise.exerciseId) ?? null}
+        exerciseGoals={exerciseGoals.get(exercise.exerciseId) ?? null}
         emomLabel={exercise.entryId === emomEntryId && emom.phase ? emomBadge(emom.phase, emom.plan!, t) : null}
         onUncomplete={(set) => void reopenSet(set)}
         onRemoveSet={(set) => void removeSetFromRow(exercise, set)}

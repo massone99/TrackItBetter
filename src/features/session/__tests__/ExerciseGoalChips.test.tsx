@@ -3,7 +3,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { DailyGoalProgress } from '../../../domain/dailyGoals';
 import i18n from '../../../shared/i18n';
 import { ThemeProvider } from '../../../shared/theme/ThemeProvider';
-import { ExerciseTimeGoals } from '../ExerciseTimeGoals';
+import { ExerciseGoalChips } from '../ExerciseGoalChips';
 
 jest.mock('react-native-keyboard-controller', () => jest.requireActual('react-native-keyboard-controller/jest'));
 
@@ -12,17 +12,24 @@ const progress = (target: number, done: number): DailyGoalProgress => ({
   goal: { id: 'g', scope: 'exercise', key: 'plank', measure: 'minutes', target },
   done, reached: done >= target, remaining: Math.max(0, target - done), contributions: [],
 });
-const show = (goals: Parameters<typeof ExerciseTimeGoals>[0]['goals']) => render(<SafeAreaProvider initialMetrics={metrics}><ThemeProvider><ExerciseTimeGoals goals={goals} /></ThemeProvider></SafeAreaProvider>);
+const show = (goals: Parameters<typeof ExerciseGoalChips>[0]['goals']) => render(<SafeAreaProvider initialMetrics={metrics}><ThemeProvider><ExerciseGoalChips goals={goals} /></ThemeProvider></SafeAreaProvider>);
 
 beforeAll(async () => { await i18n.changeLanguage('en'); });
 
-describe('ExerciseTimeGoals', () => {
+describe('ExerciseGoalChips', () => {
   it('shows today and the week with what is done, and says when a goal is reached', () => {
     show({ day: progress(300, 80), week: progress(1200, 1300) });
     expect(screen.getByText('Today 1:20 / 5:00')).toBeTruthy();
     expect(screen.getByText('Week 21:40 / 20:00')).toBeTruthy();
     expect(screen.getByLabelText('Today: 1:20 of 5:00')).toBeTruthy();
     expect(screen.getByLabelText('Week: 21:40 of 20:00, goal reached')).toBeTruthy();
+  });
+
+  it('counts reps for an exercise measured in reps', () => {
+    const reps = progress(150, 60);
+    show({ day: null, week: { ...reps, goal: { ...reps.goal, measure: 'reps' } } });
+    expect(screen.getByText('Week 60 / 150 reps')).toBeTruthy();
+    expect(screen.getByLabelText('Week: 60 of 150 reps')).toBeTruthy();
   });
 
   it('shows only the goals the exercise has', () => {

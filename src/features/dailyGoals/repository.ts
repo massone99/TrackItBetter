@@ -168,7 +168,7 @@ export type DailyGoalsSnapshot = {
 export type ExerciseGoalProgress = { day: DailyGoalProgress | null; week: DailyGoalProgress | null };
 
 /**
- * The time goals of these exercises for today and this week, by exercise id; exercises without a goal
+ * The goals of these exercises for today and this week, by exercise id; exercises without a goal
  * are left out. Sets of a workout still going count, so the numbers move as the sets are done. Only
  * reads the sets when some exercise has a goal.
  */
