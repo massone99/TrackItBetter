@@ -2,6 +2,13 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.94.0 - 2026-12-25
+
+- **Replace an exercise for the rest of the block**: change an exercise in a workout of a K Boges block (or any program in weeks) and, when you finish, the app offers to replace it in all the workouts still to do. Muscle group, sets, reps from max and rest stay the same; workouts already done are not touched.
+- **Finished workouts too**: "Replace exercise" is now in the exercise menu of a finished workout, with the same offer when you leave the page.
+- **The max follows the exercise**: replace an exercise before its max test and the new one gets the test; correct a finished test and the max moves to the right exercise.
+- **Goals on any exercise**: daily and weekly goals can now count one exercise in reps, such as 50 push-ups a day, not only timed holds. Set them from the goals pages or from the exercise's page.
+
 ## 0.93.0 - 2026-12-24
 
 - **K Boges block, step by step**: the generator is now five short steps with good values already in, open in any order. What you type stays when you go back or look at the preview.
