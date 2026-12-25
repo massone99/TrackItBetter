@@ -504,9 +504,9 @@ function file(settings: KBogesSettings, lang: Lang, metricOf: MetricOf): ImportF
 }
 
 /** Puts exercises in the place others hold in one workout, for the workouts chosen. */
-function replaceExercises(settings: KBogesSettings, swaps: ReadonlyMap<string, string>, { done, changing }: { done: string; changing: ReadonlySet<string> }, lang: Lang): KBogesSettings {
+function replaceExercises(settings: KBogesSettings, swaps: ReadonlyMap<string, string>, { done, changing, all: existing }: { done: string; changing: ReadonlySet<string>; all: ReadonlySet<string> }, lang: Lang): KBogesSettings {
   const weeks = Array.from({ length: settings.weeks + firstTrainingWeek(settings) }, (_, index) => index + 1);
-  const workouts = weeks.flatMap((week) => Array.from({ length: LIMITS.days.max }, (_, day) => ({ at: [week, day + 1] as [number, number], name: sessionName(week, day + 1, lang) })));
+  const workouts = weeks.flatMap((week) => Array.from({ length: LIMITS.days.max }, (_, day) => ({ at: [week, day + 1] as [number, number], name: sessionName(week, day + 1, lang) }))).filter(({ name }) => existing.has(name));
   const ofPlace = (group: VolumeGroup, letter: Letter) => {
     const own: Held = group === 'grip' ? { exercise: settings.grip, reserve: 0, loadKg: null, note: null } : settings.exercises[group][letter];
     const before = settings.earlier.filter((item) => item.group === group && item.letter === letter);

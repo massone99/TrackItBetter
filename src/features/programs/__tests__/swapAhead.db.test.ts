@@ -96,6 +96,10 @@ describe('replacing an exercise in the weeks to come', () => {
     expect(holding(tuned, OLD)).toEqual(past);
     expect(session(tuned, 'W2 · Day 1').exercises.find((item) => item.exerciseId === NEW)!.restSeconds).toBe(100);
     expect(editedByHand(tuned, kbogesMethod, library)).toBe(false);
+    // Training days added later are new workouts: they have the new exercise.
+    const more = (await tuneProgram(after.id, kbogesMethod, { ...settingsOf(after), days: 6 }))!;
+    expect(more.sessions.length).toBeGreaterThan(after.sessions.length);
+    expect(holding(more, OLD)).toEqual(past);
   });
 
   it('correcting an old workout leaves those trained since alone', async () => {

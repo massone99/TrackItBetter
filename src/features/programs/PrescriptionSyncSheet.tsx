@@ -48,7 +48,9 @@ export function PrescriptionSyncSheet({ visible, match, workout, exercises, mode
     void listExercises().then(async (list) => {
       const library = new Map(list.map((item) => [item.id, item]));
       const swaps = exerciseSwaps(match.session, exercises, (id) => library.get(id));
-      const ahead = await findSwapsAhead(match, swaps.filter((swap) => !before?.includes(swap.to)), workout);
+      const times = (ids: readonly string[], id: string) => ids.filter((item) => item === id).length;
+      const cameIn = (id: string) => !before || times(exercises.map((exercise) => exercise.exerciseId), id) > times(before, id);
+      const ahead = await findSwapsAhead(match, swaps.filter((swap) => cameIn(swap.to)), workout);
       if (mounted) setLoaded({ library, swaps, ahead });
     }).catch(() => { if (mounted) setLoaded({ library: new Map(), swaps: [], ahead: [] }); });
     return () => { mounted = false; };

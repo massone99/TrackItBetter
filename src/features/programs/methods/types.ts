@@ -30,10 +30,11 @@ export interface ProgramMethod<Settings> {
   withExercises: (settings: Settings, idOf: (reference: string) => string) => Settings;
   /**
    * The settings once some exercises (old id to new id) take the place of others: each goes where the workout `done`
-   * has the old one, so its muscle group, sets and reserve stay. Only the workouts in `changing`, by name, change.
+   * has the old one, so its muscle group, sets and reserve stay. Of `all` the workouts, by name, only those in
+   * `changing` change; one added by a later setting gets the new exercise.
    * The same object when there is nothing to change.
    */
-  replaceExercises: (settings: Settings, swaps: ReadonlyMap<string, string>, workouts: { done: string; changing: ReadonlySet<string> }, lang: Lang) => Settings;
+  replaceExercises: (settings: Settings, swaps: ReadonlyMap<string, string>, workouts: { done: string; changing: ReadonlySet<string>; all: ReadonlySet<string> }, lang: Lang) => Settings;
   /** The settings for a program nobody has trained yet, without what a copy brings from the one it was made from. */
   untrained: (settings: Settings) => Settings;
   /** Length of a normal workout in minutes, workouts a week, and weeks. */

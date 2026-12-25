@@ -68,7 +68,7 @@ function replaced(program: UserProgram, swaps: readonly ExerciseSwap[], done: st
   const method = findMethod(recipe?.method);
   if (!recipe || !method) return { recipe, sessions: program.sessions.map((session) => (changing.has(session.id) ? byHand(session, swaps) : session)) };
 
-  const names = { done: program.sessions.find((session) => session.id === done)?.name ?? '', changing: new Set(program.sessions.filter((session) => changing.has(session.id)).map((session) => session.name)) };
+  const names = { done: program.sessions.find((session) => session.id === done)?.name ?? '', changing: new Set(program.sessions.filter((session) => changing.has(session.id)).map((session) => session.name)), all: new Set(program.sessions.map((session) => session.name)) };
   const before: unknown = method.parse(recipe.settings);
   const replace = (own: readonly ExerciseSwap[]): unknown => method.replaceExercises(before, new Map(own.map((swap) => [swap.from, swap.to])), names, recipe.lang);
   const settings = replace(swaps);

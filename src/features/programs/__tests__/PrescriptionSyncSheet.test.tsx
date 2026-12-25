@@ -66,6 +66,11 @@ describe('PrescriptionSyncSheet', () => {
     expect(first.note ?? null).toBeNull();
   });
 
+  it('after an edit, offers an exercise the workout already had once', async () => {
+    await show([done('row', 'dip'), done('row')], ['dip', 'row']);
+    expect(await screen.findByText('Dip → Row')).toBeTruthy();
+  });
+
   it('after an edit that replaced nothing, does not bring up an older difference', async () => {
     await show([done('press'), done('row')], ['press', 'row']);
     expect(await screen.findByRole('button', { name: 'Update prescribed workout' })).toBeTruthy();
