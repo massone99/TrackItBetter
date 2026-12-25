@@ -6,14 +6,17 @@ import { ThemeProvider } from '../../../shared/theme/ThemeProvider';
 import { DailyGoalSheet, type GoalDraft } from '../DailyGoalSheet';
 
 jest.mock('react-native-keyboard-controller', () => jest.requireActual('react-native-keyboard-controller/jest'));
-// The picker is a full-screen search of its own: here it just offers one timed exercise.
+// The picker is a full-screen search of its own: here it offers one exercise in time and one in reps.
 jest.mock('../../exercises/ExercisePicker', () => {
   const { Pressable, Text } = jest.requireActual('react-native');
   return {
     ExercisePicker: ({ visible, include, onChoose }: { visible: boolean; include?: (choice: { metric: string }) => boolean; onChoose: (choice: unknown) => void }) => (visible
-      ? <Pressable accessibilityRole="button" accessibilityLabel="pick-plank" onPress={() => onChoose({ id: 'plank', name: 'Plank', metric: 'time', category: 'core', extraCategories: '[]', level: null })}>
-        <Text>{`only time: ${include?.({ metric: 'time' }) === true && include?.({ metric: 'reps' }) === false}`}</Text>
-      </Pressable>
+      ? <>
+        {[['plank', 'Plank', 'time'], ['push-up', 'Push-up', 'reps']].map(([id, name, metric]) => (
+          <Pressable key={id} accessibilityRole="button" accessibilityLabel={`pick-${id}`} onPress={() => onChoose({ id, name, metric, category: 'core', extraCategories: '[]', level: null })} />
+        ))}
+        <Text>{`offers: ${['time', 'time_load', 'reps', 'reps_load', 'distance'].filter((metric) => include?.({ metric })).join()}`}</Text>
+      </>
       : null),
   };
 });
@@ -48,14 +51,29 @@ describe('DailyGoalSheet, goals on one exercise', () => {
     expect(onSave).toHaveBeenCalledWith({ drafts: [expect.objectContaining({ id: 'g1', key: 'plank', target: 180 })], removeIds: [] });
   });
 
-  it('picks an exercise measured in time, from the scope chip', () => {
+  it('picks an exercise measured in time or in reps, from the scope chip', () => {
     const onSave = renderSheet({ initial: null });
     fireEvent.press(screen.getByRole('button', { name: t('dailyGoals.scopeShort.exercise') }));
     fireEvent.press(screen.getByRole('button', { name: t('dailyGoals.pickExercise') }));
-    expect(screen.getByText('only time: true')).toBeTruthy();
+    expect(screen.getByText('offers: time,time_load,reps,reps_load')).toBeTruthy();
     fireEvent.press(screen.getByRole('button', { name: 'pick-plank' }));
     // A new goal starts from the sheet's own default (one minute a day).
     fireEvent.press(addButton('1:00'));
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ drafts: [expect.objectContaining({ scope: 'exercise', key: 'plank', measure: 'minutes' })] }));
+  });
+
+  it('counts reps for an exercise measured in reps, and goes back to time for a hold', () => {
+    const onSave = renderSheet({ initial: null, period: 'week' });
+    fireEvent.press(screen.getByRole('button', { name: t('dailyGoals.scopeShort.exercise') }));
+    // Nothing to set before knowing what is counted.
+    expect(screen.queryByText(t('weeklyGoals.totalTitle'))).toBeNull();
+    fireEvent.press(screen.getByRole('button', { name: t('dailyGoals.pickExercise') }));
+    fireEvent.press(screen.getByRole('button', { name: 'pick-push-up' }));
+    fireEvent.press(screen.getByRole('button', { name: `Add · Push-up 150 ${t('dailyGoals.repsUnit')}` }));
+    expect(onSave).toHaveBeenLastCalledWith({ drafts: [{ id: undefined, scope: 'exercise', key: 'push-up', measure: 'reps', target: 150 }], removeIds: [] });
+    fireEvent.press(screen.getByRole('button', { name: t('dailyGoals.changeExercise') }));
+    fireEvent.press(screen.getByRole('button', { name: 'pick-plank' }));
+    fireEvent.press(addButton('30:00'));
+    expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ drafts: [expect.objectContaining({ key: 'plank', measure: 'minutes' })] }));
   });
 });

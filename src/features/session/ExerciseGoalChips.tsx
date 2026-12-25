@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 import type { ExerciseGoalProgress } from '../dailyGoals/repository';
 import type { DailyGoalProgress } from '../../domain/dailyGoals';
+import { useGoalText } from '../dailyGoals/DailyGoalViews';
 import { goalAmount } from '../dailyGoals/labels';
 import { Icon, Text } from '../../shared/components/ui';
 import { useTheme } from '../../shared/theme/ThemeProvider';
@@ -10,10 +11,10 @@ import { fonts } from '../../shared/theme/typography';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
 
 /**
- * Today's and this week's time goal of an exercise on its card: "Today 1:20 / 5:00 · Week 12:00 / 20:00",
+ * Today's and this week's goal of an exercise on its card: "Today 1:20 / 5:00" or "Week 60 / 150 reps",
  * green with a check once reached. Not the workout's own total goal ("Total goal"), which is per workout.
  */
-export function ExerciseTimeGoals({ goals }: { goals: ExerciseGoalProgress }) {
+export function ExerciseGoalChips({ goals }: { goals: ExerciseGoalProgress }) {
   const styles = useScaledStyles(baseStyles);
   return (
     <View style={styles.row}>
@@ -28,12 +29,13 @@ function GoalChip({ period, progress }: { period: 'day' | 'week'; progress: Dail
   const { t } = useTranslation();
   const { palette } = useTheme();
   const { goal, done, reached } = progress;
+  const { amount } = useGoalText()(progress);
+  const unit = goal.measure === 'reps' ? ` ${t('dailyGoals.repsUnit')}` : '';
   const name = t(period === 'day' ? 'exerciseGoals.today' : 'exerciseGoals.week');
-  const amount = `${goalAmount('minutes', done)} / ${goalAmount('minutes', goal.target)}`;
   return (
     <View
       accessible
-      accessibilityLabel={t(reached ? 'exerciseGoals.lineReached' : 'exerciseGoals.line', { period: name, done: goalAmount('minutes', done), target: goalAmount('minutes', goal.target) })}
+      accessibilityLabel={t(reached ? 'exerciseGoals.lineReached' : 'exerciseGoals.line', { period: name, done: goalAmount(goal.measure, done), target: `${goalAmount(goal.measure, goal.target)}${unit}` })}
       style={[styles.chip, { backgroundColor: reached ? palette.successSoft : palette.surfaceMuted, borderColor: reached ? palette.success : palette.border }]}
     >
       {reached ? <Icon name="checkmark-circle" size={14} color={palette.success} /> : <Icon name="flag-outline" size={14} color={palette.textMuted} />}

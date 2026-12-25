@@ -81,7 +81,7 @@ export async function transferExerciseHistory(fromId: string, toId: string, opti
     await tx.update(exerciseImages).set({ exerciseId: toId }).where(eq(exerciseImages.exerciseId, fromId));
     await rewriteSettingsJson(tx, (id) => (id === fromId ? toId : id));
     if (options.deleteSource) {
-      // Time goals on the deleted exercise follow its history to the target.
+      // Goals on the deleted exercise follow its history to the target.
       await rewriteExerciseGoals(tx, fromId, toId);
       // Its place in chains and relations goes to the target, unless the target is already there.
       await tx.run(sql`UPDATE OR IGNORE chain_step SET exercise_id = ${toId} WHERE exercise_id = ${fromId}`);

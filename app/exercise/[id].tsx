@@ -11,6 +11,7 @@ import { canTransfer, deleteExerciseWithHistory, getExerciseUsage, hideExercise,
 import { ExercisePicker, type ExerciseChoice } from '../../src/features/exercises/ExercisePicker';
 import { HistoryRow } from '../../src/features/exercises/HistoryRow';
 import { ExerciseImagesSection } from '../../src/features/exercises/ExerciseImages';
+import { exerciseGoalMeasure } from '../../src/domain/dailyGoals';
 import { ExerciseGoalsSection } from '../../src/features/dailyGoals/ExerciseGoalsSection';
 import { ExerciseProgressionsSection } from '../../src/features/progressions/ExerciseProgressionsSection';
 import { addExerciseToWorkout, getActiveWorkout, startWorkout } from '../../src/features/session/repository';
@@ -198,6 +199,7 @@ export default function ExerciseRoute() {
 
   if (loading) return <Screen><SkeletonCard lines={3} /><SkeletonList rows={4} /></Screen>;
   if (!exercise) return <Screen><PageHeading title={t('details.exercise')} subtitle={t('library.empty')} /></Screen>;
+  const goalMeasure = exerciseGoalMeasure(exercise.metric);
 
   const cues = readList(exercise.cues);
   const equipment = readList(exercise.equipment);
@@ -442,7 +444,7 @@ export default function ExerciseRoute() {
         </View>
       ) : null}
 
-      {exercise.metric === 'time' || exercise.metric === 'time_load' ? <ExerciseGoalsSection key={`goals-${exercise.id}`} exerciseId={exercise.id} exerciseName={exercise.name} /> : null}
+      {goalMeasure ? <ExerciseGoalsSection key={`goals-${exercise.id}`} exerciseId={exercise.id} exerciseName={exercise.name} measure={goalMeasure} /> : null}
 
       <ExerciseProgressionsSection key={`progressions-${exercise.id}`} exerciseId={exercise.id} exerciseName={exercise.name} metric={exercise.metric} />
 

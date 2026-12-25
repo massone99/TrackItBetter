@@ -30,7 +30,7 @@ import { SET_RATINGS_KEY, readHardRpe, readBooleanPreference, writePreference } 
 import { ChipsFold } from './ChipsFold';
 import { WorkoutNote } from './WorkoutNote';
 import { ExerciseNoteBlock } from './ExerciseNoteBlock';
-import { ExerciseTimeGoals } from './ExerciseTimeGoals';
+import { ExerciseGoalChips } from './ExerciseGoalChips';
 import type { ExerciseGoalProgress } from '../dailyGoals/repository';
 import { clusterTargetDurationSec, clusterTargetReps, clusterTotalDurationSec, clusterTotalReps, formatClusterWithTotal, type ClusterSetData } from '../../domain/clusterSet';
 import { ClusterSetInline } from './ClusterSetInline';
@@ -64,7 +64,7 @@ const BANDS_FOLDED_KEY = 'workout.bandsFolded';
 const ADD_SLOP = { top: spacing.sm, bottom: spacing.sm, left: spacing.sm, right: 0 };
 const ADD_MORE_SLOP = { top: spacing.sm, bottom: spacing.sm, left: 0, right: spacing.md };
 
-export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCollapsed, previous, hold = null, holdModeFor, onHoldMode, onChange, onSetValue, onClusterChange, onApplyClusterSuggestion, onComplete, onCompleteBoth, ratedInBar = null, onStartHold, onFinishHold, onAddSet, onAddCopies, showRatings = readBooleanPreference(SET_RATINGS_KEY, true), onAddWarmup, onCopyAllLast, onClearPrefilled, onSetOptions, onUncomplete, onRemoveSet, onSwiped, showRpe, onRpe, onOptions, onToggleWarmup, setRecords = NO_RECORDS, onPressRecord, onOpenVbt, vbtActive = false, onOpenTelemetry, inolPill, volumeRecords = [], sameLoadRecords = [], onEntryNote, timeGoals = null, supersetLabel = null, emomLabel: emomBadgeLabel, defaultRest = 0, onFormRating, onRomRating, onNote, focus = false, nowLabel = null, figure = null, editDone = false, typeDone = false, compare = true, apparatusLabel = null, firstTimeLabel, describeBands, compareBands, renderBandsEditor, fixedAction = false, onSetExpanded, liveLayout, onOpenExerciseNote, wrapSetEditor, exerciseNavigation, footerAction = false, progressionRule = null }: {
+export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCollapsed, previous, hold = null, holdModeFor, onHoldMode, onChange, onSetValue, onClusterChange, onApplyClusterSuggestion, onComplete, onCompleteBoth, ratedInBar = null, onStartHold, onFinishHold, onAddSet, onAddCopies, showRatings = readBooleanPreference(SET_RATINGS_KEY, true), onAddWarmup, onCopyAllLast, onClearPrefilled, onSetOptions, onUncomplete, onRemoveSet, onSwiped, showRpe, onRpe, onOptions, onToggleWarmup, setRecords = NO_RECORDS, onPressRecord, onOpenVbt, vbtActive = false, onOpenTelemetry, inolPill, volumeRecords = [], sameLoadRecords = [], onEntryNote, exerciseGoals = null, supersetLabel = null, emomLabel: emomBadgeLabel, defaultRest = 0, onFormRating, onRomRating, onNote, focus = false, nowLabel = null, figure = null, editDone = false, typeDone = false, compare = true, apparatusLabel = null, firstTimeLabel, describeBands, compareBands, renderBandsEditor, fixedAction = false, onSetExpanded, liveLayout, onOpenExerciseNote, wrapSetEditor, exerciseNavigation, footerAction = false, progressionRule = null }: {
   /** One-at-a-time mode: the screen's footer logs the set to do, so the editor drops its own button. */
   footerAction?: boolean;
   handle?: ReactNode;
@@ -131,7 +131,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
   /** Saves the exercise's note for this workout; without it the note is shown but not editable. */
   onEntryNote?: (note: string) => void;
   /** Today's and this week's time goal of this exercise, with what is done so far (not the workout's own total goal). */
-  timeGoals?: ExerciseGoalProgress | null;
+  exerciseGoals?: ExerciseGoalProgress | null;
   supersetLabel?: string | null;
   emomLabel?: string | null;
   /** Rest the app applies to a working set without its own, for the rest comparison. */
@@ -1351,7 +1351,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
     ))}
   </>);
   const exerciseDetails = (<>
-      {timeGoals && (timeGoals.day || timeGoals.week) ? <ExerciseTimeGoals goals={timeGoals} /> : null}
+      {exerciseGoals && (exerciseGoals.day || exerciseGoals.week) ? <ExerciseGoalChips goals={exerciseGoals} /> : null}
       {goal ? (
         <View style={[styles.goalCard, { backgroundColor: goal.reached ? palette.successSoft : palette.surface, borderColor: goal.reached ? palette.success : palette.border }]}>
           <View style={styles.goalRow}>

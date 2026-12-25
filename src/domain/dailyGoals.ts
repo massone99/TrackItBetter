@@ -1,8 +1,10 @@
+import { measureOf } from './userProgram';
+
 /**
  * Daily goals: totals to reach today, summed over every set done today (mini sessions included).
  * Weekly goals are the same thing over the week (Monday to Sunday). A goal counts sets of one main
- * category, one movement group, one movement tag or one exercise, in minutes or reps (an exercise
- * goal is always in minutes: a time goal on one exercise, e.g. a hold).
+ * category, one movement group, one movement tag or one exercise, in minutes or reps. A goal on one
+ * exercise follows how that exercise is measured (`exerciseGoalMeasure`): minutes for a hold, reps for the others.
  */
 export type GoalPeriod = 'day' | 'week';
 export type DailyGoalScope = 'category' | 'group' | 'tag' | 'exercise';
@@ -81,8 +83,6 @@ export function isValidDailyGoal(value: unknown, period: GoalPeriod = 'day'): va
     && SCOPES.includes(goal.scope as DailyGoalScope)
     && typeof goal.key === 'string' && goal.key.trim().length > 0
     && MEASURES.includes(goal.measure as DailyGoalMeasure)
-    // A goal on one exercise is a time goal.
-    && (goal.scope !== 'exercise' || goal.measure === 'minutes')
     && typeof goal.target === 'number' && Number.isInteger(goal.target) && goal.target >= 1
     && goal.target <= targetMax(period, goal.measure as DailyGoalMeasure)
     && (goal.mobilityMode === undefined || (goal.scope === 'tag' && GOAL_MOBILITY_MODES.includes(goal.mobilityMode as GoalMobilityMode)));
@@ -97,6 +97,12 @@ export function parseDailyGoals(raw: string | null | undefined, period: GoalPeri
   } catch {
     return [];
   }
+}
+
+/** What a goal on an exercise counts, from how the exercise is measured; null when it cannot have one (distances). */
+export function exerciseGoalMeasure(metric: string | undefined): DailyGoalMeasure | null {
+  const measure = measureOf(metric);
+  return measure === 'time' ? 'minutes' : measure === 'reps' ? 'reps' : null;
 }
 
 type GoalTarget = Pick<DailyGoal, 'scope' | 'key' | 'measure' | 'mobilityMode'>;

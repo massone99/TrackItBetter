@@ -72,7 +72,6 @@ describe('weekly goals', () => {
     const target = { scope: 'exercise', key: 'tuck-planche', measure: 'minutes', target: 60 } as const;
     const daily = await day.put(target);
     const weekly = await week.put({ ...target, target: 120 });
-    await expect(day.put({ ...target, measure: 'reps' })).rejects.toThrow(RangeError);
     const workoutId = await startWorkout('Holds');
     const entryId = await addExerciseToWorkout(workoutId, target.key, false);
     const otherId = await addExerciseToWorkout(workoutId, 'advanced-tuck-planche', false);
