@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 import {
@@ -76,6 +76,12 @@ function findActiveRep(reps: readonly VbtRep[], timeMs: number): VbtRep | null {
   return null;
 }
 
+export interface VbtVideoOverlayController {
+  getTimeMs: () => number;
+  seekAndPause: (ms: number) => void;
+  playRange: (startMs: number, endMs: number) => void;
+}
+
 /** Web-compatible synchronized skeleton/trajectory replayer with playback, speeds, rep jump/loop, and 48dp timeline. */
 export function VbtVideoOverlay({
   videoMissing = false,
@@ -85,6 +91,10 @@ export function VbtVideoOverlay({
   trackedPoint = 'shoulder_midpoint',
   trackingTarget = 'anatomical',
   archetype = 'pull_up',
+  trimStartMs = null,
+  trimEndMs = null,
+  trimEditing = false,
+  controllerRef,
   currentTimeMs,
   onTimeChange,
   maxWidth,
@@ -97,6 +107,10 @@ export function VbtVideoOverlay({
   trackedPoint?: TrackedPointSource;
   trackingTarget?: TrackingTarget;
   archetype?: VbtArchetype;
+  trimStartMs?: number | null;
+  trimEndMs?: number | null;
+  trimEditing?: boolean;
+  controllerRef?: { current: VbtVideoOverlayController | null };
   currentTimeMs: number;
   onTimeChange: (timeMs: number) => void;
   maxWidth: number;
@@ -120,24 +134,38 @@ export function VbtVideoOverlay({
   const displayTimeMs = playing ? playTimeMs : currentTimeMs;
   const frames = useMemo(() => normalizedTrack?.frames ?? [], [normalizedTrack]);
   const durationMs = normalizedTrack?.durationMs ?? (frames.at(-1)?.timestampMs ?? 1);
+  const activeReps = useMemo(() => reps.filter((r) => !r.excluded), [reps]);
+  const effectiveLoopRep = loopRep && activeReps.length > 0;
+  const hasTrim = trimStartMs !== null || trimEndMs !== null;
+  const effectiveTrimStartMs = trimStartMs !== null ? Math.max(0, Math.min(durationMs, trimStartMs)) : 0;
+  const effectiveTrimEndMs = trimEndMs !== null ? Math.max(effectiveTrimStartMs, Math.min(durationMs, trimEndMs)) : durationMs;
   const frameIndex = useMemo(() => findFrameIndexAtTime(frames, displayTimeMs), [frames, displayTimeMs]);
   const frame = frames[frameIndex] ?? null;
-  const activeRep = useMemo(() => findActiveRep(reps, displayTimeMs) ?? reps[0] ?? null, [reps, displayTimeMs]);
+  const activeRep = useMemo(() => findActiveRep(activeReps, displayTimeMs) ?? activeReps[0] ?? null, [activeReps, displayTimeMs]);
 
   const speedRef = useRef<PlaybackSpeed>(speed);
-  const loopRepRef = useRef(loopRep);
+  const loopRepRef = useRef(effectiveLoopRep);
   const activeRepRef = useRef<VbtRep | null>(activeRep);
+  const previewRangeRef = useRef<{ startMs: number; endMs: number } | null>(null);
+  const trimBoundsRef = useRef({ active: false, startMs: 0, endMs: durationMs });
   const cursorRef = useRef(currentTimeMs);
 
   useEffect(() => {
     speedRef.current = speed;
   }, [speed]);
   useEffect(() => {
-    loopRepRef.current = loopRep;
-  }, [loopRep]);
+    loopRepRef.current = effectiveLoopRep;
+  }, [effectiveLoopRep]);
   useEffect(() => {
     activeRepRef.current = activeRep;
   }, [activeRep]);
+  useEffect(() => {
+    trimBoundsRef.current = {
+      active: hasTrim && !trimEditing,
+      startMs: effectiveTrimStartMs,
+      endMs: effectiveTrimEndMs,
+    };
+  }, [hasTrim, trimEditing, effectiveTrimStartMs, effectiveTrimEndMs]);
   useEffect(() => {
     if (!playing) cursorRef.current = currentTimeMs;
   }, [currentTimeMs, playing]);
@@ -153,13 +181,17 @@ export function VbtVideoOverlay({
       lastWall = now;
       let nextMs = cursorRef.current + dt;
       const rep = activeRepRef.current;
-      if (loopRepRef.current && rep) {
+      const previewRange = previewRangeRef.current;
+      const tb = trimBoundsRef.current;
+      const stopAtMs = previewRange ? previewRange.endMs : tb.active ? tb.endMs : durationMs;
+      if (!previewRange && loopRepRef.current && rep) {
         if (nextMs >= rep.endMs || nextMs < rep.startMs) nextMs = rep.startMs;
-      } else if (nextMs >= durationMs) {
-        cursorRef.current = durationMs;
-        setPlayTimeMs(durationMs);
+      } else if (nextMs >= stopAtMs) {
+        previewRangeRef.current = null;
+        cursorRef.current = stopAtMs;
+        setPlayTimeMs(stopAtMs);
         setPlaying(false);
-        onTimeChange(durationMs);
+        onTimeChange(stopAtMs);
         return;
       }
       cursorRef.current = nextMs;
@@ -182,13 +214,43 @@ export function VbtVideoOverlay({
     viewWidth = Math.max(120, Math.round(viewHeight * aspect));
   }
 
-  const seekToMs = (ms: number) => {
-    const clamped = Math.max(0, Math.min(durationMs, ms));
-    setPlaying(false);
-    cursorRef.current = clamped;
-    setPlayTimeMs(clamped);
-    onTimeChange(clamped);
-  };
+  const seekToMs = useCallback(
+    (ms: number) => {
+      const clamped = Math.max(0, Math.min(durationMs, ms));
+      previewRangeRef.current = null;
+      setPlaying(false);
+      cursorRef.current = clamped;
+      setPlayTimeMs(clamped);
+      onTimeChange(clamped);
+    },
+    [durationMs, onTimeChange],
+  );
+
+  const playRange = useCallback(
+    (startMs: number, endMs: number) => {
+      if (frames.length < 2) return;
+      const s = Math.max(0, Math.min(durationMs, startMs));
+      const e = Math.max(s, Math.min(durationMs, endMs));
+      if (e <= s) return;
+      previewRangeRef.current = { startMs: s, endMs: e };
+      cursorRef.current = s;
+      setPlayTimeMs(s);
+      setPlaying(true);
+    },
+    [frames.length, durationMs],
+  );
+
+  useEffect(() => {
+    if (!controllerRef) return;
+    controllerRef.current = {
+      getTimeMs: () => cursorRef.current,
+      seekAndPause: seekToMs,
+      playRange,
+    };
+    return () => {
+      controllerRef.current = null;
+    };
+  }, [controllerRef, seekToMs, playRange]);
 
   const seekToFrame = (nextIdx: number) => {
     if (frames.length === 0) return;
@@ -197,26 +259,31 @@ export function VbtVideoOverlay({
   };
 
   const jumpToRep = (delta: -1 | 1) => {
-    if (reps.length === 0) return;
+    if (activeReps.length === 0) return;
     if (delta > 0) {
-      const next = reps.find((r) => r.startMs > displayTimeMs + 60) ?? reps[0];
+      const next = activeReps.find((r) => r.startMs > displayTimeMs + 60) ?? activeReps[0];
       seekToMs(next.startMs);
     } else {
-      const prev = [...reps].reverse().find((r) => r.startMs < displayTimeMs - 120) ?? reps[reps.length - 1];
+      const prev = [...activeReps].reverse().find((r) => r.startMs < displayTimeMs - 120) ?? activeReps[activeReps.length - 1];
       seekToMs(prev.startMs);
     }
   };
 
   const togglePlay = () => {
     if (frames.length < 2) return;
+    previewRangeRef.current = null;
     if (playing) {
       setPlaying(false);
       onTimeChange(cursorRef.current);
       return;
     }
     let startMs = displayTimeMs;
-    if (loopRep && activeRep && (startMs < activeRep.startMs || startMs >= activeRep.endMs - 40)) {
+    if (effectiveLoopRep && activeRep && (startMs < activeRep.startMs || startMs >= activeRep.endMs - 40)) {
       startMs = activeRep.startMs;
+    } else if (hasTrim && !trimEditing) {
+      if (startMs < effectiveTrimStartMs || startMs >= effectiveTrimEndMs - 40) {
+        startMs = effectiveTrimStartMs;
+      }
     } else if (startMs >= durationMs - 40) {
       startMs = 0;
     }
@@ -344,7 +411,7 @@ export function VbtVideoOverlay({
         style={[styles.timelineHitBox, { width: viewWidth }]}
       >
         <View style={[styles.timelineTrack, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}>
-          {reps.map((rep) => {
+          {activeReps.map((rep) => {
             const leftPct = Math.max(0, Math.min(100, (rep.concentricStartMs / Math.max(1, durationMs)) * 100));
             const widthPct = Math.max(2, ((rep.concentricEndMs - rep.concentricStartMs) / Math.max(1, durationMs)) * 100);
             return (
@@ -357,6 +424,36 @@ export function VbtVideoOverlay({
               />
             );
           })}
+          {hasTrim ? (
+            <>
+              {effectiveTrimStartMs > 0 ? (
+                <View
+                  pointerEvents="none"
+                  style={[
+                    styles.trimMask,
+                    { left: 0, width: `${Math.max(0, Math.min(100, (effectiveTrimStartMs / Math.max(1, durationMs)) * 100))}%`, backgroundColor: palette.mediaScrim },
+                  ]}
+                />
+              ) : null}
+              {effectiveTrimEndMs < durationMs ? (
+                <View
+                  pointerEvents="none"
+                  style={[
+                    styles.trimMask,
+                    { left: `${Math.max(0, Math.min(100, (effectiveTrimEndMs / Math.max(1, durationMs)) * 100))}%`, right: 0, backgroundColor: palette.mediaScrim },
+                  ]}
+                />
+              ) : null}
+              <View
+                pointerEvents="none"
+                style={[styles.trimBracket, { left: `${Math.max(0, Math.min(99, (effectiveTrimStartMs / Math.max(1, durationMs)) * 100))}%`, backgroundColor: palette.warning }]}
+              />
+              <View
+                pointerEvents="none"
+                style={[styles.trimBracket, { left: `${Math.max(0, Math.min(99, (effectiveTrimEndMs / Math.max(1, durationMs)) * 100))}%`, backgroundColor: palette.warning }]}
+              />
+            </>
+          ) : null}
           <View
             style={[
               styles.cursor,
@@ -367,7 +464,7 @@ export function VbtVideoOverlay({
       </Pressable>
 
       <View style={styles.controlsRow}>
-        {reps.length > 0 ? (
+        {activeReps.length > 0 ? (
           <Pressable accessibilityRole="button" accessibilityLabel={t('vbt.prevRep')} onPress={() => jumpToRep(-1)} style={pressable([styles.ctrlBtn, { backgroundColor: palette.surfaceMuted }])}>
             <Icon name="chevron-back" size={18} color={palette.text} />
           </Pressable>
@@ -381,12 +478,12 @@ export function VbtVideoOverlay({
         <Pressable accessibilityRole="button" accessibilityLabel={t('vbt.nextFrame')} onPress={() => seekToFrame(frameIndex + 1)} style={pressable([styles.ctrlBtn, { backgroundColor: palette.surfaceMuted }])}>
           <Icon name="play-skip-forward" size={18} color={palette.text} />
         </Pressable>
-        {reps.length > 0 ? (
+        {activeReps.length > 0 ? (
           <Pressable accessibilityRole="button" accessibilityLabel={t('vbt.nextRep')} onPress={() => jumpToRep(1)} style={pressable([styles.ctrlBtn, { backgroundColor: palette.surfaceMuted }])}>
             <Icon name="chevron-forward" size={18} color={palette.text} />
           </Pressable>
         ) : null}
-        {reps.length > 0 ? (
+        {activeReps.length > 0 ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t('vbt.loopActiveRep')}
@@ -437,6 +534,8 @@ const baseStyles = StyleSheet.create({
   timelineHitBox: { minHeight: MIN_TOUCH_TARGET, justifyContent: 'center' },
   timelineTrack: { height: 18, borderRadius: radii.small, borderWidth: 1, overflow: 'hidden', position: 'relative' },
   repBand: { position: 'absolute', top: 0, bottom: 0, opacity: 0.6 },
+  trimMask: { position: 'absolute', top: 0, bottom: 0, opacity: 0.72 },
+  trimBracket: { position: 'absolute', top: 0, bottom: 0, width: 3 },
   cursor: { position: 'absolute', top: 0, bottom: 0, width: 3 },
   controlsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8 },
   ctrlBtn: { minWidth: MIN_TOUCH_TARGET, minHeight: MIN_TOUCH_TARGET, borderRadius: radii.control, alignItems: 'center', justifyContent: 'center' },

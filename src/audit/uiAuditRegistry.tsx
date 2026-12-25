@@ -144,7 +144,13 @@ async function collectIds(long: boolean): Promise<Ids> {
   await saveUserProgram({ ...program, cycle: { ...newCycle('rotation', 3), anchor: { at: new Date(Date.now() - 9 * 86_400_000).toISOString(), week: 0, round: 1 } } });
   const band = await saveBandSet({ name: long ? LONG_NAME : 'Elastici', bands: [newBand('Rosso', '#d33'), newBand('Nero', '#222'), newBand('Viola', '#639')] });
   const daily = await goalsOf('day').put({ scope: 'category', key: 'push', measure: 'reps', target: 50 });
+  await goalsOf('day').put({ scope: 'group', key: 'vertical_pull', measure: 'reps', target: 30 });
+  await goalsOf('day').put({ scope: 'tag', key: 'Hip flexion', measure: 'minutes', target: 180 });
+  await goalsOf('day').put({ scope: 'tag', key: 'Hip flexion', measure: 'minutes', target: 90, mobilityMode: 'active' });
+  await goalsOf('day').put({ scope: 'exercise', key: 'pull-up', measure: 'reps', target: 25 });
   const weekly = await goalsOf('week').put({ scope: 'category', key: 'pull', measure: 'reps', target: 200 });
+  await goalsOf('week').put({ scope: 'group', key: 'vertical_push', measure: 'reps', target: 120 });
+  await goalsOf('week').put({ scope: 'exercise', key: 'pull-up', measure: 'reps', target: 100 });
   const mobility = one("SELECT id FROM exercise WHERE metric = 'time' ORDER BY name LIMIT 3");
   const routine = await saveMobilityRoutine({ name: long ? LONG_NAME : 'Mobilità mattina', transitionSec: 10, prepSec: 5, steps: [newStep(mobility.id, 'hold'), newStep('pull-up', 'reps')] });
   const { rawTrack, pixelsPerMeter } = generateSyntheticTrack({

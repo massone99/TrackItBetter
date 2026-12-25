@@ -34,6 +34,7 @@ function makeRep(overrides: Partial<VbtRep> & { repIndex: number }): VbtRep {
     jointMetrics: {},
     qualityFlags: [],
     manualEdited: false,
+    excluded: false,
     ...overrides,
   };
 }
@@ -87,5 +88,43 @@ describe('interpretVbtSet', () => {
     expect(res.clusters[1].repIndices).toEqual([3, 4]);
     expect(res.clusters[1].restBeforeSec).toBeCloseTo(10, 1);
     expect(res.insightKeys).toContain('cluster_recovery_good');
+  });
+
+  it('ignores excluded false reps when computing counts, velocity loss, fastest/slowest rep, and clusters', () => {
+    const reps: VbtRep[] = [
+      // False fast spike at start (e.g. jumping up to the bar)
+      makeRep({ repIndex: 1, meanConcentricVelocityMs: 1.5, romPctOfReference: 140, excluded: true }),
+      makeRep({ repIndex: 2, meanConcentricVelocityMs: 0.8, romPctOfReference: 100, excluded: false }),
+      makeRep({ repIndex: 3, meanConcentricVelocityMs: 0.72, romPctOfReference: 98, excluded: false }),
+      // False slow drift at end (e.g. stepping down)
+      makeRep({ repIndex: 4, meanConcentricVelocityMs: 0.2, romPctOfReference: 50, excluded: true }),
+    ];
+
+    const res = interpretVbtSet(reps, { velocityLossThresholdPct: 20, minRomRatio: 0.85 });
+    expect(res.countedRepCount).toBe(2);
+    expect(res.strictRepCount).toBe(2);
+    expect(res.excludedRepCount).toBe(2);
+    expect(res.fastestRepIndex).toBe(2);
+    expect(res.slowestRepIndex).toBe(3);
+    expect(res.meanVelocityMs).toBeCloseTo(0.76, 2);
+    expect(res.velocityLossPct).toBeCloseTo(10, 1);
+    expect(res.effortZone).toBe('strength_explosive');
+    expect(res.romDropDetected).toBe(false);
+  });
+
+  it('returns null velocityLossPct, null effortZone, and no insights when all reps are excluded', () => {
+    const reps: VbtRep[] = [
+      makeRep({ repIndex: 1, meanConcentricVelocityMs: 0.8, excluded: true }),
+      makeRep({ repIndex: 2, meanConcentricVelocityMs: 0.6, excluded: true }),
+    ];
+
+    const res = interpretVbtSet(reps, { velocityLossThresholdPct: 20, minRomRatio: 0.85 });
+    expect(res.countedRepCount).toBe(0);
+    expect(res.excludedRepCount).toBe(2);
+    expect(res.meanVelocityMs).toBeNull();
+    expect(res.velocityLossPct).toBeNull();
+    expect(res.effortZone).toBeNull();
+    expect(res.exceededLossThreshold).toBe(false);
+    expect(res.insightKeys).toEqual([]);
   });
 });

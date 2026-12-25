@@ -1,5 +1,5 @@
 import type { DailyGoal } from '../dailyGoals';
-import { applyGoalChange, groupGoalRows, moveGoalIds, tagRowsFor, tagRowsToChange } from '../tagGoals';
+import { applyGoalChange, groupGoalRows, groupGoalsByScope, moveGoalIds, moveGoalIdsInScope, tagRowsFor, tagRowsToChange } from '../tagGoals';
 
 const goal = (over: Partial<DailyGoal>): DailyGoal => ({ id: 'g', scope: 'tag', key: 'Hip flexion', measure: 'minutes', target: 60, ...over });
 const defaults = { minutes: 60, reps: 30 };
@@ -56,5 +56,34 @@ describe('goal list hierarchy', () => {
     expect(moveGoalIds(items, 'a', -1)).toBeNull();
     expect(moveGoalIds(items, 't', 1)).toEqual(['c', 't', 'a', 'p']);
     expect(moveGoalIds(items, 'c', 1)).toBeNull();
+  });
+
+  it('partitions goals into non-empty scope sections in canonical order and preserves tag hierarchy', () => {
+    const items = [
+      item({ id: 'ex1', scope: 'exercise', key: 'pull-up', measure: 'reps', target: 30 }),
+      item({ id: 'tagP', scope: 'tag', key: 'Hip flexion', mobilityMode: 'passive' }),
+      item({ id: 'grp1', scope: 'group', key: 'vertical_pull' }),
+      item({ id: 'cat1', scope: 'category', key: 'push' }),
+      item({ id: 'tagAll', scope: 'tag', key: 'Hip flexion' }),
+      item({ id: 'ex2', scope: 'exercise', key: 'plank', measure: 'minutes', target: 120 }),
+    ];
+    const sections = groupGoalsByScope(items);
+    expect(sections.map((s) => s.scope)).toEqual(['category', 'group', 'tag', 'exercise']);
+    expect(sections[2].entries.map((e) => (e.kind === 'header' ? `# ${e.key}` : `${e.child ? '  ' : ''}${e.item.goal.id}`))).toEqual(['tagAll', '  tagP']);
+    expect(sections[3].items.map((i) => i.goal.id)).toEqual(['ex1', 'ex2']);
+  });
+
+  it('moves goals strictly within their scope section without shifting other scopes', () => {
+    const items = [
+      item({ id: 'ex1', scope: 'exercise', key: 'pull-up', measure: 'reps', target: 30 }),
+      item({ id: 'cat1', scope: 'category', key: 'push' }),
+      item({ id: 'ex2', scope: 'exercise', key: 'plank', measure: 'minutes', target: 120 }),
+      item({ id: 'cat2', scope: 'category', key: 'pull' }),
+    ];
+    // Moving ex2 up swaps with ex1 while keeping cat1 and cat2 in their slots.
+    expect(moveGoalIdsInScope(items, 'ex2', -1)).toEqual(['ex2', 'cat1', 'ex1', 'cat2']);
+    expect(moveGoalIdsInScope(items, 'ex1', -1)).toBeNull();
+    expect(moveGoalIdsInScope(items, 'ex2', 1)).toBeNull();
+    expect(moveGoalIdsInScope(items, 'cat1', 1)).toEqual(['ex1', 'cat2', 'ex2', 'cat1']);
   });
 });

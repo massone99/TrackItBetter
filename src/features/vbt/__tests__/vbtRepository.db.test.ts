@@ -233,6 +233,34 @@ describe('VBT repository & storage lifecycle', () => {
     expect(recomputed?.reps).toHaveLength(1);
     expect((await getVbtSession(sessionId))?.reps).toHaveLength(1);
 
+    // Recompute with sequence trim bounds and rep exclusion, and verify SQLite persistence.
+    const trimStart = Math.max(0, loaded!.reps[0].startMs - 100);
+    const trimEnd = loaded!.reps[1].endMs + 100;
+    const trimmedAndExcluded = await recomputeStoredVbtSession(
+      sessionId,
+      calib,
+      config,
+      loaded!.reps.map((r) => ({
+        repIndex: r.repIndex,
+        concentricStartMs: r.concentricStartMs,
+        concentricEndMs: r.concentricEndMs,
+        eccentricStartMs: r.eccentricStartMs,
+        eccentricEndMs: r.eccentricEndMs,
+        manualEdited: false,
+        excluded: r.repIndex === 2,
+      })),
+      { trimStartMs: trimStart, trimEndMs: trimEnd },
+    );
+    expect(trimmedAndExcluded?.excludedRepCount).toBe(1);
+    expect(trimmedAndExcluded?.strictRepCount).toBe(1);
+    const reloaded = await getVbtSession(sessionId);
+    expect(reloaded?.trimStartMs).toBe(Math.round(trimStart));
+    expect(reloaded?.trimEndMs).toBe(Math.round(trimEnd));
+    expect(reloaded?.excludedRepCount).toBe(1);
+    expect(reloaded?.strictRepCount).toBe(1);
+    expect(reloaded?.reps.find((r) => r.repIndex === 2)?.excluded).toBe(true);
+    expect(reloaded?.reps.find((r) => r.repIndex === 1)?.excluded).toBe(false);
+
     await deleteVbtSession(sessionId);
     await deleteVbtSession(oldSessionId);
     expect(await listVbtSessions({ exerciseId: 'weighted-pull-up' })).toHaveLength(0);

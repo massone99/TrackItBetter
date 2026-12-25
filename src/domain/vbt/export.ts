@@ -40,6 +40,7 @@ export function exportVbtAnalysisCsv(
     'horizontal_swing_m',
     'quality_flags',
     'manual_edited',
+    'excluded',
   ];
 
   const rows = analysis.reps.map((rep: VbtRep) =>
@@ -73,6 +74,7 @@ export function exportVbtAnalysisCsv(
       rep.horizontalSwingM?.toFixed(4) ?? '',
       rep.qualityFlags.join('|'),
       rep.manualEdited,
+      rep.excluded,
     ]
       .map(csvCell)
       .join(','),
@@ -100,6 +102,9 @@ export function exportVbtAnalysisJson(
         partialRepCount: analysis.partialRepCount,
         failedRepCount: analysis.failedRepCount,
         uncertainRepCount: analysis.uncertainRepCount,
+        excludedRepCount: analysis.excludedRepCount,
+        trimStartMs: analysis.trimStartMs,
+        trimEndMs: analysis.trimEndMs,
         fastestRepIndex: analysis.fastestRepIndex,
         slowestRepIndex: analysis.slowestRepIndex,
         fastestMeanVelocityMs: analysis.fastestMeanVelocityMs,

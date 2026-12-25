@@ -26,6 +26,7 @@ export interface CandidateRepBoundary {
   jointMetrics: RepJointMetrics;
   flags: VbtQualityFlag[];
   manualEdited: boolean;
+  excluded: boolean;
 }
 
 export interface SegmentationInput {
@@ -322,27 +323,35 @@ export function evaluateCycles(
   cycles: readonly RawCycle[],
   input: SegmentationInput,
   manualFlags?: ReadonlySet<number>,
+  excludedFlags?: ReadonlySet<number>,
 ): CandidateRepBoundary[] {
   if (cycles.length === 0) return [];
   const { timestampsMs, upPx, xPx, occludedMask, interpolatedMask, signals, config } = input;
 
   const displacements = cycles.map((c) => Math.max(0, upPx[c.conEndIdx] - upPx[c.conStartIdx]));
+  const activeDisplacements = displacements.filter((_, idx) => !excludedFlags?.has(idx + 1));
   const refIdx =
-    input.referenceRepIndex && input.referenceRepIndex >= 1 && input.referenceRepIndex <= displacements.length
+    input.referenceRepIndex &&
+    input.referenceRepIndex >= 1 &&
+    input.referenceRepIndex <= displacements.length &&
+    !excludedFlags?.has(input.referenceRepIndex)
       ? input.referenceRepIndex - 1
       : null;
-  const refDisp = refIdx !== null && displacements[refIdx] > 0 ? displacements[refIdx] : Math.max(...displacements, 1);
+  const fallbackPool = activeDisplacements.length > 0 ? activeDisplacements : displacements;
+  const refDisp = refIdx !== null && displacements[refIdx] > 0 ? displacements[refIdx] : Math.max(...fallbackPool, 1);
   const clusterPauseSec = input.clusterPauseThresholdSec ?? 5;
 
   let currentCluster = 1;
+  let lastActiveEndMs: number | null = null;
   return cycles.map((cycle, idx) => {
     const repIndex = idx + 1;
-    if (idx > 0 && clusterPauseSec > 0) {
-      const prevEndMs = timestampsMs[cycles[idx - 1].endIdx];
+    const excluded = Boolean(excludedFlags?.has(repIndex));
+    if (!excluded) {
       const curStartMs = timestampsMs[cycle.startIdx];
-      if ((curStartMs - prevEndMs) / 1000 >= clusterPauseSec) {
+      if (lastActiveEndMs !== null && clusterPauseSec > 0 && (curStartMs - lastActiveEndMs) / 1000 >= clusterPauseSec) {
         currentCluster += 1;
       }
+      lastActiveEndMs = timestampsMs[cycle.endIdx];
     }
     const clusterIndex = currentCluster;
     const flags: VbtQualityFlag[] = [];
@@ -513,31 +522,45 @@ export function evaluateCycles(
       jointMetrics,
       flags,
       manualEdited: Boolean(manualFlags?.has(repIndex)),
+      excluded,
     };
   });
 }
 
-/** Maps user-edited millisecond boundaries back onto sample indices and re-evaluates metrics. */
+/** Maps user-edited millisecond boundaries and rep exclusions back onto sample indices and re-evaluates metrics. */
 export function applyManualBoundaries(
   boundaries: readonly ManualRepBoundary[],
   input: SegmentationInput,
 ): CandidateRepBoundary[] {
-  const { timestampsMs, config } = input;
+  const { timestampsMs } = input;
+  if (timestampsMs.length === 0 || boundaries.length === 0) return [];
   const manualSet = new Set<number>();
-  const cycles: RawCycle[] = boundaries.map((b) => {
-    manualSet.add(b.repIndex);
+  const excludedSet = new Set<number>();
+  const cycles: RawCycle[] = boundaries.map((b, i) => {
+    const seqIdx = i + 1;
+    if (b.manualEdited ?? true) manualSet.add(seqIdx);
+    if (b.excluded) excludedSet.add(seqIdx);
     const conStartIdx = findIndexAtOrAfter(timestampsMs, b.concentricStartMs);
     const conEndIdx = Math.max(conStartIdx, findIndexAtOrAfter(timestampsMs, b.concentricEndMs));
     const eccStartIdx = findIndexAtOrAfter(timestampsMs, b.eccentricStartMs);
     const eccEndIdx = Math.max(eccStartIdx, findIndexAtOrAfter(timestampsMs, b.eccentricEndMs));
-    const startIdx = config.startDirection === 'concentric_first' ? conStartIdx : eccStartIdx;
-    const endIdx = config.startDirection === 'concentric_first' ? eccEndIdx : conEndIdx;
-    return { startIdx, conStartIdx, conEndIdx, eccStartIdx, eccEndIdx, endIdx };
+    const startIdx = Math.min(conStartIdx, eccStartIdx);
+    const endIdx = Math.max(conEndIdx, eccEndIdx);
+    return {
+      startIdx,
+      conStartIdx,
+      conEndIdx,
+      eccStartIdx,
+      eccEndIdx,
+      endIdx,
+      failed: b.classification === 'failed',
+    };
   });
-  const evaluated = evaluateCycles(cycles, input, manualSet);
+  const evaluated = evaluateCycles(cycles, input, manualSet, excludedSet);
   return evaluated.map((rep, i) => ({
     ...rep,
     classification: boundaries[i].classification ?? rep.classification,
-    manualEdited: true,
+    manualEdited: boundaries[i].manualEdited ?? true,
+    excluded: Boolean(boundaries[i].excluded),
   }));
 }

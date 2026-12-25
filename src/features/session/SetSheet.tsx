@@ -82,9 +82,11 @@ export function SetSheet({ initialView, exercise, set, holdMode, onHoldMode, onC
     }
   };
   const vbtLabel = vbtBadge
-    ? vbtBadge.fastestMeanVelocityMs !== null
-      ? t('vbt.workoutViewResult', { mcv: vbtBadge.fastestMeanVelocityMs.toFixed(2), loss: Math.round(vbtBadge.velocityLossPct ?? 0) })
-      : t('vbt.workoutViewNorm', { count: vbtBadge.totalReps, loss: Math.round(vbtBadge.velocityLossPct ?? 0) })
+    ? vbtBadge.totalReps === 0
+      ? t('vbt.bgOpenAction')
+      : vbtBadge.fastestMeanVelocityMs !== null
+        ? t('vbt.workoutViewResult', { mcv: vbtBadge.fastestMeanVelocityMs.toFixed(2), loss: Math.round(vbtBadge.velocityLossPct ?? 0) })
+        : t('vbt.workoutViewNorm', { count: vbtBadge.totalReps, loss: Math.round(vbtBadge.velocityLossPct ?? 0) })
     : t('vbt.workoutAction');
   const { catalog } = useEquipment();
   const bandsText = catalog ? describeSetBands(set, bandsById(catalog), t)?.text ?? null : null;

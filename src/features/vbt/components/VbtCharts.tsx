@@ -139,13 +139,14 @@ export function RepVelocityAndLossCharts({
   const { palette } = useTheme();
   const [viewport, setViewport] = useState(280);
 
-  if (reps.length === 0) return null;
+  const activeReps = reps.filter((r) => !r.excluded);
+  if (activeReps.length === 0) return null;
 
-  const plotW = Math.max(viewport, reps.length * MIN_TOUCH_TARGET);
-  const peakVals = reps.map((r) => (isMetric && r.peakConcentricVelocityMs !== null ? r.peakConcentricVelocityMs : r.peakConcentricVelocityNorm));
-  const meanVals = reps.map((r) => (isMetric && r.meanConcentricVelocityMs !== null ? r.meanConcentricVelocityMs : r.meanConcentricVelocityNorm));
+  const plotW = Math.max(viewport, activeReps.length * MIN_TOUCH_TARGET);
+  const peakVals = activeReps.map((r) => (isMetric && r.peakConcentricVelocityMs !== null ? r.peakConcentricVelocityMs : r.peakConcentricVelocityNorm));
+  const meanVals = activeReps.map((r) => (isMetric && r.meanConcentricVelocityMs !== null ? r.meanConcentricVelocityMs : r.meanConcentricVelocityNorm));
   const maxVel = Math.max(0.1, ...peakVals, ...meanVals);
-  const maxLoss = Math.max(lossThresholdPct + 5, 30, ...reps.map((r) => r.velocityLossPct));
+  const maxLoss = Math.max(lossThresholdPct + 5, 30, ...activeReps.map((r) => r.velocityLossPct));
   const thresholdTop = PLOT_HEIGHT - (lossThresholdPct / maxLoss) * (PLOT_HEIGHT - 16) - 4;
 
   return (
@@ -153,7 +154,7 @@ export function RepVelocityAndLossCharts({
       <Label>{t('vbt.repVelChartTitle')}</Label>
       <ScrollView horizontal showsHorizontalScrollIndicator={plotW > viewport}>
         <View style={[styles.barRow, { width: plotW, minHeight: PLOT_HEIGHT + 28, borderBottomColor: palette.border }]}>
-          {reps.map((rep, idx) => {
+          {activeReps.map((rep, idx) => {
             const trackH = PLOT_HEIGHT - 20;
             const meanH = Math.max(4, Math.min(trackH, (meanVals[idx] / maxVel) * trackH));
             const peakBottom = Math.max(0, Math.min(trackH - 3, (peakVals[idx] / maxVel) * (trackH - 3)));
@@ -188,7 +189,7 @@ export function RepVelocityAndLossCharts({
       <ScrollView horizontal showsHorizontalScrollIndicator={plotW > viewport}>
         <View style={[styles.barRow, { width: plotW, minHeight: PLOT_HEIGHT + 24, borderBottomColor: palette.border }]}>
           <View style={[styles.thresholdLine, { top: thresholdTop, backgroundColor: palette.warning }]} />
-          {reps.map((rep) => {
+          {activeReps.map((rep) => {
             const lossTrackH = PLOT_HEIGHT - 16;
             const lossH = Math.max(2, Math.min(lossTrackH, (rep.velocityLossPct / maxLoss) * lossTrackH));
             const over = rep.velocityLossPct >= lossThresholdPct;
@@ -225,9 +226,10 @@ export function RomAndDurationChart({
   const styles = useScaledStyles(baseStyles);
   const { t } = useTranslation();
   const { palette } = useTheme();
-  if (reps.length === 0) return null;
+  const activeReps = reps.filter((r) => !r.excluded);
+  if (activeReps.length === 0) return null;
 
-  const maxRom = Math.max(0.1, ...reps.map((r) => (isMetric && r.romM !== null ? r.romM : r.romNormalized)));
+  const maxRom = Math.max(0.1, ...activeReps.map((r) => (isMetric && r.romM !== null ? r.romM : r.romNormalized)));
 
   return (
     <View style={styles.chartBlock}>
@@ -247,7 +249,7 @@ export function RomAndDurationChart({
         </View>
       </View>
 
-      {reps.map((rep) => {
+      {activeReps.map((rep) => {
         const romVal = isMetric && rep.romM !== null ? rep.romM : rep.romNormalized;
         const romPct = Math.round((romVal / maxRom) * 100);
         return (

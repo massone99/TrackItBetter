@@ -157,4 +157,152 @@ describe('VBT manual boundary override, equipment fallback, load-velocity & expo
     expect(fit.slope).toBeCloseTo(-0.012, 3);
     expect(fit.rSquared).toBeCloseTo(1, 3);
   });
+
+  it('trims a VBT sequence non-destructively and excludes false reps while recalculating velocity loss & ROM%', () => {
+    const { rawTrack, pixelsPerMeter } = generateSyntheticTrack(
+      {
+        id: 'trim_and_exclude',
+        archetype: 'pull_up',
+        fps: 60,
+        reps: [
+          // Rep 1: very fast outlier (acts like a false rep at start)
+          { classification: 'strict_full_rom', displacementM: 0.56, concentricSec: 0.55, topPauseSec: 0.15, eccentricSec: 0.9, bottomPauseSec: 0.7, profile: 'sinusoid' },
+          // Rep 2: true rep 1
+          { classification: 'strict_full_rom', displacementM: 0.54, concentricSec: 0.9, topPauseSec: 0.15, eccentricSec: 1.1, bottomPauseSec: 0.7, profile: 'sinusoid' },
+          // Rep 3: true rep 2 (slightly slower)
+          { classification: 'strict_full_rom', displacementM: 0.54, concentricSec: 1.05, topPauseSec: 0.15, eccentricSec: 1.1, bottomPauseSec: 0.7, profile: 'sinusoid' },
+          // Rep 4: trailing slow false rep
+          { classification: 'strict_full_rom', displacementM: 0.54, concentricSec: 1.6, topPauseSec: 0.15, eccentricSec: 1.2, bottomPauseSec: 0.7, profile: 'sinusoid' },
+        ],
+      },
+      19,
+    );
+    const config = defaultConfigForExercise('pull-up');
+    const calib = {
+      mode: 'two_point' as const,
+      frameWidth: rawTrack.width,
+      frameHeight: rawTrack.height,
+      p1: { xNorm: 0.2, yNorm: 0.2 },
+      p2: { xNorm: 0.2, yNorm: 0.2 + pixelsPerMeter / rawTrack.height },
+      knownLengthMm: 1000,
+    };
+
+    const full = analyzeVbtTrack(rawTrack, calib, config);
+    expect(full.reps.length).toBe(4);
+    expect(full.strictRepCount).toBe(4);
+    expect(full.excludedRepCount).toBe(0);
+    expect(full.setVelocityLossPct!).toBeGreaterThan(50);
+
+    // Exclude Rep 1 (fastest false outlier) and Rep 4 (slowest trailing false rep) -> velocity loss drops dramatically.
+    const withExclusions = analyzeVbtTrack(
+      rawTrack,
+      calib,
+      config,
+      full.reps.map((r) => ({
+        repIndex: r.repIndex,
+        concentricStartMs: r.concentricStartMs,
+        concentricEndMs: r.concentricEndMs,
+        eccentricStartMs: r.eccentricStartMs,
+        eccentricEndMs: r.eccentricEndMs,
+        manualEdited: false,
+        excluded: r.repIndex === 1 || r.repIndex === 4,
+      })),
+    );
+    expect(withExclusions.strictRepCount).toBe(2);
+    expect(withExclusions.excludedRepCount).toBe(2);
+    expect(withExclusions.fastestRepIndex).toBe(2);
+    expect(withExclusions.slowestRepIndex).toBe(3);
+    expect(withExclusions.reps[0].excluded).toBe(true);
+    expect(withExclusions.reps[0].velocityLossPct).toBe(0);
+    expect(withExclusions.setVelocityLossPct!).toBeLessThan(20);
+    expect(withExclusions.setVelocityLossPct!).toBeLessThan(full.setVelocityLossPct!);
+    expect(withExclusions.reps[1].romPctOfReference).toBeGreaterThanOrEqual(95);
+
+    const csv = exportVbtAnalysisCsv(withExclusions);
+    expect(csv.split('\n')[0]).toContain('excluded');
+    const exportedJson = JSON.parse(exportVbtAnalysisJson(withExclusions));
+    expect(exportedJson.summary.excludedRepCount).toBe(2);
+
+    // Trim sequence to keep only reps 2 & 3 (dropping frames before rep 2 and after rep 3).
+    const trimStartMs = Math.max(0, full.reps[1].startMs - 200);
+    const trimEndMs = full.reps[2].endMs + 200;
+    const trimmed = analyzeVbtTrack(rawTrack, calib, config, undefined, { trimStartMs, trimEndMs });
+    expect(trimmed.trimStartMs).toBe(Math.round(trimStartMs));
+    expect(trimmed.trimEndMs).toBe(Math.round(trimEndMs));
+    expect(trimmed.reps.length).toBe(2);
+    expect(trimmed.series[0].timestampMs).toBeGreaterThanOrEqual(trimmed.trimStartMs!);
+    expect(trimmed.series.at(-1)!.timestampMs).toBeLessThanOrEqual(trimmed.trimEndMs!);
+
+    // Excluding an inflated-ROM false rep restores true reps from partial_rom back to strict_full_rom.
+    const { rawTrack: inflatedTrack, pixelsPerMeter: inflatedPpm } = generateSyntheticTrack(
+      {
+        id: 'inflated_rom_false_rep',
+        archetype: 'pull_up',
+        fps: 60,
+        reps: [
+          { classification: 'strict_full_rom', displacementM: 0.72, concentricSec: 0.7, topPauseSec: 0.15, eccentricSec: 0.9, bottomPauseSec: 0.7, profile: 'sinusoid' },
+          { classification: 'strict_full_rom', displacementM: 0.54, concentricSec: 0.95, topPauseSec: 0.15, eccentricSec: 1.1, bottomPauseSec: 0.7, profile: 'sinusoid' },
+          { classification: 'strict_full_rom', displacementM: 0.54, concentricSec: 1.1, topPauseSec: 0.15, eccentricSec: 1.1, bottomPauseSec: 0.7, profile: 'sinusoid' },
+        ],
+      },
+      23,
+    );
+    const inflatedCalib = {
+      mode: 'two_point' as const,
+      frameWidth: inflatedTrack.width,
+      frameHeight: inflatedTrack.height,
+      p1: { xNorm: 0.2, yNorm: 0.2 },
+      p2: { xNorm: 0.2, yNorm: 0.2 + inflatedPpm / inflatedTrack.height },
+      knownLengthMm: 1000,
+    };
+    const inflatedFull = analyzeVbtTrack(inflatedTrack, inflatedCalib, config);
+    expect(inflatedFull.strictRepCount).toBe(1);
+    const inflatedCleaned = analyzeVbtTrack(
+      inflatedTrack,
+      inflatedCalib,
+      config,
+      inflatedFull.reps.map((r) => ({
+        repIndex: r.repIndex,
+        concentricStartMs: r.concentricStartMs,
+        concentricEndMs: r.concentricEndMs,
+        eccentricStartMs: r.eccentricStartMs,
+        eccentricEndMs: r.eccentricEndMs,
+        manualEdited: false,
+        excluded: r.repIndex === 1,
+      })),
+    );
+    expect(inflatedCleaned.strictRepCount).toBe(2);
+    expect(inflatedCleaned.excludedRepCount).toBe(1);
+    expect(inflatedCleaned.reps[1].romPctOfReference).toBeGreaterThanOrEqual(95);
+
+    // Trimming a legacy track with non-zero monotonic uptime timestamps still works cleanly.
+    const offsetMs = 4_500_000;
+    const legacyTrack: VbtRawTrack = {
+      ...rawTrack,
+      frames: rawTrack.frames.map((f) => ({ ...f, timestampMs: f.timestampMs + offsetMs })),
+    };
+    const legacyTrimmed = analyzeVbtTrack(legacyTrack, calib, config, undefined, { trimStartMs, trimEndMs });
+    expect(legacyTrimmed.reps.length).toBe(2);
+    expect(legacyTrimmed.series[0].timestampMs).toBeGreaterThanOrEqual(legacyTrimmed.trimStartMs!);
+
+    // Preserves failed classification when another rep is excluded.
+    const withFailed = analyzeVbtTrack(
+      rawTrack,
+      calib,
+      config,
+      full.reps.map((r) => ({
+        repIndex: r.repIndex,
+        concentricStartMs: r.concentricStartMs,
+        concentricEndMs: r.concentricEndMs,
+        eccentricStartMs: r.eccentricStartMs,
+        eccentricEndMs: r.eccentricEndMs,
+        classification: r.repIndex === 4 ? 'failed' : undefined,
+        manualEdited: false,
+        excluded: r.repIndex === 1,
+      })),
+    );
+    expect(withFailed.reps[3].classification).toBe('failed');
+    expect(withFailed.failedRepCount).toBe(1);
+    expect(withFailed.excludedRepCount).toBe(1);
+  });
 });

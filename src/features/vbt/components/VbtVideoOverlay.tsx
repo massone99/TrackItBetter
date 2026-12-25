@@ -302,6 +302,12 @@ const TimelineRepBands = memo(function TimelineRepBands({
   );
 });
 
+export interface VbtVideoOverlayController {
+  getTimeMs: () => number;
+  seekAndPause: (ms: number) => void;
+  playRange: (startMs: number, endMs: number) => void;
+}
+
 export interface VbtVideoOverlayProps {
   videoUri: string | null;
   videoMissing?: boolean;
@@ -311,6 +317,10 @@ export interface VbtVideoOverlayProps {
   trackedPoint?: TrackedPointSource;
   trackingTarget?: TrackingTarget;
   archetype?: VbtArchetype;
+  trimStartMs?: number | null;
+  trimEndMs?: number | null;
+  trimEditing?: boolean;
+  controllerRef?: { current: VbtVideoOverlayController | null };
   currentTimeMs: number;
   onTimeChange: (timeMs: number) => void;
   maxWidth: number;
@@ -333,6 +343,10 @@ export function VbtVideoOverlay({
   trackedPoint = 'shoulder_midpoint',
   trackingTarget = 'anatomical',
   archetype = 'pull_up',
+  trimStartMs = null,
+  trimEndMs = null,
+  trimEditing = false,
+  controllerRef,
   currentTimeMs,
   onTimeChange,
   maxWidth,
@@ -369,6 +383,8 @@ export function VbtVideoOverlay({
   const panStartYSv = useSharedValue(0);
 
   const lastReportedMsSv = useSharedValue(currentTimeMs);
+  const liveTimeMsSv = useSharedValue(currentTimeMs);
+  const previewEndMsSv = useSharedValue(-1);
   const loopRepRef = useRef(loopRep);
   const activeRepRef = useRef<VbtRep | null>(null);
   const speedRef = useRef<PlaybackSpeed>(speed);
@@ -380,9 +396,15 @@ export function VbtVideoOverlay({
   const displayTimeMs = playing ? playTimeMs : currentTimeMs;
   const frames = useMemo(() => normalizedTrack?.frames ?? [], [normalizedTrack]);
   const durationMs = normalizedTrack?.durationMs ?? (frames.at(-1)?.timestampMs ?? 1);
+  const activeReps = useMemo(() => reps.filter((r) => !r.excluded), [reps]);
+  const effectiveLoopRep = loopRep && activeReps.length > 0;
+  const hasTrim = trimStartMs !== null || trimEndMs !== null;
+  const effectiveTrimStartMs = trimStartMs !== null ? Math.max(0, Math.min(durationMs, trimStartMs)) : 0;
+  const effectiveTrimEndMs = trimEndMs !== null ? Math.max(effectiveTrimStartMs, Math.min(durationMs, trimEndMs)) : durationMs;
+  const trimBoundsRef = useRef({ active: false, startMs: 0, endMs: durationMs });
   const frameIndex = useMemo(() => findFrameIndexAtTime(frames, displayTimeMs), [frames, displayTimeMs]);
   const frame = frames[frameIndex] ?? null;
-  const activeRep = useMemo(() => findActiveRep(reps, displayTimeMs) ?? reps[0] ?? null, [reps, displayTimeMs]);
+  const activeRep = useMemo(() => findActiveRep(activeReps, displayTimeMs) ?? activeReps[0] ?? null, [activeReps, displayTimeMs]);
 
   // Precompute all tracked target positions ONCE per track/target so playback never runs landmark math.
   const precomputedTargets = useMemo(
@@ -391,14 +413,24 @@ export function VbtVideoOverlay({
   );
 
   useEffect(() => {
-    loopRepRef.current = loopRep;
-  }, [loopRep]);
+    loopRepRef.current = effectiveLoopRep;
+  }, [effectiveLoopRep]);
   useEffect(() => {
     activeRepRef.current = activeRep;
   }, [activeRep]);
   useEffect(() => {
     speedRef.current = speed;
   }, [speed]);
+  useEffect(() => {
+    if (!playing) setSharedNumber(liveTimeMsSv, currentTimeMs);
+  }, [currentTimeMs, playing, liveTimeMsSv]);
+  useEffect(() => {
+    trimBoundsRef.current = {
+      active: hasTrim && !trimEditing,
+      startMs: effectiveTrimStartMs,
+      endMs: effectiveTrimEndMs,
+    };
+  }, [hasTrim, trimEditing, effectiveTrimStartMs, effectiveTrimEndMs]);
 
   const player = useVideoPlayer(effectiveVideoUri ?? '', (instance) => {
     instance.loop = false;
@@ -421,16 +453,30 @@ export function VbtVideoOverlay({
     const subTime = player.addListener('timeUpdate', (payload) => {
       let nextMs = payload.currentTime * 1000;
       const rep = activeRepRef.current;
-      if (loopRepRef.current && rep && nextMs >= rep.endMs) {
+      const previewEndMs = previewEndMsSv.value;
+      const tb = trimBoundsRef.current;
+      if (previewEndMs >= 0 && nextMs >= previewEndMs) {
+        nextMs = previewEndMs;
+        setSharedNumber(previewEndMsSv, -1);
+        player.pause();
+        setPlayerTimeSec(player, previewEndMs / 1000);
+      } else if (previewEndMs < 0 && loopRepRef.current && rep && nextMs >= rep.endMs) {
         nextMs = rep.startMs;
         setPlayerTimeSec(player, rep.startMs / 1000);
+      } else if (previewEndMs < 0 && tb.active && nextMs >= tb.endMs) {
+        nextMs = tb.endMs;
+        player.pause();
+        setPlayerTimeSec(player, tb.endMs / 1000);
       }
+      setSharedNumber(liveTimeMsSv, nextMs);
       setPlayTimeMs(nextMs);
     });
     const subPlay = player.addListener('playingChange', (payload) => {
       setPlaying(payload.isPlaying);
       if (!payload.isPlaying) {
+        setSharedNumber(previewEndMsSv, -1);
         const finalMs = player.currentTime * 1000;
+        setSharedNumber(liveTimeMsSv, finalMs);
         setSharedNumber(lastReportedMsSv, finalMs);
         setPlayTimeMs(finalMs);
         onTimeChange(finalMs);
@@ -447,7 +493,7 @@ export function VbtVideoOverlay({
       subPlay.remove();
       subStatus.remove();
     };
-  }, [player, effectiveVideoUri, onTimeChange, lastReportedMsSv]);
+  }, [player, effectiveVideoUri, onTimeChange, lastReportedMsSv, liveTimeMsSv, previewEndMsSv]);
 
   // Skeleton-only animation loop when playing without a video file (live/imported/video-stripped).
   useEffect(() => {
@@ -462,16 +508,22 @@ export function VbtVideoOverlay({
       lastWall = now;
       cursorMs += dt;
       const rep = activeRepRef.current;
-      if (loopRepRef.current && rep) {
+      const previewEndMs = previewEndMsSv.value;
+      const tb = trimBoundsRef.current;
+      const stopAtMs = previewEndMs >= 0 ? previewEndMs : tb.active ? tb.endMs : durationMs;
+      if (previewEndMs < 0 && loopRepRef.current && rep) {
         if (cursorMs >= rep.endMs || cursorMs < rep.startMs) cursorMs = rep.startMs;
-      } else if (cursorMs >= durationMs) {
-        cursorMs = durationMs;
+      } else if (cursorMs >= stopAtMs) {
+        cursorMs = stopAtMs;
+        setSharedNumber(previewEndMsSv, -1);
+        setSharedNumber(liveTimeMsSv, cursorMs);
         setSharedNumber(lastReportedMsSv, cursorMs);
         setPlayTimeMs(cursorMs);
         setPlaying(false);
         onTimeChange(cursorMs);
         return;
       }
+      setSharedNumber(liveTimeMsSv, cursorMs);
       if (now - lastPaint >= 33) {
         lastPaint = now;
         setPlayTimeMs(cursorMs);
@@ -480,7 +532,7 @@ export function VbtVideoOverlay({
     };
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [effectiveVideoUri, playing, frames.length, durationMs, onTimeChange, lastReportedMsSv]);
+  }, [effectiveVideoUri, playing, frames.length, durationMs, onTimeChange, lastReportedMsSv, liveTimeMsSv, previewEndMsSv]);
 
   // Exact aspect-ratio fit using full card width so video & Skia align 1:1.
   const aspect =
@@ -517,6 +569,7 @@ export function VbtVideoOverlay({
   const seekToMs = useCallback(
     (targetMs: number, pauseIfPlaying = true) => {
       const clampedMs = Math.max(0, Math.min(durationMs, targetMs));
+      setSharedNumber(previewEndMsSv, -1);
       if (pauseIfPlaying) {
         if (effectiveVideoUri) player.pause();
         setPlaying(false);
@@ -524,12 +577,45 @@ export function VbtVideoOverlay({
       if (effectiveVideoUri) {
         setPlayerTimeSec(player, clampedMs / 1000);
       }
+      setSharedNumber(liveTimeMsSv, clampedMs);
       setSharedNumber(lastReportedMsSv, clampedMs);
       setPlayTimeMs(clampedMs);
       onTimeChange(clampedMs);
     },
-    [durationMs, effectiveVideoUri, player, lastReportedMsSv, onTimeChange],
+    [durationMs, effectiveVideoUri, player, lastReportedMsSv, liveTimeMsSv, previewEndMsSv, onTimeChange],
   );
+
+  const playRange = useCallback(
+    (startMs: number, endMs: number) => {
+      if (frames.length < 2 && !effectiveVideoUri) return;
+      const s = Math.max(0, Math.min(durationMs, startMs));
+      const e = Math.max(s, Math.min(durationMs, endMs));
+      if (e <= s) return;
+      setSharedNumber(previewEndMsSv, e);
+      setSharedNumber(liveTimeMsSv, s);
+      setSharedNumber(lastReportedMsSv, s);
+      setPlayTimeMs(s);
+      if (effectiveVideoUri) {
+        setPlayerTimeSec(player, s / 1000);
+        setPlayerPlaybackRate(player, speed);
+        player.play();
+      }
+      setPlaying(true);
+    },
+    [frames.length, effectiveVideoUri, durationMs, lastReportedMsSv, liveTimeMsSv, previewEndMsSv, player, speed],
+  );
+
+  useEffect(() => {
+    if (!controllerRef) return;
+    controllerRef.current = {
+      getTimeMs: () => liveTimeMsSv.value,
+      seekAndPause: (ms: number) => seekToMs(ms, true),
+      playRange,
+    };
+    return () => {
+      controllerRef.current = null;
+    };
+  }, [controllerRef, liveTimeMsSv, seekToMs, playRange]);
 
   const seekToFrame = useCallback(
     (nextIdx: number) => {
@@ -542,43 +628,50 @@ export function VbtVideoOverlay({
 
   const jumpToRep = useCallback(
     (delta: -1 | 1) => {
-      if (reps.length === 0) return;
+      if (activeReps.length === 0) return;
       let targetIdx = 0;
       if (delta > 0) {
-        const next = reps.findIndex((r) => r.startMs > displayTimeMs + 60);
+        const next = activeReps.findIndex((r) => r.startMs > displayTimeMs + 60);
         targetIdx = next >= 0 ? next : 0;
       } else {
         let prev = -1;
-        for (let i = reps.length - 1; i >= 0; i -= 1) {
-          if (reps[i].startMs < displayTimeMs - 120) {
+        for (let i = activeReps.length - 1; i >= 0; i -= 1) {
+          if (activeReps[i].startMs < displayTimeMs - 120) {
             prev = i;
             break;
           }
         }
-        targetIdx = prev >= 0 ? prev : reps.length - 1;
+        targetIdx = prev >= 0 ? prev : activeReps.length - 1;
       }
-      seekToMs(reps[targetIdx].startMs, true);
+      seekToMs(activeReps[targetIdx].startMs, true);
     },
-    [reps, displayTimeMs, seekToMs],
+    [activeReps, displayTimeMs, seekToMs],
   );
 
   const togglePlay = useCallback(() => {
     if (frames.length < 2 && !effectiveVideoUri) return;
+    setSharedNumber(previewEndMsSv, -1);
     if (playing) {
       if (effectiveVideoUri) player.pause();
       setPlaying(false);
+      setSharedNumber(liveTimeMsSv, playTimeMs);
       setSharedNumber(lastReportedMsSv, playTimeMs);
       onTimeChange(playTimeMs);
       return;
     }
     let startMs = displayTimeMs;
-    if (loopRep && activeRep) {
+    if (effectiveLoopRep && activeRep) {
       if (startMs < activeRep.startMs || startMs >= activeRep.endMs - 40) {
         startMs = activeRep.startMs;
+      }
+    } else if (hasTrim && !trimEditing) {
+      if (startMs < effectiveTrimStartMs || startMs >= effectiveTrimEndMs - 40) {
+        startMs = effectiveTrimStartMs;
       }
     } else if (startMs >= durationMs - 40) {
       startMs = 0;
     }
+    setSharedNumber(liveTimeMsSv, startMs);
     setSharedNumber(lastReportedMsSv, startMs);
     setPlayTimeMs(startMs);
     if (effectiveVideoUri) {
@@ -587,7 +680,7 @@ export function VbtVideoOverlay({
       player.play();
     }
     setPlaying(true);
-  }, [frames.length, effectiveVideoUri, playing, player, lastReportedMsSv, playTimeMs, onTimeChange, displayTimeMs, loopRep, activeRep, durationMs, speed]);
+  }, [frames.length, effectiveVideoUri, playing, player, lastReportedMsSv, liveTimeMsSv, previewEndMsSv, playTimeMs, onTimeChange, displayTimeMs, effectiveLoopRep, activeRep, hasTrim, trimEditing, effectiveTrimStartMs, effectiveTrimEndMs, durationMs, speed]);
 
   const selectSpeed = useCallback(
     (next: PlaybackSpeed) => {
@@ -799,15 +892,65 @@ export function VbtVideoOverlay({
           >
             <View style={[styles.timelineTrack, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}>
               <TimelineRepBands
-                reps={reps}
+                reps={activeReps}
                 durationMs={durationMs}
-                loopRep={loopRep}
+                loopRep={effectiveLoopRep}
                 activeRepIndex={activeRep?.repIndex ?? null}
                 accent={palette.accent}
                 accentStrong={palette.accentStrong}
                 success={palette.success}
                 record={palette.record}
               />
+              {hasTrim ? (
+                <>
+                  {effectiveTrimStartMs > 0 ? (
+                    <View
+                      pointerEvents="none"
+                      style={[
+                        styles.trimMask,
+                        {
+                          left: 0,
+                          width: `${Math.max(0, Math.min(100, (effectiveTrimStartMs / Math.max(1, durationMs)) * 100))}%`,
+                          backgroundColor: palette.mediaScrim,
+                        },
+                      ]}
+                    />
+                  ) : null}
+                  {effectiveTrimEndMs < durationMs ? (
+                    <View
+                      pointerEvents="none"
+                      style={[
+                        styles.trimMask,
+                        {
+                          left: `${Math.max(0, Math.min(100, (effectiveTrimEndMs / Math.max(1, durationMs)) * 100))}%`,
+                          right: 0,
+                          backgroundColor: palette.mediaScrim,
+                        },
+                      ]}
+                    />
+                  ) : null}
+                  <View
+                    pointerEvents="none"
+                    style={[
+                      styles.trimBracket,
+                      {
+                        left: `${Math.max(0, Math.min(99, (effectiveTrimStartMs / Math.max(1, durationMs)) * 100))}%`,
+                        backgroundColor: palette.warning,
+                      },
+                    ]}
+                  />
+                  <View
+                    pointerEvents="none"
+                    style={[
+                      styles.trimBracket,
+                      {
+                        left: `${Math.max(0, Math.min(99, (effectiveTrimEndMs / Math.max(1, durationMs)) * 100))}%`,
+                        backgroundColor: palette.warning,
+                      },
+                    ]}
+                  />
+                </>
+              ) : null}
               <View
                 pointerEvents="none"
                 style={[styles.progressFill, { width: `${progressPct}%`, backgroundColor: palette.accentStrong }]}
@@ -826,7 +969,7 @@ export function VbtVideoOverlay({
 
       {/* Tier 1: Framed Primary Transport Deck */}
       <View style={[styles.transportDeck, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}>
-        {reps.length > 0 ? (
+        {activeReps.length > 0 ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t('vbt.prevRep')}
@@ -860,7 +1003,7 @@ export function VbtVideoOverlay({
         >
           <Icon name="play-skip-forward" size={18} color={palette.text} />
         </Pressable>
-        {reps.length > 0 ? (
+        {activeReps.length > 0 ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t('vbt.nextRep')}
@@ -896,7 +1039,7 @@ export function VbtVideoOverlay({
         </View>
 
         <View style={styles.utilityRow}>
-          {reps.length > 0 ? (
+          {activeReps.length > 0 ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('vbt.loopActiveRep')}
@@ -1033,6 +1176,8 @@ const baseStyles = StyleSheet.create({
     position: 'relative',
   },
   progressFill: { position: 'absolute', left: 0, top: 0, bottom: 0, opacity: 0.16 },
+  trimMask: { position: 'absolute', top: 0, bottom: 0, opacity: 0.72 },
+  trimBracket: { position: 'absolute', top: 0, bottom: 0, width: 3 },
   cursor: { position: 'absolute', top: 0, bottom: 0, width: 3 },
   transportDeck: {
     flexDirection: 'row',

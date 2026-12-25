@@ -1,4 +1,4 @@
-import { MAX_DAILY_GOALS, type DailyGoal, type DailyGoalMeasure, type GoalMobilityMode } from './dailyGoals';
+import { MAX_DAILY_GOALS, type DailyGoal, type DailyGoalMeasure, type DailyGoalScope, type GoalMobilityMode } from './dailyGoals';
 
 /** The three goals one movement tag can carry: everything under it, or only its active or only its passive mobility. */
 export type TagRowKey = 'all' | GoalMobilityMode;
@@ -111,4 +111,40 @@ export function moveGoalIds<T extends { goal: DailyGoal }>(items: readonly T[], 
     [blocks[at], blocks[target]] = [blocks[target], blocks[at]];
   }
   return blocks.flatMap((entry) => [...(entry.total ? [entry.total] : []), ...entry.children]).map((item) => item.goal.id);
+}
+
+/** Canonical display order of goal sections on the Goals screen. */
+export const GOAL_SCOPE_ORDER: readonly DailyGoalScope[] = ['category', 'group', 'tag', 'exercise'];
+
+/** One collapsible category section in the categorized Goals view. */
+export type GoalScopeSection<T extends { goal: DailyGoal }> = {
+  scope: DailyGoalScope;
+  items: T[];
+  entries: GoalListEntry<T>[];
+};
+
+/** Partitions goals into non-empty sections by scope (category, movement pattern/group, tag, exercise), preserving tag hierarchy inside the tag section. */
+export function groupGoalsByScope<T extends { goal: DailyGoal }>(items: readonly T[]): GoalScopeSection<T>[] {
+  const sections: GoalScopeSection<T>[] = [];
+  for (const scope of GOAL_SCOPE_ORDER) {
+    const own = items.filter((item) => item.goal.scope === scope);
+    if (own.length === 0) continue;
+    sections.push({ scope, items: own, entries: groupGoalRows(own) });
+  }
+  return sections;
+}
+
+/**
+ * Moves a goal one place up (-1) or down (+1) strictly within its scope section,
+ * preserving the storage positions of goals in other scopes.
+ */
+export function moveGoalIdsInScope<T extends { goal: DailyGoal }>(items: readonly T[], id: string, delta: -1 | 1): string[] | null {
+  const target = items.find((item) => item.goal.id === id);
+  if (!target) return null;
+  const scope = target.goal.scope;
+  const own = items.filter((item) => item.goal.scope === scope);
+  const moved = moveGoalIds(own, id, delta);
+  if (!moved) return null;
+  let cursor = 0;
+  return items.map((item) => (item.goal.scope === scope ? moved[cursor++] : item.goal.id));
 }

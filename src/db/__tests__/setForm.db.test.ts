@@ -24,6 +24,10 @@ describe('schema v15: form rated per set', () => {
       ALTER TABLE exercise_image DROP COLUMN source_key;
       ALTER TABLE workout DROP COLUMN group_layout;
       ALTER TABLE exercise_entry DROP COLUMN workout_group_id;
+      ALTER TABLE vbt_session DROP COLUMN excluded_rep_count;
+      ALTER TABLE vbt_session DROP COLUMN trim_start_ms;
+      ALTER TABLE vbt_session DROP COLUMN trim_end_ms;
+      ALTER TABLE vbt_rep DROP COLUMN excluded;
       PRAGMA user_version = 14;
       INSERT INTO workout (id, name, started_at, ended_at) VALUES ('w', 'Old', 10, 20);
       INSERT INTO exercise_entry (id, workout_id, exercise_id, "order", form_rating) VALUES ('e', 'w', 'push-up', 1, 4);
@@ -49,12 +53,16 @@ describe('schema v18: total goal', () => {
       ALTER TABLE exercise_image DROP COLUMN source_key;
       ALTER TABLE workout DROP COLUMN group_layout;
       ALTER TABLE exercise_entry DROP COLUMN workout_group_id;
+      ALTER TABLE vbt_session DROP COLUMN excluded_rep_count;
+      ALTER TABLE vbt_session DROP COLUMN trim_start_ms;
+      ALTER TABLE vbt_session DROP COLUMN trim_end_ms;
+      ALTER TABLE vbt_rep DROP COLUMN excluded;
       PRAGMA user_version = 17;
       INSERT INTO workout (id, name, started_at, ended_at) VALUES ('w', 'Old', 10, 20);
       INSERT INTO exercise_entry (id, workout_id, exercise_id, "order") VALUES ('e', 'w', 'push-up', 1);
     `);
     await migrateDatabase(legacy.expo);
     expect(legacy.sqlite.prepare('SELECT total_target FROM exercise_entry WHERE id = ?').get('e')).toEqual({ total_target: null });
-    expect(legacy.sqlite.prepare('PRAGMA user_version').get()).toEqual({ user_version: 27 });
+    expect(legacy.sqlite.prepare('PRAGMA user_version').get()).toEqual({ user_version: 28 });
   });
 });

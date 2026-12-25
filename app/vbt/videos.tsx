@@ -274,11 +274,13 @@ export default function VbtVideosScreen() {
                   : item.fastestMeanVelocityNorm !== null
                     ? `${item.fastestMeanVelocityNorm.toFixed(2)} /s`
                     : '—';
+              const totalReps =
+                item.strictRepCount + item.partialRepCount + item.failedRepCount + item.uncertainRepCount;
               const subtitle = barebone
                 ? undefined
                 : [
                     item.recordedAt.toLocaleDateString(i18n.language),
-                    t('vbt.repsSummaryShort', { count: item.strictRepCount + item.partialRepCount }),
+                    t('vbt.repsSummaryShort', { count: totalReps }),
                     velText,
                     statusTagFor(item),
                   ].join(' · ');

@@ -450,6 +450,9 @@ const vbtSessionBackupSchema = z.object({
   partialRepCount: z.number().int().min(0),
   failedRepCount: z.number().int().min(0),
   uncertainRepCount: z.number().int().min(0),
+  excludedRepCount: z.number().int().min(0).optional(),
+  trimStartMs: z.number().int().min(0).nullable().optional(),
+  trimEndMs: z.number().int().min(0).nullable().optional(),
   fastestMeanVelocityMs: nullableNumber,
   fastestMeanVelocityNorm: nullableNumber,
   velocityLossPct: nullableNumber,
@@ -458,7 +461,10 @@ const vbtSessionBackupSchema = z.object({
   durationMs: z.number().int().min(0),
   note: z.string().max(2000),
   recordedAt: timestamp,
-}).strict();
+}).strict().refine(
+  (row) => row.trimStartMs == null || row.trimEndMs == null || row.trimEndMs > row.trimStartMs,
+  { message: 'trimEndMs must be greater than trimStartMs' },
+);
 
 const vbtRepBackupSchema = z.object({
   id: z.string().min(1),
@@ -490,6 +496,7 @@ const vbtRepBackupSchema = z.object({
   jointMetricsJson: z.string(),
   qualityFlagsJson: z.string(),
   manualEdited: z.boolean(),
+  excluded: z.boolean().optional(),
 }).strict();
 
 const backupV3Schema = z.object({
@@ -1086,6 +1093,9 @@ async function replaceWithBackup(input: string): Promise<void> {
       await insertInChunks(validSessions, async (rows) => {
         await tx.insert(vbtSessions).values(rows.map((row) => ({
           ...row,
+          excludedRepCount: row.excludedRepCount ?? 0,
+          trimStartMs: row.trimStartMs ?? null,
+          trimEndMs: row.trimEndMs ?? null,
           setId: row.setId && setIds.has(row.setId) ? row.setId : null,
           workoutId: row.workoutId && workoutIds.has(row.workoutId) ? row.workoutId : null,
           recordedAt: date(row.recordedAt),
@@ -1094,7 +1104,10 @@ async function replaceWithBackup(input: string): Promise<void> {
       if ('vbtReps' in data && data.vbtReps?.length) {
         const validReps = data.vbtReps.filter((r) => validSessionIds.has(r.vbtSessionId));
         await insertInChunks(validReps, async (rows) => {
-          await tx.insert(vbtReps).values(rows);
+          await tx.insert(vbtReps).values(rows.map((row) => ({
+            ...row,
+            excluded: row.excluded ?? false,
+          })));
         });
       }
     }

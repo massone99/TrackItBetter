@@ -115,15 +115,17 @@ export function WorkoutVbtSheet({
           icon="analytics-outline"
           label={
             badge
-              ? badge.fastestMeanVelocityMs !== null
-                ? t('vbt.workoutViewResult', {
-                    mcv: badge.fastestMeanVelocityMs.toFixed(2),
-                    loss: Math.round(badge.velocityLossPct ?? 0),
-                  })
-                : t('vbt.workoutViewNorm', {
-                    count: badge.totalReps,
-                    loss: Math.round(badge.velocityLossPct ?? 0),
-                  })
+              ? badge.totalReps === 0
+                ? t('vbt.bgOpenAction')
+                : badge.fastestMeanVelocityMs !== null
+                  ? t('vbt.workoutViewResult', {
+                      mcv: badge.fastestMeanVelocityMs.toFixed(2),
+                      loss: Math.round(badge.velocityLossPct ?? 0),
+                    })
+                  : t('vbt.workoutViewNorm', {
+                      count: badge.totalReps,
+                      loss: Math.round(badge.velocityLossPct ?? 0),
+                    })
               : t('vbt.bgOpenAction')
           }
           onPress={openResult}

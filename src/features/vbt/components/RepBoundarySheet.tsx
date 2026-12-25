@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 import type { ManualRepBoundary, VbtRep, VbtRepClassification } from '../../../domain/vbt';
-import { ActionButton, Body, Label, SegmentedControl, Sheet, Tag, Text } from '../../../shared/components/ui';
+import { ActionButton, Body, Label, SegmentedControl, Sheet, SwitchRow, Tag, Text } from '../../../shared/components/ui';
 import { useTheme } from '../../../shared/theme/ThemeProvider';
 import { fonts } from '../../../shared/theme/typography';
 import { useScaledStyles } from '../../../shared/theme/useScaledStyles';
@@ -11,12 +11,14 @@ const STEP_MS = 50;
 
 function RepBoundarySheetInner({
   rep,
-  durationMs,
+  minMs,
+  maxMs,
   onClose,
   onSave,
 }: {
   rep: VbtRep;
-  durationMs: number;
+  minMs: number;
+  maxMs: number;
   onClose: () => void;
   onSave: (boundary: ManualRepBoundary) => void;
 }) {
@@ -28,8 +30,9 @@ function RepBoundarySheetInner({
   const [eccStart, setEccStart] = useState(rep.eccentricStartMs);
   const [eccEnd, setEccEnd] = useState(rep.eccentricEndMs);
   const [classification, setClassification] = useState<VbtRepClassification>(rep.classification);
+  const [excluded, setExcluded] = useState(Boolean(rep.excluded));
 
-  const clampMs = (v: number) => Math.max(0, Math.min(durationMs, Math.round(v)));
+  const clampMs = (v: number) => Math.max(minMs, Math.min(maxMs, Math.round(v)));
 
   const renderNudgeRow = (label: string, val: number, onChange: (next: number) => void) => (
     <View style={styles.nudgeRow}>
@@ -78,18 +81,34 @@ function RepBoundarySheetInner({
         />
       </View>
 
+      <SwitchRow
+        title={t('vbt.excludeRepToggle')}
+        subtitle={t('vbt.excludeRepHint')}
+        value={excluded}
+        onChange={setExcluded}
+      />
+
       <ActionButton
         label={t('vbt.recompute')}
-        onPress={() =>
+        onPress={() => {
+          const boundariesOrClassChanged =
+            conStart !== rep.concentricStartMs ||
+            conEnd !== rep.concentricEndMs ||
+            eccStart !== rep.eccentricStartMs ||
+            eccEnd !== rep.eccentricEndMs ||
+            classification !== rep.classification;
+          const nextManualEdited = rep.manualEdited || boundariesOrClassChanged;
           onSave({
             repIndex: rep.repIndex,
             concentricStartMs: conStart,
             concentricEndMs: conEnd,
             eccentricStartMs: eccStart,
             eccentricEndMs: eccEnd,
-            classification,
-          })
-        }
+            classification: nextManualEdited || classification === 'failed' ? classification : undefined,
+            manualEdited: nextManualEdited,
+            excluded,
+          });
+        }}
       />
       <ActionButton secondary label={t('common.cancel')} onPress={onClose} />
     </Sheet>
@@ -103,20 +122,27 @@ function RepBoundarySheetInner({
 export function RepBoundarySheet({
   rep,
   durationMs,
+  minMs = 0,
+  maxMs,
   onClose,
   onSave,
 }: {
   rep: VbtRep | null;
   durationMs: number;
+  minMs?: number;
+  maxMs?: number;
   onClose: () => void;
   onSave: (boundary: ManualRepBoundary) => void;
 }) {
   if (!rep) return null;
+  const boundMin = Math.max(0, Math.round(minMs));
+  const boundMax = Math.max(boundMin, Math.round(maxMs ?? durationMs));
   return (
     <RepBoundarySheetInner
-      key={`${rep.repIndex}-${rep.concentricStartMs}-${rep.eccentricEndMs}`}
+      key={`${rep.repIndex}-${rep.concentricStartMs}-${rep.eccentricEndMs}-${rep.classification}-${rep.excluded ? '1' : '0'}`}
       rep={rep}
-      durationMs={durationMs}
+      minMs={boundMin}
+      maxMs={boundMax}
       onClose={onClose}
       onSave={onSave}
     />

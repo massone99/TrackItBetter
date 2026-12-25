@@ -233,6 +233,10 @@ export interface VbtAnalysisOptions {
   referenceRepIndex?: number | null;
   /** Minimum inter-rep gap in seconds treated as an intra-set cluster pause (e.g., 5 s). */
   clusterPauseThresholdSec?: number | null;
+  /** Optional inclusive trim start timestamp in ms; frames before this are excluded from analysis. */
+  trimStartMs?: number | null;
+  /** Optional inclusive trim end timestamp in ms; frames after this are excluded from analysis. */
+  trimEndMs?: number | null;
 }
 
 export type VbtQualityFlag =
@@ -300,6 +304,8 @@ export interface VbtRep {
   jointMetrics: RepJointMetrics;
   qualityFlags: VbtQualityFlag[];
   manualEdited: boolean;
+  /** True when the user excluded a falsely detected rep from all set metrics, velocity loss, and charts. */
+  excluded: boolean;
 }
 
 export interface ManualRepBoundary {
@@ -309,6 +315,10 @@ export interface ManualRepBoundary {
   eccentricStartMs: number;
   eccentricEndMs: number;
   classification?: VbtRepClassification;
+  /** True when boundaries or classification were manually adjusted (defaults to true for backwards compatibility). */
+  manualEdited?: boolean;
+  /** True when this rep is excluded from set counts, velocity loss, ROM reference, and charts. */
+  excluded?: boolean;
 }
 
 export interface TimeSeriesSample {
@@ -364,6 +374,9 @@ export interface VbtSessionAnalysis {
   partialRepCount: number;
   failedRepCount: number;
   uncertainRepCount: number;
+  excludedRepCount: number;
+  trimStartMs: number | null;
+  trimEndMs: number | null;
   fastestRepIndex: number | null;
   slowestRepIndex: number | null;
   fastestMeanVelocityMs: number | null;

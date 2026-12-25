@@ -349,6 +349,10 @@ describe('schema v9 to v10 migration', () => {
       ALTER TABLE exercise_image DROP COLUMN source_key;
       ALTER TABLE workout DROP COLUMN group_layout;
       ALTER TABLE exercise_entry DROP COLUMN workout_group_id;
+      ALTER TABLE vbt_session DROP COLUMN excluded_rep_count;
+      ALTER TABLE vbt_session DROP COLUMN trim_start_ms;
+      ALTER TABLE vbt_session DROP COLUMN trim_end_ms;
+      ALTER TABLE vbt_rep DROP COLUMN excluded;
       PRAGMA user_version = 9;
       INSERT INTO workout (id, name, started_at, ended_at) VALUES ('legacy-workout', 'Legacy', 10, 20);
       INSERT INTO exercise_entry (id, workout_id, exercise_id, "order") VALUES ('legacy-entry', 'legacy-workout', 'reverse-lunge', 1);
@@ -356,7 +360,7 @@ describe('schema v9 to v10 migration', () => {
     `);
     await migrateDatabase(legacy.expo);
     await migrateDatabase(legacy.expo);
-    expect(legacy.sqlite.prepare('PRAGMA user_version').get()).toEqual({ user_version: 27 });
+    expect(legacy.sqlite.prepare('PRAGMA user_version').get()).toEqual({ user_version: 28 });
     expect(legacy.sqlite.prepare('SELECT side, reps, added_load_kg, pair_id FROM training_set WHERE id = ?').get('legacy-set')).toEqual({ side: 'both', reps: 8, added_load_kg: 12, pair_id: null });
     expect(legacy.sqlite.prepare('SELECT unilateral_rest_mode FROM exercise WHERE id = ?').get('reverse-lunge')).toEqual({ unilateral_rest_mode: 'pair' });
     expect(legacy.sqlite.prepare('SELECT unilateral_rest_mode FROM exercise_entry WHERE id = ?').get('legacy-entry')).toEqual({ unilateral_rest_mode: null });

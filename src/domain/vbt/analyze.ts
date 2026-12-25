@@ -1,6 +1,7 @@
 import { pixelsToMeters, resolveCalibration } from './calibration';
 import { extractExerciseSignals } from './exercises';
 import { computeRepKinematics } from './kinematics';
+import { normalizeVbtRawTrackTimestamps } from './liveTracker';
 import { buildQualityReport } from './quality';
 import { applyManualBoundaries, segmentRepetitions } from './segmentation/fsm';
 import {
@@ -33,7 +34,31 @@ export function analyzeVbtTrack(
   options?: VbtAnalysisOptions,
 ): VbtSessionAnalysis {
   const calibration = resolveCalibration(calibrationInput);
-  const frames = [...rawTrack.frames].sort((a, b) => a.timestampMs - b.timestampMs);
+  const normalizedTrack = normalizeVbtRawTrackTimestamps(rawTrack);
+  const allFrames = [...normalizedTrack.frames].sort((a, b) => a.timestampMs - b.timestampMs);
+  const rawEndMs = allFrames.at(-1)?.timestampMs ?? normalizedTrack.durationMs;
+
+  let trimStartMs =
+    options?.trimStartMs != null && Number.isFinite(options.trimStartMs)
+      ? Math.max(0, Math.min(rawEndMs, Math.round(options.trimStartMs)))
+      : null;
+  let trimEndMs =
+    options?.trimEndMs != null && Number.isFinite(options.trimEndMs)
+      ? Math.max(0, Math.min(rawEndMs, Math.round(options.trimEndMs)))
+      : null;
+  if (trimStartMs !== null && trimEndMs !== null && trimEndMs <= trimStartMs) {
+    trimStartMs = null;
+    trimEndMs = null;
+  }
+
+  const frames =
+    trimStartMs !== null || trimEndMs !== null
+      ? allFrames.filter(
+          (f) =>
+            (trimStartMs === null || f.timestampMs >= trimStartMs) &&
+            (trimEndMs === null || f.timestampMs <= trimEndMs),
+        )
+      : allFrames;
   const timestampsMs = frames.map((f) => f.timestampMs);
 
   const { signals, primarySource } = extractExerciseSignals(frames, config);
@@ -80,9 +105,12 @@ export function analyzeVbtTrack(
     clusterPauseThresholdSec: options?.clusterPauseThresholdSec ?? null,
   };
 
-  const candidates = manualBoundaries && manualBoundaries.length > 0
-    ? applyManualBoundaries(manualBoundaries, segInput)
-    : segmentRepetitions(segInput);
+  const candidates =
+    timestampsMs.length === 0
+      ? []
+      : manualBoundaries && manualBoundaries.length > 0
+        ? applyManualBoundaries(manualBoundaries, segInput)
+        : segmentRepetitions(segInput);
 
   const {
     reps,
@@ -131,6 +159,8 @@ export function analyzeVbtTrack(
     };
   });
 
+  const activeReps = reps.filter((r) => !r.excluded);
+
   return {
     archetype: config.archetype,
     trackedPoint: primarySource,
@@ -139,10 +169,13 @@ export function analyzeVbtTrack(
     filterMethod: config.filterMethod,
     series,
     reps,
-    strictRepCount: reps.filter((r) => r.classification === 'strict_full_rom').length,
-    partialRepCount: reps.filter((r) => r.classification === 'partial_rom').length,
-    failedRepCount: reps.filter((r) => r.classification === 'failed').length,
-    uncertainRepCount: reps.filter((r) => r.classification === 'uncertain').length,
+    strictRepCount: activeReps.filter((r) => r.classification === 'strict_full_rom').length,
+    partialRepCount: activeReps.filter((r) => r.classification === 'partial_rom').length,
+    failedRepCount: activeReps.filter((r) => r.classification === 'failed').length,
+    uncertainRepCount: activeReps.filter((r) => r.classification === 'uncertain').length,
+    excludedRepCount: reps.length - activeReps.length,
+    trimStartMs,
+    trimEndMs,
     fastestRepIndex,
     slowestRepIndex,
     fastestMeanVelocityMs,

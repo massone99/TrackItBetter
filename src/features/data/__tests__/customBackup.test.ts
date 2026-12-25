@@ -147,14 +147,37 @@ describe('custom (fragmented) backups', () => {
     roundTrips(withoutMedia);
   });
 
-  it('exports VBT sessions, reps and configs with their exercises', async () => {
+  it('exports VBT sessions, reps and configs with their exercises and preserves v28 trim/exclusion fields', async () => {
     const backup = await custom(['vbt']);
     if ('vbtSessions' in backup.data) expect(backup.data.vbtSessions).toHaveLength(1);
     if ('vbtReps' in backup.data) expect(backup.data.vbtReps).toHaveLength(1);
     if ('vbtExerciseConfigs' in backup.data) expect(backup.data.vbtExerciseConfigs).toHaveLength(1);
     expect(backup.data.exercises.map(({ id }) => id)).toEqual([unused]);
     expect(backup.data.workouts).toEqual([]);
+    // Pre-v28 backups omitting trimStartMs/trimEndMs/excludedRepCount/excluded still parse cleanly.
     roundTrips(backup);
+
+    // Schema v28 backups with trim bounds and excluded reps round-trip cleanly.
+    const withV28 = JSON.parse(JSON.stringify(backup));
+    withV28.data.vbtSessions[0].trimStartMs = 150;
+    withV28.data.vbtSessions[0].trimEndMs = 900;
+    withV28.data.vbtSessions[0].excludedRepCount = 1;
+    withV28.data.vbtReps[0].excluded = true;
+    const parsed = parseBackup(JSON.stringify(withV28));
+    if ('vbtSessions' in parsed.data && parsed.data.vbtSessions) {
+      expect(parsed.data.vbtSessions[0].trimStartMs).toBe(150);
+      expect(parsed.data.vbtSessions[0].trimEndMs).toBe(900);
+      expect(parsed.data.vbtSessions[0].excludedRepCount).toBe(1);
+    }
+    if ('vbtReps' in parsed.data && parsed.data.vbtReps) {
+      expect(parsed.data.vbtReps[0].excluded).toBe(true);
+    }
+
+    // Invalid inverted trim bounds are rejected.
+    const badTrim = JSON.parse(JSON.stringify(withV28));
+    badTrim.data.vbtSessions[0].trimStartMs = 900;
+    badTrim.data.vbtSessions[0].trimEndMs = 150;
+    expect(() => parseBackup(JSON.stringify(badTrim))).toThrow();
   });
 
   it('exports an empty selection as a valid empty backup', async () => {

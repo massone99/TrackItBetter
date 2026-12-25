@@ -364,6 +364,9 @@ export const vbtSessions = sqliteTable(
     partialRepCount: integer('partial_rep_count').notNull().default(0),
     failedRepCount: integer('failed_rep_count').notNull().default(0),
     uncertainRepCount: integer('uncertain_rep_count').notNull().default(0),
+    excludedRepCount: integer('excluded_rep_count').notNull().default(0),
+    trimStartMs: integer('trim_start_ms'),
+    trimEndMs: integer('trim_end_ms'),
     fastestMeanVelocityMs: real('fastest_mean_velocity_ms'),
     fastestMeanVelocityNorm: real('fastest_mean_velocity_norm'),
     velocityLossPct: real('velocity_loss_pct'),
@@ -413,6 +416,7 @@ export const vbtReps = sqliteTable(
     jointMetricsJson: text('joint_metrics_json').notNull().default('{}'),
     qualityFlagsJson: text('quality_flags_json').notNull().default('[]'),
     manualEdited: integer('manual_edited', { mode: 'boolean' }).notNull().default(false),
+    excluded: integer('excluded', { mode: 'boolean' }).notNull().default(false),
   },
   (table) => [index('vbt_rep_session_idx').on(table.vbtSessionId, table.repIndex)],
 );

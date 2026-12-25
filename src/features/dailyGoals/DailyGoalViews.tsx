@@ -1,12 +1,13 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
-import type { DailyGoalProgress, GoalPeriod } from '../../domain/dailyGoals';
-import { Card, Icon, type IconName, SectionTitle, SegmentedControl, Stepper, Text, tapFeedback } from '../../shared/components/ui';
+import type { DailyGoalProgress, DailyGoalScope, GoalPeriod } from '../../domain/dailyGoals';
+import { Card, Icon, type IconName, ListGroup, SectionTitle, SegmentedControl, Stepper, Text, tapFeedback } from '../../shared/components/ui';
 import { useTheme } from '../../shared/theme/ThemeProvider';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
 import { fonts } from '../../shared/theme/typography';
-import { MIN_TOUCH_TARGET, radii } from '../../shared/theme/tokens';
+import { MIN_TOUCH_TARGET, radii, spacing } from '../../shared/theme/tokens';
 import { targetMax } from '../../domain/dailyGoals';
 import { useGoalT } from './period';
 import { goalAmount, goalKeyLabel } from './labels';
@@ -75,7 +76,7 @@ function RowAction({ icon, label, onPress, disabled, tone = 'plain' }: { icon: I
  * A goal in the list. A tap opens it in place: the daily total with − and +, and every action on it
  * as a labelled button, so nothing hides behind a gesture or a menu.
  */
-export function GoalRow({ period = 'day', progress, expanded, divider, canMoveUp, canMoveDown, child = false, onToggle, onTarget, onDetails, onEdit, onDuplicate, onMove, onDelete }: {
+export function GoalRow({ period = 'day', progress, expanded, divider, canMoveUp, canMoveDown, child = false, hideScope = false, onToggle, onTarget, onDetails, onEdit, onDuplicate, onMove, onDelete }: {
   period?: GoalPeriod;
   progress: DailyGoalProgress;
   expanded: boolean;
@@ -85,6 +86,8 @@ export function GoalRow({ period = 'day', progress, expanded, divider, canMoveUp
   canMoveDown: boolean;
   /** Sits under its movement tag: indented, with a connector, named by its mobility type only. */
   child?: boolean;
+  /** True when the row already sits under a scope section heading, avoiding redundant scope repetition. */
+  hideScope?: boolean;
   onToggle: () => void;
   onTarget: (value: number) => void;
   onDetails: () => void;
@@ -100,7 +103,11 @@ export function GoalRow({ period = 'day', progress, expanded, divider, canMoveUp
   const text = useGoalText()(progress);
   const { goal, reached } = progress;
   const name = child && goal.mobilityMode ? t(`customExercise.mobilityMode.${goal.mobilityMode}`) : text.name;
-  const kind = child && goal.mobilityMode ? `${t('dailyGoals.mobilityKind', { type: name.toLocaleLowerCase() })} · ${t(`dailyGoals.measure.${goal.measure}`).toLocaleLowerCase()}` : text.kind;
+  const kind = child && goal.mobilityMode
+    ? `${t('dailyGoals.mobilityKind', { type: name.toLocaleLowerCase() })} · ${t(`dailyGoals.measure.${goal.measure}`).toLocaleLowerCase()}`
+    : hideScope
+      ? t(`dailyGoals.measure.${goal.measure}`)
+      : text.kind;
   return (
     <View style={[divider ? styles.divider : null, child ? styles.child : null, { borderColor: palette.border, backgroundColor: expanded ? palette.background : 'transparent' }]}>
       {child ? <View pointerEvents="none" style={[styles.connector, { borderColor: palette.border }]} /> : null}
@@ -211,6 +218,70 @@ export function GoalsArea({ daily, weekly }: { daily: readonly DailyGoalProgress
   );
 }
 
+const SCOPE_ICONS: Record<DailyGoalScope, IconName> = {
+  category: 'layers-outline',
+  group: 'git-network-outline',
+  tag: 'pricetag-outline',
+  exercise: 'barbell-outline',
+};
+
+/**
+ * Collapsible category section on the Goals screen (e.g. By category, By movement pattern,
+ * By movement tag, By exercise). Shows its own reached/total progress even when collapsed.
+ */
+export function GoalScopeSectionCard({
+  scope,
+  progress,
+  collapsed,
+  onToggle,
+  children,
+}: {
+  scope: DailyGoalScope;
+  progress: readonly DailyGoalProgress[];
+  collapsed: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  const styles = useScaledStyles(baseStyles);
+  const { t } = useTranslation();
+  const { palette } = useTheme();
+  const reached = progress.filter((item) => item.reached).length;
+  const allReached = progress.length > 0 && reached === progress.length;
+  const title = t(`dailyGoals.section.${scope}`);
+  const countText = `${reached}/${progress.length}`;
+  return (
+    <View style={styles.scopeSection}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: !collapsed }}
+        accessibilityLabel={`${title}, ${t('dailyGoals.reachedOf', { done: reached, total: progress.length })}`}
+        onPress={() => { tapFeedback('selection'); onToggle(); }}
+        style={pressable([
+          styles.scopeHeader,
+          { backgroundColor: palette.surface, borderColor: palette.border },
+        ])}
+      >
+        <View style={styles.scopeHeaderTop}>
+          <View style={styles.scopeTitleRow}>
+            <Icon name={SCOPE_ICONS[scope]} size={18} color={allReached ? palette.success : palette.accentStrong} />
+            <Text style={[styles.scopeTitle, { color: palette.text }]}>{title}</Text>
+          </View>
+          <View style={styles.scopeMetaRow}>
+            <Text style={[styles.scopeCount, { color: allReached ? palette.success : palette.accentStrong }]}>{countText}</Text>
+            <Chevron open={!collapsed} size={18} color={palette.textMuted} />
+          </View>
+        </View>
+        {collapsed ? <GoalSegments progress={progress} /> : null}
+      </Pressable>
+      {!collapsed ? (
+        <Unfold>
+          <ListGroup>{children}</ListGroup>
+        </Unfold>
+      ) : null}
+    </View>
+  );
+}
+
 /** Switches between the daily and the weekly goals pages: two pages, one area. */
 export function GoalsPeriodSwitch({ period }: { period: GoalPeriod }) {
   const { t } = useTranslation();
@@ -255,4 +326,19 @@ const baseStyles = StyleSheet.create({
   summaryHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   count: { fontFamily: fonts.display, fontSize: 24 },
   summaryTitle: { flex: 1, fontSize: 16, fontFamily: fonts.bold },
+  scopeSection: { gap: spacing.sm },
+  scopeHeader: {
+    minHeight: MIN_TOUCH_TARGET,
+    borderRadius: radii.surface,
+    borderWidth: 1,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    gap: spacing.sm,
+    justifyContent: 'center',
+  },
+  scopeHeaderTop: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  scopeTitleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexGrow: 1, flexShrink: 1, flexBasis: 140 },
+  scopeTitle: { fontFamily: fonts.semibold, fontSize: 16, flexShrink: 1 },
+  scopeMetaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexShrink: 0 },
+  scopeCount: { fontFamily: fonts.display, fontSize: 20, fontVariant: ['tabular-nums'] },
 });

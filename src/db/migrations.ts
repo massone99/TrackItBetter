@@ -507,7 +507,22 @@ export async function migrateDatabase(database: SQLiteDatabase): Promise<void> {
       await database.execAsync(clusterSetSchema);
     });
   }
+
+  if (version < 28) {
+    await database.withTransactionAsync(async () => {
+      await database.execAsync(vbtTrimExcludeSchema);
+    });
+  }
 }
+
+/** VBT sequence trim bounds and per-rep false-positive exclusion (schema v28). */
+export const vbtTrimExcludeSchema = `
+ALTER TABLE vbt_session ADD COLUMN excluded_rep_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE vbt_session ADD COLUMN trim_start_ms INTEGER;
+ALTER TABLE vbt_session ADD COLUMN trim_end_ms INTEGER;
+ALTER TABLE vbt_rep ADD COLUMN excluded INTEGER NOT NULL DEFAULT 0;
+PRAGMA user_version = 28;
+`;
 
 /** Cluster set structure (mini-sets + intra-set rest) stored on a single training_set row. */
 export const clusterSetSchema = `

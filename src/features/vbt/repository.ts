@@ -25,6 +25,7 @@ import {
   type StartDirection,
   type TrackedPointSource,
   type TrackingTarget,
+  type VbtAnalysisOptions,
   type VbtArchetype,
   type VbtExerciseConfig,
   type VbtQualityFlag,
@@ -80,6 +81,9 @@ export interface VbtSessionSummary {
   partialRepCount: number;
   failedRepCount: number;
   uncertainRepCount: number;
+  excludedRepCount: number;
+  trimStartMs: number | null;
+  trimEndMs: number | null;
   fastestMeanVelocityMs: number | null;
   fastestMeanVelocityNorm: number | null;
   velocityLossPct: number | null;
@@ -314,6 +318,7 @@ function mapRepRowToDomain(row: typeof vbtReps.$inferSelect): VbtRep {
     jointMetrics: parseJson<RepJointMetrics>(row.jointMetricsJson, {}),
     qualityFlags: parseJson<VbtQualityFlag[]>(row.qualityFlagsJson, []),
     manualEdited: row.manualEdited,
+    excluded: row.excluded,
   };
 }
 
@@ -348,6 +353,7 @@ function buildRepInsertRows(vbtSessionId: string, reps: readonly VbtRep[]): (typ
     jointMetricsJson: JSON.stringify(rep.jointMetrics),
     qualityFlagsJson: JSON.stringify(rep.qualityFlags),
     manualEdited: rep.manualEdited,
+    excluded: Boolean(rep.excluded),
   }));
 }
 
@@ -395,6 +401,9 @@ export async function saveVbtSession(input: {
         partialRepCount: input.analysis.partialRepCount,
         failedRepCount: input.analysis.failedRepCount,
         uncertainRepCount: input.analysis.uncertainRepCount,
+        excludedRepCount: input.analysis.excludedRepCount,
+        trimStartMs: input.analysis.trimStartMs,
+        trimEndMs: input.analysis.trimEndMs,
         fastestMeanVelocityMs: input.analysis.fastestMeanVelocityMs,
         fastestMeanVelocityNorm: input.analysis.fastestMeanVelocityNorm,
         velocityLossPct: input.analysis.setVelocityLossPct,
@@ -446,6 +455,9 @@ function toSessionSummary(
     partialRepCount: row.partialRepCount,
     failedRepCount: row.failedRepCount,
     uncertainRepCount: row.uncertainRepCount,
+    excludedRepCount: row.excludedRepCount,
+    trimStartMs: row.trimStartMs,
+    trimEndMs: row.trimEndMs,
     fastestMeanVelocityMs: row.fastestMeanVelocityMs,
     fastestMeanVelocityNorm: row.fastestMeanVelocityNorm,
     velocityLossPct: row.velocityLossPct,
@@ -503,13 +515,20 @@ export async function recomputeStoredVbtSession(
   calibrationInput: CalibrationInput,
   config: VbtExerciseConfig,
   manualBoundaries?: readonly ManualRepBoundary[],
+  options?: VbtAnalysisOptions,
 ): Promise<VbtSessionAnalysis | null> {
   const detail = await getVbtSession(id);
   if (!detail) return null;
   const rawTrack = await readVbtTrackJson(detail.trackFileName);
   if (!rawTrack) return null;
 
-  const analysis = analyzeVbtTrack(rawTrack, calibrationInput, config, manualBoundaries);
+  const effectiveOptions: VbtAnalysisOptions = {
+    trimStartMs: options && 'trimStartMs' in options ? options.trimStartMs : detail.trimStartMs,
+    trimEndMs: options && 'trimEndMs' in options ? options.trimEndMs : detail.trimEndMs,
+    referenceRepIndex: options?.referenceRepIndex,
+    clusterPauseThresholdSec: options?.clusterPauseThresholdSec,
+  };
+  const analysis = analyzeVbtTrack(rawTrack, calibrationInput, config, manualBoundaries, effectiveOptions);
 
   await db.transaction(async (tx) => {
     await tx
@@ -527,6 +546,9 @@ export async function recomputeStoredVbtSession(
         partialRepCount: analysis.partialRepCount,
         failedRepCount: analysis.failedRepCount,
         uncertainRepCount: analysis.uncertainRepCount,
+        excludedRepCount: analysis.excludedRepCount,
+        trimStartMs: analysis.trimStartMs,
+        trimEndMs: analysis.trimEndMs,
         fastestMeanVelocityMs: analysis.fastestMeanVelocityMs,
         fastestMeanVelocityNorm: analysis.fastestMeanVelocityNorm,
         velocityLossPct: analysis.setVelocityLossPct,
@@ -627,6 +649,9 @@ export async function replaceVbtSessionTrackAndRecompute(
         partialRepCount: analysis.partialRepCount,
         failedRepCount: analysis.failedRepCount,
         uncertainRepCount: analysis.uncertainRepCount,
+        excludedRepCount: analysis.excludedRepCount,
+        trimStartMs: analysis.trimStartMs,
+        trimEndMs: analysis.trimEndMs,
         fastestMeanVelocityMs: analysis.fastestMeanVelocityMs,
         fastestMeanVelocityNorm: analysis.fastestMeanVelocityNorm,
         velocityLossPct: analysis.setVelocityLossPct,

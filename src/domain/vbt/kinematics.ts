@@ -130,12 +130,14 @@ export function computeRepKinematics(
       },
       qualityFlags: rep.flags,
       manualEdited: rep.manualEdited,
+      excluded: rep.excluded,
     };
   });
 
-  // Fastest valid rep uses strict_full_rom reps when available, else non-failed reps.
-  const validPool = partialReps.filter((r) => r.classification === 'strict_full_rom');
-  const pool = validPool.length > 0 ? validPool : partialReps.filter((r) => r.classification !== 'failed');
+  // Fastest valid rep uses strict_full_rom non-excluded reps when available, else non-failed non-excluded reps.
+  const activeReps = partialReps.filter((r) => !r.excluded);
+  const validPool = activeReps.filter((r) => r.classification === 'strict_full_rom');
+  const pool = validPool.length > 0 ? validPool : activeReps.filter((r) => r.classification !== 'failed');
 
   let fastestRepIndex: number | null = null;
   let slowestRepIndex: number | null = null;
@@ -156,6 +158,7 @@ export function computeRepKinematics(
   }
 
   const reps: VbtRep[] = partialReps.map((r) => {
+    if (r.excluded) return { ...r, velocityLossPct: 0 };
     const baseline = fastestMeanMs ?? fastestMeanNorm;
     const current = fastestMeanMs !== null ? r.meanConcentricVelocityMs : r.meanConcentricVelocityNorm;
     const loss =
@@ -165,10 +168,14 @@ export function computeRepKinematics(
     return { ...r, velocityLossPct: loss };
   });
 
-  const validLosses = reps
-    .filter((r) => pool.some((p) => p.repIndex === r.repIndex))
-    .map((r) => r.velocityLossPct);
-  const setVelocityLossPct = validLosses.length > 0 ? Math.max(...validLosses) : null;
+  const validReps = reps.filter((r) => !r.excluded && pool.some((p) => p.repIndex === r.repIndex));
+  const lastValidRep = validReps.at(-1) ?? null;
+  const setVelocityLossPct =
+    validReps.length >= 2 && lastValidRep
+      ? lastValidRep.velocityLossPct
+      : validReps.length === 1
+        ? 0
+        : null;
 
   return {
     reps,

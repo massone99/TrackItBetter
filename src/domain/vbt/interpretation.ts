@@ -20,6 +20,7 @@ export interface VbtSetInterpretation {
   strictRepCount: number;
   partialRepCount: number;
   failedRepCount: number;
+  excludedRepCount: number;
   includePartials: boolean;
   isMetric: boolean;
   meanVelocityMs: number | null;
@@ -28,8 +29,8 @@ export interface VbtSetInterpretation {
   peakVelocityNorm: number | null;
   fastestRepIndex: number | null;
   slowestRepIndex: number | null;
-  velocityLossPct: number;
-  effortZone: VbtEffortZone;
+  velocityLossPct: number | null;
+  effortZone: VbtEffortZone | null;
   meanRomM: number | null;
   minRomPct: number | null;
   maxRomPct: number | null;
@@ -65,18 +66,20 @@ export function interpretVbtSet(
   config: Pick<VbtExerciseConfig, 'velocityLossThresholdPct' | 'minRomRatio'>,
   options?: { includePartials?: boolean; isMetric?: boolean },
 ): VbtSetInterpretation {
+  const activeReps = reps.filter((r) => !r.excluded);
+  const excludedRepCount = reps.length - activeReps.length;
   const includePartials = options?.includePartials ?? false;
-  const isMetric = options?.isMetric ?? reps.some((r) => r.meanConcentricVelocityMs !== null);
+  const isMetric = options?.isMetric ?? activeReps.some((r) => r.meanConcentricVelocityMs !== null);
 
-  const strictReps = reps.filter((r) => r.classification === 'strict_full_rom');
-  const partialReps = reps.filter((r) => r.classification === 'partial_rom');
-  const failedReps = reps.filter((r) => r.classification === 'failed');
+  const strictReps = activeReps.filter((r) => r.classification === 'strict_full_rom');
+  const partialReps = activeReps.filter((r) => r.classification === 'partial_rom');
+  const failedReps = activeReps.filter((r) => r.classification === 'failed');
 
   const pool = includePartials
-    ? reps.filter((r) => r.classification !== 'failed')
+    ? activeReps.filter((r) => r.classification !== 'failed')
     : strictReps.length > 0
       ? strictReps
-      : reps.filter((r) => r.classification !== 'failed');
+      : activeReps.filter((r) => r.classification !== 'failed');
 
   let fastestRep: VbtRep | null = null;
   let slowestRep: VbtRep | null = null;
@@ -117,12 +120,17 @@ export function interpretVbtSet(
       ? lastRep.meanConcentricVelocityMs
       : lastRep.meanConcentricVelocityNorm
     : 0;
-  const velocityLossPct = fastVal > 0 && pool.length >= 2 ? Math.max(0, 100 * (1 - lastVal / fastVal)) : 0;
+  const velocityLossPct =
+    pool.length === 0
+      ? null
+      : fastVal > 0 && pool.length >= 2
+        ? Math.max(0, 100 * (1 - lastVal / fastVal))
+        : 0;
 
   const romMs = pool.map((r) => r.verticalDisplacementM).filter((v): v is number => v !== null);
   const meanRomM = romMs.length ? romMs.reduce((a, b) => a + b, 0) / romMs.length : null;
 
-  const allRomPcts = reps
+  const allRomPcts = activeReps
     .filter((r) => r.classification !== 'failed')
     .map((r) => r.romPctOfReference ?? Math.round(r.romNormalized * 100));
   const minRomPct = allRomPcts.length ? Math.min(...allRomPcts) : null;
@@ -132,12 +140,12 @@ export function interpretVbtSet(
     minRomPct !== null &&
     minRomPct < Math.round(config.minRomRatio * 100);
 
-  const effortZone = classifyEffortZone(velocityLossPct);
-  const exceededLossThreshold = velocityLossPct >= config.velocityLossThresholdPct;
+  const effortZone = velocityLossPct !== null ? classifyEffortZone(velocityLossPct) : null;
+  const exceededLossThreshold = velocityLossPct !== null && velocityLossPct >= config.velocityLossThresholdPct;
 
-  // Group reps by clusterIndex when cluster pauses are present.
+  // Group non-excluded reps by clusterIndex when cluster pauses are present.
   const clusterMap = new Map<number, VbtRep[]>();
-  for (const r of reps) {
+  for (const r of activeReps) {
     const cid = r.clusterIndex ?? 1;
     const arr = clusterMap.get(cid) ?? [];
     arr.push(r);
@@ -178,17 +186,18 @@ export function interpretVbtSet(
     }
   }
 
-  const insightKeys: VbtSetInterpretation['insightKeys'] = [`zone_${effortZone}`];
+  const insightKeys: VbtSetInterpretation['insightKeys'] = effortZone ? [`zone_${effortZone}`] : [];
   if (exceededLossThreshold) insightKeys.push('loss_threshold_reached');
   if (romDropDetected) insightKeys.push('rom_drop_late');
   if (partialReps.length > 0) insightKeys.push('partials_present');
-  if (clusters.length > 1 && velocityLossPct < 15) insightKeys.push('cluster_recovery_good');
+  if (clusters.length > 1 && velocityLossPct !== null && velocityLossPct < 15) insightKeys.push('cluster_recovery_good');
 
   return {
     countedRepCount: pool.length,
     strictRepCount: strictReps.length,
     partialRepCount: partialReps.length,
     failedRepCount: failedReps.length,
+    excludedRepCount,
     includePartials,
     isMetric,
     meanVelocityMs,

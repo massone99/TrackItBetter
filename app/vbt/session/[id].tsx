@@ -1,13 +1,15 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { buildClusterSet } from '../../../src/domain/clusterSet';
 import {
+  ANATOMICAL_HEIGHT_RATIOS,
   analyzeVbtTrack,
   formatTrackedPointLabel,
   interpretVbtSet,
   isEquipmentTrackedPoint,
+  normalizeVbtRawTrackTimestamps,
   type CalibrationInput,
   type ManualRepBoundary,
   type TrackedPointSource,
@@ -23,7 +25,7 @@ import {
   RepVelocityAndLossCharts,
   RomAndDurationChart,
 } from '../../../src/features/vbt/components/VbtCharts';
-import { VbtVideoOverlay } from '../../../src/features/vbt/components/VbtVideoOverlay';
+import { VbtVideoOverlay, type VbtVideoOverlayController } from '../../../src/features/vbt/components/VbtVideoOverlay';
 import {
   applyVbtResultToSet,
   deleteVbtSession,
@@ -94,15 +96,31 @@ function buildSessionCalib(s: VbtSessionDetail, track: VbtRawTrack): Calibration
       knownLengthMm: 1000,
       plateDiameterMm: 1000,
       athleteHeightCm: 175,
-      anatomicalSpanPx: Math.round(s.pixelsPerMeter * 0.525),
+      anatomicalSpanPx: s.pixelsPerMeter * 1.75 * ANATOMICAL_HEIGHT_RATIOS.torso,
       anatomicalSegment: 'torso',
     };
   }
   return { mode: 'none', frameWidth: track.width, frameHeight: track.height };
 }
 
+const MIN_TRIM_SPAN_MS = 300;
+const TRIM_NUDGE_MS = 500;
+
+function buildSessionConfig(s: VbtSessionDetail, cfg: StoredVbtExerciseConfig): StoredVbtExerciseConfig {
+  return {
+    ...cfg,
+    filterMethod: s.filterMethod,
+    trackingTarget: isEquipmentTrackedPoint(s.trackedPoint)
+      ? s.trackedPoint === 'visual_marker'
+        ? 'marker'
+        : 'equipment'
+      : 'anatomical',
+    preferredTrackedPoint: s.trackedPoint,
+  };
+}
+
 function getManualBoundaries(s: VbtSessionDetail, track?: VbtRawTrack | null): ManualRepBoundary[] | undefined {
-  if (!s.reps.some((r) => r.manualEdited)) return undefined;
+  if (!s.reps.some((r) => r.manualEdited || r.excluded)) return undefined;
   const maxAllowed = (track?.durationMs ?? s.durationMs) + 5000;
   // Guard against legacy live sessions whose rep timestamps used raw monotonic uptime.
   if (s.reps.some((r) => r.startMs > maxAllowed)) return undefined;
@@ -112,7 +130,23 @@ function getManualBoundaries(s: VbtSessionDetail, track?: VbtRawTrack | null): M
     concentricEndMs: r.concentricEndMs,
     eccentricStartMs: r.eccentricStartMs,
     eccentricEndMs: r.eccentricEndMs,
-    classification: r.classification,
+    classification: r.manualEdited || r.classification === 'failed' ? r.classification : undefined,
+    manualEdited: r.manualEdited,
+    excluded: r.excluded,
+  }));
+}
+
+function toManualBoundaries(reps: readonly VbtRep[]): ManualRepBoundary[] | undefined {
+  if (!reps.some((r) => r.manualEdited || r.excluded)) return undefined;
+  return reps.map((r) => ({
+    repIndex: r.repIndex,
+    concentricStartMs: r.concentricStartMs,
+    concentricEndMs: r.concentricEndMs,
+    eccentricStartMs: r.eccentricStartMs,
+    eccentricEndMs: r.eccentricEndMs,
+    classification: r.manualEdited || r.classification === 'failed' ? r.classification : undefined,
+    manualEdited: r.manualEdited,
+    excluded: r.excluded,
   }));
 }
 
@@ -136,8 +170,17 @@ export default function VbtSessionDetailScreen() {
   const [actionsSheetOpen, setActionsSheetOpen] = useState(false);
   const [deleteKind, setDeleteKind] = useState<'video_only' | 'full_session' | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [undoExcludeIndex, setUndoExcludeIndex] = useState<number | null>(null);
   const [includePartials, setIncludePartials] = useState(false);
   const [referenceRepIndex, setReferenceRepIndex] = useState<number | null>(null);
+
+  // Sequence trim panel
+  const [trimOpen, setTrimOpen] = useState(false);
+  const [draftTrimStartMs, setDraftTrimStartMs] = useState(0);
+  const [draftTrimEndMs, setDraftTrimEndMs] = useState(0);
+  const [recomputing, setRecomputing] = useState(false);
+  const busyRef = useRef(false);
+  const overlayControllerRef = useRef<VbtVideoOverlayController | null>(null);
 
   // Rules sheet
   const [rulesOpen, setRulesOpen] = useState(false);
@@ -158,27 +201,22 @@ export default function VbtSessionDetailScreen() {
       setLoading(false);
       return;
     }
-    const [track, cfg] = await Promise.all([
+    const [rawLoadedTrack, cfg] = await Promise.all([
       readVbtTrackJson(loaded.trackFileName),
       getVbtExerciseConfig(loaded.exerciseId),
     ]);
+    const track = rawLoadedTrack ? normalizeVbtRawTrackTimestamps(rawLoadedTrack) : null;
     setSession(loaded);
     setRawTrack(track);
     setConfig(cfg);
     if (track) {
       const calib = buildSessionCalib(loaded, track);
-      const manual = getManualBoundaries(loaded);
-      const sessionCfg: StoredVbtExerciseConfig = {
-        ...cfg,
-        filterMethod: loaded.filterMethod,
-        trackingTarget: isEquipmentTrackedPoint(loaded.trackedPoint)
-          ? loaded.trackedPoint === 'visual_marker'
-            ? 'marker'
-            : 'equipment'
-          : 'anatomical',
-        preferredTrackedPoint: loaded.trackedPoint,
-      };
-      const computed = analyzeVbtTrack(track, calib, sessionCfg, manual);
+      const manual = getManualBoundaries(loaded, track);
+      const sessionCfg = buildSessionConfig(loaded, cfg);
+      const computed = analyzeVbtTrack(track, calib, sessionCfg, manual, {
+        trimStartMs: loaded.trimStartMs,
+        trimEndMs: loaded.trimEndMs,
+      });
       // Preserve stored calibrationMode metadata so CSV/JSON export never clobbers original calibration mode.
       setAnalysis({
         ...computed,
@@ -187,6 +225,11 @@ export default function VbtSessionDetailScreen() {
     }
     setLoading(false);
   }, [id]);
+
+  const refreshSessionMeta = useCallback(async (sessionId: string) => {
+    const fresh = await getVbtSession(sessionId);
+    if (fresh) setSession(fresh);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -205,42 +248,183 @@ export default function VbtSessionDetailScreen() {
   );
 
   const reps = useMemo(() => analysis?.reps ?? session?.reps ?? [], [analysis, session]);
+  const activeReps = useMemo(() => reps.filter((r) => !r.excluded), [reps]);
+  const excludedCount = reps.length - activeReps.length;
+  const trackDurationMs = Math.max(1, rawTrack?.durationMs ?? session?.durationMs ?? 1);
+  const effectiveMinTrimSpanMs = Math.min(MIN_TRIM_SPAN_MS, trackDurationMs);
+  const isTrimmed = Boolean(session && (session.trimStartMs !== null || session.trimEndMs !== null));
+  const hasRepEditsOrExclusions = useMemo(() => reps.some((r) => r.manualEdited || r.excluded), [reps]);
   const lossThreshold = config?.velocityLossThresholdPct ?? 20;
   const interpretation = useMemo(
     () => (config ? interpretVbtSet(reps, config, { includePartials, isMetric }) : null),
     [reps, config, includePartials, isMetric],
   );
+  const displayVelocityLossPct = interpretation
+    ? interpretation.velocityLossPct
+    : excludedCount > 0
+      ? null
+      : (session?.velocityLossPct ?? null);
+  const applyCount = useMemo(() => {
+    const strict = interpretation?.strictRepCount ?? session?.strictRepCount ?? 0;
+    const partial = interpretation?.partialRepCount ?? session?.partialRepCount ?? 0;
+    return includePartials ? strict + partial : strict;
+  }, [interpretation, session, includePartials]);
   const fastestRep = useMemo(
-    () => (interpretation?.fastestRepIndex ? reps.find((r) => r.repIndex === interpretation.fastestRepIndex) ?? null : null),
-    [interpretation, reps],
+    () => (interpretation?.fastestRepIndex ? activeReps.find((r) => r.repIndex === interpretation.fastestRepIndex) ?? null : null),
+    [interpretation, activeReps],
   );
   const slowestRep = useMemo(
-    () => (interpretation?.slowestRepIndex ? reps.find((r) => r.repIndex === interpretation.slowestRepIndex) ?? null : null),
-    [interpretation, reps],
+    () => (interpretation?.slowestRepIndex ? activeReps.find((r) => r.repIndex === interpretation.slowestRepIndex) ?? null : null),
+    [interpretation, activeReps],
   );
+
+  const openTrimPanel = () => {
+    if (!session) return;
+    setDraftTrimStartMs(session.trimStartMs ?? 0);
+    setDraftTrimEndMs(session.trimEndMs ?? trackDurationMs);
+    setTrimOpen(true);
+  };
+
+  const applyTrim = async (startMs: number | null, endMs: number | null) => {
+    if (!session || !rawTrack || !config || busyRef.current) return;
+    const isFullRange =
+      startMs === null && endMs === null
+        ? true
+        : (startMs ?? 0) <= 50 && (endMs ?? trackDurationMs) >= trackDurationMs - 50;
+    const normStart = isFullRange ? null : Math.max(0, Math.round(startMs ?? 0));
+    const normEnd = isFullRange ? null : Math.min(trackDurationMs, Math.round(endMs ?? trackDurationMs));
+    if (normStart !== null && normEnd !== null) {
+      if (normEnd - normStart < effectiveMinTrimSpanMs) {
+        setToast(t('vbt.trimTooShort'));
+        return;
+      }
+      const framesInWindow = rawTrack.frames.filter(
+        (f) => f.timestampMs >= normStart && f.timestampMs <= normEnd,
+      ).length;
+      if (framesInWindow < 2) {
+        setToast(t('vbt.trimTooShort'));
+        return;
+      }
+    }
+    busyRef.current = true;
+    setRecomputing(true);
+    try {
+      const calib = buildSessionCalib(session, rawTrack);
+      const recomputed = await recomputeStoredVbtSession(
+        session.id,
+        calib,
+        buildSessionConfig(session, config),
+        undefined,
+        { trimStartMs: normStart, trimEndMs: normEnd },
+      );
+      if (recomputed) {
+        setAnalysis({ ...recomputed, calibration: { ...recomputed.calibration, mode: session.calibrationMode } });
+      }
+      setReferenceRepIndex(null);
+      setUndoExcludeIndex(null);
+      setTrimOpen(false);
+      const liveMs = overlayControllerRef.current?.getTimeMs() ?? currentTimeMs;
+      if (normStart !== null && liveMs < normStart) {
+        overlayControllerRef.current?.seekAndPause(normStart);
+        setCurrentTimeMs(normStart);
+      } else if (normEnd !== null && liveMs > normEnd) {
+        overlayControllerRef.current?.seekAndPause(normEnd);
+        setCurrentTimeMs(normEnd);
+      }
+      setToast(isFullRange ? t('vbt.trimResetDone') : t('vbt.trimApplied'));
+      await refreshSessionMeta(session.id);
+    } finally {
+      busyRef.current = false;
+      setRecomputing(false);
+    }
+  };
+
+  const toggleRepExcluded = async (repIndex: number, nextExcluded: boolean) => {
+    if (!session || !rawTrack || !config || busyRef.current) return;
+    busyRef.current = true;
+    setRecomputing(true);
+    try {
+      const nextReps = reps.map((r) => (r.repIndex === repIndex ? { ...r, excluded: nextExcluded } : r));
+      const nextRef = nextExcluded && referenceRepIndex === repIndex ? null : referenceRepIndex;
+      if (nextRef !== referenceRepIndex) setReferenceRepIndex(nextRef);
+      const boundaries = toManualBoundaries(nextReps);
+      const calib = buildSessionCalib(session, rawTrack);
+      const recomputed = await recomputeStoredVbtSession(
+        session.id,
+        calib,
+        buildSessionConfig(session, config),
+        boundaries,
+        {
+          trimStartMs: session.trimStartMs,
+          trimEndMs: session.trimEndMs,
+          referenceRepIndex: nextRef,
+        },
+      );
+      if (recomputed) {
+        setAnalysis({ ...recomputed, calibration: { ...recomputed.calibration, mode: session.calibrationMode } });
+      }
+      setUndoExcludeIndex(nextExcluded ? repIndex : null);
+      setToast(
+        nextExcluded
+          ? t('vbt.repExcludedToast', { index: repIndex })
+          : t('vbt.repRestoredToast', { index: repIndex }),
+      );
+      await refreshSessionMeta(session.id);
+    } finally {
+      busyRef.current = false;
+      setRecomputing(false);
+    }
+  };
+
+  const restoreAllExcluded = async () => {
+    if (!session || !rawTrack || !config || busyRef.current) return;
+    busyRef.current = true;
+    setRecomputing(true);
+    try {
+      const nextReps = reps.map((r) => ({ ...r, excluded: false }));
+      const boundaries = toManualBoundaries(nextReps);
+      const calib = buildSessionCalib(session, rawTrack);
+      const recomputed = await recomputeStoredVbtSession(
+        session.id,
+        calib,
+        buildSessionConfig(session, config),
+        boundaries,
+        {
+          trimStartMs: session.trimStartMs,
+          trimEndMs: session.trimEndMs,
+          referenceRepIndex,
+        },
+      );
+      if (recomputed) {
+        setAnalysis({ ...recomputed, calibration: { ...recomputed.calibration, mode: session.calibrationMode } });
+      }
+      setUndoExcludeIndex(null);
+      setToast(t('vbt.allRepsRestoredToast'));
+      await refreshSessionMeta(session.id);
+    } finally {
+      busyRef.current = false;
+      setRecomputing(false);
+    }
+  };
 
   const applyReferenceRep = (repIdx: number | null) => {
     setReferenceRepIndex(repIdx);
     if (!session || !rawTrack || !config) return;
     const calib = buildSessionCalib(session, rawTrack);
-    const manual = getManualBoundaries(session);
+    const manual = toManualBoundaries(reps);
     const nextAnalysis = analyzeVbtTrack(
       rawTrack,
       calib,
-      {
-        ...config,
-        filterMethod: session.filterMethod,
-        trackingTarget: isEquipmentTrackedPoint(session.trackedPoint)
-          ? session.trackedPoint === 'visual_marker'
-            ? 'marker'
-            : 'equipment'
-          : 'anatomical',
-        preferredTrackedPoint: session.trackedPoint,
-      },
+      buildSessionConfig(session, config),
       manual,
-      { referenceRepIndex: repIdx },
+      {
+        referenceRepIndex: repIdx,
+        trimStartMs: session.trimStartMs,
+        trimEndMs: session.trimEndMs,
+      },
     );
     setAnalysis({ ...nextAnalysis, calibration: { ...nextAnalysis.calibration, mode: session.calibrationMode } });
+    setUndoExcludeIndex(null);
     setToast(repIdx ? t('vbt.refRepApplied', { index: repIdx }) : t('vbt.refRepReset'));
   };
 
@@ -252,26 +436,37 @@ export default function VbtSessionDetailScreen() {
   };
 
   const saveRepRules = async () => {
-    if (!session || !rawTrack || !config) return;
-    const minRomNum = Number(draftMinRomPct);
-    const lockoutNum = Number(draftLockoutDeg);
-    const updatedCfg: StoredVbtExerciseConfig = {
-      ...config,
-      minRomRatio: Number.isFinite(minRomNum) ? Math.max(0.4, Math.min(1, minRomNum / 100)) : config.minRomRatio,
-      extensionAngleDeg: Number.isFinite(lockoutNum) ? Math.max(90, Math.min(180, lockoutNum)) : config.extensionAngleDeg,
-    };
-    await saveVbtExerciseConfig(session.exerciseId, updatedCfg);
-    setConfig(updatedCfg);
-    const calib = buildSessionCalib(session, rawTrack);
-    const recomputed = await recomputeStoredVbtSession(session.id, calib, {
-      ...updatedCfg,
-      filterMethod: session.filterMethod,
-      preferredTrackedPoint: session.trackedPoint,
-    });
-    if (recomputed) setAnalysis(recomputed);
-    setRulesOpen(false);
-    setToast(t('vbt.savedConfig'));
-    await load();
+    if (!session || !rawTrack || !config || busyRef.current) return;
+    busyRef.current = true;
+    setRecomputing(true);
+    try {
+      const minRomNum = Number(draftMinRomPct);
+      const lockoutNum = Number(draftLockoutDeg);
+      const updatedCfg: StoredVbtExerciseConfig = {
+        ...config,
+        minRomRatio: Number.isFinite(minRomNum) ? Math.max(0.4, Math.min(1, minRomNum / 100)) : config.minRomRatio,
+        extensionAngleDeg: Number.isFinite(lockoutNum) ? Math.max(90, Math.min(180, lockoutNum)) : config.extensionAngleDeg,
+      };
+      await saveVbtExerciseConfig(session.exerciseId, updatedCfg);
+      setConfig(updatedCfg);
+      const calib = buildSessionCalib(session, rawTrack);
+      const manual = toManualBoundaries(reps);
+      const recomputed = await recomputeStoredVbtSession(
+        session.id,
+        calib,
+        buildSessionConfig(session, updatedCfg),
+        manual,
+        { trimStartMs: session.trimStartMs, trimEndMs: session.trimEndMs, referenceRepIndex },
+      );
+      if (recomputed) setAnalysis({ ...recomputed, calibration: { ...recomputed.calibration, mode: session.calibrationMode } });
+      setRulesOpen(false);
+      setUndoExcludeIndex(null);
+      setToast(t('vbt.savedConfig'));
+      await refreshSessionMeta(session.id);
+    } finally {
+      busyRef.current = false;
+      setRecomputing(false);
+    }
   };
 
   const openPinpointTargetSheet = async () => {
@@ -324,72 +519,92 @@ export default function VbtSessionDetailScreen() {
   };
 
   const applyPinpointTarget = async () => {
-    if (!session || !rawTrack || !config) return;
-    const nextCfg: StoredVbtExerciseConfig = {
-      ...config,
-      trackingTarget: 'anatomical',
-      preferredTrackedPoint: draftTargetPoint,
-      filterMethod: session.filterMethod,
-    };
-    if (saveTargetDefault) {
-      await saveVbtExerciseConfig(session.exerciseId, nextCfg);
-      setConfig(nextCfg);
+    if (!session || !rawTrack || !config || busyRef.current) return;
+    busyRef.current = true;
+    setRecomputing(true);
+    try {
+      const nextCfg: StoredVbtExerciseConfig = {
+        ...config,
+        trackingTarget: 'anatomical',
+        preferredTrackedPoint: draftTargetPoint,
+        filterMethod: session.filterMethod,
+      };
+      if (saveTargetDefault) {
+        await saveVbtExerciseConfig(session.exerciseId, nextCfg);
+        setConfig(nextCfg);
+      }
+      const calib = buildSessionCalib(session, rawTrack);
+      const manual = toManualBoundaries(reps);
+      const recomputed = await recomputeStoredVbtSession(
+        session.id,
+        calib,
+        nextCfg,
+        manual,
+        { trimStartMs: session.trimStartMs, trimEndMs: session.trimEndMs, referenceRepIndex },
+      );
+      if (recomputed) setAnalysis({ ...recomputed, calibration: { ...recomputed.calibration, mode: session.calibrationMode } });
+      setTargetSheetOpen(false);
+      cleanVbtPreviewCache();
+      setUndoExcludeIndex(null);
+      setToast(t('vbt.pinpointRecomputed'));
+      await refreshSessionMeta(session.id);
+    } finally {
+      busyRef.current = false;
+      setRecomputing(false);
     }
-    const calib = buildSessionCalib(session, rawTrack);
-    const manual = getManualBoundaries(session);
-    const recomputed = await recomputeStoredVbtSession(session.id, calib, nextCfg, manual);
-    if (recomputed) setAnalysis(recomputed);
-    setTargetSheetOpen(false);
-    cleanVbtPreviewCache();
-    setToast(t('vbt.pinpointRecomputed'));
-    await load();
   };
 
   const handleSaveBoundary = async (updated: ManualRepBoundary) => {
-    if (!session || !rawTrack || !config) return;
-    const allBoundaries: ManualRepBoundary[] = reps.map((r) =>
-      r.repIndex === updated.repIndex
-        ? updated
-        : {
-            repIndex: r.repIndex,
-            concentricStartMs: r.concentricStartMs,
-            concentricEndMs: r.concentricEndMs,
-            eccentricStartMs: r.eccentricStartMs,
-            eccentricEndMs: r.eccentricEndMs,
-            classification: r.classification,
-          },
-    );
-    const calib = buildSessionCalib(session, rawTrack);
-    const recomputed = await recomputeStoredVbtSession(
-      session.id,
-      calib,
-      {
-        ...config,
-        filterMethod: session.filterMethod,
-        trackingTarget: isEquipmentTrackedPoint(session.trackedPoint)
-          ? session.trackedPoint === 'visual_marker'
-            ? 'marker'
-            : 'equipment'
-          : 'anatomical',
-        preferredTrackedPoint: session.trackedPoint,
-      },
-      allBoundaries,
-    );
-    if (recomputed) setAnalysis(recomputed);
-    setEditingRep(null);
-    await load();
+    if (!session || !rawTrack || !config || busyRef.current) return;
+    busyRef.current = true;
+    setRecomputing(true);
+    try {
+      const nextRef = updated.excluded && referenceRepIndex === updated.repIndex ? null : referenceRepIndex;
+      if (nextRef !== referenceRepIndex) setReferenceRepIndex(nextRef);
+      const allBoundaries: ManualRepBoundary[] = reps.map((r) =>
+        r.repIndex === updated.repIndex
+          ? updated
+          : {
+              repIndex: r.repIndex,
+              concentricStartMs: r.concentricStartMs,
+              concentricEndMs: r.concentricEndMs,
+              eccentricStartMs: r.eccentricStartMs,
+              eccentricEndMs: r.eccentricEndMs,
+              classification: r.manualEdited || r.classification === 'failed' ? r.classification : undefined,
+              manualEdited: r.manualEdited,
+              excluded: r.excluded,
+            },
+      );
+      const effectiveBoundaries = allBoundaries.some((b) => b.manualEdited || b.excluded) ? allBoundaries : undefined;
+      const calib = buildSessionCalib(session, rawTrack);
+      const recomputed = await recomputeStoredVbtSession(
+        session.id,
+        calib,
+        buildSessionConfig(session, config),
+        effectiveBoundaries,
+        { trimStartMs: session.trimStartMs, trimEndMs: session.trimEndMs, referenceRepIndex: nextRef },
+      );
+      if (recomputed) setAnalysis({ ...recomputed, calibration: { ...recomputed.calibration, mode: session.calibrationMode } });
+      setEditingRep(null);
+      setUndoExcludeIndex(null);
+      await refreshSessionMeta(session.id);
+    } finally {
+      busyRef.current = false;
+      setRecomputing(false);
+    }
   };
 
   const applyToWorkoutSet = async () => {
-    if (!session?.setId) return;
-    const strict = interpretation?.strictRepCount ?? session.strictRepCount;
-    const partial = interpretation?.partialRepCount ?? session.partialRepCount;
-    const count = includePartials ? strict + partial : strict;
+    if (!session?.setId || applyCount <= 0) return;
+    const fastMs = analysis?.fastestMeanVelocityMs ?? session.fastestMeanVelocityMs;
+    const fastNorm = analysis?.fastestMeanVelocityNorm ?? session.fastestMeanVelocityNorm;
     const mcv =
-      session.fastestMeanVelocityMs !== null
-        ? `${session.fastestMeanVelocityMs.toFixed(2)} m/s`
-        : `${(session.fastestMeanVelocityNorm ?? 0).toFixed(2)} /s`;
-    const loss = session.velocityLossPct !== null ? `${Math.round(session.velocityLossPct)}%` : '0%';
+      fastMs !== null
+        ? `${fastMs.toFixed(2)} m/s`
+        : fastNorm !== null
+          ? `${fastNorm.toFixed(2)} /s`
+          : null;
+    const lossVal = displayVelocityLossPct !== null ? Math.round(displayVelocityLossPct) : null;
     let clusterData = undefined;
     if (interpretation && interpretation.clusters.length > 1) {
       const restVals = interpretation.clusters.map((c) => c.restBeforeSec).filter((v): v is number => v !== null && v > 0);
@@ -404,12 +619,18 @@ export default function VbtSessionDetailScreen() {
         })),
       };
     }
+    const noteParts = [
+      `VBT: ${t('vbt.repsSummaryShort', { count: applyCount })}`,
+      mcv,
+      lossVal !== null ? t('vbt.lossShort', { pct: lossVal }) : null,
+    ].filter(Boolean);
     await applyVbtResultToSet(
       session.setId,
-      count,
-      `VBT: ${t('vbt.repsSummaryShort', { count })} · ${mcv} · ${t('vbt.lossShort', { pct: Number(loss.replace('%', '')) || 0 })}`,
+      applyCount,
+      noteParts.join(' · '),
       clusterData,
     );
+    setUndoExcludeIndex(null);
     setToast(t('vbt.appliedToSet'));
   };
 
@@ -462,7 +683,27 @@ export default function VbtSessionDetailScreen() {
     : 'anatomical';
 
   return (
-    <Screen overlay={<Toast message={toast} onHide={() => setToast(null)} />}>
+    <Screen
+      overlay={
+        <Toast
+          message={toast}
+          actionLabel={undoExcludeIndex !== null ? t('dailyGoals.undo') : undefined}
+          onAction={
+            undoExcludeIndex !== null
+              ? () => {
+                  const idx = undoExcludeIndex;
+                  setUndoExcludeIndex(null);
+                  void toggleRepExcluded(idx, false);
+                }
+              : undefined
+          }
+          onHide={() => {
+            setToast(null);
+            setUndoExcludeIndex(null);
+          }}
+        />
+      }
+    >
       <PageHeading
         title={session.exerciseName}
         subtitle={`${t(`vbt.archetypes.${session.archetype}`)} · ${session.recordedAt.toLocaleDateString(locale)}`}
@@ -503,23 +744,44 @@ export default function VbtSessionDetailScreen() {
                 styles.kpiValue,
                 {
                   color:
-                    (interpretation?.velocityLossPct ?? session.velocityLossPct ?? 0) >= lossThreshold
+                    displayVelocityLossPct !== null && displayVelocityLossPct >= lossThreshold
                       ? palette.warning
                       : palette.text,
                 },
               ]}
             >
-              {`${Math.round(interpretation?.velocityLossPct ?? session.velocityLossPct ?? 0)}%`}
+              {displayVelocityLossPct !== null ? `${Math.round(displayVelocityLossPct)}%` : '—'}
             </Text>
             <Text style={[styles.kpiLabel, { color: palette.textMuted }]}>{t('vbt.velocityLoss')}</Text>
           </View>
         </View>
       </Card>
 
-      {/* Upgraded Synchronized Video & Skeleton Replayer */}
+      {/* Upgraded Synchronized Video & Skeleton Replayer + Non-destructive Sequence Trim */}
       {rawTrack ? (
         <Card style={styles.cardGap}>
-          <SectionTitle title={t('vbt.playbackTitle')} />
+          <View style={styles.rowBetween}>
+            <SectionTitle title={t('vbt.playbackTitle')} />
+            {rawTrack.frames.length >= 2 ? (
+              <ActionButton
+                compact
+                secondary
+                icon="cut-outline"
+                label={t(trimOpen ? 'vbt.trimHide' : 'vbt.trimButton')}
+                onPress={() => (trimOpen ? setTrimOpen(false) : openTrimPanel())}
+              />
+            ) : null}
+          </View>
+          {isTrimmed && !trimOpen ? (
+            <View style={styles.tagRow}>
+              <Tag color={palette.accent}>
+                {t('vbt.trimRangeTag', {
+                  start: ((session.trimStartMs ?? 0) / 1000).toFixed(1),
+                  end: ((session.trimEndMs ?? trackDurationMs) / 1000).toFixed(1),
+                })}
+              </Tag>
+            </View>
+          ) : null}
           <VbtVideoOverlay
             videoUri={session.videoUri}
             videoMissing={Boolean(session.videoFileName) && !videoExists}
@@ -529,10 +791,146 @@ export default function VbtSessionDetailScreen() {
             trackedPoint={session.trackedPoint}
             trackingTarget={trackingTargetForOverlay}
             archetype={session.archetype}
+            trimStartMs={trimOpen ? draftTrimStartMs : session.trimStartMs}
+            trimEndMs={trimOpen ? draftTrimEndMs : session.trimEndMs}
+            trimEditing={trimOpen}
+            controllerRef={overlayControllerRef}
             currentTimeMs={currentTimeMs}
             onTimeChange={setCurrentTimeMs}
             maxWidth={Math.max(200, windowWidth - 64)}
           />
+          {trimOpen ? (
+            <Unfold style={[styles.trimPanel, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}>
+              <View style={styles.rowBetween}>
+                <Body style={styles.trimHintText}>{t('vbt.trimHint')}</Body>
+                <Tag color={palette.accent}>
+                  {`${(Math.max(0, draftTrimEndMs - draftTrimStartMs) / 1000).toFixed(1)}s / ${(trackDurationMs / 1000).toFixed(1)}s`}
+                </Tag>
+              </View>
+              {hasRepEditsOrExclusions ? (
+                <Text style={[styles.flagText, { color: palette.warning }]}>{t('vbt.trimResetsEditsNote')}</Text>
+              ) : null}
+              <View style={styles.trimRow}>
+                <View style={styles.trimLabelCol}>
+                  <Label>{t('vbt.trimStartLabel')}</Label>
+                  <Text style={[styles.monoSub, { color: palette.text }]}>{`${(draftTrimStartMs / 1000).toFixed(2)}s`}</Text>
+                </View>
+                <View style={styles.trimButtons}>
+                  <ActionButton
+                    compact
+                    secondary
+                    label="-0.5s"
+                    disabled={recomputing || draftTrimStartMs <= 0}
+                    onPress={() => {
+                      const next = Math.max(0, draftTrimStartMs - TRIM_NUDGE_MS);
+                      setDraftTrimStartMs(next);
+                      overlayControllerRef.current?.seekAndPause(next);
+                      setCurrentTimeMs(next);
+                    }}
+                  />
+                  <ActionButton
+                    compact
+                    secondary
+                    label="+0.5s"
+                    disabled={recomputing || draftTrimStartMs + TRIM_NUDGE_MS > draftTrimEndMs - effectiveMinTrimSpanMs}
+                    onPress={() => {
+                      const next = Math.max(0, Math.min(draftTrimEndMs - effectiveMinTrimSpanMs, draftTrimStartMs + TRIM_NUDGE_MS));
+                      setDraftTrimStartMs(next);
+                      overlayControllerRef.current?.seekAndPause(next);
+                      setCurrentTimeMs(next);
+                    }}
+                  />
+                  <ActionButton
+                    compact
+                    secondary
+                    label={t('vbt.trimSetHere')}
+                    disabled={recomputing}
+                    onPress={() => {
+                      const liveMs = overlayControllerRef.current?.getTimeMs() ?? currentTimeMs;
+                      overlayControllerRef.current?.seekAndPause(liveMs);
+                      const next = Math.max(0, Math.min(draftTrimEndMs - effectiveMinTrimSpanMs, Math.round(liveMs)));
+                      setDraftTrimStartMs(next);
+                    }}
+                  />
+                </View>
+              </View>
+              <View style={styles.trimRow}>
+                <View style={styles.trimLabelCol}>
+                  <Label>{t('vbt.trimEndLabel')}</Label>
+                  <Text style={[styles.monoSub, { color: palette.text }]}>{`${(draftTrimEndMs / 1000).toFixed(2)}s`}</Text>
+                </View>
+                <View style={styles.trimButtons}>
+                  <ActionButton
+                    compact
+                    secondary
+                    label="-0.5s"
+                    disabled={recomputing || draftTrimEndMs - TRIM_NUDGE_MS < draftTrimStartMs + effectiveMinTrimSpanMs}
+                    onPress={() => {
+                      const next = Math.min(trackDurationMs, Math.max(draftTrimStartMs + effectiveMinTrimSpanMs, draftTrimEndMs - TRIM_NUDGE_MS));
+                      setDraftTrimEndMs(next);
+                      overlayControllerRef.current?.seekAndPause(next);
+                      setCurrentTimeMs(next);
+                    }}
+                  />
+                  <ActionButton
+                    compact
+                    secondary
+                    label="+0.5s"
+                    disabled={recomputing || draftTrimEndMs >= trackDurationMs}
+                    onPress={() => {
+                      const next = Math.min(trackDurationMs, draftTrimEndMs + TRIM_NUDGE_MS);
+                      setDraftTrimEndMs(next);
+                      overlayControllerRef.current?.seekAndPause(next);
+                      setCurrentTimeMs(next);
+                    }}
+                  />
+                  <ActionButton
+                    compact
+                    secondary
+                    label={t('vbt.trimSetHere')}
+                    disabled={recomputing}
+                    onPress={() => {
+                      const liveMs = overlayControllerRef.current?.getTimeMs() ?? currentTimeMs;
+                      overlayControllerRef.current?.seekAndPause(liveMs);
+                      const next = Math.min(trackDurationMs, Math.max(draftTrimStartMs + effectiveMinTrimSpanMs, Math.round(liveMs)));
+                      setDraftTrimEndMs(next);
+                    }}
+                  />
+                </View>
+              </View>
+              <View style={styles.btnRow}>
+                <ActionButton
+                  compact
+                  secondary
+                  icon="play-outline"
+                  label={t('vbt.trimPreview')}
+                  disabled={recomputing || draftTrimEndMs <= draftTrimStartMs}
+                  onPress={() => overlayControllerRef.current?.playRange(draftTrimStartMs, draftTrimEndMs)}
+                />
+                <ActionButton
+                  compact
+                  icon="cut-outline"
+                  label={t('vbt.trimApply')}
+                  disabled={recomputing}
+                  onPress={() => void applyTrim(draftTrimStartMs, draftTrimEndMs)}
+                />
+                <ActionButton
+                  compact
+                  secondary
+                  label={t('vbt.trimReset')}
+                  disabled={recomputing || (!isTrimmed && draftTrimStartMs <= 0 && draftTrimEndMs >= trackDurationMs)}
+                  onPress={() => {
+                    if (!isTrimmed) {
+                      setDraftTrimStartMs(0);
+                      setDraftTrimEndMs(trackDurationMs);
+                      return;
+                    }
+                    void applyTrim(null, null);
+                  }}
+                />
+              </View>
+            </Unfold>
+          ) : null}
         </Card>
       ) : null}
 
@@ -588,7 +986,7 @@ export default function VbtSessionDetailScreen() {
         options={[
           { value: 'summary', label: t('vbt.tabSummary') },
           { value: 'charts', label: t('vbt.tabCharts') },
-          { value: 'reps', label: t('vbt.tabReps', { count: reps.length }) },
+          { value: 'reps', label: t('vbt.tabReps', { count: activeReps.length }) },
         ]}
       />
 
@@ -613,17 +1011,22 @@ export default function VbtSessionDetailScreen() {
             />
             <Metric
               label={t('vbt.velocityLoss')}
-              value={`${Math.round(interpretation?.velocityLossPct ?? session.velocityLossPct ?? 0)}%`}
+              value={displayVelocityLossPct !== null ? `${Math.round(displayVelocityLossPct)}%` : '—'}
             />
           </View>
           {interpretation ? (
             <View style={styles.interpBox}>
               <View style={styles.tagRow}>
-                <Tag color={interpretation.effortZone === 'high_fatigue' ? palette.warning : palette.accent}>
-                  {t(`vbt.effortZones.${interpretation.effortZone}`)}
-                </Tag>
+                {interpretation.effortZone ? (
+                  <Tag color={interpretation.effortZone === 'high_fatigue' ? palette.warning : palette.accent}>
+                    {t(`vbt.effortZones.${interpretation.effortZone}`)}
+                  </Tag>
+                ) : null}
                 {interpretation.minRomPct !== null && interpretation.maxRomPct !== null ? (
                   <Tag>{`ROM ${interpretation.minRomPct}–${interpretation.maxRomPct}%`}</Tag>
+                ) : null}
+                {excludedCount > 0 ? (
+                  <Tag color={palette.textMuted}>{t('vbt.excludedCountTag', { count: excludedCount })}</Tag>
                 ) : null}
               </View>
               {interpretation.insightKeys.map((k) => (
@@ -668,7 +1071,12 @@ export default function VbtSessionDetailScreen() {
             </Body>
           ) : null}
           {session.setId ? (
-            <ActionButton icon="checkmark-done" label={t('vbt.applyToSet')} onPress={() => void applyToWorkoutSet()} />
+            <ActionButton
+              icon="checkmark-done"
+              label={t('vbt.applyToSet')}
+              disabled={recomputing || applyCount <= 0}
+              onPress={() => void applyToWorkoutSet()}
+            />
           ) : null}
         </Card></Unfold>
       ) : null}
@@ -682,15 +1090,21 @@ export default function VbtSessionDetailScreen() {
             currentTimeMs={currentTimeMs}
             onSelectTime={setCurrentTimeMs}
           />
-          <RepVelocityAndLossCharts
-            reps={reps}
-            isMetric={isMetric}
-            lossThresholdPct={lossThreshold}
-            fastestRepIndex={analysis.fastestRepIndex}
-            slowestRepIndex={analysis.slowestRepIndex}
-            onSelectRep={(r) => setCurrentTimeMs(r.concentricStartMs)}
-          />
-          <RomAndDurationChart reps={reps} isMetric={isMetric} />
+          {activeReps.length === 0 ? (
+            <Body>{t(excludedCount > 0 ? 'vbt.allRepsExcludedCharts' : 'vbt.noRepsInWindow')}</Body>
+          ) : (
+            <>
+              <RepVelocityAndLossCharts
+                reps={activeReps}
+                isMetric={isMetric}
+                lossThresholdPct={lossThreshold}
+                fastestRepIndex={interpretation?.fastestRepIndex ?? analysis.fastestRepIndex}
+                slowestRepIndex={interpretation?.slowestRepIndex ?? analysis.slowestRepIndex}
+                onSelectRep={(r) => setCurrentTimeMs(r.concentricStartMs)}
+              />
+              <RomAndDurationChart reps={activeReps} isMetric={isMetric} />
+            </>
+          )}
         </Card></Unfold>
       ) : null}
 
@@ -706,6 +1120,20 @@ export default function VbtSessionDetailScreen() {
                 ) : null}
               </View>
             </View>
+            {excludedCount > 0 ? (
+              <View style={styles.rowBetween}>
+                <Tag color={palette.warning}>{t('vbt.excludedCountTag', { count: excludedCount })}</Tag>
+                <ActionButton
+                  compact
+                  secondary
+                  icon="refresh-outline"
+                  label={t('vbt.restoreAllExcluded')}
+                  disabled={recomputing}
+                  onPress={() => void restoreAllExcluded()}
+                />
+              </View>
+            ) : null}
+            {reps.length === 0 ? <Body>{t('vbt.noRepsInWindow')}</Body> : null}
             {reps.map((rep) => {
               const vel =
                 isMetric && rep.meanConcentricVelocityMs !== null
@@ -718,8 +1146,9 @@ export default function VbtSessionDetailScreen() {
               const romPct = rep.romPctOfReference ?? Math.round(rep.romNormalized * 100);
               const romLabel = romCm ? `${romCm} (${romPct}%)` : `${romPct}%`;
               const isActive = currentTimeMs >= rep.startMs && currentTimeMs <= rep.endMs;
-              const statusColor =
-                rep.classification === 'strict_full_rom'
+              const statusColor = rep.excluded
+                ? palette.textMuted
+                : rep.classification === 'strict_full_rom'
                   ? palette.success
                   : rep.classification === 'partial_rom'
                     ? palette.warning
@@ -731,6 +1160,7 @@ export default function VbtSessionDetailScreen() {
                   key={rep.repIndex}
                   style={[
                     styles.repRow,
+                    rep.excluded && styles.repRowExcluded,
                     { borderTopColor: palette.border, backgroundColor: isActive ? palette.surfaceMuted : 'transparent' },
                   ]}
                 >
@@ -738,40 +1168,71 @@ export default function VbtSessionDetailScreen() {
                     accessibilityRole="button"
                     accessibilityLabel={t('vbt.repRowTitle', {
                       index: rep.repIndex,
-                      classification: t(`vbt.classifications.${rep.classification}`),
+                      classification: rep.excluded ? t('vbt.excludedTag') : t(`vbt.classifications.${rep.classification}`),
                     })}
-                    onPress={() => setCurrentTimeMs(rep.concentricStartMs)}
+                    onPress={() => {
+                      overlayControllerRef.current?.seekAndPause(rep.concentricStartMs);
+                      setCurrentTimeMs(rep.concentricStartMs);
+                    }}
                     style={pressable(styles.repInfo)}
                   >
                     <View style={styles.tagRow}>
-                      <Text style={[styles.repTitle, { color: palette.text }]}>
-                        {`#${rep.repIndex}${rep.clusterIndex && rep.clusterIndex > 1 ? ` · C${rep.clusterIndex}` : ''}`}
+                      <Text
+                        style={[
+                          styles.repTitle,
+                          rep.excluded && styles.repTitleExcluded,
+                          { color: rep.excluded ? palette.textMuted : palette.text },
+                        ]}
+                      >
+                        {`#${rep.repIndex}${!rep.excluded && rep.clusterIndex && rep.clusterIndex > 1 ? ` · C${rep.clusterIndex}` : ''}`}
                       </Text>
-                      <Tag color={statusColor}>{t(`vbt.classifications.${rep.classification}`)}</Tag>
-                      {referenceRepIndex === rep.repIndex ? <Tag color={palette.accent}>{t('vbt.refRepTag')}</Tag> : null}
+                      {rep.excluded ? (
+                        <Tag color={palette.textMuted}>{t('vbt.excludedTag')}</Tag>
+                      ) : (
+                        <Tag color={statusColor}>{t(`vbt.classifications.${rep.classification}`)}</Tag>
+                      )}
+                      {!rep.excluded && referenceRepIndex === rep.repIndex ? <Tag color={palette.accent}>{t('vbt.refRepTag')}</Tag> : null}
                     </View>
-                    <Text style={[styles.monoSub, { color: palette.text }]}>{vel}</Text>
+                    <Text style={[styles.monoSub, { color: rep.excluded ? palette.textMuted : palette.text }]}>
+                      {barebone
+                        ? rep.excluded
+                          ? `${(rep.startMs / 1000).toFixed(1)}s–${(rep.endMs / 1000).toFixed(1)}s · ROM ${romPct}%`
+                          : `${vel} · ROM ${romPct}% · -${Math.round(rep.velocityLossPct)}%`
+                        : vel}
+                    </Text>
                     {!barebone ? (
                       <>
                         <Text style={[styles.monoSub, { color: palette.textMuted }]}>
-                          {`ROM ${romLabel} · ${rep.concentricDurationSec.toFixed(2)}s/${rep.eccentricDurationSec.toFixed(2)}s · -${Math.round(rep.velocityLossPct)}%`}
+                          {rep.excluded
+                            ? `${(rep.startMs / 1000).toFixed(2)}s–${(rep.endMs / 1000).toFixed(2)}s · ROM ${romLabel}`
+                            : `ROM ${romLabel} · ${rep.concentricDurationSec.toFixed(2)}s/${rep.eccentricDurationSec.toFixed(2)}s · -${Math.round(rep.velocityLossPct)}%`}
                         </Text>
-                        {rep.partialReasons && rep.partialReasons.length > 0 ? (
+                        {!rep.excluded && rep.partialReasons && rep.partialReasons.length > 0 ? (
                           <Text style={[styles.flagText, { color: palette.warning }]}>
                             {rep.partialReasons.map((reason) => t(`vbt.partialReasons.${reason}`)).join(' · ')}
                           </Text>
                         ) : null}
-                        {rep.jointMetrics.chinOverBarConfirmed !== undefined && rep.jointMetrics.chinOverBarConfirmed !== null ? (
+                        {!rep.excluded && rep.jointMetrics.chinOverBarConfirmed !== undefined && rep.jointMetrics.chinOverBarConfirmed !== null ? (
                           <Body>{t(rep.jointMetrics.chinOverBarConfirmed ? 'vbt.chinOverBarYes' : 'vbt.chinOverBarNo')}</Body>
-                        ) : rep.qualityFlags.includes('chin_clearance_uncertain') ? (
+                        ) : !rep.excluded && rep.qualityFlags.includes('chin_clearance_uncertain') ? (
                           <Body>{t('vbt.chinOverBarUncertain')}</Body>
                         ) : null}
                       </>
                     ) : null}
                   </Pressable>
                   <View style={styles.repActions}>
-                    <ActionButton compact secondary label={t('vbt.useAsRefRep')} onPress={() => applyReferenceRep(rep.repIndex)} />
-                    <ActionButton compact secondary label={t('simple.edit')} onPress={() => setEditingRep(rep)} />
+                    <ActionButton
+                      compact
+                      secondary
+                      icon={rep.excluded ? 'refresh-outline' : 'eye-off-outline'}
+                      label={t(rep.excluded ? 'vbt.restoreRep' : 'vbt.excludeRep')}
+                      disabled={recomputing}
+                      onPress={() => void toggleRepExcluded(rep.repIndex, !rep.excluded)}
+                    />
+                    {!rep.excluded ? (
+                      <ActionButton compact secondary label={t('vbt.useAsRefRep')} disabled={recomputing} onPress={() => applyReferenceRep(rep.repIndex)} />
+                    ) : null}
+                    <ActionButton compact secondary label={t('simple.edit')} disabled={recomputing} onPress={() => setEditingRep(rep)} />
                   </View>
                 </View>
               );
@@ -824,7 +1285,9 @@ export default function VbtSessionDetailScreen() {
 
       <RepBoundarySheet
         rep={editingRep}
-        durationMs={session.durationMs}
+        durationMs={trackDurationMs}
+        minMs={session.trimStartMs ?? 0}
+        maxMs={session.trimEndMs ?? trackDurationMs}
         onClose={() => setEditingRep(null)}
         onSave={(b) => void handleSaveBoundary(b)}
       />
@@ -897,6 +1360,16 @@ export default function VbtSessionDetailScreen() {
       {/* Session & Video Actions Sheet */}
       <Sheet visible={actionsSheetOpen && deleteKind === null} onClose={() => setActionsSheetOpen(false)} title={session.exerciseName}>
         <MenuList>
+          {rawTrack && rawTrack.frames.length >= 2 ? (
+            <MenuRow
+              icon="cut-outline"
+              label={t('vbt.trimButton')}
+              onPress={() => {
+                setActionsSheetOpen(false);
+                openTrimPanel();
+              }}
+            />
+          ) : null}
           {rawTrack && rawTrack.frames.length > 0 ? (
             <MenuRow
               icon="scan-outline"
@@ -977,10 +1450,17 @@ const baseStyles = StyleSheet.create({
   flagText: { fontSize: 13 },
   metricRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
   metricStacked: { flexDirection: 'column' },
-  repRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingVertical: 10, paddingHorizontal: 4, borderTopWidth: 1 },
-  repInfo: { flexGrow: 1, flexShrink: 1, flexBasis: 180, gap: 4 },
-  repActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  repRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, paddingVertical: spacing.md, paddingHorizontal: spacing.xs, borderTopWidth: 1 },
+  repRowExcluded: { opacity: 0.72 },
+  repInfo: { flexGrow: 1, flexShrink: 1, flexBasis: 180, gap: spacing.xs },
+  repActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   repTitle: { fontSize: 14, fontWeight: '700' },
+  repTitleExcluded: { textDecorationLine: 'line-through' },
   monoSub: { fontFamily: fonts.mono, fontSize: 12 },
-  btnRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  btnRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  trimPanel: { padding: spacing.md, borderRadius: radii.control, borderWidth: 1, gap: spacing.md },
+  trimHintText: { flexGrow: 1, flexShrink: 1, flexBasis: 160 },
+  trimRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  trimLabelCol: { flexGrow: 1, flexShrink: 1, flexBasis: 110, gap: spacing.xs },
+  trimButtons: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
 });
