@@ -2,6 +2,12 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.95.0 - 2026-12-25
+
+- **Goals grouped by category**: daily and weekly goals are now divided into collapsible sections (By category, By movement pattern, By movement tag, By exercise) with per-section progress counters, collapsed progress bars, remembered fold state, Collapse all / Expand all, and within-section reordering.
+- **VBT sequence trimming**: non-destructively trim the start and end of a VBT recording right from the session player (with live playhead capture, ±0.5s nudges, timeline masks, preview playback, and full-recording reset) so walk-in/walk-out noise is excluded before rep detection and charts.
+- **1-tap false-rep exclusion in VBT**: exclude or restore falsely counted reps directly from the Reps list (with undo) and recalculate rep counts, velocity loss, fastest/slowest rep, ROM% reference, clusters, charts, workout badges, and exports counting only non-excluded reps.
+
 ## 0.94.0 - 2026-12-25
 
 - **Replace an exercise for the rest of the block**: change an exercise in a workout of a K Boges block (or any program in weeks) and, when you finish, the app offers to replace it in all the workouts still to do. Muscle group, sets, reps from max and rest stay the same; workouts already done are not touched.
