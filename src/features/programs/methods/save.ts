@@ -43,7 +43,7 @@ export function newMovements(method: AnyMethod, settings: unknown, lang: Lang, l
 }
 
 /** The same content in the same order, whatever the ids and the fields left empty. */
-function content(session: UserProgramSession): string {
+export function content(session: UserProgramSession): string {
   return JSON.stringify([session.notes, session.exercises.map(({ id: _id, ...exercise }) => exercise)], (_key, value: unknown) => (
     value && typeof value === 'object' && !Array.isArray(value)
       ? Object.fromEntries(Object.entries(value).filter(([, item]) => item !== null && item !== undefined).sort(([a], [b]) => a.localeCompare(b)))

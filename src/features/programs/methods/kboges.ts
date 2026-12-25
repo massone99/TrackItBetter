@@ -87,6 +87,11 @@ export interface Slot {
   note: string | null;
 }
 
+/** What an exercise swap changes in a slot; everything else is the programming of its place and stays. */
+type Held = Pick<Slot, 'exercise' | 'reserve' | 'loadKg' | 'note'>;
+/** The exercise a place held in some workouts, before another took over halfway through the block. */
+export interface Earlier extends Held { group: VolumeGroup; letter: Letter; /** Week and day of those workouts. */ at: [number, number][] }
+
 export interface KBogesSettings extends Effort {
   days: number;
   /** Opens with a week that finds the maxes; without it the training weeks start at once, from the maxes entered by hand. */
@@ -119,6 +124,8 @@ export interface KBogesSettings extends Effort {
   easyReserve: number;
   exercises: Record<Group, [Slot, Slot, Slot]>;
   grip: string;
+  /** Exercises replaced during the block, for the workouts that came before. */
+  earlier: Earlier[];
   /** Which exercise goes where, for every workout a week can have; null leaves the place empty. */
   rotation: Record<Place, (Letter | null)[]>;
 }
@@ -186,6 +193,7 @@ const defaults = (): KBogesSettings => ({
     legs: [slot(STARTING.legs[0].exercise), slot(STARTING.legs[1].exercise), slot(STARTING.legs[2].exercise)],
   },
   grip: 'dead-hang',
+  earlier: [],
   rotation: { push1: [0, 1, 0, 2, 1, 0], pull1: [1, 0, 1, 0, 1, 0], push2: [2, 0, 2, 1, 0, 2], pull2: [0, 2, 2, 2, 0, 2], legs: [0, 1, 2, 0, 1, 2] },
 });
 
@@ -239,6 +247,16 @@ function parseSlot(value: unknown, base: Slot, effort: Effort, above: Record<Tes
   };
 }
 
+function parseEarlier(value: unknown): Earlier[] {
+  return (Array.isArray(value) ? value : []).flatMap((item: unknown): Earlier[] => {
+    if (!isObject(item) || typeof item.exercise !== 'string' || !item.exercise || !VOLUME_GROUPS.includes(item.group as VolumeGroup)) return [];
+    const at = (Array.isArray(item.at) ? item.at : []).filter((pair): pair is [number, number] => Array.isArray(pair) && pair.length === 2 && pair.every((part) => Number.isInteger(part) && part > 0));
+    if (at.length === 0) return [];
+    const { exercise, reserve, loadKg, note } = parseSlot(item, slot(item.exercise), defaults(), defaults().afterTest);
+    return [{ group: item.group as VolumeGroup, letter: whole(item.letter, 0, 2, 0) as Letter, exercise, reserve, loadKg, note, at }];
+  });
+}
+
 function parse(value: unknown): KBogesSettings {
   const base = defaults();
   if (!isObject(value)) return base;
@@ -272,6 +290,7 @@ function parse(value: unknown): KBogesSettings {
     easyReserve: whole(value.easyReserve, LIMITS.edge.min, LIMITS.edge.max, base.easyReserve),
     exercises: Object.fromEntries(GROUPS.map((group) => [group, base.exercises[group].map((item, index) => parseSlot(Array.isArray(exercises[group]) ? (exercises[group] as unknown[])[index] : null, item, effort, afterTest))])) as KBogesSettings['exercises'],
     grip: typeof value.grip === 'string' && value.grip ? value.grip : base.grip,
+    earlier: parseEarlier(value.earlier),
     rotation: Object.fromEntries(PLACES.map((place) => [place, base.rotation[place].map((letter, index) => {
       const own = Array.isArray(rotation[place]) ? (rotation[place] as unknown[])[index] : undefined;
       return own === null ? null : whole(own, 0, 2, letter ?? 0);
@@ -456,7 +475,78 @@ export function startingFor(settings: KBogesSettings, group: Group, letter: Lett
   return exercise === base.exercise || (name !== undefined && CUSTOM[base.exercise]?.name === name) ? base : null;
 }
 
+const sessionName = (week: number, day: number, lang: Lang) => `${words.shortWeek[lang]}${week} · ${words.day[lang]} ${day}`;
+
+/** The settings as they were for one workout: with the exercises its places held then. */
+function settingsAt(settings: KBogesSettings, earlier: readonly Earlier[]): KBogesSettings {
+  return earlier.reduce((all, { group, letter, exercise, reserve, loadKg, note }) => (group === 'grip'
+    ? { ...all, grip: exercise }
+    : { ...all, exercises: { ...all.exercises, [group]: all.exercises[group].map((own, index) => (index === letter ? { ...own, exercise, reserve, loadKg, note } : own)) } }), settings);
+}
+
 function file(settings: KBogesSettings, lang: Lang, metricOf: MetricOf): ImportFileInput | null {
+  const now = build(settings, lang, metricOf);
+  // An exercise deleted since cannot be written any more: its workouts show the one that took its place.
+  const earlier = settings.earlier.filter(({ exercise }) => CUSTOM[exercise] || metricOf(exercise) !== undefined);
+  if (!now?.programs || earlier.length === 0) return now;
+  // Names and places never depend on the exercises, so a workout of before is the same one written with the old exercises.
+  const [program] = now.programs;
+  const written = new Map<string, SessionInput[]>();
+  const sessions = program.sessions.map((session) => {
+    const then = earlier.filter(({ at }) => at.some(([week, day]) => sessionName(week, day, lang) === session.name));
+    if (then.length === 0) return session;
+    const key = then.map((item) => earlier.indexOf(item)).join();
+    if (!written.has(key)) written.set(key, build(settingsAt(settings, then), lang, metricOf)?.programs?.[0].sessions ?? []);
+    return written.get(key)!.find((item) => item.name === session.name) ?? session;
+  });
+  const used = new Set(sessions.flatMap((session) => session.exercises.map((exercise) => exercise.exercise)));
+  return { ...now, exercises: Object.values(CUSTOM).filter((exercise) => used.has(exercise.key)), programs: [{ ...program, sessions }] };
+}
+
+/** Puts exercises in the place others hold in one workout, for the workouts chosen. */
+function replaceExercises(settings: KBogesSettings, swaps: ReadonlyMap<string, string>, { done, changing }: { done: string; changing: ReadonlySet<string> }, lang: Lang): KBogesSettings {
+  const weeks = Array.from({ length: settings.weeks + firstTrainingWeek(settings) }, (_, index) => index + 1);
+  const workouts = weeks.flatMap((week) => Array.from({ length: LIMITS.days.max }, (_, day) => ({ at: [week, day + 1] as [number, number], name: sessionName(week, day + 1, lang) })));
+  const ofPlace = (group: VolumeGroup, letter: Letter) => {
+    const own: Held = group === 'grip' ? { exercise: settings.grip, reserve: 0, loadKg: null, note: null } : settings.exercises[group][letter];
+    const before = settings.earlier.filter((item) => item.group === group && item.letter === letter);
+    return { group, letter, own, before, heldIn: (name: string): Held => before.find(({ at }) => at.some(([week, day]) => sessionName(week, day, lang) === name)) ?? own };
+  };
+  const places = VOLUME_GROUPS.flatMap((group) => (group === 'grip' ? [0] as const : [0, 1, 2] as const).map((letter) => ofPlace(group, letter)));
+
+  // An exercise can hold two places: the one meant is where the workout done has it.
+  const written = (chosen: KBogesSettings) => JSON.stringify(build(chosen, lang, () => 'reps')?.programs?.[0].sessions.find((session) => session.name === done));
+  const inWorkout = settingsAt(settings, places.map(({ group, letter, heldIn }) => ({ group, letter, ...pickHeld(heldIn(done)), at: [] })));
+  const plain = written(inWorkout);
+  const targets = [...swaps.keys()].flatMap((from) => {
+    const holding = places.filter(({ heldIn }) => heldIn(done).exercise === from);
+    const shown = holding.filter(({ group, letter }) => written(settingsAt(inWorkout, [{ group, letter, exercise: '?', reserve: 0, loadKg: null, note: null, at: [] }])) !== plain);
+    return (shown.length > 0 ? shown : places.filter(({ own }) => own.exercise === from)).map((place) => ({ ...place, from }));
+  });
+
+  return targets.reduce((all, { group, letter, own, before, heldIn, from }) => {
+    const to = swaps.get(from)!;
+    const moving = workouts.filter(({ name }) => changing.has(name) && heldIn(name).exercise === from);
+    if (moving.length === 0) return all;
+    // Back to an exercise the place had: with what was set for it then.
+    const next = pickHeld([own, ...before].find((item) => item.exercise === to) ?? { exercise: to, reserve: 0, loadKg: null, note: null });
+    const stays = own.exercise === from ? next : pickHeld(own);
+    const groups = new Map<string, Earlier>();
+    for (const workout of workouts) {
+      const held = moving.includes(workout) ? next : pickHeld(heldIn(workout.name));
+      const key = JSON.stringify(held);
+      if (key === JSON.stringify(stays)) continue;
+      const item = groups.get(key) ?? { group, letter, ...held, at: [] };
+      item.at.push(workout.at);
+      groups.set(key, item);
+    }
+    return { ...settingsAt(all, [{ group, letter, ...stays, at: [] }]), earlier: [...all.earlier.filter((item) => item.group !== group || item.letter !== letter), ...groups.values()] };
+  }, settings);
+}
+
+const pickHeld = ({ exercise, reserve, loadKg, note }: Held): Held => ({ exercise, reserve, loadKg, note });
+
+function build(settings: KBogesSettings, lang: Lang, metricOf: MetricOf): ImportFileInput | null {
   const { startReserve, startSets, easyReserve, weeks, rest, pairs } = settings;
   const trains = (group: VolumeGroup) => settings.weeklySets[group].slice(0, weeks).some((sets) => sets > 0) && (group === 'grip' || filledPlaces(settings, group).length > 0);
   const metric = (reference: string) => CUSTOM[reference]?.metric ?? metricOf(reference);
@@ -488,7 +578,7 @@ function file(settings: KBogesSettings, lang: Lang, metricOf: MetricOf): ImportF
   const groups = [...(settings.testWeek ? [`${weekName(1)} · ${words.maxes[lang]}`] : []), ...Array.from({ length: weeks }, (_, index) => weekName(index + firstWeek)), `${weekName(lastWeek)} · ${words.easy[lang]}`];
   const sessions: SessionInput[] = [];
   const add = (week: number, day: number, notes: string, exercises: ExerciseInput[]) => {
-    if (exercises.length > 0) sessions.push({ name: `${words.shortWeek[lang]}${week} · ${words.day[lang]} ${day}`, group: groups[week - 1], notes, exercises });
+    if (exercises.length > 0) sessions.push({ name: sessionName(week, day, lang), group: groups[week - 1], notes, exercises });
   };
 
   const start: Row[][] = [
@@ -567,7 +657,10 @@ export const kbogesMethod: ProgramMethod<KBogesSettings> = {
   withExercises: (settings, idOf) => ({
     ...settings,
     grip: idOf(settings.grip),
+    earlier: settings.earlier.map((item) => ({ ...item, exercise: idOf(item.exercise) })),
     exercises: Object.fromEntries(GROUPS.map((group) => [group, settings.exercises[group].map((item) => ({ ...item, exercise: idOf(item.exercise) }))])) as KBogesSettings['exercises'],
   }),
+  replaceExercises,
+  untrained: (settings) => ({ ...settings, earlier: [] }),
   size,
 };

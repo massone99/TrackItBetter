@@ -36,6 +36,7 @@ function parseMax(value: unknown): EstablishedMax | null {
     loadKg: typeof item.loadKg === 'number' && Number.isFinite(item.loadKg) ? item.loadKg : null,
     at: item.at,
     previous: typeof item.previous === 'number' ? item.previous : null,
+    ...(typeof item.previousAt === 'string' && Number.isFinite(Date.parse(item.previousAt)) ? { previousAt: item.previousAt, previousLoadKg: typeof item.previousLoadKg === 'number' ? item.previousLoadKg : null } : {}),
     workoutId: typeof item.workoutId === 'string' ? item.workoutId : null,
   };
 }
@@ -46,13 +47,15 @@ export async function listMaxes(): Promise<Map<string, EstablishedMax>> {
   return new Map(Object.entries(stored).flatMap(([id, value]) => { const parsed = parseMax(value); return parsed ? [[id, parsed] as const] : []; }));
 }
 
+const before = (max: EstablishedMax | undefined) => ({ previous: max?.value ?? null, ...(max ? { previousAt: max.at, previousLoadKg: max.loadKg } : {}) });
+
 /** Sets (or with null removes) the max of some exercises. */
 export async function saveMaxes(changes: ReadonlyMap<string, { value: number; loadKg?: number | null; workoutId?: string | null; /** When it was set, if not now. */ at?: string } | null>, now = new Date()): Promise<void> {
   if (changes.size === 0) return;
   const current = await listMaxes();
   for (const [id, change] of changes) {
     if (!change) { current.delete(id); continue; }
-    current.set(id, { value: change.value, loadKg: change.loadKg ?? null, at: change.at ?? now.toISOString(), previous: current.get(id)?.value ?? null, workoutId: change.workoutId ?? null });
+    current.set(id, { value: change.value, loadKg: change.loadKg ?? null, at: change.at ?? now.toISOString(), ...before(current.get(id)), workoutId: change.workoutId ?? null });
   }
   await writeJson(KEY, Object.fromEntries(current));
 }
@@ -126,6 +129,82 @@ export async function recordMaxTests(workoutId: string): Promise<string[]> {
   await saveMaxes(best);
   await db.delete(settings).where(inArray(settings.key, [PENDING_KEY, FOLLOW_KEY]));
   return [...best.keys()];
+}
+
+/** What is stored about maxes and tests, as it is, to put it back if an exercise change is undone. */
+export type MaxNotes = Record<string, string | null>;
+const YEAR_MS = 365 * 86_400_000;
+const NOTE_KEYS = [KEY, PENDING_KEY, FOLLOW_KEY];
+
+export async function readMaxNotes(): Promise<MaxNotes> {
+  await initializeDatabase();
+  const rows = await db.select().from(settings).where(inArray(settings.key, NOTE_KEYS));
+  return Object.fromEntries(NOTE_KEYS.map((key) => [key, rows.find((row) => row.key === key)?.value ?? null]));
+}
+
+export async function restoreMaxNotes(notes: MaxNotes): Promise<void> {
+  for (const [key, value] of Object.entries(notes)) {
+    if (value === null) await db.delete(settings).where(eq(settings.key, key));
+    else await db.insert(settings).values({ key, value }).onConflictDoUpdate({ target: settings.key, set: { value } });
+  }
+}
+
+/**
+ * An exercise of the workout in progress gave its place to another before its all-out set: the test, and the sets
+ * sized from it, pass to the new one. Called with the entry already changed; `keptEntryId` is the entry left with the
+ * old exercise's warm-ups, if any. Returns whether there was a test.
+ */
+export async function passMaxTest(workoutId: string, entryId: string, from: string, to: string, keptEntryId: string | null = null): Promise<boolean> {
+  const pending = (await readJson(PENDING_KEY))[workoutId];
+  if (!Array.isArray(pending) || !pending.includes(from)) return false;
+  const entries = (await db.select({ id: exerciseEntries.id, exerciseId: exerciseEntries.exerciseId }).from(exerciseEntries)
+    .where(eq(exerciseEntries.workoutId, workoutId)).orderBy(asc(exerciseEntries.order))).filter((entry) => entry.id !== keptEntryId);
+  const follow = { ...((await readJson(FOLLOW_KEY))[workoutId] as Record<string, unknown> | undefined) };
+  /** One place for each time an exercise comes up; a workout started before an update holds one plain list. */
+  const plansOf = (id: string, times: number): unknown[] => {
+    const stored = follow[id];
+    if (!Array.isArray(stored)) return Array.from({ length: times }, () => null);
+    return isMaxSize(stored[0]) ? [stored] : [...stored];
+  };
+  const others = entries.filter((entry) => entry.exerciseId === from && entry.id !== entryId).length;
+  const position = entries.filter((entry) => entry.exerciseId === from || entry.id === entryId).findIndex((entry) => entry.id === entryId);
+  const left = plansOf(from, others + 1);
+  const [plan] = left.splice(position, 1, ...(keptEntryId ? [null] : []));
+  const tested = follow[from] === undefined ? position === 0 : plan != null;
+  if (!tested) return false;
+  const same = entries.filter((entry) => entry.exerciseId === to);
+  const joined = plansOf(to, same.length - 1);
+  joined.splice(same.findIndex((entry) => entry.id === entryId), 0, plan ?? null);
+  if (left.some((item) => item != null)) follow[from] = left; else delete follow[from];
+  if (joined.some((item) => item != null)) follow[to] = joined;
+  await writeJson(FOLLOW_KEY, { [workoutId]: follow });
+  const stillTested = follow[from] !== undefined;
+  await writeJson(PENDING_KEY, { [workoutId]: [...new Set([...(pending as string[]).filter((id) => id !== from || stillTested), to])] });
+  return true;
+}
+
+/**
+ * A finished workout says another exercise was done: the max it had set for the old one belongs to the new one, unless
+ * that one has a newer max. The old one goes back to the max it had before.
+ */
+export async function passRecordedMax(workoutId: string, from: string, to: string): Promise<void> {
+  const maxes = await listMaxes();
+  const wrong = maxes.get(from);
+  if (wrong?.workoutId !== workoutId) return;
+  const rows = await db
+    .select({ exerciseId: exerciseEntries.exerciseId, metric: exercises.metric, reps: trainingSets.reps, durationSec: trainingSets.durationSec, loadKg: trainingSets.addedLoadKg })
+    .from(trainingSets)
+    .innerJoin(exerciseEntries, eq(trainingSets.entryId, exerciseEntries.id))
+    .innerJoin(exercises, eq(exerciseEntries.exerciseId, exercises.id))
+    .where(and(eq(exerciseEntries.workoutId, workoutId), eq(trainingSets.kind, 'working'), isNotNull(trainingSets.completedAt), inArray(exerciseEntries.exerciseId, [from, to])));
+  if (rows.some((row) => row.exerciseId === from)) return;
+  const best = rows.map((row) => ({ value: (isTimedMetric(row.metric) ? row.durationSec : row.reps) ?? 0, loadKg: row.loadKg || null })).sort((a, b) => b.value - a.value)[0];
+  // Without its date (stored since later) an old max counts as old, so the exercise is tested again.
+  if (wrong.previous) maxes.set(from, { value: wrong.previous, loadKg: wrong.previousLoadKg ?? null, at: wrong.previousAt ?? new Date(Date.parse(wrong.at) - YEAR_MS).toISOString(), previous: null, workoutId: null });
+  else maxes.delete(from);
+  const known = maxes.get(to);
+  if (best?.value && !(known && known.at > wrong.at)) maxes.set(to, { ...best, at: wrong.at, ...before(known), workoutId });
+  await writeJson(KEY, Object.fromEntries(maxes));
 }
 
 /** Best completed set of each exercise in the last `days` days, offered as a first max. */

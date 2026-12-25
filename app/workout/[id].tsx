@@ -1001,7 +1001,7 @@ export default function WorkoutScreen() {
     if (!workout) return;
     if (replacing && replacing.entryId === timed.plan?.entryId && !await timed.stop()) return;
     setPickerOpen(false);
-    router.push({ pathname: '/exercise/new', params: { addTo: workout.id, ...(replacing ? { replaceEntry: replacing.entryId } : {}), ...(name ? { name } : {}) } });
+    router.push({ pathname: '/exercise/new', params: { addTo: workout.id, ...(replacing ? { replaceEntry: replacing.entryId, metric: replacing.metric, ...(replacing.category ? { category: replacing.category } : {}) } : {}), ...(name ? { name } : {}) } });
     setReplacing(null);
   };
 
@@ -1989,6 +1989,7 @@ export default function WorkoutScreen() {
         visible={pickerOpen}
         title={replacing ? t('logger.replaceExercise') : t('workout.addExercise')}
         subtitle={replacing ? t('logger.replaceSubtitle', { name: replacing.name }) : t('workout.pickerSubtitle')}
+        initialCategory={replacing?.category ?? null}
         onChoose={(choice) => void chooseExercise(choice)}
         onCreate={createExercise}
         onClose={() => { setPickerOpen(false); setReplacing(null); }}

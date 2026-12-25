@@ -1,4 +1,4 @@
-import { programSessionWorkoutName, sessionFromWorkout, type UserProgram, type UserProgramExercise, type UserProgramSession, type WorkoutExerciseLike } from './userProgram';
+import { measureOf, programSessionWorkoutName, replaceExercise, sessionFromWorkout, type UserProgram, type UserProgramExercise, type UserProgramSession, type WorkoutExerciseLike } from './userProgram';
 
 /** How a workout done differs from the prescribed workout it came from; exercises are named by id. */
 export type PrescriptionChanges = {
@@ -71,7 +71,7 @@ export function trainedExercises<S extends { completedAt?: Date | null }, T exte
 }
 
 /** True when the numbers of this exercise are worked out as the program goes, so doing others is not a change to it. */
-const movesByItself = (exercise: UserProgramExercise, progressing: boolean) => progressing || Boolean(exercise.fromMax || exercise.perSet || exercise.cluster);
+export const movesByItself = (exercise: UserProgramExercise, progressing: boolean) => progressing || Boolean(exercise.fromMax || exercise.perSet || exercise.cluster);
 
 /** `progressing`: the program has a weekly progression, so sets, reps and loads are expected to differ from the plan. */
 export function prescriptionChanges(session: UserProgramSession, exercises: readonly WorkoutExerciseLike[], progressing = false): PrescriptionChanges {
@@ -91,6 +91,78 @@ export function prescriptionChanges(session: UserProgramSession, exercises: read
     return (a.target ?? null) !== (b.target ?? null) || (a.loadKg ?? null) !== (b.loadKg ?? null) || (a.restSeconds ?? null) !== (b.restSeconds ?? null);
   }).map((key) => done.get(key)!.exerciseId);
   return { added, removed, reordered, setsChanged, valuesChanged };
+}
+
+/** Working sets the program asks of an exercise. */
+const plannedSets = (exercise: UserProgramExercise) => exercise.perSet?.length || exercise.sets;
+
+/**
+ * The exercises done, to compare with the prescribed workout: without the ones left halfway for another. Their sets
+ * stay in the log, but the place in the workout belongs to the one that went on.
+ */
+export function comparableExercises<S extends { completedAt?: Date | null }, T extends Pick<WorkoutExerciseLike, 'exerciseId' | 'switchedFrom'> & { sets: readonly S[] }>(session: UserProgramSession, exercises: readonly T[]): T[] {
+  const trained = trainedExercises<S, T>(exercises);
+  return trained.filter((exercise, index) => {
+    const next = trained[index + 1];
+    if (!next?.switchedFrom || (next.switchedFrom !== exercise.exerciseId && next.switchedFrom !== exercise.switchedFrom)) return true;
+    const planned = session.exercises.find((item) => item.exerciseId === next.switchedFrom);
+    return planned !== undefined && exercise.sets.length >= plannedSets(planned);
+  });
+}
+
+/** An exercise of the prescribed workout that another one took the place of, by id. */
+export type ExerciseSwap = { from: string; to: string };
+
+/**
+ * Which exercises done stand in for a planned one. A replacement made in the workout says so itself. For an exercise
+ * removed and another added, it is read from what is missing and what is new: only with the same muscle group and
+ * measure, in the same place if there is one.
+ */
+export function exerciseSwaps(session: UserProgramSession, exercises: readonly WorkoutExerciseLike[], exerciseOf: (exerciseId: string) => { category: string; metric: string } | undefined = () => undefined): ExerciseSwap[] {
+  const planned = keyed(session.exercises);
+  const done = keyed(sessionFromWorkout(session.name, exercises, () => 'x').exercises);
+  /** The exercises only one of the two lists has, each with the last shared one before it. */
+  const only = (list: Map<string, UserProgramExercise>, other: Map<string, UserProgramExercise>) => {
+    let after = '';
+    return [...list].flatMap(([key, item]) => { if (other.has(key)) { after = key; return []; } return [{ id: item.exerciseId, after }]; });
+  };
+  const switched = exercises.flatMap(({ exerciseId, switchedFrom }) => (switchedFrom && switchedFrom !== exerciseId ? [{ from: switchedFrom, to: exerciseId }] : []));
+  const missing = only(planned, done);
+  // Still done elsewhere in the workout means it was not replaced, unless the two changed places.
+  const swaps = switched.filter(({ from }) => missing.some(({ id }) => id === from) || (session.exercises.some(({ exerciseId }) => exerciseId === from) && switched.some(({ to }) => to === from)));
+  const gone = missing.filter(({ id }) => !swaps.some(({ from }) => from === id));
+  const fresh = only(done, planned).filter(({ id }) => !swaps.some(({ to }) => to === id));
+  const alike = (a: string, b: string) => {
+    const [one, other] = [exerciseOf(a), exerciseOf(b)];
+    return one !== undefined && other !== undefined && one.category === other.category && measureOf(one.metric) === measureOf(other.metric);
+  };
+  const pair = (matches: (from: typeof gone[number], to: typeof fresh[number]) => boolean) => {
+    for (const from of [...gone]) {
+      const to = fresh.find((item) => item.id !== from.id && alike(from.id, item.id) && matches(from, item));
+      if (!to) continue;
+      swaps.push({ from: from.id, to: to.id });
+      gone.splice(gone.indexOf(from), 1);
+      fresh.splice(fresh.indexOf(to), 1);
+    }
+  };
+  pair((from, to) => from.after === to.after);
+  pair(() => true);
+  return swaps.filter((swap, index) => swaps.findIndex((item) => item.from === swap.from) === index);
+}
+
+/**
+ * The workout with some exercises replaced: each new one keeps the programming of the one it takes the place of, but not
+ * its load and note, which are about that exercise.
+ */
+export function withSwaps(session: UserProgramSession, swaps: readonly ExerciseSwap[], metricOf: (exerciseId: string) => string | undefined): UserProgramSession {
+  const next = new Map(swaps.map((swap) => [swap.from, swap.to]));
+  return {
+    ...session,
+    exercises: session.exercises.map((exercise) => {
+      const to = next.get(exercise.exerciseId);
+      return to ? { ...replaceExercise(exercise, to, metricOf(exercise.exerciseId), metricOf(to)), loadKg: null, note: null } : exercise;
+    }),
+  };
 }
 
 export const hasStructureChange = (changes: PrescriptionChanges) => changes.added.length + changes.removed.length + changes.setsChanged.length > 0 || changes.reordered;

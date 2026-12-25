@@ -24,7 +24,7 @@ import { isTimedMetric } from '../../domain/userProgram';
 import { listMaxes } from '../programs/maxes';
 import { PrescriptionSyncSheet } from '../programs/PrescriptionSyncSheet';
 import { listUserPrograms } from '../programs/userPrograms';
-import { findPrescribedWorkout, hasStructureChange, prescriptionChanges, trainedExercises, type PrescribedMatch } from '../../domain/prescriptionSync';
+import { comparableExercises, findPrescribedWorkout, hasStructureChange, prescriptionChanges, type PrescribedMatch } from '../../domain/prescriptionSync';
 import { LoadError } from '../../shared/components/LoadError';
 import { useStartGuard } from './useStartGuard';
 import { Arrive, RecordReveal } from '../../shared/components/Arrive';
@@ -60,7 +60,7 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [prescribed, setPrescribed] = useState<PrescribedMatch | null>(null);
   const [syncOpen, setSyncOpen] = useState(false);
-  const [updatedProgram, setUpdatedProgram] = useState<string | null>(null);
+  const [updatedProgram, setUpdatedProgram] = useState<{ name: string; ahead: boolean } | null>(null);
   const [newMaxes, setNewMaxes] = useState<Map<string, EstablishedMax>>(new Map());
   const [expandedEntries, setExpandedEntries] = useState<ReadonlySet<string>>(() => new Set());
   const toggleEntry = (entryId: string) => setExpandedEntries((current) => {
@@ -104,7 +104,7 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
       if (completed && programs) {
         const match = findPrescribedWorkout(programs, completed.name);
         setPrescribed(match);
-        if (match && hasStructureChange(prescriptionChanges(match.session, trainedExercises(completed.exercises), Boolean(match.program.cycle)))) {
+        if (match && hasStructureChange(prescriptionChanges(match.session, comparableExercises(match.session, completed.exercises), Boolean(match.program.cycle)))) {
           setSyncOpen(true);
         }
       }
@@ -232,7 +232,12 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
   );
 
   return (
-    <Screen backdrop={null} footer={footer}>
+    <Screen backdrop={null} footer={footer} overlay={(
+      <Toast
+        message={updatedProgram ? t(updatedProgram.ahead ? 'prescriptionSync.doneAhead' : 'prescriptionSync.done', { name: updatedProgram.name }) : null}
+        onHide={() => setUpdatedProgram(null)}
+      />
+    )}>
       {mode === 'finish' ? (
         <View style={styles.logHeader}>
           <View style={[styles.ribbonRow, { borderBottomColor: palette.border }]}>
@@ -511,16 +516,13 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
       <PrescriptionSyncSheet
         visible={syncOpen}
         match={prescribed}
-        exercises={trainedExercises(workout.exercises)}
+        workout={workout}
+        exercises={prescribed ? comparableExercises(prescribed.session, workout.exercises) : []}
         mode="structure"
         onClose={(applied) => {
           setSyncOpen(false);
-          if (applied && prescribed) setUpdatedProgram(prescribed.program.name);
+          if (applied && prescribed) setUpdatedProgram({ name: prescribed.program.name, ahead: applied === 'ahead' });
         }}
-      />
-      <Toast
-        message={updatedProgram ? t('prescriptionSync.done', { name: updatedProgram }) : null}
-        onHide={() => setUpdatedProgram(null)}
       />
     </Screen>
   );

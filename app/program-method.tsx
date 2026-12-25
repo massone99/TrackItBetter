@@ -72,10 +72,12 @@ export default function ProgramMethodScreen() {
     void Promise.all([listExercises(), listMaxes(), params.programId ? getUserProgram(params.programId) : null, params.programId ? listRecentWorkoutNames() : [], params.programId ? null : readDraft((findMethod(params.method) ?? programMethods[0]).id)]).then(([library, maxes, found, done, kept]) => {
       if (!mounted) return;
       const names = new Set(done);
-      setLoaded({ library, maxes, program: found, started: Boolean(found?.sessions.some((session) => names.has(programSessionWorkoutName(found, session)))) });
+      const started = Boolean(found?.sessions.some((session) => names.has(programSessionWorkoutName(found, session))));
+      setLoaded({ library, maxes, program: found, started });
       const using = params.programId ? findMethod(found?.recipe?.method) : findMethod(params.method) ?? programMethods[0];
       if (!using) return;
-      const first = openSettings(using, found?.recipe?.settings ?? kept?.settings ?? null, found?.recipe?.lang ?? 'en', library);
+      const stored = openSettings(using, found?.recipe?.settings ?? kept?.settings ?? null, found?.recipe?.lang ?? 'en', library);
+      const first: unknown = started ? stored : using.untrained(stored);
       if (kept && !opened.current) { setResumed(true); setNotice(true); if (params.step === undefined) setStep(kept.step); }
       opened.current = true;
       setSettings((current: unknown) => current ?? first);

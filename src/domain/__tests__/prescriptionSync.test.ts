@@ -1,4 +1,4 @@
-import { applyWorkoutToPrescription, findNameClash, findPrescribedWorkout, hasStructureChange, prescriptionChanges, trainedExercises, uniqueSessionName } from '../prescriptionSync';
+import { applyWorkoutToPrescription, comparableExercises, exerciseSwaps, findNameClash, findPrescribedWorkout, hasStructureChange, prescriptionChanges, trainedExercises, uniqueSessionName, withSwaps } from '../prescriptionSync';
 import type { UserProgram, UserProgramSession, WorkoutExerciseLike } from '../userProgram';
 
 const set = (reps: number, over = {}) => ({ id: `s${reps}`, kind: 'working', side: 'both', pairId: null, reps, durationSec: null, distanceM: null, addedLoadKg: 0, restSec: 90, completedAt: new Date(), ...over });
@@ -72,5 +72,56 @@ describe('saving a workout under a name that already exists', () => {
     expect(uniqueSessionName(['Push', 'Push (2)'], 'push')).toBe('push (3)');
     expect(uniqueSessionName(['Pull'], 'Push')).toBe('Push');
     expect(uniqueSessionName([], '  Push ')).toBe('Push');
+  });
+
+  describe('which exercise took the place of another', () => {
+    const known: Record<string, { category: string; metric: string }> = {
+      ring: { category: 'push', metric: 'reps' }, bar: { category: 'push', metric: 'reps' }, pike: { category: 'push', metric: 'reps' }, pull: { category: 'pull', metric: 'reps' },
+      chin: { category: 'pull', metric: 'reps' }, squat: { category: 'legs', metric: 'reps' }, hang: { category: 'pull', metric: 'time' }, bridge: { category: 'mobility', metric: 'reps' },
+    };
+    const find = (id: string) => known[id];
+    const plan = (...ids: string[]): UserProgramSession => ({ id: 's', name: 'Day', exercises: ids.map((exerciseId, index) => ({ id: `${index}`, exerciseId, sets: 3, target: 8 })) });
+    /** "bar<ring": bar took the place of ring in the workout; "ring:1": one set done. */
+    const did = (...items: string[]) => items.map((item) => {
+      const [, id, count, from] = /^(\w+)(?::(\d))?(?:<(\w+))?$/.exec(item)!;
+      return { ...ex(id, Array.from({ length: Number(count ?? 3) }, () => set(8))), switchedFrom: from ?? null };
+    });
+
+    it('takes a replacement made in the workout as it is, also with another group or measure', () => {
+      expect(exerciseSwaps(plan('ring', 'pull', 'squat'), did('bar<ring', 'pull', 'squat'), find)).toEqual([{ from: 'ring', to: 'bar' }]);
+      expect(exerciseSwaps(plan('ring', 'pull', 'squat'), did('ring', 'pull', 'bridge<squat'), find)).toEqual([{ from: 'squat', to: 'bridge' }]);
+      expect(exerciseSwaps(plan('ring', 'pull'), did('pull<ring', 'ring<pull'), find)).toEqual([{ from: 'ring', to: 'pull' }, { from: 'pull', to: 'ring' }]);
+      // The one replaced was an extra: the planned one is still there. Or the program has the new one already.
+      expect(exerciseSwaps(plan('ring', 'pull'), did('ring', 'pull', 'bar<ring'), find)).toEqual([]);
+      expect(exerciseSwaps(plan('bar', 'pull'), did('bar<ring', 'pull'), find)).toEqual([]);
+    });
+
+    it('reads one removed and one added by place, muscle group and measure', () => {
+      expect(exerciseSwaps(plan('ring', 'pull', 'squat'), did('chin', 'bar', 'squat'), find)).toEqual([{ from: 'ring', to: 'bar' }, { from: 'pull', to: 'chin' }]);
+      expect(exerciseSwaps(plan('ring', 'pull', 'squat'), did('pull', 'squat', 'bar'), find)).toEqual([{ from: 'ring', to: 'bar' }]);
+    });
+
+    it('does not take a skipped exercise and an extra one for a swap', () => {
+      expect(exerciseSwaps(plan('ring', 'pull', 'hang'), did('ring', 'pull', 'chin'), find)).toEqual([]);
+      expect(exerciseSwaps(plan('ring', 'pull', 'hang'), did('ring', 'chin'), find)).toEqual([{ from: 'pull', to: 'chin' }]);
+      expect(exerciseSwaps(plan('ring', 'pull', 'squat'), did('ring', 'pull', 'bridge'), find)).toEqual([]);
+      expect(exerciseSwaps(plan('ring', 'pull'), did('ring', 'pull', 'bar'), find)).toEqual([]);
+      expect(exerciseSwaps(plan('ring', 'pull'), did('pull', 'ring'), find)).toEqual([]);
+    });
+
+    it('leaves out an exercise given up halfway for another, not one done in full', () => {
+      const ids = (session: UserProgramSession, items: ReturnType<typeof did>) => comparableExercises(session, items.map((item) => ({ ...item, sets: item.sets.map((one) => ({ ...one, completedAt: new Date() })) }))).map((item) => item.exerciseId);
+      expect(ids(plan('ring', 'pull'), did('ring:1', 'bar:2<ring', 'pull'))).toEqual(['bar', 'pull']);
+      expect(ids(plan('ring', 'pull'), did('ring:1', 'bar:1<ring', 'pike:1<ring', 'pull'))).toEqual(['pike', 'pull']);
+      // Once the program has the new one, the old sets are still no change to it.
+      expect(ids(plan('bar', 'pull'), did('ring:1', 'bar:2<ring', 'pull'))).toEqual(['bar', 'pull']);
+      expect(ids(plan('ring', 'pull'), did('ring:3', 'bar<ring', 'pull'))).toEqual(['ring', 'bar', 'pull']);
+    });
+
+    it('hands on numbers worked out from the max, not the load and note of the old exercise', () => {
+      const sized: UserProgramSession = { ...plan('ring', 'pull'), exercises: [{ id: '0', exerciseId: 'ring', sets: 3, target: null, fromMax: { kind: 'short', by: 3 }, restSeconds: 90, loadKg: 10, note: 'Elbows in' }] };
+      const [next] = applyWorkoutToPrescription(withSwaps(sized, [{ from: 'ring', to: 'bar' }], () => 'reps_load'), did('bar'), 'values', newId).exercises;
+      expect(next).toMatchObject({ exerciseId: 'bar', sets: 3, target: null, fromMax: { kind: 'short', by: 3 }, restSeconds: 90, loadKg: null, note: null });
+    });
   });
 });

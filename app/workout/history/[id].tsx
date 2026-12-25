@@ -10,6 +10,7 @@ import {
 import {
   addExerciseToCompletedWorkout,
   addSetToCompletedWorkout,
+  canHoldSets,
   setSetFormRating,
   setSetRomRating,
   updateEntryNote,
@@ -21,23 +22,26 @@ import {
   removeExerciseEntry,
   removeExerciseEntryWithUndo,
   removeSetWithUndo,
+  replaceCompletedExercise,
   discardRemoved,
   restoreRemoved,
   setCompletedWorkoutSetDone,
   updateCompletedWorkoutDetails,
   updateCompletedWorkoutSet,
   repeatWorkoutIfIdle,
+  undoSwitch,
   updateSetRpe,
   WORKOUT_NAME_MAX,
 } from "../../../src/features/session/repository";
 import { PrescriptionSyncSheet } from "../../../src/features/programs/PrescriptionSyncSheet";
 import { listUserPrograms } from "../../../src/features/programs/userPrograms";
-import { findPrescribedWorkout, hasStructureChange, prescriptionChanges, trainedExercises, type PrescribedMatch } from "../../../src/domain/prescriptionSync";
+import { comparableExercises, findPrescribedWorkout, hasStructureChange, prescriptionChanges, type PrescribedMatch } from "../../../src/domain/prescriptionSync";
 import { SaveToProgramSheet } from "../../../src/features/programs/SaveToProgramSheet";
 import { useStartGuard } from "../../../src/features/session/useStartGuard";
 import type {
   CompletedWorkout,
   RemovedRows,
+  SwitchSnapshot,
   SessionExercise,
   SessionSet,
 } from "../../../src/features/session/repository";
@@ -107,24 +111,29 @@ export default function PastWorkoutScreen() {
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  // The exercise another one takes the place of; null when the picker adds one instead.
+  const [replacing, setReplacing] = useState<SessionExercise | null>(null);
+  // The exercises this visit began with: others in the list are an edit, also when made on the page that creates them.
+  const exercisesBefore = useRef<string[] | null>(null);
+  const [syncBefore, setSyncBefore] = useState<string[] | null>(null);
   // Exercises folded to a one-line summary, to skim a long workout.
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const loadedOnce = useRef(false);
   const [saveOpen, setSaveOpen] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
   const [prescribed, setPrescribed] = useState<PrescribedMatch | null>(null);
-  const [updatedProgram, setUpdatedProgram] = useState<string | null>(null);
+  const [updatedProgram, setUpdatedProgram] = useState<{ name: string; ahead: boolean } | null>(null);
   const [saved, setSaved] = useState<{ id: string; name: string } | null>(null);
   const navigation = useNavigation();
   const editedRef = useRef(false);
   const leavingRef = useRef(false);
   const pendingLeaveRef = useRef<Parameters<typeof navigation.dispatch>[0] | null>(null);
-  // The last removal, offered for a few seconds as "Restore".
-  const [undo, setUndo] = useState<{ message: string; removed: RemovedRows } | null>(null);
+  // The last removal or replacement, offered for a few seconds as "Restore".
+  const [undo, setUndo] = useState<{ message: string; removed?: RemovedRows; switched?: SwitchSnapshot } | null>(null);
   const [showRpe] = useState(() => readBooleanPreference(RPE_PROMPT_KEY, true));
   // Once the Restore offer is gone, clip files kept for it are deleted (files restored meanwhile stay).
   const hideUndo = useCallback(() => setUndo((current) => {
-    if (current) void discardRemoved(current.removed).catch(() => undefined);
+    if (current?.removed) void discardRemoved(current.removed).catch(() => undefined);
     return null;
   }), []);
 
@@ -141,6 +150,11 @@ export default function PastWorkoutScreen() {
         setCollapsed(new Set(completed.exercises.filter((item) => item.entryId !== entry).map((item) => item.entryId)));
       }
       if (completed) loadedOnce.current = true;
+      if (completed) {
+        const now = completed.exercises.map((exercise) => exercise.exerciseId);
+        exercisesBefore.current ??= now;
+        if (now.join() !== exercisesBefore.current.join()) editedRef.current = true;
+      }
       setMobilitySeconds(mobility);
       setLoadError(false);
     } catch {
@@ -161,10 +175,11 @@ export default function PastWorkoutScreen() {
   useEffect(() => {
     const unsubscribe = navigation.addListener("beforeRemove", (event) => {
       if (leavingRef.current || !editedRef.current || !prescribed || !workout) return;
-      const changes = prescriptionChanges(prescribed.session, trainedExercises(workout.exercises), Boolean(prescribed.program.cycle));
+      const changes = prescriptionChanges(prescribed.session, comparableExercises(prescribed.session, workout.exercises), Boolean(prescribed.program.cycle));
       if (!hasStructureChange(changes) && changes.valuesChanged.length === 0) return;
       event.preventDefault();
       pendingLeaveRef.current = event.data.action;
+      setSyncBefore(exercisesBefore.current);
       setSyncOpen(true);
     });
     return unsubscribe;
@@ -219,9 +234,17 @@ export default function PastWorkoutScreen() {
     }, 350);
   };
 
+  const closePicker = () => { setPickerOpen(false); setReplacing(null); };
+
   const chooseExercise = (choice: ExerciseChoice) => {
-    setPickerOpen(false);
-    void edit(() => addExerciseToCompletedWorkout(id, choice.id));
+    const target = replacing;
+    closePicker();
+    if (!target) { void edit(() => addExerciseToCompletedWorkout(id, choice.id)); return; }
+    if (choice.id === target.exerciseId) return;
+    void edit(async () => {
+      const switched = await replaceCompletedExercise(target.entryId, choice.id);
+      setUndo({ message: t("chains.switched", { name: choice.name }), switched });
+    });
   };
 
   const confirmDelete = async () => {
@@ -315,13 +338,14 @@ export default function PastWorkoutScreen() {
       }
       overlay={
         <Toast
-          message={undo?.message ?? null}
-          actionLabel={t("logger.restore")}
+          message={undo?.message ?? (updatedProgram ? t(updatedProgram.ahead ? "prescriptionSync.doneAhead" : "prescriptionSync.done", { name: updatedProgram.name }) : null)}
+          actionLabel={undo ? t("logger.restore") : undefined}
           onAction={() => {
-            const removed = undo?.removed;
+            const { removed, switched } = undo ?? {};
             if (removed) void edit(() => restoreRemoved(removed));
+            else if (switched) void edit(() => undoSwitch(switched));
           }}
-          onHide={hideUndo}
+          onHide={() => { if (undo) hideUndo(); else setUpdatedProgram(null); }}
         />
       }
     >
@@ -470,7 +494,7 @@ export default function PastWorkoutScreen() {
         <MenuList>
           <MenuRow icon="create-outline" label={t("history.editDetails")} onPress={() => { setOptionsOpen(false); setDetailsOpen(true); }} />
           {prescribed ? (
-            <MenuRow icon="refresh" label={t("prescriptionSync.action")} onPress={() => { setOptionsOpen(false); setSyncOpen(true); }} />
+            <MenuRow icon="refresh" label={t("prescriptionSync.action")} onPress={() => { setOptionsOpen(false); setSyncBefore(null); setSyncOpen(true); }} />
           ) : null}
           <MenuRow icon="bookmark-outline" label={t("saveToProgram.action")} onPress={() => { setOptionsOpen(false); setSaveOpen(true); }} />
           <MenuRow icon="share-social-outline" label={t("shareCard.action")} onPress={() => {
@@ -526,6 +550,7 @@ export default function PastWorkoutScreen() {
         exercise={exerciseFor}
         onClose={() => setExerciseFor(null)}
         onChanged={() => { editedRef.current = true; void refresh(); }}
+        onReplace={(exercise) => { setExerciseFor(null); setReplacing(exercise); setPickerOpen(true); }}
         onRemove={(exercise) => {
           setExerciseFor(null);
           if (exercise.sets.some((set) => set.clipCount > 0)) {
@@ -572,13 +597,18 @@ export default function PastWorkoutScreen() {
       <PrescriptionSyncSheet
         visible={syncOpen}
         match={prescribed}
-        exercises={workout ? trainedExercises(workout.exercises) : []}
+        workout={workout}
+        exercises={prescribed ? comparableExercises(prescribed.session, workout.exercises) : []}
         mode="values"
+        before={syncBefore}
         onClose={(applied) => {
           setSyncOpen(false);
           if (applied) {
             editedRef.current = false;
-            if (prescribed) setUpdatedProgram(prescribed.program.name);
+            exercisesBefore.current = null;
+            hideUndo();
+            if (prescribed) setUpdatedProgram({ name: prescribed.program.name, ahead: applied === "ahead" });
+            void refresh();
           }
           const pending = pendingLeaveRef.current;
           if (pending) {
@@ -587,10 +617,6 @@ export default function PastWorkoutScreen() {
             navigation.dispatch(pending);
           }
         }}
-      />
-      <Toast
-        message={updatedProgram ? t("prescriptionSync.done", { name: updatedProgram }) : null}
-        onHide={() => setUpdatedProgram(null)}
       />
       <SaveToProgramSheet
         visible={saveOpen}
@@ -617,32 +643,36 @@ export default function PastWorkoutScreen() {
 
       <ExercisePicker
         visible={pickerOpen}
-        title={t("workout.addExercise")}
-        subtitle={t("history.pickerSubtitle")}
+        title={t(replacing ? "logger.replaceExercise" : "workout.addExercise")}
+        subtitle={replacing ? t(canHoldSets("reps", "reps_load", replacing.sets) ? "logger.replaceSubtitle" : "logger.replaceLoaded", { name: replacing.name }) : t("history.pickerSubtitle")}
+        initialCategory={replacing?.category ?? null}
+        // What was done stays as logged, so only an exercise that can hold it can take its place.
+        include={replacing ? (choice) => canHoldSets(choice.metric, replacing.metric, replacing.sets) : undefined}
         onChoose={chooseExercise}
         onCreate={(name) => {
-          setPickerOpen(false);
+          closePicker();
           router.push({
             pathname: "/exercise/new",
-            params: { addToPast: id, ...(name ? { name } : {}) },
+            params: { addToPast: id, ...(replacing ? { replaceEntry: replacing.entryId, metric: replacing.metric, ...(replacing.category ? { category: replacing.category } : {}) } : {}), ...(name ? { name } : {}) },
           });
         }}
-        onClose={() => setPickerOpen(false)}
+        onClose={closePicker}
       />
     </Screen>
   );
 }
 
-
 function ExerciseSheet({
   exercise,
   onClose,
   onChanged,
+  onReplace,
   onRemove,
 }: {
   exercise: SessionExercise | null;
   onClose: () => void;
   onChanged: () => void;
+  onReplace: (exercise: SessionExercise) => void;
   onRemove: (exercise: SessionExercise) => void;
 }) {
   const { t } = useTranslation();
@@ -690,6 +720,7 @@ function ExerciseSheet({
             />
           ) : null}
           {exercise ? <ExerciseAveragesField key={`averages-${exercise.entryId}`} exercise={exercise} onChanged={onChanged} /> : null}
+          <ActionButton icon="swap-horizontal" label={t("logger.replaceExercise")} secondary onPress={() => { if (exercise) onReplace(exercise); }} />
           <ActionButton
             icon="construct-outline"
             label={t("logger.editExercise")}

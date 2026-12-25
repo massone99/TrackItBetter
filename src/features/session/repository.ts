@@ -6,7 +6,7 @@ import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, like, l
 import * as Crypto from 'expo-crypto';
 import { db, initializeDatabase } from '../../db/client';
 import { bumpFinishedVersion } from '../../db/cache';
-import { bodyMeasurements, exerciseEntries, exercises, formCheckVideos, settings, trainingSets, workouts } from '../../db/schema';
+import { bodyMeasurements, exerciseEntries, exercises, formCheckVideos, poseCaptures, settings, trainingSets, vbtSessions, workouts } from '../../db/schema';
 import { deleteFormCheckVideosForSets, deleteClipFilesIfUnused, releaseClipFiles, retainClipFiles } from '../media/formVideos';
 import { countPoseCapturesBySet } from '../pose/repository';
 import { isValidRpe } from '../../domain/rpe';
@@ -17,6 +17,8 @@ import { groupSets, completedSetCount, validatePairs } from '../../domain/setPai
 import { countHardSets, type HardSetCount } from '../../domain/hardSets';
 import { legacyWorkoutGroups, parseWorkoutGroupLayout, type WorkoutGroupLayout } from './workoutGroups';
 import { blockAfterMove, blockOf, sortByBlock, type Block } from '../../domain/blocks';
+import { noteSwitches, switchesOf } from './exerciseSwitches';
+import { passMaxTest, passRecordedMax, readMaxNotes, restoreMaxNotes, type MaxNotes } from '../programs/maxes';
 import { effectiveApparatus, parseIdList, parseSetBands, setAssistKg, type Band, type SetBand } from '../../domain/equipment';
 import type { ActionableClusterPlan } from '../../domain/clusterProgression';
 import {
@@ -76,6 +78,10 @@ export interface SessionExercise {
   unilateral?: boolean;
   /** Mobility is one of the exercise's categories; a workout of only these can be narrated. */
   mobility?: boolean;
+  /** Its main category (push, pull, legs…): where to look for another one to take its place. */
+  category?: string;
+  /** Finished workouts: the exercise this one took the place of. */
+  switchedFrom?: string | null;
   unilateralRestMode?: 'side' | 'pair';
   unilateralRestOverride?: 'side' | 'pair' | null;
   /** Part of the workout this exercise belongs to. */
@@ -450,6 +456,7 @@ async function loadSessionExercises(workoutId: string): Promise<SessionExercise[
       metric: exercise.metric,
       unilateral: exercise.unilateral,
       mobility: isMobilityExercise(exercise),
+      category: exercise.category,
       unilateralRestMode: entry.unilateralRestMode ?? exercise.unilateralRestMode,
       unilateralRestOverride: entry.unilateralRestMode,
       demoUrl: exercise.demoUrl,
@@ -496,7 +503,8 @@ export async function getCompletedWorkout(workoutId: string): Promise<CompletedW
   const [workout] = await db.select().from(workouts).where(eq(workouts.id, workoutId)).limit(1);
   if (!workout?.endedAt) return null;
 
-  const sessionExercises = await loadSessionExercises(workout.id);
+  const [loaded, switches] = await Promise.all([loadSessionExercises(workout.id), switchesOf(workout.id)]);
+  const sessionExercises = switches.size === 0 ? loaded : loaded.map((exercise) => ({ ...exercise, switchedFrom: switches.get(exercise.entryId) ?? null }));
 
   return {
     id: workout.id,
@@ -2003,6 +2011,10 @@ export interface SwitchSnapshot {
   sets: (typeof trainingSets.$inferSelect)[];
   /** The entry made for the exercise left behind, holding the sets already done; null when none were done. */
   keptEntryId: string | null;
+  /** The maxes and tests as they were. */
+  maxes: MaxNotes;
+  /** The exercise the entry had begun as, when it was not this one already. */
+  switchedFrom: string | null;
 }
 
 /**
@@ -2017,6 +2029,8 @@ export async function switchEntryExercise(entryId: string, exerciseId: string): 
   if (!entry) throw new Error('Exercise not found');
   const sets = await db.select().from(trainingSets).where(eq(trainingSets.entryId, entryId)).orderBy(asc(trainingSets.index));
   const done = sets.filter((set) => set.completedAt !== null);
+  const maxes = await readMaxNotes();
+  const switchedFrom = (await switchesOf(entry.workoutId)).get(entryId) ?? null;
   let keptEntryId: string | null = null;
   if (done.length > 0 && exerciseId !== entry.exerciseId) {
     keptEntryId = id();
@@ -2033,9 +2047,53 @@ export async function switchEntryExercise(entryId: string, exerciseId: string): 
     });
   }
   await replaceEntryExercise(entryId, exerciseId);
+  // The all-out set was still to do: the new exercise does it, and starts empty as any max test.
+  if (exerciseId !== entry.exerciseId && !done.some((set) => set.kind === 'working') && await passMaxTest(entry.workoutId, entryId, entry.exerciseId, exerciseId, keptEntryId)) {
+    await db.update(trainingSets).set({ reps: null, durationSec: null }).where(and(eq(trainingSets.entryId, entryId), eq(trainingSets.kind, 'working')));
+  }
   const [left] = await db.select({ n: count() }).from(trainingSets).where(eq(trainingSets.entryId, entryId));
   if ((left?.n ?? 0) === 0 && !(await prefillFromLastTime(entryId, entry.workoutId, exerciseId))) await addSet(entryId);
-  return { entry, sets, keptEntryId };
+  const began = switchedFrom ?? entry.exerciseId;
+  await noteSwitches(entry.workoutId, { [entryId]: began === exerciseId ? null : began, ...(keptEntryId ? { [keptEntryId]: switchedFrom } : {}) });
+  return { entry, sets, keptEntryId, maxes, switchedFrom };
+}
+
+/**
+ * Changes which exercise was done in a finished workout: its sets, note and clips stay as logged, and so does the max it
+ * set, for the new exercise. Only for one that can hold what was logged (`canHoldSets`): anything else would make it up.
+ */
+export async function replaceCompletedExercise(entryId: string, exerciseId: string): Promise<SwitchSnapshot> {
+  await initializeDatabase();
+  const [entry] = await db.select().from(exerciseEntries).where(eq(exerciseEntries.id, entryId)).limit(1);
+  const known = new Map((await db.select({ id: exercises.id, metric: exercises.metric }).from(exercises).where(inArray(exercises.id, [entry?.exerciseId ?? '', exerciseId]))).map((row) => [row.id, row.metric]));
+  const [was, next] = [known.get(entry?.exerciseId ?? ''), known.get(exerciseId)];
+  if (!entry || !was || !next) throw new Error('Exercise not found');
+  const sets = await db.select().from(trainingSets).where(eq(trainingSets.entryId, entryId)).orderBy(asc(trainingSets.index));
+  if (!canHoldSets(next, was, sets)) throw new Error('The two exercises are measured differently');
+  const maxes = await readMaxNotes();
+  const switchedFrom = (await switchesOf(entry.workoutId)).get(entryId) ?? null;
+  if (exerciseId !== entry.exerciseId) {
+    await db.transaction(async (tx) => {
+      await tx.update(exerciseEntries).set({ exerciseId, apparatusId: null }).where(eq(exerciseEntries.id, entryId));
+      await moveRecordings(tx, sets.map((set) => set.id), exerciseId);
+    });
+    await passRecordedMax(entry.workoutId, entry.exerciseId, exerciseId);
+    const began = switchedFrom ?? entry.exerciseId;
+    await noteSwitches(entry.workoutId, { [entryId]: began === exerciseId ? null : began });
+    await bumpIfFinished({ entryId });
+  }
+  return { entry, sets, keptEntryId: null, maxes, switchedFrom };
+}
+
+/** Whether an exercise can take over sets logged on another: same measure, and a place for their load if they have one. */
+export function canHoldSets(metric: string, loggedMetric: string, sets: readonly { addedLoadKg: number }[]): boolean {
+  return measureOf(metric) === measureOf(loggedMetric) && (isLoadMetric(metric) || !isLoadMetric(loggedMetric) || sets.every((set) => set.addedLoadKg === 0));
+}
+
+/** Clips and measurements of some sets follow them to their exercise. */
+async function moveRecordings(tx: SetTx, setIds: string[], exerciseId: string): Promise<void> {
+  if (setIds.length === 0) return;
+  for (const table of [formCheckVideos, poseCaptures, vbtSessions]) await tx.update(table).set({ exerciseId }).where(inArray(table.setId, setIds));
 }
 
 type SetTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -2062,6 +2120,7 @@ export async function undoSwitch(snapshot: SwitchSnapshot): Promise<void> {
     const extra = now.map((row) => row.id).filter((setId) => !keep.has(setId));
     if (extra.length) await tx.delete(trainingSets).where(inArray(trainingSets.id, extra));
     await tx.update(exerciseEntries).set({ exerciseId: entry.exerciseId, notes: entry.notes, apparatusId: entry.apparatusId }).where(eq(exerciseEntries.id, entry.id));
+    await moveRecordings(tx, [...keep], entry.exerciseId);
     const present = new Set(now.map((row) => row.id));
     for (const set of sets) {
       if (present.has(set.id)) await tx.update(trainingSets).set({ ...set }).where(eq(trainingSets.id, set.id));
@@ -2073,6 +2132,8 @@ export async function undoSwitch(snapshot: SwitchSnapshot): Promise<void> {
         .where(and(eq(exerciseEntries.workoutId, entry.workoutId), gt(exerciseEntries.order, entry.order)));
     }
   });
+  await restoreMaxNotes(snapshot.maxes);
+  await noteSwitches(entry.workoutId, { [entry.id]: snapshot.switchedFrom });
   await bumpIfFinished({ entryId: entry.id });
 }
 

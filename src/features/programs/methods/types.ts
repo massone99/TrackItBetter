@@ -28,6 +28,14 @@ export interface ProgramMethod<Settings> {
   file: (settings: Settings, lang: Lang, metricOf: MetricOf) => ImportFileInput | null;
   /** The same settings with every exercise reference replaced, once new movements have an id. */
   withExercises: (settings: Settings, idOf: (reference: string) => string) => Settings;
+  /**
+   * The settings once some exercises (old id to new id) take the place of others: each goes where the workout `done`
+   * has the old one, so its muscle group, sets and reserve stay. Only the workouts in `changing`, by name, change.
+   * The same object when there is nothing to change.
+   */
+  replaceExercises: (settings: Settings, swaps: ReadonlyMap<string, string>, workouts: { done: string; changing: ReadonlySet<string> }, lang: Lang) => Settings;
+  /** The settings for a program nobody has trained yet, without what a copy brings from the one it was made from. */
+  untrained: (settings: Settings) => Settings;
   /** Length of a normal workout in minutes, workouts a week, and weeks. */
   size: (settings: Settings) => { minutes: number; perWeek: number; weeks: number };
 }

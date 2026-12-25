@@ -30,6 +30,9 @@ export interface EstablishedMax {
   at: string;
   /** What it was before, to show the change. */
   previous?: number | null;
+  /** When that one was set and its load, to go back to it if this one was logged on the wrong exercise. */
+  previousAt?: string | null;
+  previousLoadKg?: number | null;
   /** The workout that set it; null when typed by hand. */
   workoutId?: string | null;
 }

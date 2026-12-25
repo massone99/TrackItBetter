@@ -318,6 +318,8 @@ export interface WorkoutSetLike {
 
 export interface WorkoutExerciseLike {
   exerciseId: string;
+  /** The exercise it took the place of during the workout, or when correcting it. */
+  switchedFrom?: string | null;
   metric: string;
   notes: string | null;
   totalTarget?: number | null;

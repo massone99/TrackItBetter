@@ -21,7 +21,7 @@ import {
 import { MOBILITY_MODES } from '../../src/features/exercises/mobilityMode';
 import { ApparatusField } from '../../src/features/equipment/ApparatusField';
 import { Body, Chip, FooterAction, Label, PageHeading, Screen, TextField, ListGroup, SwitchRow, tapFeedback } from '../../src/shared/components/ui';
-import { addExerciseToCompletedWorkout, addExerciseToWorkout, replaceEntryExercise } from '../../src/features/session/repository';
+import { addExerciseToCompletedWorkout, addExerciseToWorkout, canHoldSets, replaceCompletedExercise, switchEntryExercise } from '../../src/features/session/repository';
 import { getExerciseById } from '../../src/features/exercises/repository';
 import { setPendingExercise } from '../../src/features/programs/pendingExercise';
 import { useTheme } from '../../src/shared/theme/ThemeProvider';
@@ -38,8 +38,12 @@ export default function NewExerciseRoute() {
   // Set when opened from the program builder: the new exercise goes into that workout of the program.
   // Set when opened from a finished (past) workout: the exercise is added to it as done.
   // `name` prefills the name field, e.g. what was searched for in a picker before choosing "create".
-  // `replaceEntry` (with `addTo`) makes the new exercise take the place of that exercise of the workout; `replaceProgramExercise` (with `addToProgram`) does the same for a program workout.
-  const { addTo, addToPast, addToProgram, edit, name: suggestedName, replaceEntry, replaceProgramExercise } = useLocalSearchParams<{ addTo?: string; addToPast?: string; addToProgram?: string; edit?: string; name?: string; replaceEntry?: string; replaceProgramExercise?: string }>();
+  // `replaceEntry` (with `addTo` or `addToPast`) makes the new exercise take the place of that exercise of the workout; `replaceProgramExercise` (with `addToProgram`) does the same for a program workout.
+  const { addTo, addToPast, addToProgram, edit, name: suggestedName, replaceEntry, replaceProgramExercise, metric: likeMetric, category: likeCategory } = useLocalSearchParams<{ metric?: string; category?: string; addTo?: string; addToPast?: string; addToProgram?: string; edit?: string; name?: string; replaceEntry?: string; replaceProgramExercise?: string }>();
+  // `metric` and `category` (with `replaceEntry`) are those of the exercise replaced: the new one starts from them.
+  const like = replaceEntry ? { metric: EXERCISE_METRICS.find((metric) => metric === likeMetric), category: EXERCISE_CATEGORIES.find((category) => category === likeCategory) } : {};
+  // In a finished workout the new exercise has to hold the sets already logged.
+  const metrics = addToPast && like.metric ? EXERCISE_METRICS.filter((metric) => canHoldSets(metric, like.metric!, [{ addedLoadKg: 1 }])) : EXERCISE_METRICS;
   const { t, i18n } = useTranslation();
   const { palette } = useTheme();
   const [saving, setSaving] = useState(false);
@@ -48,7 +52,7 @@ export default function NewExerciseRoute() {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const { control, handleSubmit, reset, setValue, getValues, formState: { errors, isDirty } } = useForm<ExerciseFormInput, unknown, ExerciseFormValues>({
     resolver: zodResolver(exerciseFormSchema),
-    defaultValues: { ...EMPTY_EXERCISE_FORM, name: edit ? EMPTY_EXERCISE_FORM.name : suggestedName?.slice(0, 80) ?? EMPTY_EXERCISE_FORM.name },
+    defaultValues: { ...EMPTY_EXERCISE_FORM, name: edit ? EMPTY_EXERCISE_FORM.name : suggestedName?.slice(0, 80) ?? EMPTY_EXERCISE_FORM.name, ...(like.metric ? { metric: like.metric } : {}), ...(like.category ? { category: like.category } : {}) },
   });
   const [category, extraCategories, movementTags, movementGroup, mobilityMode, apparatusIds, defaultApparatusId, apparatusAffectsDifficulty] = useWatch({ control, name: ['category', 'extraCategories', 'movementTags', 'movementGroup', 'mobilityMode', 'apparatusIds', 'defaultApparatusId', 'apparatusAffectsDifficulty'] });
   const isMobility = category === 'mobility' || extraCategories.includes('mobility');
@@ -78,10 +82,11 @@ export default function NewExerciseRoute() {
         setPendingExercise({ sessionId: addToProgram, exerciseId: id, metric: input.metric, replaceId: replaceProgramExercise });
         goBack('/program-builder');
       } else if (addToPast) {
-        await addExerciseToCompletedWorkout(addToPast, id);
+        if (replaceEntry) await replaceCompletedExercise(replaceEntry, id);
+        else await addExerciseToCompletedWorkout(addToPast, id);
         goBack({ pathname: '/workout/history/[id]', params: { id: addToPast } });
       } else if (addTo) {
-        if (replaceEntry) await replaceEntryExercise(replaceEntry, id);
+        if (replaceEntry) await switchEntryExercise(replaceEntry, id);
         else await addExerciseToWorkout(addTo, id);
         goBack({ pathname: '/workout/[id]', params: { id: addTo } });
       } else {
@@ -138,7 +143,7 @@ export default function NewExerciseRoute() {
         <Label>{t('customExercise.metric')}</Label>
         <Controller control={control} name="metric" render={({ field: { onChange, value } }) => (
           <View style={styles.choices}>
-            {EXERCISE_METRICS.map((metric) => <Chip key={metric} label={t(`customExercise.metrics.${metric}`)} selected={value === metric} onPress={() => onChange(metric)} />)}
+            {metrics.map((metric) => <Chip key={metric} label={t(`customExercise.metrics.${metric}`)} selected={value === metric} onPress={() => onChange(metric)} />)}
           </View>
         )} />
       </View>
