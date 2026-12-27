@@ -1378,9 +1378,9 @@ export function TextField({ label, hint, error, style, multiline, clearable = fa
 
 const baseStyles = StyleSheet.create({
   flexFill: { flex: 1 },
-  toast: { userSelect: "none", position: "absolute", left: 16, right: 16, minHeight: 48, borderRadius: radii.control, paddingHorizontal: 16, paddingVertical: 8, flexDirection: "row", alignItems: "center", gap: 12, borderWidth: 1 },
-  toastText: { flex: 1, fontFamily: fonts.medium, fontSize: 15 },
-  toastAction: { paddingHorizontal: 6, paddingVertical: 6 },
+  toast: { userSelect: "none", position: "absolute", left: 16, right: 16, minHeight: 48, borderRadius: radii.control, paddingHorizontal: 16, paddingVertical: 8, flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, rowGap: 4, borderWidth: 1 },
+  toastText: { flexGrow: 1, flexShrink: 1, flexBasis: 180, fontFamily: fonts.medium, fontSize: 15 },
+  toastAction: { marginLeft: "auto", paddingHorizontal: 6, paddingVertical: 6 },
   toastActionText: { fontFamily: fonts.semibold, fontSize: 15 },
   numberInput: { minWidth: 64, minHeight: 40, borderRadius: radii.control, borderWidth: 2, textAlign: "center", fontFamily: fonts.display, fontSize: 22, paddingHorizontal: 6, paddingVertical: 0 },
   statusScrim: { position: "absolute", top: 0, left: 0, right: 0 },

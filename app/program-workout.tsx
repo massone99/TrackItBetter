@@ -29,6 +29,8 @@ import { ExchangeSheet } from '../src/features/programs/workout/ExchangeSheet';
 import { ExerciseEditSheet } from '../src/features/programs/workout/ExerciseEditSheet';
 import { ExerciseRow } from '../src/features/programs/workout/ExerciseRow';
 import { WorkoutSummary } from '../src/features/programs/workout/WorkoutSummary';
+import { awaitsTest } from '../src/domain/newTest';
+import { useReplaceFromHere } from '../src/features/programs/replace/useReplaceFromHere';
 import { duplicateExercise, moveInBlock, normalizeBlocks, prescriptionLine, setBlock, workingSetCount } from '../src/features/programs/workout/workoutOps';
 import { getActiveWorkout } from '../src/features/session/repository';
 import { getAllExerciseRules } from '../src/features/progressions/exerciseRules';
@@ -174,8 +176,8 @@ export default function ProgramWorkoutScreen() {
         setSnapshot(JSON.stringify(initial));
         setStatus('ready');
       }
-      const created = takePendingExercise();
-      if (created && created.sessionId === sid) {
+      const created = takePendingExercise(sid);
+      if (created) {
         if (created.replaceId) replaceIn(created.replaceId, created.exerciseId, created.metric, undefined);
         else addPrescription(newPrescription(created.exerciseId, created.metric, newId), true);
       }
@@ -240,6 +242,7 @@ export default function ProgramWorkoutScreen() {
     setDraft(session);
     setSnapshot(JSON.stringify(session));
   };
+  const replacement = useReplaceFromHere({ bottomOffset: 72, onChanged: (next) => { if (next) showStored(next); } });
   const exchange = async (from: string, to: string) => {
     if (saving) return;
     setSaving(true);
@@ -251,6 +254,19 @@ export default function ProgramWorkoutScreen() {
       setExchanged({ message: t('arrange.exchanged', { count: done.workouts, a: info.get(from)?.name, b: info.get(to)?.name }), before: done.before });
     } catch {
       setExchanged({ message: t('arrange.error') });
+    } finally {
+      setSaving(false);
+    }
+  };
+  /** The sheet works on the program as stored, so what is on screen is saved first. */
+  const openReplace = async (exerciseId: string) => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      if (dirty && !(await persist())) return;
+      replacement.open({ programId, sessionId: sid, exerciseId }, info.get(exerciseId)?.name ?? '');
+    } catch {
+      setErrors([{ code: 'invalidValue' }]);
     } finally {
       setSaving(false);
     }
@@ -325,7 +341,7 @@ export default function ProgramWorkoutScreen() {
 
   return (
     <Screen
-      overlay={<><Toast message={undo?.message ?? null} actionLabel={t('userProgram.undo')} onAction={() => { if (undo) setExercises(() => undo.previous); }} onHide={() => setUndo(null)} /><Toast message={exchanged?.message ?? null} actionLabel={exchanged?.before ? t('userProgram.undo') : undefined} onAction={exchanged?.before ? undoLast : undefined} onHide={() => setExchanged(null)} bottomOffset={72} /><RetestToast retests={retests} onChange={nothing} bottomOffset={72} /></>}
+      overlay={<><Toast message={undo?.message ?? null} actionLabel={t('userProgram.undo')} onAction={() => { if (undo) setExercises(() => undo.previous); }} onHide={() => setUndo(null)} /><Toast message={exchanged?.message ?? null} actionLabel={exchanged?.before ? t('userProgram.undo') : undefined} onAction={exchanged?.before ? undoLast : undefined} onHide={() => setExchanged(null)} bottomOffset={72} />{replacement.toast}<RetestToast retests={retests} onChange={nothing} bottomOffset={72} /></>}
       footer={selecting ? (
         <>
           <FooterAction icon="options-outline" label={t('builderPlus.editTogether', { count: selection.size })} disabled={selection.size === 0} onPress={() => setBulkOpen(true)} />
@@ -410,7 +426,8 @@ export default function ProgramWorkoutScreen() {
                       <ExerciseRow
                         key={prescription.id}
                         name={nameOf(prescription.exerciseId)}
-                        line={prescriptionLine(prescription, metricOf(prescription.exerciseId))}
+                        line={[prescriptionLine(prescription, metricOf(prescription.exerciseId)), awaitsTest(prescription, maxes) ? t('replaceAhead.planned') : null].filter(Boolean).join(' · ')}
+                        lit={prescription.exerciseId === replacement.arrived}
                         hasNote={Boolean(prescription.note?.trim())}
                         invalid={errors.some((error) => error.exerciseId === prescription.id)}
                         selecting={selecting}
@@ -473,6 +490,7 @@ export default function ProgramWorkoutScreen() {
         max={editing ? maxes.get(editing.exerciseId)?.value ?? null : null}
         position={editing ? t('programBuilder.exerciseOf', { number: ordered.findIndex((item) => item.id === editing.id) + 1, total: ordered.length }) : ''}
         onRetest={editing && canRetest(metricOf(editing.exerciseId)) ? () => { const { exerciseId } = editing; setEditingId(null); openRetest(exerciseId); } : undefined}
+        onReplaceAhead={editing && !isNew ? () => { const { exerciseId } = editing; setEditingId(null); void openReplace(exerciseId); } : undefined}
         onExchange={editing && canExchange(editing.exerciseId) ? () => { const { exerciseId } = editing; setEditingId(null); setExchanging(exerciseId); } : undefined}
         onChange={(patch) => editing && patchExercise(editing.id, patch)}
         onBlock={(block) => editing && setExercises((list) => setBlock(list, editing.id, block))}
@@ -487,6 +505,7 @@ export default function ProgramWorkoutScreen() {
             <MenuRow icon="create-outline" label={t('workoutBuilder.edit')} onPress={() => { setMenu(null); setEditingId(menuTarget.id); }} />
             <MenuRow icon="barbell-outline" label={t('logger.openExercise')} onPress={() => { setMenu(null); openExercisePage(menuTarget.exerciseId); }} />
             {canRetest(metricOf(menuTarget.exerciseId)) ? <MenuRow icon="alarm-outline" label={t('retests.title')} onPress={() => { setMenu(null); openRetest(menuTarget.exerciseId); }} /> : null}
+            {isNew ? null : <MenuRow icon="git-compare-outline" label={t('replaceAhead.action')} onPress={() => { setMenu(null); void openReplace(menuTarget.exerciseId); }} />}
             {canExchange(menuTarget.exerciseId) ? <MenuRow icon="swap-horizontal" label={t('arrange.exchange')} onPress={() => { setMenu(null); setExchanging(menuTarget.exerciseId); }} /> : null}
             <MenuRow icon="copy-outline" label={t('workoutBuilder.duplicate')} onPress={() => {
               const name = nameOf(menuTarget.exerciseId);
@@ -521,6 +540,7 @@ export default function ProgramWorkoutScreen() {
         onClose={() => setExchanging(null)}
       />
       {retests.sheet}
+      {replacement.sheet}
       <BulkEditSheet visible={bulkOpen} count={selection?.size ?? 0} onClose={() => setBulkOpen(false)} onApply={applyBulkChange} />
       {sheet}
 

@@ -11,6 +11,8 @@ import { exercisesFromMax } from '../../../src/domain/programCycle';
 import { listExercises } from '../../../src/features/exercises/repository';
 import { CycleCard } from '../../../src/features/programs/cycle/CycleCard';
 import { MaxesSheet } from '../../../src/features/programs/cycle/Maxes';
+import { useReplaceFromHere } from '../../../src/features/programs/replace/useReplaceFromHere';
+import { withFirstTestsOnly } from '../../../src/domain/newTest';
 import { dueSession, dueState, type DueContext } from '../../../src/features/programs/dueNow';
 import { loadDueContext } from '../../../src/features/programs/loadDue';
 import { recentBests } from '../../../src/features/programs/maxes';
@@ -91,6 +93,7 @@ export default function UserProgramScreen() {
   }, []);
 
   useFocusEffect(reloadRetests);
+  const replacement = useReplaceFromHere({ bottomOffset: 72, onChanged: (next) => { if (next) { setProgram(next); void loadDue(next); } reloadRetests(); } });
   useFocusEffect(useCallback(() => {
     let mounted = true;
     void Promise.all([
@@ -129,6 +132,8 @@ export default function UserProgramScreen() {
   const metricById = new Map([...info].map(([exerciseId, item]) => [exerciseId, item.metric]));
   const nextSession = nextSessionInRotation(program, recentNames);
   const nextId = nextSession?.id ?? null;
+  // A max test that waits reads as such only where it comes first.
+  const shown = withFirstTestsOnly(program, nextId);
   const layout: ProgramLayout = program.layout ?? 'sequence';
 
   // `force` skips the check of the open workout once the user has discarded it (`active` is only reloaded later).
@@ -221,7 +226,7 @@ export default function UserProgramScreen() {
 
   const viewProps = (session: UserProgramSession, number: number): SessionViewProps => ({
     // Only what is shown: starting works out the numbers again from the workout as written.
-    session: due ? dueSession(program, session, due) : session,
+    session: due ? dueSession(program, shown.sessions.find((item) => item.id === session.id) ?? session, due) : session,
     number,
     isNext: session.id === nextId,
     open: opened.has(session.id),
@@ -260,7 +265,7 @@ export default function UserProgramScreen() {
   return (
     <Screen
       // The next workout in the rotation starts from the bottom of the screen, wherever the list is scrolled.
-      overlay={<><Toast message={undo?.message ?? null} actionLabel={t('userProgram.undo')} onAction={() => { if (undo) { const { previous } = undo; void change(() => ({ groups: previous.groups ?? [], sessions: previous.sessions })); } }} onHide={() => setUndo(null)} /><RetestToast retests={retestSheet} onChange={reloadRetests} bottomOffset={72} /></>}
+      overlay={<><Toast message={undo?.message ?? null} actionLabel={t('userProgram.undo')} onAction={() => { if (undo) { const { previous } = undo; void change(() => ({ groups: previous.groups ?? [], sessions: previous.sessions })); } }} onHide={() => setUndo(null)} /><RetestToast retests={retestSheet} onChange={reloadRetests} bottomOffset={72} />{replacement.toast}</>}
       footer={selection !== null ? (
         <>
           <FooterAction icon="trash-outline" label={t('programDetail.removeGroupsAction', { count: selection.size })} disabled={selection.size === 0} onPress={() => setRemoval([...selection])} />
@@ -423,7 +428,8 @@ export default function UserProgramScreen() {
       />
 
       {inProgressSheet}
-      <MaxesSheet visible={maxesOpen} items={maxItems} onChanged={() => void loadDue(program)} onClose={() => setMaxesOpen(false)} />
+      <MaxesSheet visible={maxesOpen} items={maxItems} onChanged={() => void loadDue(program)} onReplace={(item) => { setMaxesOpen(false); replacement.open({ programId: program.id, sessionId: null, exerciseId: item.exerciseId }, item.name); }} onClose={() => setMaxesOpen(false)} />
+      {replacement.sheet}
       <ProgramRetestsSheet
         visible={retestsOpen}
         exercises={retestTargets}

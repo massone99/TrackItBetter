@@ -13,8 +13,9 @@ export function setPendingExercise(value: PendingProgramExercise): void {
   pending = value;
 }
 
-/** Returns the waiting exercise and clears it, so a later visit to the builder does not add it again. */
-export function takePendingExercise(): PendingProgramExercise | null {
+/** Returns the waiting exercise and clears it, so a later visit to the builder does not add it again. With `sessionId`, only one meant for it. */
+export function takePendingExercise(sessionId?: string): PendingProgramExercise | null {
+  if (sessionId !== undefined && pending?.sessionId !== sessionId) return null;
   const value = pending;
   pending = null;
   return value;

@@ -1,7 +1,7 @@
 import { inOrder } from '../../../domain/arrange';
 import type { ProgramGroup } from '../../../domain/programStructure';
-import type { ProgramRecipe, UserProgram, UserProgramSession } from '../../../domain/userProgram';
-import { applyImport, planImport, toProgram } from '../../data/importJson';
+import type { NewTest, ProgramRecipe, UserProgram, UserProgramExercise, UserProgramSession } from '../../../domain/userProgram';
+import { applyImport, planImport, toProgram, toSize } from '../../data/importJson';
 import { listExercises } from '../../exercises/repository';
 import { uniqueSessionName } from '../../../domain/prescriptionSync';
 import { listMaxes, saveMaxes } from '../maxes';
@@ -34,12 +34,34 @@ export function openSettings(method: AnyMethod, stored: unknown, lang: Lang, lib
   }
 }
 
-/** The program these settings give, as it would be saved, its workouts in the `orders` given by hand; movements not in the library yet keep their key. */
-export function draftProgram(method: AnyMethod, settings: unknown, lang: Lang, library: readonly Known[], orders?: ProgramRecipe['orders']): Omit<UserProgram, 'id' | 'updatedAt'> | null {
+/** What the first workout with an exercise that took another's place is, when the method decides it. */
+export function firstSetsOf(method: AnyMethod, settings: unknown, exerciseId: string): NewTest['sets'] {
+  const first = method.firstSets?.(settings, exerciseId);
+  return first ? { sets: first.perSet?.length ?? first.sets ?? 1, fromMax: toSize(first.fromMax), perSet: first.perSet?.map((plan) => ({ ...plan, value: plan.value ?? null })) ?? null, restSeconds: first.restSeconds ?? null } : null;
+}
+
+/** Marks the exercises whose max is to be found the next time they come up; twice in a workout, the first one. */
+export function markNewTests(exercises: readonly UserProgramExercise[], testOf: (exerciseId: string) => NewTest | null): UserProgramExercise[] {
+  return exercises.map((exercise, index) => {
+    const test = exercises.findIndex((item) => item.exerciseId === exercise.exerciseId) === index ? testOf(exercise.exerciseId) : null;
+    return test ? { ...exercise, newTest: test } : exercise;
+  });
+}
+
+/**
+ * The program these settings give, as it would be saved, with what was added to its workouts since: the `orders` given
+ * by hand and the max `tests` planned; movements not in the library yet keep their key.
+ */
+export function draftProgram(method: AnyMethod, settings: unknown, lang: Lang, library: readonly Known[], { orders, tests }: Pick<ProgramRecipe, 'orders' | 'tests'> = {}): Omit<UserProgram, 'id' | 'updatedAt'> | null {
   const plan = planOf(method, settings, lang, library);
   if (!plan) return null;
   const program = toProgram(plan.file.programs[0], (reference) => plan.existing.get(reference) ?? reference);
-  return orders ? { ...program, sessions: program.sessions.map((session) => ({ ...session, exercises: inOrder(session.exercises, orders[session.name]) })) } : program;
+  if (!orders && !tests) return program;
+  const testIn = (name: string) => (exerciseId: string): NewTest | null => {
+    const test = tests?.[exerciseId];
+    return test?.in.includes(name) ? { since: test.since, sets: firstSetsOf(method, settings, exerciseId) } : null;
+  };
+  return { ...program, sessions: program.sessions.map((session) => ({ ...session, exercises: markNewTests(inOrder(session.exercises, orders?.[session.name]), testIn(session.name)) })) };
 }
 
 /** Movements these settings would add to the library, by key. */
@@ -59,7 +81,7 @@ export function content(session: UserProgramSession): string {
 export function editedByHand(program: UserProgram, method: AnyMethod, library: readonly Known[]): boolean {
   if (!program.recipe) return false;
   let written: ReturnType<typeof draftProgram>;
-  try { written = draftProgram(method, method.parse(program.recipe.settings), program.recipe.lang, library, program.recipe.orders); } catch { return true; }
+  try { written = draftProgram(method, method.parse(program.recipe.settings), program.recipe.lang, library, program.recipe); } catch { return true; }
   const now = new Map(program.sessions.map((session) => [session.name, session]));
   return !written || written.sessions.some((session) => { const current = now.get(session.name); return !current || content(current) !== content(session); });
 }
@@ -102,9 +124,9 @@ export async function createFromMethod(method: AnyMethod, settings: unknown, lan
 export async function tuneProgram(programId: string, method: AnyMethod, settings: unknown): Promise<UserProgram | null> {
   const before = await getUserProgram(programId);
   if (!before?.recipe) return null;
-  const { lang, orders } = before.recipe;
+  const { lang, orders, tests } = before.recipe;
   const ready = await settle(method, settings, lang);
-  const next = draftProgram(method, ready.settings, lang, ready.library, orders)!;
+  const next = draftProgram(method, ready.settings, lang, ready.library, { orders, tests })!;
   // Only the names count here, and those never depend on the exercises.
   const old = draftProgram(method, method.withExercises(method.parse(before.recipe.settings), () => ready.library[0].id), lang, ready.library);
   const stored = await withStoredRetest(method, method.parse(before.recipe.settings));
@@ -121,7 +143,7 @@ export async function tuneProgram(programId: string, method: AnyMethod, settings
         ...next.sessions.map((session) => ({ ...session, id: sessionIds.get(session.name) ?? session.id, groupId: session.groupId ? newGroupId.get(session.groupId) ?? null : null, suggestions: suggestions.get(session.name) ?? null })),
         ...current.sessions.filter((session) => !written.sessions.has(session.name)),
       ],
-      recipe: { method: method.id, lang, settings: ready.settings, ...(orders ? { orders } : {}) },
+      recipe: { method: method.id, lang, settings: ready.settings, ...(orders ? { orders } : {}), ...(tests ? { tests } : {}) },
     };
   });
   if (updated) {

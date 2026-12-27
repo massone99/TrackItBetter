@@ -6,6 +6,7 @@ import { ThemeProvider } from '../../src/shared/theme/ThemeProvider';
 import ProgramCycleScreen from '../program-cycle';
 import UserProgramScreen from '../program/user/[id]';
 
+jest.mock('../../src/features/programs/replace/useReplaceFromHere', () => ({ useReplaceFromHere: () => ({ open: jest.fn(), sheet: null, toast: null, arrived: null }) }));
 jest.mock('react-native-keyboard-controller', () => jest.requireActual('react-native-keyboard-controller/jest'));
 jest.mock('expo-crypto', () => ({ randomUUID: jest.fn(() => 'id-1') }));
 jest.mock('expo-router', () => {

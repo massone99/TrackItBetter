@@ -4,6 +4,7 @@ import { db, initializeDatabase } from '../../db/client';
 import { settings } from '../../db/schema';
 import { GROUP_KINDS, PROGRAM_LAYOUTS, PROGRAM_STATUSES, type ProgramGroup } from '../../domain/programStructure';
 import { parseOrders } from '../../domain/arrange';
+import { parseTests } from '../../domain/newTest';
 import { parseCycle } from '../../domain/programCycle';
 import { cleanSizing } from '../../domain/userProgramSizing';
 import { AUTHOR_MAX, CATEGORY_MAX, isValidPrescription, normalizeAuthor, normalizeCategory, normalizeClusterName, normalizeClusters, normalizeField, PROGRAM_DISCIPLINES, validateUserProgram, WEEK_ORDER, type ProgramRecipe, type UserProgram, type UserProgramSession } from '../../domain/userProgram';
@@ -161,7 +162,8 @@ function parseRecipe(value: unknown): ProgramRecipe | undefined {
   const recipe = value as Partial<ProgramRecipe> | null | undefined;
   if (!recipe || typeof recipe !== 'object' || typeof recipe.method !== 'string') return undefined;
   const orders = parseOrders(recipe.orders);
-  return { method: recipe.method, lang: recipe.lang === 'it' ? 'it' : 'en', settings: recipe.settings ?? null, ...(orders ? { orders } : {}) };
+  const tests = parseTests(recipe.tests);
+  return { method: recipe.method, lang: recipe.lang === 'it' ? 'it' : 'en', settings: recipe.settings ?? null, ...(orders ? { orders } : {}), ...(tests ? { tests } : {}) };
 }
 
 /** Adds a workout to a program; returns the updated program, or null when it no longer exists. */

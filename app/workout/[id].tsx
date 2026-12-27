@@ -22,6 +22,8 @@ import { getSessionRecords } from '../../src/features/analytics/repository';
 import type { RecordKind, SameLoadRecord, SetRecord, VolumeRecord } from '../../src/features/analytics/records';
 import { ExerciseCompareField } from '../../src/features/session/ExerciseCompareField';
 import { useSuggestions } from '../../src/features/session/useSuggestions';
+import { inProgram, usePrescribed } from '../../src/features/programs/replace/usePrescribed';
+import { useReplaceFromHere } from '../../src/features/programs/replace/useReplaceFromHere';
 import { SwitchSection } from '../../src/features/progressions/SwitchSection';
 import { ProgressionRuleSheet } from '../../src/features/progressions/ProgressionRuleSheet';
 import { getAllExerciseRules, saveExerciseRule, type ExerciseRuleMap } from '../../src/features/progressions/exerciseRules';
@@ -186,6 +188,7 @@ export default function WorkoutScreen() {
   const groups = useOverviewGroups(sections, workout?.groupLayout);
   const [previous, setPrevious] = useState<Map<string, PreviousPerformance>>(new Map());
   const suggestions = useSuggestions(workout);
+  const prescribed = usePrescribed(workout?.name);
   const [exerciseRules, setExerciseRules] = useState<ExerciseRuleMap>(() => new Map());
   const [ruleFor, setRuleFor] = useState<SessionExercise | null>(null);
   const [loading, setLoading] = useState(true);
@@ -334,6 +337,7 @@ export default function WorkoutScreen() {
   const [showRpe] = useState(() => readBooleanPreference(RPE_PROMPT_KEY, true));
   const [loadNotice, setLoadNotice] = useState<string | null>(null);
   const [footerHeight, setFooterHeight] = useState(0);
+  const replacement = useReplaceFromHere({ onChanged: prescribed.reload, bottomOffset: footerHeight + 8 });
   const [dockMinimized, setDockMinimized] = useState(false);
 
 
@@ -1653,6 +1657,8 @@ export default function WorkoutScreen() {
       </View>
       <Toast bottomOffset={toastOffset} message={emomNotice} onHide={() => setEmomNotice(null)} />
       <Toast bottomOffset={toastOffset} message={loadNotice} onHide={() => setLoadNotice(null)} />
+      {replacement.toast}
+      {replacement.sheet}
 
       <TimedMethodSetupSheet
         exercise={timedSetupFor}
@@ -1817,6 +1823,15 @@ export default function WorkoutScreen() {
               ) : null}
               <MenuGrid>
                 <MenuTile icon="swap-horizontal" label={t('simple.replace')} onPress={() => setOptionsView('replace')} />
+                {/* With sets logged this workout keeps the exercise: another one takes its place from the next. */}
+                {inProgram(prescribed.match, optionsFor.exerciseId) && optionsFor.sets.some((set) => set.completedAt && set.kind !== 'warmup') ? (
+                  <MenuTile icon="git-compare-outline" label={t('replaceAhead.action')} onPress={() => {
+                    const { program, session } = prescribed.match!;
+                    const { exerciseId, name } = optionsFor;
+                    setOptionsFor(null);
+                    replacement.open({ programId: program.id, sessionId: session.id, exerciseId, workout: { id: workout.id, startedAt: workout.startedAt } }, name);
+                  }} />
+                ) : null}
                 {emomFieldFor(optionsFor.metric) ? (
                   <MenuTile
                     icon="timer-outline"

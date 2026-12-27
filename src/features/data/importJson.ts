@@ -261,7 +261,7 @@ function planFile(file: ImportFile, known: readonly { id: string; name: string }
 
 type FileProgram = ImportFile['programs'][number];
 
-function toSize(value: FileProgram['sessions'][number]['exercises'][number]['fromMax']): MaxSize | null {
+export function toSize(value: FileProgram['sessions'][number]['exercises'][number]['fromMax']): MaxSize | null {
   if (!value) return null;
   if (value === 'max') return { kind: 'max' };
   return 'short' in value ? { kind: 'short', by: value.short } : { kind: 'percent', percent: value.percent };

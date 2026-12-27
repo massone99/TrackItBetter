@@ -71,7 +71,7 @@ export function trainedExercises<S extends { completedAt?: Date | null }, T exte
 }
 
 /** True when the numbers of this exercise are worked out as the program goes, so doing others is not a change to it. */
-export const movesByItself = (exercise: UserProgramExercise, progressing: boolean) => progressing || Boolean(exercise.fromMax || exercise.perSet || exercise.cluster);
+export const movesByItself = (exercise: UserProgramExercise, progressing: boolean) => progressing || Boolean(exercise.fromMax || exercise.perSet || exercise.cluster || (exercise.newTest && (exercise.totalTarget != null || exercise.everySec)));
 
 /** `progressing`: the program has a weekly progression, so sets, reps and loads are expected to differ from the plan. */
 export function prescriptionChanges(session: UserProgramSession, exercises: readonly WorkoutExerciseLike[], progressing = false): PrescriptionChanges {
@@ -153,7 +153,7 @@ export function exerciseSwaps(session: UserProgramSession, exercises: readonly W
 
 /**
  * The workout with some exercises replaced: each new one keeps the programming of the one it takes the place of, but not
- * its load and note, which are about that exercise.
+ * its load, note and tempo, which are about that exercise.
  */
 export function withSwaps(session: UserProgramSession, swaps: readonly ExerciseSwap[], metricOf: (exerciseId: string) => string | undefined): UserProgramSession {
   const next = new Map(swaps.map((swap) => [swap.from, swap.to]));
@@ -161,7 +161,7 @@ export function withSwaps(session: UserProgramSession, swaps: readonly ExerciseS
     ...session,
     exercises: session.exercises.map((exercise) => {
       const to = next.get(exercise.exerciseId);
-      return to ? { ...replaceExercise(exercise, to, metricOf(exercise.exerciseId), metricOf(to)), loadKg: null, note: null } : exercise;
+      return to ? { ...replaceExercise(exercise, to, metricOf(exercise.exerciseId), metricOf(to)), loadKg: null, note: null, ...(exercise.tempo ? { tempo: undefined } : {}) } : exercise;
     }),
   };
 }

@@ -63,6 +63,11 @@ export const removeRetestRule = (exerciseId: string) => edit(exerciseId, () => n
 export const postponeRetest = (exerciseId: string, days: number, now = new Date()) => edit(exerciseId, (rule) => postponed(rule, days, now));
 export const skipRetest = (exerciseId: string, now = new Date()) => edit(exerciseId, (rule) => skipped(rule, now));
 
+/** Puts the rules of these exercises back as they were in `before`; the others stay as they are now. */
+export async function restoreRetestRules(before: readonly RetestRule[], exerciseIds: readonly string[]): Promise<void> {
+  await change((rules) => [...rules.filter((rule) => !exerciseIds.includes(rule.exerciseId)), ...before.filter((rule) => exerciseIds.includes(rule.exerciseId))]);
+}
+
 const has = (program: UserProgram, exerciseId: string) => program.sessions.some((session) => session.exercises.some((exercise) => exercise.exerciseId === exerciseId));
 
 /**

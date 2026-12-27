@@ -24,6 +24,8 @@ import { isTimedMetric } from '../../domain/userProgram';
 import { listMaxes } from '../programs/maxes';
 import { PrescriptionSyncSheet } from '../programs/PrescriptionSyncSheet';
 import { listUserPrograms } from '../programs/userPrograms';
+import { inProgram, usePrescribed } from '../programs/replace/usePrescribed';
+import { useReplaceFromHere } from '../programs/replace/useReplaceFromHere';
 import { comparableExercises, findPrescribedWorkout, hasStructureChange, prescriptionChanges, type PrescribedMatch } from '../../domain/prescriptionSync';
 import { LoadError } from '../../shared/components/LoadError';
 import { useStartGuard } from './useStartGuard';
@@ -71,6 +73,8 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
   });
   const { block, sheet: inProgressSheet } = useStartGuard();
   const announcedWorkout = useRef<string | null>(null);
+  const plannedIn = usePrescribed(workout?.name);
+  const replacement = useReplaceFromHere({ onChanged: plannedIn.reload });
 
   useEffect(() => {
     if (!focused) return;
@@ -233,12 +237,13 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
   );
 
   return (
-    <Screen backdrop={null} footer={footer} overlay={(
+    <Screen backdrop={null} footer={footer} overlay={(<>
       <Toast
         message={updatedProgram ? t(updatedProgram.ahead ? 'prescriptionSync.doneAhead' : 'prescriptionSync.done', { name: updatedProgram.name }) : null}
         onHide={() => setUpdatedProgram(null)}
       />
-    )}>
+      {replacement.toast}
+    </>)}>
       {mode === 'finish' ? (
         <View style={styles.logHeader}>
           <View style={[styles.ribbonRow, { borderBottomColor: palette.border }]}>
@@ -504,6 +509,12 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
                     <Text style={[styles.historyLinkText, { color: palette.accentStrong }]}>{t('entryRecap.history')}</Text>
                     <Icon name="chevron-forward" size={14} color={palette.accentStrong} />
                   </Pressable>
+                  {inProgram(plannedIn.match, exercise.exerciseId) ? (
+                    <ActionButton compact secondary icon="git-compare-outline" label={t('replaceAhead.action')} accessibilityLabel={`${exercise.name} · ${t('replaceAhead.action')}`} onPress={() => {
+                      const { program, session } = plannedIn.match!;
+                      replacement.open({ programId: program.id, sessionId: session.id, exerciseId: exercise.exerciseId, workout: { id: workout.id, startedAt: workout.startedAt } }, exercise.name);
+                    }} />
+                  ) : null}
                 </Unfold>
               ) : null}
               {exercise.sets.some(set => set.completedAt && (set.reps ?? 0) > 0) && (
@@ -514,6 +525,7 @@ export function WorkoutRecap({ mode }: { mode: 'finish' | 'log' }) {
         })}
       </View>
       {inProgressSheet}
+      {replacement.sheet}
       <PrescriptionSyncSheet
         visible={syncOpen}
         match={prescribed}

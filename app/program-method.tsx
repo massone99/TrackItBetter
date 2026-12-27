@@ -67,7 +67,7 @@ export default function ProgramMethodScreen() {
 
   const program = loaded?.program ?? null;
   const method = params.programId ? findMethod(program?.recipe?.method) : findMethod(params.method) ?? programMethods[0];
-  const orders = program?.recipe?.orders;
+  const recipe = program?.recipe ?? undefined;
   const lang = program?.recipe?.lang ?? (i18n.language.startsWith('it') ? 'it' : 'en');
 
   useFocusEffect(useCallback(() => {
@@ -158,12 +158,12 @@ export default function ProgramMethodScreen() {
   const draft = useMemo(() => {
     if (!loaded || !method || shownSettings === undefined) return null;
     try {
-      const made = draftProgram(method, shownSettings, lang, loaded.library, orders);
+      const made = draftProgram(method, shownSettings, lang, loaded.library, recipe);
       return made ? { made, brings: newMovements(method, shownSettings, lang, loaded.library), problem: null } : { made: null, brings: null, problem: 'empty' as const };
     } catch {
       return { made: null, brings: null, problem: 'missing' as const };
     }
-  }, [loaded, method, shownSettings, lang, orders]);
+  }, [loaded, method, shownSettings, lang, recipe]);
 
   const dirty = unsaved;
   // What a button saves is what is there once a number being typed is in, not what was there when it was pressed.

@@ -509,7 +509,7 @@ function file(settings: KBogesSettings, lang: Lang, metricOf: MetricOf): ImportF
 }
 
 /** Puts exercises in the place others hold in one workout, for the workouts chosen. */
-function replaceExercises(settings: KBogesSettings, swaps: ReadonlyMap<string, string>, { done, changing, all: existing }: { done: string; changing: ReadonlySet<string>; all: ReadonlySet<string> }, lang: Lang): KBogesSettings {
+function replaceExercises(settings: KBogesSettings, swaps: ReadonlyMap<string, string>, { done, changing, all: existing, once = false }: { done: string; changing: ReadonlySet<string>; all: ReadonlySet<string>; once?: boolean }, lang: Lang): KBogesSettings {
   const weeks = Array.from({ length: settings.weeks + firstTrainingWeek(settings) }, (_, index) => index + 1);
   const workouts = weeks.flatMap((week) => Array.from({ length: LIMITS.days.max }, (_, day) => ({ at: [week, day + 1] as [number, number], name: sessionName(week, day + 1, lang) }))).filter(({ name }) => existing.has(name));
   const ofPlace = (group: VolumeGroup, letter: Letter) => {
@@ -538,7 +538,7 @@ function replaceExercises(settings: KBogesSettings, swaps: ReadonlyMap<string, s
     const next = other
       ? { ...pickHeld(other.own), note: other.own.note ?? (other.group === 'grip' ? null : startingFor(settings, other.group, other.letter)?.note?.[lang] ?? null) }
       : pickHeld([own, ...before].find((item) => item.exercise === to) ?? { exercise: to, reserve: 0, loadKg: null, note: null });
-    const stays = own.exercise === from ? next : pickHeld(own);
+    const stays = own.exercise === from && !once ? next : pickHeld(own);
     const groups = new Map<string, Earlier>();
     for (const workout of workouts) {
       const held = moving.includes(workout) ? next : pickHeld(heldIn(workout.name));
@@ -553,6 +553,15 @@ function replaceExercises(settings: KBogesSettings, swaps: ReadonlyMap<string, s
 }
 
 const pickHeld = ({ exercise, reserve, loadKg, note }: Held): Held => ({ exercise, reserve, loadKg, note });
+
+/** An all-out set and what the block does after a max test in the place the exercise holds. */
+function firstSets(settings: KBogesSettings, exercise: string) {
+  const hang = settings.grip === exercise || settings.earlier.some((item) => item.group === 'grip' && item.exercise === exercise);
+  const place = GROUPS.flatMap((group) => ([0, 1, 2] as const).map((letter) => ({ group, letter })))
+    .find(({ group, letter }) => settings.exercises[group][letter].exercise === exercise || settings.earlier.some((item) => item.group === group && item.letter === letter && item.exercise === exercise));
+  if (place) return testedSets(afterOfSlot(settings, 'start', place.group, place.letter), settings.rest.test, true);
+  return hang ? testedSets(afterOfGroup(settings, 'start', 'grip'), settings.rest.test, true) : null;
+}
 
 function build(settings: KBogesSettings, lang: Lang, metricOf: MetricOf): ImportFileInput | null {
   const { startReserve, startSets, easyReserve, weeks, rest, pairs } = settings;
@@ -669,6 +678,7 @@ export const kbogesMethod: ProgramMethod<KBogesSettings> = {
     exercises: Object.fromEntries(GROUPS.map((group) => [group, settings.exercises[group].map((item) => ({ ...item, exercise: idOf(item.exercise) }))])) as KBogesSettings['exercises'],
   }),
   replaceExercises,
+  firstSets,
   untrained: (settings) => ({ ...settings, earlier: [] }),
   retest: { read: (settings) => ({ exercise: settings.grip, weeks: settings.gripRetestWeeks }), write: (settings, gripRetestWeeks) => ({ ...settings, gripRetestWeeks }) },
   size,

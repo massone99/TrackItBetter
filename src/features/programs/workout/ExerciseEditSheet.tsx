@@ -29,7 +29,7 @@ import { TotalTargetField, totalDefaultFor } from '../TotalTargetField';
 const LOAD_AUTO = -2.5;
 
 /** Everything one prescription can say, in a sheet: block, sets or total, target, rest, RPE, tempo, load, note. */
-export function ExerciseEditSheet({ prescription, name, metric, max = null, position, onRetest, onExchange, progressesByTempo = false, onChange, onBlock, onReplace, onRemove, onClose }: {
+export function ExerciseEditSheet({ prescription, name, metric, max = null, position, onRetest, onReplaceAhead, onExchange, progressesByTempo = false, onChange, onBlock, onReplace, onRemove, onClose }: {
   /** Null keeps the sheet closed. */
   prescription: UserProgramExercise | null;
   name: string;
@@ -44,6 +44,8 @@ export function ExerciseEditSheet({ prescription, name, metric, max = null, posi
   progressesByTempo?: boolean;
   /** Trades its place with another exercise of the program. */
   onExchange?: () => void;
+  /** Another exercise in this workout and in those still to do. */
+  onReplaceAhead?: () => void;
   onChange: (patch: Partial<UserProgramExercise>) => void;
   onBlock: (block: Block) => void;
   onReplace: () => void;
@@ -163,8 +165,9 @@ export function ExerciseEditSheet({ prescription, name, metric, max = null, posi
               maxLength={NOTE_MAX}
             />
           </MenuGroup>
-          {onExchange || onRetest ? (
+          {onExchange || onReplaceAhead || onRetest ? (
             <ListGroup>
+              {onReplaceAhead ? <ListRow icon="git-compare-outline" title={t('replaceAhead.action')} subtitle={t('replaceAhead.actionBody')} onPress={onReplaceAhead} /> : null}
               {onExchange ? <ListRow icon="swap-horizontal" title={t('arrange.exchange')} subtitle={t('arrange.exchangeBody')} onPress={onExchange} /> : null}
               {onRetest ? <ListRow icon="alarm-outline" title={t('retests.title')} subtitle={t('retests.setBody')} onPress={onRetest} /> : null}
             </ListGroup>

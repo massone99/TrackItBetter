@@ -97,7 +97,7 @@ export async function exchangeExercises(programId: string, sessionId: string, a:
   const after = await updateUserProgram(programId, (current) => {
     before = current;
     return current.recipe
-      ? replaced(current, [{ from: a, to: b }, { from: b, to: a }], sessionId, changing, library, true)
+      ? replaced(current, [{ from: a, to: b }, { from: b, to: a }], sessionId, changing, library, { trading: true })
       : { sessions: traded(current, a, b, changing) };
   });
   if (!before || !after) throw new Error('Program not found');

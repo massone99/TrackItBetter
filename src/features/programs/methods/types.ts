@@ -34,7 +34,9 @@ export interface ProgramMethod<Settings> {
    * `changing` change; one added by a later setting gets the new exercise.
    * The same object when there is nothing to change.
    */
-  replaceExercises: (settings: Settings, swaps: ReadonlyMap<string, string>, workouts: { done: string; changing: ReadonlySet<string>; all: ReadonlySet<string> }, lang: Lang) => Settings;
+  replaceExercises: (settings: Settings, swaps: ReadonlyMap<string, string>, workouts: { done: string; changing: ReadonlySet<string>; all: ReadonlySet<string>; /** Only in those: whatever is added later keeps the old one. */ once?: boolean }, lang: Lang) => Settings;
+  /** The sets of an exercise the first time after it took the place of another, when its max has to be found: the all-out one, then those after it. */
+  firstSets?: (settings: Settings, exercise: string) => Pick<NonNullable<ImportFileInput['programs']>[number]['sessions'][number]['exercises'][number], 'sets' | 'fromMax' | 'perSet' | 'restSeconds'> | null;
   /** The settings for a program nobody has trained yet, without what a copy brings from the one it was made from. */
   untrained: (settings: Settings) => Settings;
   /**

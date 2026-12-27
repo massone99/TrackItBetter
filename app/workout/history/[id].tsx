@@ -35,6 +35,8 @@ import {
 } from "../../../src/features/session/repository";
 import { PrescriptionSyncSheet } from "../../../src/features/programs/PrescriptionSyncSheet";
 import { listUserPrograms } from "../../../src/features/programs/userPrograms";
+import { inProgram } from "../../../src/features/programs/replace/usePrescribed";
+import { useReplaceFromHere } from "../../../src/features/programs/replace/useReplaceFromHere";
 import { comparableExercises, findPrescribedWorkout, hasStructureChange, prescriptionChanges, type PrescribedMatch } from "../../../src/domain/prescriptionSync";
 import { SaveToProgramSheet } from "../../../src/features/programs/SaveToProgramSheet";
 import { useStartGuard } from "../../../src/features/session/useStartGuard";
@@ -163,6 +165,7 @@ export default function PastWorkoutScreen() {
       setLoading(false);
     }
   }, [id, entry]);
+  const replacement = useReplaceFromHere({ onChanged: () => void refresh() });
 
   // Reloads on focus so clips added on the form-check screen show up when returning.
   useFocusEffect(
@@ -337,16 +340,19 @@ export default function PastWorkoutScreen() {
         </>
       }
       overlay={
-        <Toast
-          message={undo?.message ?? (updatedProgram ? t(updatedProgram.ahead ? "prescriptionSync.doneAhead" : "prescriptionSync.done", { name: updatedProgram.name }) : null)}
-          actionLabel={undo ? t("logger.restore") : undefined}
-          onAction={() => {
-            const { removed, switched } = undo ?? {};
-            if (removed) void edit(() => restoreRemoved(removed));
-            else if (switched) void edit(() => undoSwitch(switched));
-          }}
-          onHide={() => { if (undo) hideUndo(); else setUpdatedProgram(null); }}
-        />
+        <>
+          <Toast
+            message={undo?.message ?? (updatedProgram ? t(updatedProgram.ahead ? "prescriptionSync.doneAhead" : "prescriptionSync.done", { name: updatedProgram.name }) : null)}
+            actionLabel={undo ? t("logger.restore") : undefined}
+            onAction={() => {
+              const { removed, switched } = undo ?? {};
+              if (removed) void edit(() => restoreRemoved(removed));
+              else if (switched) void edit(() => undoSwitch(switched));
+            }}
+            onHide={() => { if (undo) hideUndo(); else setUpdatedProgram(null); }}
+          />
+          {replacement.toast}
+        </>
       }
     >
       <View style={styles.header}>
@@ -552,6 +558,11 @@ export default function PastWorkoutScreen() {
         onClose={() => setExerciseFor(null)}
         onChanged={() => { editedRef.current = true; void refresh(); }}
         onReplace={(exercise) => { setExerciseFor(null); setReplacing(exercise); setPickerOpen(true); }}
+        onReplaceAhead={exerciseFor && inProgram(prescribed, exerciseFor.exerciseId) ? () => {
+          const { exerciseId, name } = exerciseFor;
+          setExerciseFor(null);
+          replacement.open({ programId: prescribed.program.id, sessionId: prescribed.session.id, exerciseId, workout: { id: workout.id, startedAt: workout.startedAt } }, name);
+        } : undefined}
         onRemove={(exercise) => {
           setExerciseFor(null);
           if (exercise.sets.some((set) => set.clipCount > 0)) {
@@ -642,6 +653,8 @@ export default function PastWorkoutScreen() {
         bottomOffset={0}
       />
 
+      {replacement.sheet}
+
       <ExercisePicker
         visible={pickerOpen}
         title={t(replacing ? "logger.replaceExercise" : "workout.addExercise")}
@@ -668,12 +681,15 @@ function ExerciseSheet({
   onClose,
   onChanged,
   onReplace,
+  onReplaceAhead,
   onRemove,
 }: {
   exercise: SessionExercise | null;
   onClose: () => void;
   onChanged: () => void;
   onReplace: (exercise: SessionExercise) => void;
+  /** Another exercise in the workouts of the program still to do. */
+  onReplaceAhead?: () => void;
   onRemove: (exercise: SessionExercise) => void;
 }) {
   const { t } = useTranslation();
@@ -722,6 +738,7 @@ function ExerciseSheet({
           ) : null}
           {exercise ? <ExerciseAveragesField key={`averages-${exercise.entryId}`} exercise={exercise} onChanged={onChanged} /> : null}
           <ActionButton icon="swap-horizontal" label={t("logger.replaceExercise")} secondary onPress={() => { if (exercise) onReplace(exercise); }} />
+          {onReplaceAhead ? <ActionButton icon="git-compare-outline" label={t("replaceAhead.action")} secondary onPress={onReplaceAhead} /> : null}
           <ActionButton
             icon="construct-outline"
             label={t("logger.editExercise")}

@@ -8,7 +8,7 @@ import { programSessionWorkoutName, type UserProgram, type UserProgramSession } 
 import { listExercises } from '../exercises/repository';
 import { listMaxes } from './maxes';
 import { findMethod } from './methods';
-import { content, draftProgram } from './methods/save';
+import { content, draftProgram, firstSetsOf, markNewTests } from './methods/save';
 import { getUserProgram, updateUserProgram } from './userPrograms';
 import { passProgramRetests } from '../retests/repository';
 
@@ -60,42 +60,51 @@ type Known = Awaited<ReturnType<typeof listExercises>>;
 /**
  * The program with exercises replaced in the workouts `changing`. Those a method wrote are written again with the new
  * exercise in the old one's place, and the method's settings follow; in the others, and in those changed by hand, only
- * the exercise changes. When exercises are `trading` places, their load and note go along.
+ * the exercise changes. When exercises are `trading` places, their load, note and tempo go along. `once`: only there, so
+ * workouts added later keep the old one. `testSince`: the max of the new ones is tested the first time they come up,
+ * unless one is found after that date.
  */
-export function replaced(program: UserProgram, swaps: readonly ExerciseSwap[], done: string, changing: ReadonlySet<string>, library: Known, trading = false): Pick<UserProgram, 'sessions' | 'recipe'> {
+export function replaced(program: UserProgram, swaps: readonly ExerciseSwap[], done: string, changing: ReadonlySet<string>, library: Known, { trading = false, once = false, testSince }: { trading?: boolean; once?: boolean; testSince?: string } = {}): Pick<UserProgram, 'sessions' | 'recipe'> {
+  const { recipe } = program;
+  const method = findMethod(recipe?.method);
   const metrics = new Map(library.map((exercise) => [exercise.id, exercise.metric]));
   const held = new Map(trading ? orderedSessions(program).filter((session) => changing.has(session.id)).flatMap((session) => session.exercises).reverse().map((exercise) => [exercise.exerciseId, exercise]) : []);
-  const byHand = (session: UserProgramSession, own: readonly ExerciseSwap[]): UserProgramSession => {
-    const next = withSwaps(session, own, (id) => metrics.get(id));
+  const fresh = new Set(swaps.map((swap) => swap.to));
+  const byHand = (session: UserProgramSession, own: readonly ExerciseSwap[], settings?: unknown): UserProgramSession => {
+    const swapped = withSwaps(session, own, (id) => metrics.get(id));
+    const next = testSince ? { ...swapped, exercises: markNewTests(swapped.exercises, (id) => (fresh.has(id) ? { since: testSince, sets: method && firstSetsOf(method, settings, id) } : null)) } : swapped;
     if (!trading) return next;
     return { ...next, exercises: next.exercises.map((exercise, index) => {
       const from = exercise.exerciseId === session.exercises[index].exerciseId ? undefined : held.get(exercise.exerciseId);
-      return from ? { ...exercise, loadKg: from.loadKg, note: from.note } : exercise;
+      return from ? { ...exercise, loadKg: from.loadKg, note: from.note, tempo: from.tempo, newTest: from.newTest } : exercise;
     }) };
   };
-  const { recipe } = program;
-  const method = findMethod(recipe?.method);
   if (!recipe || !method) return { recipe, sessions: program.sessions.map((session) => (changing.has(session.id) ? byHand(session, swaps) : session)) };
 
-  const names = { done: program.sessions.find((session) => session.id === done)?.name ?? '', changing: new Set(program.sessions.filter((session) => changing.has(session.id)).map((session) => session.name)), all: new Set(program.sessions.map((session) => session.name)) };
+  const names = { done: program.sessions.find((session) => session.id === done)?.name ?? '', changing: new Set(program.sessions.filter((session) => changing.has(session.id)).map((session) => session.name)), all: new Set(program.sessions.map((session) => session.name)), once };
   const before: unknown = method.parse(recipe.settings);
   const replace = (own: readonly ExerciseSwap[]): unknown => method.replaceExercises(before, new Map(own.map((swap) => [swap.from, swap.to])), names, recipe.lang);
   const settings = replace(swaps);
   // An exercise the method does not know of was put there by hand.
   const own = new Set(swaps.filter((swap) => replace([swap]) !== before).map((swap) => swap.from));
-  const written = (chosen: unknown) => {
-    try { return new Map(draftProgram(method, chosen, recipe.lang, library, recipe.orders)?.sessions.map((session) => [session.name, session])); } catch { return new Map<string, UserProgramSession>(); }
+  // What was planned for the exercises that come in is planned again, or not at all.
+  const tests = { ...recipe.tests };
+  if (!trading) for (const id of fresh) { if (testSince) tests[id] = { since: testSince, in: [...names.changing] }; else delete tests[id]; }
+  const { tests: _, ...kept } = recipe;
+  const next = Object.keys(tests).length > 0 ? { ...kept, tests } : kept;
+  const written = (chosen: unknown, planned: typeof next) => {
+    try { return new Map(draftProgram(method, chosen, recipe.lang, library, planned)?.sessions.map((session) => [session.name, session])); } catch { return new Map<string, UserProgramSession>(); }
   };
-  const [old, fresh] = [written(before), written(settings)];
+  const [old, now] = [written(before, recipe), written(settings, next)];
   return {
-    recipe: { ...recipe, settings },
+    recipe: { ...next, settings },
     sessions: program.sessions.map((session) => {
       if (!changing.has(session.id)) return session;
-      const [was, now] = [old.get(session.name), fresh.get(session.name)];
-      if (!was || !now) return byHand(session, swaps);
-      if (content(was) === content(session)) return content(now) === content(was) ? session : { ...session, notes: now.notes, exercises: now.exercises.map((exercise) => ({ ...exercise, id: Crypto.randomUUID() })) };
+      const [was, will] = [old.get(session.name), now.get(session.name)];
+      if (!was || !will) return byHand(session, swaps, settings);
+      if (content(was) === content(session)) return content(will) === content(was) ? session : { ...session, notes: will.notes, exercises: will.exercises.map((exercise) => ({ ...exercise, id: Crypto.randomUUID() })) };
       // Changed by hand: the same exercise can be in another place too, which stays as it is.
-      return byHand(session, swaps.filter(({ from }) => !own.has(from) || was.exercises.some((exercise, index) => exercise.exerciseId === from && now.exercises[index]?.exerciseId !== from)));
+      return byHand(session, swaps.filter(({ from }) => !own.has(from) || was.exercises.some((exercise, index) => exercise.exerciseId === from && will.exercises[index]?.exerciseId !== from)), settings);
     }),
   };
 }

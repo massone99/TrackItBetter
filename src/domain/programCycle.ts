@@ -1,5 +1,6 @@
 import { blockOf } from './blocks';
-import { fitPerSet, resolveLadder, sizeAfterTest, sizeFromMax, sizeOfSet, type EstablishedMax, type MaxSize } from './maxSizing';
+import { fitPerSet, resolveLadder, sizeAfterTest, sizeFromMax, sizeOfSet, type EstablishedMax, type MaxSize, type SetPlan } from './maxSizing';
+import { awaitsTest } from './newTest';
 import { formatTempo, parseTempo, slowerBy } from './tempo';
 import { fitRpePerSet, isLoadMetric, type UserProgram, type UserProgramExercise, type UserProgramSession } from './userProgram';
 
@@ -329,15 +330,48 @@ function tempoOf(exercise: UserProgramExercise, steps: CycleSteps, added: number
   return tempo ? { tempo: formatTempo(slowerBy(tempo, 'down', steps.tempoSec * added)), tempoStepped: true } : {};
 }
 
+/**
+ * An exercise the first time after it took the place of another: an all-out set, also when its max is recent, then the
+ * sets that go with it. Where a max test was planned already, that one is the test.
+ */
+function firstTime(planned: UserProgramExercise, resolve: (exercise: UserProgramExercise) => ResolvedPrescription, max: number | null): ResolvedPrescription {
+  // Sets asked by feel, with no number from the max, and the note that says how, do not go with an all-out set.
+  const byFeel = planned.rpe != null && !planned.fromMax;
+  const exercise: UserProgramExercise = { ...planned, rpe: null, rpePerSet: null, ...(byFeel ? { note: null } : {}) };
+  if (exercise.perSet?.some((plan) => plan.test)) return resolve({ ...exercise, perSet: exercise.perSet.map((plan) => (plan.test ? { ...plan, always: true } : plan)) });
+  if (exercise.newTest?.sets) return resolve({ ...exercise, ...exercise.newTest.sets });
+  const allOut: UserProgramExercise = { ...exercise, sets: 1, target: null, fromMax: { kind: 'max' }, perSet: null, cluster: null, totalTarget: null, everySec: null };
+  // A cluster, a total or sets on the clock have no single set to go all out in.
+  if (exercise.cluster || exercise.totalTarget != null || exercise.everySec) return resolve(allOut);
+  const due = resolve(exercise);
+  if (due.test) return due;
+  // The rest of the workout stays, one set shorter: sized from the test, or with the numbers written.
+  const opening: SetPlan = { value: null, test: true, always: true };
+  const size = exercise.fromMax ?? due.sizedFrom?.size;
+  if (size && size.kind !== 'max') {
+    const own = exercise.perSet ?? Array.from({ length: due.sets }, (): SetPlan => ({ value: size.kind === 'short' ? size.by : size.percent }));
+    return resolve({ ...exercise, fromMax: size, perSet: [opening, ...own.slice(1)] });
+  }
+  const values = due.setTargets ?? Array.from({ length: due.sets }, () => due.target);
+  return { ...due, target: max, setTargets: [max, ...values.slice(1)], perSet: [opening, ...values.slice(1).map((value): SetPlan => ({ value }))], test: true };
+}
+
 /** Whether anything in the workout has to be worked out before it can be shown or started. */
 export function needsResolving(program: Pick<UserProgram, 'cycle'>, session: Pick<UserProgramSession, 'exercises'>): boolean {
-  return Boolean(program.cycle) || session.exercises.some((exercise) => exercise.fromMax || exercise.perSet || exercise.cluster?.ladder);
+  return Boolean(program.cycle) || session.exercises.some((exercise) => exercise.fromMax || exercise.perSet || exercise.cluster?.ladder || exercise.newTest);
 }
 
 /** A workout of the program as it is due now: this week's numbers, sized from the person's maxes. */
 export function resolveSession(program: Pick<UserProgram, 'cycle' | 'sessions'>, session: UserProgramSession, context: ResolveContext, state: CycleState | null): UserProgramSession & { exercises: ResolvedPrescription[] } {
   const cycle = program.cycle ?? null;
-  return { ...session, exercises: session.exercises.map((exercise) => resolveExercise(exercise, context, cycle, cycle ? state : null, program.sessions.length)) };
+  const resolve = (exercise: UserProgramExercise) => resolveExercise(exercise, context, cycle, cycle ? state : null, program.sessions.length);
+  // Done twice in one workout, it is tested the first time only.
+  const tested = new Set<string>();
+  return { ...session, exercises: session.exercises.map((exercise) => {
+    if (!awaitsTest(exercise, context.maxes) || context.metricOf(exercise.exerciseId) === 'distance' || tested.has(exercise.exerciseId)) return resolve(exercise);
+    tested.add(exercise.exerciseId);
+    return firstTime(exercise, resolve, context.maxes.get(exercise.exerciseId)?.value ?? null);
+  }) };
 }
 
 /** State of the first workout of `week` in the current repeat, to preview it. */
@@ -353,7 +387,7 @@ export function exercisesFromMax(program: Pick<UserProgram, 'cycle' | 'sessions'
     for (const exercise of session.exercises) {
       if (metricOf(exercise.exerciseId) === 'distance') continue;
       const inherited = tests && blockOf(exercise.block) === 'main' && !exercise.cluster && exercise.totalTarget == null;
-      if (exercise.fromMax || exercise.cluster?.ladder === 'max' || inherited) ids.add(exercise.exerciseId);
+      if (exercise.fromMax || exercise.cluster?.ladder === 'max' || inherited || exercise.newTest) ids.add(exercise.exerciseId);
     }
   }
   return [...ids];

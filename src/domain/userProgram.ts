@@ -50,6 +50,15 @@ export interface UserProgramExercise {
   everySec?: number | null;
   /** Neighbours with the same mark take turns, set by set, with their own rest in between (a superset). */
   superset?: string | null;
+  /** It took the place of another exercise, and its max is tested the next time it comes up. */
+  newTest?: NewTest | null;
+}
+
+/** A max test that waits for the next workout with the exercise; done as soon as there is a max found after `since` (ISO). */
+export interface NewTest {
+  since: string;
+  /** The sets of that workout, the all-out one first; without them they follow from the exercise's own. */
+  sets?: Pick<UserProgramExercise, 'sets' | 'fromMax' | 'perSet' | 'restSeconds'> | null;
 }
 
 /** One workout of a program; programs rotate through them in order, on whatever days suit the user. */
@@ -135,6 +144,8 @@ export interface ProgramRecipe {
   settings: unknown;
   /** The order given by hand to the exercises of some workouts, by name: positions in the one the method writes. */
   orders?: Record<string, number[]>;
+  /** Max tests planned for exercises that took the place of others, by exercise: since when, and the names of the workouts it can happen in. */
+  tests?: Record<string, { since: string; in: string[] }>;
 }
 
 /** Resolves a program's discipline, defaulting to 'strength' unless explicitly 'mobility' or categorized as 'mobility'. */
@@ -236,6 +247,8 @@ export function replaceExercise(prescription: UserProgramExercise, exerciseId: s
     target: prescription.target !== null && sameMeasure ? prescription.target : null,
     ...(prescription.totalTarget != null ? { totalTarget: sameMeasure ? prescription.totalTarget : null } : {}),
     loadKg: isLoadMetric(newMetric) ? prescription.loadKg ?? null : null,
+    // A test planned for the old exercise says nothing about the new one.
+    ...(prescription.newTest ? { newTest: null } : {}),
     // Reps short of a max, ladders and rep plans mean nothing on another measure.
     ...(sameMeasure ? {} : { fromMax: null, perSet: null, everySec: null, ...(prescription.tempo !== undefined ? { tempo: null } : {}), ...(prescription.cluster ? { cluster: null } : {}) }),
   };

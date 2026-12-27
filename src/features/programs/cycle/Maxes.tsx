@@ -19,7 +19,7 @@ export interface MaxItem {
 }
 
 /** The person's max for each exercise of a program; a tap opens the editor for one. */
-export function MaxRows({ items, onChanged }: { items: readonly MaxItem[]; onChanged: () => void }) {
+export function MaxRows({ items, onChanged, onReplace }: { items: readonly MaxItem[]; onChanged: () => void; /** Offers another exercise in its place. */ onReplace?: (item: MaxItem) => void }) {
   const { t } = useTranslation();
   const [openId, setOpenId] = useState<string | null>(null);
   const open = items.find((item) => item.exerciseId === openId) ?? null;
@@ -43,6 +43,7 @@ export function MaxRows({ items, onChanged }: { items: readonly MaxItem[]; onCha
       </ListGroup>
       <Sheet visible={open !== null} onClose={() => setOpenId(null)} title={open?.name ?? ''}>
         {open ? <MaxFields key={open.exerciseId} item={open} onDone={() => { setOpenId(null); onChanged(); }} /> : null}
+        {open && onReplace ? <ActionButton icon="git-compare-outline" secondary label={t('replaceAhead.action')} onPress={() => { setOpenId(null); onReplace(open); }} /> : null}
       </Sheet>
     </>
   );
@@ -75,12 +76,12 @@ export function MaxFields({ item, result = false, onDone }: { item: MaxItem; res
 }
 
 /** The same rows in a sheet, for the program page. */
-export function MaxesSheet({ visible, items, onChanged, onClose }: { visible: boolean; items: readonly MaxItem[]; onChanged: () => void; onClose: () => void }) {
+export function MaxesSheet({ visible, items, onChanged, onReplace, onClose }: { visible: boolean; items: readonly MaxItem[]; onChanged: () => void; onReplace?: (item: MaxItem) => void; onClose: () => void }) {
   const { t } = useTranslation();
   return (
     <Sheet visible={visible} onClose={onClose} title={t('cycle.maxes')}>
       <Label>{t('cycle.maxesBody')}</Label>
-      <MaxRows items={items} onChanged={onChanged} />
+      <MaxRows items={items} onChanged={onChanged} onReplace={onReplace} />
     </Sheet>
   );
 }
