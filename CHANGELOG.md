@@ -2,6 +2,12 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.100.0 - 2026-12-27
+
+- **Execution tempo**: say how each rep is done, such as 30X0 (lower in 3 s, lift as fast as you can), on a program exercise, on your sets or as an exercise's usual tempo. The editor has ready-made tempos, draws one rep to scale and plays it at its real speed.
+- **Progress by tempo**: the "Tempo change" rule slows the part of the rep you choose, up to a limit, and its next step goes on your sets with one tap. The weekly progression can lengthen the lowering week by week. Slower reps for the same work count as better than last time.
+- **Progression suggestions on or off**: for a whole program, for one of its workouts, or for the workout you are doing.
+
 ## 0.99.0 - 2026-12-27
 
 - Max test reminders for any exercise in reps or seconds: every 1–12 weeks or on one date, from the exercise, a program, a workout or Reminders. When the day comes there is a notification and a "To do" task on Today: test now, enter the result, put it off or skip it. New K Boges blocks plan the hang every 3 weeks.
