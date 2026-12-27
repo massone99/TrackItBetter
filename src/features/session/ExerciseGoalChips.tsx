@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import type { ExerciseGoalProgress } from '../dailyGoals/repository';
 import type { DailyGoalProgress } from '../../domain/dailyGoals';
 import { useGoalText } from '../dailyGoals/DailyGoalViews';
-import { goalAmount } from '../dailyGoals/labels';
+import { goalAmount, goalAmountUnit } from '../dailyGoals/labels';
 import { Icon, Text } from '../../shared/components/ui';
 import { useTheme } from '../../shared/theme/ThemeProvider';
 import { radii, spacing } from '../../shared/theme/tokens';
@@ -30,12 +30,11 @@ function GoalChip({ period, progress }: { period: 'day' | 'week'; progress: Dail
   const { palette } = useTheme();
   const { goal, done, reached } = progress;
   const { amount } = useGoalText()(progress);
-  const unit = goal.measure === 'reps' ? ` ${t('dailyGoals.repsUnit')}` : '';
   const name = t(period === 'day' ? 'exerciseGoals.today' : 'exerciseGoals.week');
   return (
     <View
       accessible
-      accessibilityLabel={t(reached ? 'exerciseGoals.lineReached' : 'exerciseGoals.line', { period: name, done: goalAmount(goal.measure, done), target: `${goalAmount(goal.measure, goal.target)}${unit}` })}
+      accessibilityLabel={t(reached ? 'exerciseGoals.lineReached' : 'exerciseGoals.line', { period: name, done: goalAmount(goal.measure, done), target: goalAmountUnit(goal.measure, goal.target, t) })}
       style={[styles.chip, { backgroundColor: reached ? palette.successSoft : palette.surfaceMuted, borderColor: reached ? palette.success : palette.border }]}
     >
       {reached ? <Icon name="checkmark-circle" size={14} color={palette.success} /> : <Icon name="flag-outline" size={14} color={palette.textMuted} />}

@@ -70,7 +70,7 @@ export function tagRowsToChange(key: string, rows: TagRows, goals: readonly Dail
  * An every-day goal saved for one day stays as it is and a one-day goal is added; a one-day goal made permanent
  * updates the every-day goal on the same thing when there is one. An exercise has one goal per choice.
  */
-export function goalToChange(draft: Omit<GoalDraft, 'id' | 'onDate' | 'label'>, onDate: string | undefined, goals: readonly DailyGoal[], initial?: { id?: string; onDate?: string } | null): GoalChange {
+export function goalToChange(draft: Omit<GoalDraft, 'id' | 'onDate' | 'label' | 'exerciseMeasure'>, onDate: string | undefined, goals: readonly DailyGoal[], initial?: { id?: string; onDate?: string } | null): GoalChange {
   const switched = !!initial?.id && initial.onDate !== onDate;
   // Only an every-day goal, or a one-day goal of another day, is left alone when the choice changes.
   const edited = initial?.id && (!switched || onDate === undefined) ? initial.id : undefined;
@@ -150,7 +150,7 @@ export function moveGoalIds<T extends { goal: DailyGoal }>(items: readonly T[], 
 }
 
 /** Canonical display order of goal sections on the Goals screen. */
-export const GOAL_SCOPE_ORDER: readonly DailyGoalScope[] = ['category', 'group', 'tag', 'exercise'];
+export const GOAL_SCOPE_ORDER: readonly DailyGoalScope[] = ['all', 'category', 'group', 'tag', 'exercise'];
 
 /** One collapsible category section in the categorized Goals view. */
 export type GoalScopeSection<T extends { goal: DailyGoal }> = {
@@ -159,7 +159,7 @@ export type GoalScopeSection<T extends { goal: DailyGoal }> = {
   entries: GoalListEntry<T>[];
 };
 
-/** Partitions goals into non-empty sections by scope (category, movement pattern/group, tag, exercise), preserving tag hierarchy inside the tag section. */
+/** Partitions goals into non-empty sections by scope (all exercises, category, movement pattern/group, tag, exercise), preserving tag hierarchy inside the tag section. */
 export function groupGoalsByScope<T extends { goal: DailyGoal }>(items: readonly T[]): GoalScopeSection<T>[] {
   const sections: GoalScopeSection<T>[] = [];
   for (const scope of GOAL_SCOPE_ORDER) {

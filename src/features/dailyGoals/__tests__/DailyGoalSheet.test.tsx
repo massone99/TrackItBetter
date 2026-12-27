@@ -13,10 +13,10 @@ jest.mock('../../exercises/ExercisePicker', () => {
   return {
     ExercisePicker: ({ visible, include, onChoose }: { visible: boolean; include?: (choice: { metric: string }) => boolean; onChoose: (choice: unknown) => void }) => (visible
       ? <>
-        {[['plank', 'Plank', 'time'], ['push-up', 'Push-up', 'reps']].map(([id, name, metric]) => (
+        {[['plank', 'Plank', 'time'], ['push-up', 'Push-up', 'reps'], ['carry', 'Carry', 'distance']].map(([id, name, metric]) => (
           <Pressable key={id} accessibilityRole="button" accessibilityLabel={`pick-${id}`} onPress={() => onChoose({ id, name, metric, category: 'core', extraCategories: '[]', level: null })} />
         ))}
-        <Text>{`offers: ${['time', 'time_load', 'reps', 'reps_load', 'distance'].filter((metric) => include?.({ metric })).join()}`}</Text>
+        <Text>{`offers: ${['time', 'time_load', 'reps', 'reps_load', 'distance'].filter((metric) => !include || include({ metric })).join()}`}</Text>
       </>
       : null),
   };
@@ -38,9 +38,10 @@ const addButton = (amount = '3:00') => screen.getByRole('button', { name: new Re
 beforeAll(async () => { await i18n.changeLanguage('en'); });
 
 describe('DailyGoalSheet, goals on one exercise', () => {
-  it('saves a time goal on the exercise it was opened on, with no measure to choose', () => {
+  it('saves a time goal on the exercise it was opened on, offering its own measure and hard sets', () => {
     const onSave = renderSheet({ initial: newDraft });
-    expect(screen.queryByText(t('dailyGoals.measureTitle'))).toBeNull();
+    expect(screen.getByRole('button', { name: t('dailyGoals.measure.hardSets') })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: t('dailyGoals.measure.reps') })).toBeNull();
     fireEvent.press(addButton());
     expect(onSave).toHaveBeenCalledWith({ drafts: [{ id: undefined, scope: 'exercise', key: 'plank', measure: 'minutes', target: 180 }], removeIds: [] });
   });
@@ -56,7 +57,7 @@ describe('DailyGoalSheet, goals on one exercise', () => {
     const onSave = renderSheet({ initial: null });
     fireEvent.press(screen.getByRole('button', { name: t('dailyGoals.scopeShort.exercise') }));
     fireEvent.press(screen.getByRole('button', { name: t('dailyGoals.pickExercise') }));
-    expect(screen.getByText('offers: time,time_load,reps,reps_load')).toBeTruthy();
+    expect(screen.getByText('offers: time,time_load,reps,reps_load,distance')).toBeTruthy();
     fireEvent.press(screen.getByRole('button', { name: 'pick-plank' }));
     // A new goal starts from the sheet's own default (one minute a day).
     fireEvent.press(addButton('1:00'));
@@ -109,5 +110,56 @@ describe('DailyGoalSheet, every day or only today', () => {
   it('is not offered for weekly goals', () => {
     renderSheet({ initial: newDraft, period: 'week' });
     expect(screen.queryByText(t('dailyGoals.repeatTitle'))).toBeNull();
+  });
+});
+
+describe('DailyGoalSheet, hard sets', () => {
+  const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
+  const hint = () => t('dailyGoals.hardSetsHint', { rpe: '6' });
+
+  it('sets a goal in hard sets on an exercise, and goes back to its own measure', () => {
+    const onSave = renderSheet({ initial: newDraft });
+    press(t('dailyGoals.measure.hardSets'));
+    expect(screen.getByText(hint())).toBeTruthy();
+    press('Add · Plank 5 hard sets');
+    expect(onSave).toHaveBeenLastCalledWith({ drafts: [{ id: undefined, scope: 'exercise', key: 'plank', measure: 'hardSets', target: 5 }], removeIds: [] });
+    press(t('dailyGoals.measure.minutes'));
+    fireEvent.press(addButton('1:00'));
+    expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ drafts: [expect.objectContaining({ measure: 'minutes' })] }));
+  });
+
+  it('edits a hard-set goal, still offering the measure of its exercise', () => {
+    const goal: DailyGoal = { id: 'h', scope: 'exercise', key: 'push-up', measure: 'hardSets', target: 1, label: 'Push-up', exerciseMeasure: 'reps' };
+    const onSave = renderSheet({ initial: goal, goals: [goal] });
+    expect(screen.getByRole('button', { name: t('dailyGoals.measure.reps') })).toBeTruthy();
+    press('Save · Push-up 1 hard set');
+    expect(onSave).toHaveBeenCalledWith({ drafts: [{ id: 'h', scope: 'exercise', key: 'push-up', measure: 'hardSets', target: 1 }], removeIds: [] });
+  });
+
+  it('counts only hard sets on an exercise measured in distance', () => {
+    const onSave = renderSheet({ initial: null });
+    press(t('dailyGoals.scopeShort.exercise'));
+    press(t('dailyGoals.pickExercise'));
+    press('pick-carry');
+    expect(screen.queryByRole('button', { name: t('dailyGoals.measure.minutes') })).toBeNull();
+    press('Add · Carry 5 hard sets');
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ drafts: [expect.objectContaining({ key: 'carry', measure: 'hardSets' })] }));
+  });
+
+  it('counts every exercise, over the week', () => {
+    const onSave = renderSheet({ initial: null, period: 'week' });
+    press(t('dailyGoals.scopeShort.all'));
+    expect(screen.queryByText(t('dailyGoals.measureTitle'))).toBeNull();
+    press('40');
+    press('Add · All exercises 40 hard sets');
+    expect(onSave).toHaveBeenCalledWith({ drafts: [{ id: undefined, scope: 'all', key: 'all', measure: 'hardSets', target: 40 }], removeIds: [] });
+  });
+
+  it('is a choice of its own for each row of a tag', () => {
+    const tag: DailyGoal = { id: 't1', scope: 'tag', key: 'Hip flexion', measure: 'minutes', target: 60 };
+    const onSave = renderSheet({ initial: tag, goals: [tag] });
+    press(t('dailyGoals.measure.hardSets'));
+    fireEvent.press(screen.getByRole('button', { name: /^Save · / }));
+    expect(onSave).toHaveBeenCalledWith({ drafts: [{ id: 't1', scope: 'tag', key: 'Hip flexion', measure: 'hardSets', target: 5 }], removeIds: [] });
   });
 });

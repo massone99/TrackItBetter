@@ -10,23 +10,23 @@ import { fonts } from '../../shared/theme/typography';
 import { MIN_TOUCH_TARGET, radii, spacing } from '../../shared/theme/tokens';
 import { targetMax } from '../../domain/dailyGoals';
 import { useGoalT } from './period';
-import { goalAmount, goalKeyLabel } from './labels';
+import { goalAmount, goalAmountUnit, goalKeyLabel, goalRemaining } from './labels';
 import { pressable } from '../../shared/components/pressable';
 import { Chevron, Unfold } from '../../shared/components/Unfold';
 
-export const GOAL_STEPS = { minutes: 15, reps: 5 } as const;
+export const GOAL_STEPS = { minutes: 15, reps: 5, hardSets: 1 } as const;
 
 /** "0:35 / 1:00" or "18 / 30 reps", what is left and how far past the goal. */
 export function useGoalText() {
   const { t } = useTranslation();
   return (progress: DailyGoalProgress) => {
     const { goal, done, remaining } = progress;
-    const unit = goal.measure === 'reps' ? ` ${t('dailyGoals.repsUnit')}` : '';
     return {
       name: goalKeyLabel(goal, t),
-      kind: `${t(`dailyGoals.scope.${goal.scope}`)} · ${t(`dailyGoals.measure.${goal.measure}`).toLocaleLowerCase()}`,
-      amount: `${goalAmount(goal.measure, done)} / ${goalAmount(goal.measure, goal.target)}${unit}`,
-      remaining: t('dailyGoals.remaining', { amount: `${goalAmount(goal.measure, remaining)}${unit}` }),
+      // A goal on all exercises is already named after what it counts.
+      kind: goal.scope === 'all' ? t(`dailyGoals.measure.${goal.measure}`) : `${t(`dailyGoals.scope.${goal.scope}`)} · ${t(`dailyGoals.measure.${goal.measure}`).toLocaleLowerCase()}`,
+      amount: `${goalAmount(goal.measure, done)} / ${goalAmountUnit(goal.measure, goal.target, t)}`,
+      remaining: goalRemaining(goal.measure, remaining, t),
       /** "Only today" on a goal for one day. */
       days: goal.onDate ? t('dailyGoals.onlyToday') : null,
       over: done > goal.target ? `+${goalAmount(goal.measure, done - goal.target)}` : null,
@@ -222,6 +222,7 @@ export function GoalsArea({ daily, weekly }: { daily: readonly DailyGoalProgress
 }
 
 const SCOPE_ICONS: Record<DailyGoalScope, IconName> = {
+  all: 'flame-outline',
   category: 'layers-outline',
   group: 'git-network-outline',
   tag: 'pricetag-outline',
@@ -229,7 +230,7 @@ const SCOPE_ICONS: Record<DailyGoalScope, IconName> = {
 };
 
 /**
- * Collapsible category section on the Goals screen (e.g. By category, By movement pattern,
+ * Collapsible category section on the Goals screen (e.g. All exercises, By category, By movement pattern,
  * By movement tag, By exercise). Shows its own reached/total progress even when collapsed.
  */
 export function GoalScopeSectionCard({

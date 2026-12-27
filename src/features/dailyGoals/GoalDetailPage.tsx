@@ -3,13 +3,15 @@ import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { goalMatches, sameGoalTarget, type DailyGoal, type DailyGoalProgress, type GoalPeriod } from '../../domain/dailyGoals';
+import { formatRpe } from '../../domain/rpe';
+import { readHardRpe } from '../../shared/settings/preferences';
 import { rowCategories } from '../analytics/summary';
 import { goalsOf } from './repository';
 import type { GoalChange } from '../../domain/tagGoals';
 import { DailyGoalSheet } from './DailyGoalSheet';
 import { useGoalText } from './DailyGoalViews';
 import { useGoalT } from './period';
-import { goalAmount } from './labels';
+import { goalAmount, goalAmountUnit } from './labels';
 import { listExercises } from '../exercises/repository';
 import { exerciseMovementTags } from '../exercises/movementCatalog';
 import { openExercisePage } from '../exercises/openExercise';
@@ -35,6 +37,7 @@ export function GoalDetailPage({ period }: { period: GoalPeriod }) {
   const [progress, setProgress] = useState<DailyGoalProgress | null | undefined>(undefined);
   const [choices, setChoices] = useState<Choice[]>([]);
   const [allGoals, setAllGoals] = useState<DailyGoal[]>([]);
+  const [hardRpe, setHardRpe] = useState(readHardRpe);
   const [picked, setPicked] = useState<string[]>([]);
   const [editing, setEditing] = useState(false);
   const { block, sheet } = useStartGuard();
@@ -50,6 +53,7 @@ export function GoalDetailPage({ period }: { period: GoalPeriod }) {
         ?? (wanted ? snapshot.progress.find((item) => sameGoalTarget(item.goal, wanted)) : undefined) ?? null;
       if (last && found && found.goal.id !== id) router.setParams({ id: found.goal.id });
       setProgress(found);
+      setHardRpe(readHardRpe());
       setAllGoals(snapshot.goals);
       if (!found) return;
       // Exercises used today for this goal first, then favourites, then the rest by name.
@@ -91,7 +95,6 @@ export function GoalDetailPage({ period }: { period: GoalPeriod }) {
 
   const { goal } = progress;
   const text = goalText(progress);
-  const unit = goal.measure === 'reps' ? ` ${t('dailyGoals.repsUnit')}` : '';
   return (
     <Screen
       footer={<FooterAction icon="flash-outline" label={starting ? t('programBuilder.starting') : picked.length === 0 ? t('dailyGoals.miniSession') : t('dailyGoals.startFor', { count: picked.length })} disabled={starting} onPress={() => (picked.length === 0 ? router.push('/micro-session') : void start())} />}
@@ -106,10 +109,10 @@ export function GoalDetailPage({ period }: { period: GoalPeriod }) {
       <View style={styles.total}>
         <View style={styles.totalRow}>
           <Text style={[styles.done, { color: progress.reached ? palette.success : palette.text }]}>{goalAmount(goal.measure, progress.done)}</Text>
-          <Text style={[styles.of, { color: palette.textMuted }]}>{t('dailyGoals.of', { amount: `${goalAmount(goal.measure, goal.target)}${unit}` })}</Text>
+          <Text style={[styles.of, { color: palette.textMuted }]}>{t('dailyGoals.of', { amount: goalAmountUnit(goal.measure, goal.target, t) })}</Text>
           <Text style={[styles.status, { color: progress.reached ? palette.success : palette.accentStrong }]}>
             {progress.reached
-              ? progress.done > goal.target ? t('dailyGoals.reachedOver', { amount: `${goalAmount(goal.measure, progress.done - goal.target)}${unit}` }) : t('dailyGoals.reachedShort')
+              ? progress.done > goal.target ? t('dailyGoals.reachedOver', { amount: goalAmountUnit(goal.measure, progress.done - goal.target, t) }) : t('dailyGoals.reachedShort')
               : text.remaining}
           </Text>
         </View>
@@ -118,14 +121,14 @@ export function GoalDetailPage({ period }: { period: GoalPeriod }) {
 
       <SectionTitle title={t('dailyGoals.fromWhere')} />
       {progress.contributions.length === 0 ? (
-        <Body>{tg(goal.measure === 'minutes' ? 'nothingMinutes' : 'nothingReps')}</Body>
+        <Body>{goal.measure === 'hardSets' ? tg('nothingHardSets', { rpe: formatRpe(hardRpe) }) : tg(goal.measure === 'minutes' ? 'nothingMinutes' : 'nothingReps')}</Body>
       ) : (
         <ListGroup>
           {progress.contributions.map((item) => (
             <ListRow
               key={`${item.workoutId}:${item.exerciseId}`}
-              title={`${item.exerciseName} · ${goalAmount(goal.measure, item.amount)}${unit}`}
-              subtitle={`${period === 'week' ? `${item.at.toLocaleDateString(i18n.language, { weekday: 'short' })} ` : ''}${item.at.toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' })} · ${item.workoutName} · ${t('dailyGoals.sets', { count: item.sets })}`}
+              title={`${item.exerciseName} · ${goalAmountUnit(goal.measure, item.amount, t)}`}
+              subtitle={`${period === 'week' ? `${item.at.toLocaleDateString(i18n.language, { weekday: 'short' })} ` : ''}${item.at.toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' })} · ${item.workoutName}${goal.measure === 'hardSets' ? '' : ` · ${t('dailyGoals.sets', { count: item.sets })}`}`}
               onPress={() => openExercisePage(item.exerciseId)}
             />
           ))}

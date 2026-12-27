@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import type { DailyGoal, DaySet, GoalPeriod } from '../../domain/dailyGoals';
 import { periodResults, periodStarts, streaks, type PeriodResult } from '../../domain/goalHistory';
 import { ActionButton, Body, Card, EmptyState, Icon, IconButton, ListGroup, ListRow, PageHeading, Screen, SectionTitle, SegmentedControl, Text, tapFeedback } from '../../shared/components/ui';
+import { readHardRpe } from '../../shared/settings/preferences';
 import { ShowMore, usePaged } from '../../shared/components/paging';
 import { MIN_TOUCH_TARGET, radii, spacing } from '../../shared/theme/tokens';
 import { useTheme } from '../../shared/theme/ThemeProvider';
@@ -18,7 +19,7 @@ import { Chevron, Unfold } from '../../shared/components/Unfold';
 /** Half a year of days and weeks: what is loaded, so moving between months never waits. */
 const WEEKS = 26;
 
-type Data = { goals: Record<GoalPeriod, DailyGoal[]>; sets: DaySet[] };
+type Data = { goals: Record<GoalPeriod, DailyGoal[]>; sets: DaySet[]; hardRpe: number };
 
 const dayKey = (date: Date) => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
 
@@ -38,7 +39,7 @@ export function HistoryPage({ initialPeriod }: { initialPeriod: GoalPeriod }) {
   const load = useCallback(() => {
     const first = periodStarts(new Date(), WEEKS, 'week')[0];
     void Promise.all([goalsOf('day').list(), goalsOf('week').list(), listSetsSince(first)]).then(
-      ([day, week, sets]) => { setData({ goals: { day, week }, sets }); setFailed(false); },
+      ([day, week, sets]) => { setData({ goals: { day, week }, sets, hardRpe: readHardRpe() }); setFailed(false); },
       () => setFailed(true),
     );
   }, []);
@@ -47,7 +48,7 @@ export function HistoryPage({ initialPeriod }: { initialPeriod: GoalPeriod }) {
   const now = new Date();
   const goals = data?.goals[period] ?? [];
   const starts = periodStarts(now, period === 'week' ? WEEKS : WEEKS * 7, period);
-  const results = data ? periodResults(goals, data.sets, starts, period, now) : [];
+  const results = data ? periodResults(goals, data.sets, starts, period, now, data.hardRpe) : [];
   const run = streaks(results);
   const byDay = new Map(results.map((result) => [dayKey(result.start), result]));
   const weeksNewestFirst = [...results].reverse();

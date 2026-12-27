@@ -6,7 +6,7 @@ import { ActionButton, Body, Label, Sheet, Stepper, Text } from '../../shared/co
 import { useTheme } from '../../shared/theme/ThemeProvider';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
 import { fonts } from '../../shared/theme/typography';
-import { goalAmount, goalKeyLabel } from './labels';
+import { goalAmountUnit, goalKeyLabel } from './labels';
 
 /**
  * Makes weekly goals from the daily ones: each daily total times the days of the week it is done.
@@ -24,7 +24,6 @@ export function DeriveWeeklySheet({ visible, daily, weekly, onDerive, onClose }:
   const { palette } = useTheme();
   const [days, setDays] = useState(7);
   const plan = deriveWeeklyGoals(daily, weekly, days, () => 'preview');
-  const unit = (goal: DailyGoal) => (goal.measure === 'reps' ? ` ${t('dailyGoals.repsUnit')}` : '');
   return (
     <Sheet visible={visible} onClose={onClose} title={t('weeklyGoals.deriveTitle')}>
       <Body>{t('weeklyGoals.deriveBody')}</Body>
@@ -36,7 +35,7 @@ export function DeriveWeeklySheet({ visible, daily, weekly, onDerive, onClose }:
             {plan.add.map((goal, index) => (
               <View key={`${goal.scope}:${goal.key}:${goal.measure}:${index}`} style={[styles.row, { borderColor: palette.border }]}>
                 <Text style={[styles.name, { color: palette.text }]}>{goalKeyLabel(goal, t)}</Text>
-                <Text style={[styles.amount, { color: palette.accentStrong }]}>{`${goalAmount(goal.measure, goal.target)}${unit(goal)}`}</Text>
+                <Text style={[styles.amount, { color: palette.accentStrong }]}>{goalAmountUnit(goal.measure, goal.target, t)}</Text>
               </View>
             ))}
           </View>

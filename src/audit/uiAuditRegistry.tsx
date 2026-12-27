@@ -150,6 +150,8 @@ async function collectIds(long: boolean): Promise<Ids> {
   await goalsOf('day').put({ scope: 'tag', key: 'Hip flexion', measure: 'minutes', target: 90, mobilityMode: 'active' });
   await goalsOf('day').put({ scope: 'exercise', key: 'pull-up', measure: 'reps', target: 25 });
   await goalsOf('day').put({ scope: 'exercise', key: 'pull-up', measure: 'reps', target: 40, onDate: dateKey(new Date()) });
+  await goalsOf('day').put({ scope: 'all', key: 'all', measure: 'hardSets', target: 15 });
+  await goalsOf('day').put({ scope: 'exercise', key: 'plank', measure: 'hardSets', target: 3 });
   const weekly = await goalsOf('week').put({ scope: 'category', key: 'pull', measure: 'reps', target: 200 });
   await goalsOf('week').put({ scope: 'group', key: 'vertical_push', measure: 'reps', target: 120 });
   await goalsOf('week').put({ scope: 'exercise', key: 'pull-up', measure: 'reps', target: 100 });

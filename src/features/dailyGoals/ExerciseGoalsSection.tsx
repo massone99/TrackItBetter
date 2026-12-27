@@ -14,16 +14,18 @@ import { goalsOf } from './repository';
 type Loaded = { progress: Record<GoalPeriod, DailyGoalProgress | null>; goals: Record<GoalPeriod, DailyGoal[]> };
 
 /** First goal a new one starts from: a few minutes or 30 reps a day, a quarter hour or 150 reps a week. */
-const START_TARGET: Record<GoalPeriod, Record<DailyGoalMeasure, number>> = { day: { minutes: 180, reps: 30 }, week: { minutes: 900, reps: 150 } };
+const START_TARGET: Record<GoalPeriod, Record<DailyGoalMeasure, number>> = { day: { minutes: 180, reps: 30, hardSets: 5 }, week: { minutes: 900, reps: 150, hardSets: 20 } };
 
 /**
  * "Goals" on an exercise's page: how much of today's and this week's goal on this exercise is done,
  * and one tap to set or change each. Removing a goal is done from the goals list, which can undo it.
  */
-export function ExerciseGoalsSection({ exerciseId, exerciseName, measure }: { exerciseId: string; exerciseName: string; measure: DailyGoalMeasure }) {
+export function ExerciseGoalsSection({ exerciseId, exerciseName, measure }: { exerciseId: string; exerciseName: string; measure: DailyGoalMeasure | null }) {
   const styles = useScaledStyles(baseStyles);
   const { t } = useTranslation();
   const goalText = useGoalText();
+  // An exercise measured in distance can only count hard sets.
+  const startMeasure = measure ?? 'hardSets';
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState(false);
   const [editing, setEditing] = useState<GoalPeriod | null>(null);
@@ -71,7 +73,7 @@ export function ExerciseGoalsSection({ exerciseId, exerciseName, measure }: { ex
           key={`${editing}-${loaded?.progress[editing]?.goal.id ?? 'new'}`}
           period={editing}
           visible
-          initial={loaded?.progress[editing]?.goal ?? { scope: 'exercise', key: exerciseId, measure, target: START_TARGET[editing][measure], label: exerciseName }}
+          initial={loaded?.progress[editing]?.goal ?? { scope: 'exercise', key: exerciseId, measure: startMeasure, target: START_TARGET[editing][startMeasure], label: exerciseName, exerciseMeasure: measure }}
           goals={loaded?.goals[editing] ?? []}
           onSave={(change) => void save(editing, change)}
           onClose={() => setEditing(null)}

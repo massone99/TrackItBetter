@@ -94,7 +94,7 @@ describe('switching a goal between every day and only today', () => {
     expect(goalToChange(draft, today, [yesterday], yesterday)).toEqual({ drafts: [{ ...draft, id: undefined, onDate: today }], removeIds: [] });
   });
 
-  const defaults = { minutes: 60, reps: 30 };
+  const defaults = { minutes: 60, reps: 30, hardSets: 5 };
   const tag = (id: string, extra: Partial<DailyGoal> = {}): DailyGoal => ({ id, scope: 'tag', key: 'Hip', measure: 'minutes', target: 60, ...extra });
 
   it('keeps the every-day goals of a tag saved for today only', () => {

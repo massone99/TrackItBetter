@@ -32,6 +32,14 @@ describe('ExerciseGoalChips', () => {
     expect(screen.getByLabelText('Week: 60 of 150 reps')).toBeTruthy();
   });
 
+  it('counts hard sets, one or more', () => {
+    const hard = (target: number, done: number): DailyGoalProgress => ({ ...progress(target, done), goal: { ...progress(target, done).goal, measure: 'hardSets' } });
+    show({ day: hard(1, 0), week: hard(20, 12) });
+    expect(screen.getByText('Today 0 / 1 hard set')).toBeTruthy();
+    expect(screen.getByText('Week 12 / 20 hard sets')).toBeTruthy();
+    expect(screen.getByLabelText('Week: 12 of 20 hard sets')).toBeTruthy();
+  });
+
   it('shows only the goals the exercise has', () => {
     show({ day: null, week: progress(600, 0) });
     expect(screen.queryByText(/^Today/)).toBeNull();

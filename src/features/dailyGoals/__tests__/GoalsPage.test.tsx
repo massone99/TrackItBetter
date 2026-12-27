@@ -30,6 +30,7 @@ jest.mock('../../../shared/settings/preferences', () => {
     },
     readBooleanPreference: (_key: string, fallback: boolean) => fallback,
     readAnimationPreference: () => 'off',
+    readHardRpe: () => 6,
   };
 });
 

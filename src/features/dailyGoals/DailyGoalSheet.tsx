@@ -2,39 +2,43 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 import { TextInput } from '../../shared/components/AppTextInput';
-import { exerciseGoalMeasure, targetMax, type DailyGoal, type DailyGoalMeasure, type DailyGoalScope, type GoalPeriod } from '../../domain/dailyGoals';
+import { ALL_EXERCISES_KEY, exerciseGoalMeasure, targetMax, type DailyGoal, type DailyGoalMeasure, type DailyGoalScope, type GoalPeriod } from '../../domain/dailyGoals';
 import { goalToChange, relinkTagRows, TAG_ROWS, tagRowsFor, tagRowsToChange, type GoalChange, type GoalDraft, type TagRow, type TagRowKey, type TagRows } from '../../domain/tagGoals';
 import { useGoalT } from './period';
 import { ActionButton, Body, Chip, Label, SegmentedControl, Sheet, Stepper, SwitchRow } from '../../shared/components/ui';
 import { useTheme } from '../../shared/theme/ThemeProvider';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
+import { formatRpe } from '../../domain/rpe';
+import { readHardRpe } from '../../shared/settings/preferences';
 import { dateKey } from '../../shared/utils/date';
 import { MAX_FONT_SCALE } from '../../shared/theme/scale';
 import { EXERCISE_CATEGORIES } from '../exercises/categories';
 import { ExercisePicker } from '../exercises/ExercisePicker';
 import { movementTagLabel } from '../exercises/ClassificationChoices';
 import { MOVEMENT_GROUPS, MOVEMENT_TAG_SECTIONS } from '../exercises/movementCatalog';
-import { goalAmount, goalKeyLabel } from './labels';
+import { goalAmount, goalAmountUnit, goalKeyLabel } from './labels';
 import { GOAL_STEPS } from './DailyGoalViews';
 import { radii } from '../../shared/theme/tokens';
 
 export type { GoalDraft } from '../../domain/tagGoals';
 
-const DEFAULTS: Record<GoalPeriod, Record<DailyGoalMeasure, number>> = { day: { minutes: 60, reps: 30 }, week: { minutes: 1800, reps: 150 } };
+const DEFAULTS: Record<GoalPeriod, Record<DailyGoalMeasure, number>> = { day: { minutes: 60, reps: 30, hardSets: 5 }, week: { minutes: 1800, reps: 150, hardSets: 20 } };
 const PRESETS: Record<GoalPeriod, Record<DailyGoalMeasure, number[]>> = {
-  day: { minutes: [30, 60, 120, 300], reps: [10, 20, 30, 50] },
-  week: { minutes: [600, 1800, 3600, 7200], reps: [50, 100, 200, 300] },
+  day: { minutes: [30, 60, 120, 300], reps: [10, 20, 30, 50], hardSets: [3, 5, 10, 15] },
+  week: { minutes: [600, 1800, 3600, 7200], reps: [50, 100, 200, 300], hardSets: [10, 20, 40, 60] },
 };
 const STEPS: Record<DailyGoalMeasure, number> = GOAL_STEPS;
 const TAG_RESULTS = 12;
+const SCOPES: readonly DailyGoalScope[] = ['category', 'group', 'tag', 'exercise', 'all'];
+const MEASURES: readonly DailyGoalMeasure[] = ['minutes', 'reps', 'hardSets'];
 
 /** Daily goals: the same every day, or for today only. */
 type Repeat = 'every' | 'today';
 const goalsRepeating = (goals: readonly DailyGoal[], repeat: Repeat) => goals.filter((goal) => (goal.onDate === undefined) === (repeat === 'every'));
 
 /**
- * Adds or edits goals: what they count (category, movement group, tag or one exercise), in minutes or
- * reps (an exercise: whichever it is measured in), and the total. A movement tag carries up to three goals at once (total, active, passive mobility), each with
+ * Adds or edits goals: what they count (category, movement group, tag, one exercise or all of them), in minutes,
+ * reps (an exercise: whichever it is measured in) or hard sets (all exercises: only those), and the total. A movement tag carries up to three goals at once (total, active, passive mobility), each with
  * its own measure and target. A daily goal counts every day or only today (`Repeat`). The sheet is keyed by the goal it edits, so it starts from that goal each time.
  */
 export function DailyGoalSheet({ period = 'day', visible, initial, goals = [], onSave, onRemove, onClose }: {
@@ -63,15 +67,23 @@ export function DailyGoalSheet({ period = 'day', visible, initial, goals = [], o
   const [section, setSection] = useState<string | null>(null);
   // Exercise goals: the chosen exercise's name (a goal being edited carries it) and the picker.
   const [exerciseName, setExerciseName] = useState<string | null>(initial?.scope === 'exercise' ? initial.label ?? null : null);
+  // What the chosen exercise is measured in, next to hard sets; null when it can count only those (distance).
+  const [ownMeasure, setOwnMeasure] = useState<DailyGoalMeasure | null>(initial?.scope !== 'exercise' ? null : initial.measure === 'hardSets' ? initial.exerciseMeasure ?? null : initial.measure);
   const [picking, setPicking] = useState(false);
+  const [hardRpe] = useState(readHardRpe);
+  const hardSetsHint = t('dailyGoals.hardSetsHint', { rpe: formatRpe(hardRpe) });
 
+  const changeMeasure = (next: DailyGoalMeasure) => { setMeasure(next); setTarget(DEFAULTS[period][next]); };
   const changeScope = (next: DailyGoalScope) => {
+    if (next === scope) return;
     setScope(next);
-    setKey(null);
+    setKey(next === 'all' ? ALL_EXERCISES_KEY : null);
     setQuery('');
     setExerciseName(null);
+    setOwnMeasure(null);
+    if (next === 'all' && measure !== 'hardSets') changeMeasure('hardSets');
+    else if (scope === 'all') changeMeasure('minutes');
   };
-  const changeMeasure = (next: DailyGoalMeasure) => { setMeasure(next); setTarget(DEFAULTS[period][next]); };
   const pickTag = (tag: string) => {
     setKey(tag);
     const today = goalsRepeating(goals, 'today');
@@ -98,18 +110,11 @@ export function DailyGoalSheet({ period = 'day', visible, initial, goals = [], o
     <Sheet visible={visible} onClose={onClose} title={t(initial?.id ? 'dailyGoals.editTitle' : 'dailyGoals.newTitle')}>
       <View style={styles.field}>
         <Label>{t('dailyGoals.countBy')}</Label>
-        <SegmentedControl
-          value={scope}
-          options={[
-            { value: 'category', label: t('dailyGoals.scopeShort.category') },
-            { value: 'group', label: t('dailyGoals.scopeShort.group') },
-            { value: 'tag', label: t('dailyGoals.scopeShort.tag') },
-            { value: 'exercise', label: t('dailyGoals.scopeShort.exercise') },
-          ]}
-          onChange={changeScope}
-        />
+        <View style={styles.chips}>
+          {SCOPES.map((id) => <Chip key={id} label={t(`dailyGoals.scopeShort.${id}`)} selected={scope === id} onPress={() => changeScope(id)} />)}
+        </View>
       </View>
-      <View style={styles.field}>
+      {scope === 'all' ? <Body>{hardSetsHint}</Body> : <View style={styles.field}>
         <Label>{t(`dailyGoals.scope.${scope}`)}</Label>
         {scope === 'category' ? (
           <View style={styles.chips}>
@@ -123,7 +128,7 @@ export function DailyGoalSheet({ period = 'day', visible, initial, goals = [], o
           <>
             {key ? <View style={styles.chips}><Chip label={goalKeyLabel({ scope, key, label: exerciseName ?? undefined }, t)} selected icon="checkmark" /></View> : null}
             <ActionButton icon="search" secondary label={t(key ? 'dailyGoals.changeExercise' : 'dailyGoals.pickExercise')} onPress={() => setPicking(true)} />
-            <Body>{t(key === null ? 'dailyGoals.exerciseHint' : measure === 'minutes' ? 'dailyGoals.exerciseHintTime' : 'dailyGoals.exerciseHintReps')}</Body>
+            {key === null ? <Body>{t('dailyGoals.exerciseHint')}</Body> : null}
           </>
         ) : (
           <>
@@ -152,26 +157,29 @@ export function DailyGoalSheet({ period = 'day', visible, initial, goals = [], o
             )}
           </>
         )}
-      </View>
+      </View>}
       {scope === 'tag' ? (
         <View style={styles.field}>
           <Label>{t('dailyGoals.tagRowsTitle')}</Label>
           <Body>{t('dailyGoals.tagRowsHint')}</Body>
           {TAG_ROWS.map((name) => (
-            <TagRowCard key={name} name={name} row={rows[name]} period={period} onChange={(next) => setRow(name, next)} />
+            <TagRowCard key={name} name={name} row={rows[name]} period={period} hardSetsHint={hardSetsHint} onChange={(next) => setRow(name, next)} />
           ))}
         </View>
       ) : (
         <>
-          {scope === 'exercise' ? null : (
+          {scope === 'all' || (scope === 'exercise' && key === null) ? null : (
             <View style={styles.field}>
               <Label>{t('dailyGoals.measureTitle')}</Label>
-              <SegmentedControl
-                value={measure}
-                options={[{ value: 'minutes', label: t('dailyGoals.measure.minutes') }, { value: 'reps', label: t('dailyGoals.measure.reps') }]}
-                onChange={changeMeasure}
-              />
-              <Body>{t(measure === 'minutes' ? 'dailyGoals.minutesHint' : 'dailyGoals.repsHint')}</Body>
+              {scope === 'exercise' && ownMeasure === null ? null : (
+                <SegmentedControl
+                  value={measure}
+                  options={(scope === 'exercise' ? MEASURES.filter((id) => id === ownMeasure || id === 'hardSets') : MEASURES).map((id) => ({ value: id, label: t(`dailyGoals.measure.${id}`) }))}
+                  onChange={(next) => { if (next !== measure) changeMeasure(next); }}
+                />
+              )}
+              <Body>{measure === 'hardSets' ? hardSetsHint
+                : t(scope === 'exercise' ? (measure === 'minutes' ? 'dailyGoals.exerciseHintTime' : 'dailyGoals.exerciseHintReps') : measure === 'minutes' ? 'dailyGoals.minutesHint' : 'dailyGoals.repsHint')}</Body>
             </View>
           )}
           {scope === 'exercise' && key === null ? null : (
@@ -207,7 +215,7 @@ export function DailyGoalSheet({ period = 'day', visible, initial, goals = [], o
         icon="checkmark"
         label={key === null ? t('dailyGoals.pickFirst')
           : scope === 'tag' ? (rowsOn === 0 ? t('dailyGoals.pickRows') : t('dailyGoals.saveTag', { name: goalKeyLabel({ scope, key }, t), count: rowsOn }))
-            : t(initial?.id ? 'dailyGoals.saveSummary' : 'dailyGoals.addSummary', { name: goalKeyLabel({ scope, key, label: exerciseName ?? undefined }, t), amount: `${goalAmount(measure, target)}${measure === 'reps' ? ` ${t('dailyGoals.repsUnit')}` : ''}` })}
+            : t(initial?.id ? 'dailyGoals.saveSummary' : 'dailyGoals.addSummary', { name: goalKeyLabel({ scope, key, label: exerciseName ?? undefined }, t), amount: goalAmountUnit(measure, target, t) })}
         disabled={key === null || (scope === 'tag' && rowsOn === 0)}
         onPress={() => {
           if (key === null) return;
@@ -221,13 +229,14 @@ export function DailyGoalSheet({ period = 'day', visible, initial, goals = [], o
         visible={picking}
         title={t('dailyGoals.exercisePickerTitle')}
         subtitle={t('dailyGoals.exercisePickerBody')}
-        include={(choice) => exerciseGoalMeasure(choice.metric) !== null}
         onChoose={(choice) => {
           setKey(choice.id);
           setExerciseName(choice.name);
-          // The exercise says what is counted; the total typed so far stays when that does not change.
-          const next = exerciseGoalMeasure(choice.metric);
-          if (next && next !== measure) changeMeasure(next);
+          // The exercise says what is counted, unless hard sets are; the total typed so far stays when that does not change.
+          const own = exerciseGoalMeasure(choice.metric);
+          setOwnMeasure(own);
+          const next = measure === 'hardSets' ? measure : own ?? 'hardSets';
+          if (next !== measure) changeMeasure(next);
           setPicking(false);
         }}
         onClose={() => setPicking(false)}
@@ -238,13 +247,13 @@ export function DailyGoalSheet({ period = 'day', visible, initial, goals = [], o
 }
 
 /** One of the goals of a tag: an on/off switch, and when on its measure and target. */
-function TagRowCard({ name, row, period, onChange }: { name: TagRowKey; row: TagRow; period: GoalPeriod; onChange: (next: Partial<TagRow>) => void }) {
+function TagRowCard({ name, row, period, hardSetsHint, onChange }: { name: TagRowKey; row: TagRow; period: GoalPeriod; hardSetsHint: string; onChange: (next: Partial<TagRow>) => void }) {
   const styles = useScaledStyles(baseStyles);
   const { t } = useTranslation();
   const { palette } = useTheme();
   const tg = useGoalT(period);
   const title = name === 'all' ? t('dailyGoals.rowAll') : t(`customExercise.mobilityMode.${name}`);
-  const subtitle = row.on ? `${goalAmount(row.measure, row.target)}${row.measure === 'reps' ? ` ${t('dailyGoals.repsUnit')}` : ''}` : t(name === 'all' ? 'dailyGoals.rowAllHint' : 'dailyGoals.rowModeHint');
+  const subtitle = row.on ? goalAmountUnit(row.measure, row.target, t) : t(name === 'all' ? 'dailyGoals.rowAllHint' : 'dailyGoals.rowModeHint');
   const changeMeasure = (next: DailyGoalMeasure) => onChange({ measure: next, target: DEFAULTS[period][next] });
   return (
     <View style={[styles.rowCard, { borderColor: row.on ? palette.accentStrong : palette.border, backgroundColor: palette.surface }]}>
@@ -253,9 +262,10 @@ function TagRowCard({ name, row, period, onChange }: { name: TagRowKey; row: Tag
         <View style={styles.rowBody}>
           <SegmentedControl
             value={row.measure}
-            options={[{ value: 'minutes', label: t('dailyGoals.measure.minutes') }, { value: 'reps', label: t('dailyGoals.measure.reps') }]}
-            onChange={changeMeasure}
+            options={MEASURES.map((id) => ({ value: id, label: t(`dailyGoals.measure.${id}`) }))}
+            onChange={(next) => { if (next !== row.measure) changeMeasure(next); }}
           />
+          {row.measure === 'hardSets' ? <Body>{hardSetsHint}</Body> : null}
           <Stepper
             label={tg('totalTitle')}
             layout="row"

@@ -444,7 +444,7 @@ export default function ExerciseRoute() {
         </View>
       ) : null}
 
-      {goalMeasure ? <ExerciseGoalsSection key={`goals-${exercise.id}`} exerciseId={exercise.id} exerciseName={exercise.name} measure={goalMeasure} /> : null}
+      <ExerciseGoalsSection key={`goals-${exercise.id}`} exerciseId={exercise.id} exerciseName={exercise.name} measure={goalMeasure} />
 
       <ExerciseProgressionsSection key={`progressions-${exercise.id}`} exerciseId={exercise.id} exerciseName={exercise.name} metric={exercise.metric} />
 

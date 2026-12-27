@@ -1,7 +1,7 @@
 import { migrateDatabase } from '../../../db/migrations';
 import { seedCatalogIfEmpty } from '../../../db/seed/import';
 import { deleteExerciseWithHistory, transferExerciseHistory } from '../../exercises/lifecycle';
-import { addExerciseToWorkout, completeSet, startWorkout } from '../../session/repository';
+import { addExerciseToWorkout, completeSet, startWorkout, updateSetRpe } from '../../session/repository';
 import { getExerciseGoals, goalsOf } from '../repository';
 
 jest.mock('../../../db/client', () => {
@@ -10,6 +10,8 @@ jest.mock('../../../db/client', () => {
   return { db: real.db, initializeDatabase: jest.fn(async () => undefined), mockReal: real };
 });
 jest.mock('expo-crypto', () => ({ randomUUID: jest.requireActual('node:crypto').randomUUID }));
+let mockHardRpe = 6;
+jest.mock('../../../shared/settings/preferences', () => ({ ...jest.requireActual('../../../shared/settings/preferences'), readHardRpe: () => mockHardRpe }));
 const { mockReal: real } = jest.requireMock('../../../db/client');
 
 const day = goalsOf('day');
@@ -107,5 +109,39 @@ describe('goals on one exercise', () => {
     await day.put({ scope: 'exercise', key: 'dead-hang', measure: 'minutes', target: 30 });
     await transferExerciseHistory('dead-hang', 'hollow-body-hold', { deleteSource: true });
     expect((await day.list()).map((goal) => [goal.key, goal.target])).toEqual([['hollow-body-hold', 90]]);
+  });
+});
+
+describe('hard-set goals', () => {
+  const lastSet = () => (real.sqlite.prepare('SELECT id FROM training_set ORDER BY rowid DESC LIMIT 1').get() as { id: string }).id;
+  const done = async () => (await day.snapshot()).progress.map((item) => item.done);
+  afterEach(() => { mockHardRpe = 6; });
+
+  it('follow the RPE of the sets and the threshold, on an exercise and on all of them', async () => {
+    await day.put({ scope: 'exercise', key: 'hollow-body-hold', measure: 'hardSets', target: 3 });
+    await day.put({ scope: 'all', key: 'all', measure: 'hardSets', target: 10 });
+    await hold('hollow-body-hold', 30);
+    const plank = lastSet();
+    await hold('push-up', 0);
+    await updateSetRpe(lastSet(), 8);
+    expect(await done()).toEqual([0, 1]);
+    await updateSetRpe(plank, 7);
+    expect(await done()).toEqual([1, 2]);
+    expect((await getExerciseGoals(['hollow-body-hold'])).get('hollow-body-hold')!.day!.done).toBe(1);
+    mockHardRpe = 7.5;
+    expect(await done()).toEqual([0, 1]);
+    expect((await getExerciseGoals(['hollow-body-hold'])).get('hollow-body-hold')!.day!.done).toBe(0);
+    mockHardRpe = 6;
+    await updateSetRpe(plank, null);
+    expect(await done()).toEqual([0, 1]);
+  });
+
+  it('come back with what the exercise is measured in, which is never stored', async () => {
+    const saved = await day.put({ scope: 'exercise', key: 'hollow-body-hold', measure: 'hardSets', target: 3 });
+    const [goal] = (await day.snapshot()).goals;
+    expect(goal).toMatchObject({ label: 'Hollow-body Hold', exerciseMeasure: 'minutes' });
+    await day.put(goal);
+    const raw = real.sqlite.prepare("SELECT value FROM settings WHERE key = 'daily_goals'").get() as { value: string };
+    expect(JSON.parse(raw.value)).toEqual([{ id: saved.id, scope: 'exercise', key: 'hollow-body-hold', measure: 'hardSets', target: 3 }]);
   });
 });

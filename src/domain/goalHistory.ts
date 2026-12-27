@@ -1,3 +1,4 @@
+import { DEFAULT_HARD_RPE } from './hardSets';
 import { dailyGoalProgress, goalsForDay, startOfToday, startOfWeek, type DailyGoal, type DailyGoalProgress, type DaySet, type GoalPeriod } from './dailyGoals';
 
 /** How a day (or week) went against the goals: nothing done, some goals reached, or all of them. */
@@ -32,7 +33,7 @@ export function periodStarts(end: Date, count: number, period: GoalPeriod): Date
  * Result of each period in `starts` against the goals as they are now (goals are the same every day
  * or week until changed, so the past is read with today's goals). Goals for one day only count on that day.
  */
-export function periodResults(goals: readonly DailyGoal[], sets: readonly DaySet[], starts: readonly Date[], period: GoalPeriod, now: Date): PeriodResult[] {
+export function periodResults(goals: readonly DailyGoal[], sets: readonly DaySet[], starts: readonly Date[], period: GoalPeriod, now: Date, hardRpe: number = DEFAULT_HARD_RPE): PeriodResult[] {
   const buckets = new Map<string, DaySet[]>();
   for (const set of sets) {
     const id = key(periodStart(set.completedAt, period));
@@ -41,7 +42,7 @@ export function periodResults(goals: readonly DailyGoal[], sets: readonly DaySet
   }
   const today = periodStart(now, period).getTime();
   return starts.map((start) => {
-    const progress = (period === 'day' ? goalsForDay(goals, start) : goals).map((goal) => dailyGoalProgress(goal, buckets.get(key(start)) ?? []));
+    const progress = (period === 'day' ? goalsForDay(goals, start) : goals).map((goal) => dailyGoalProgress(goal, buckets.get(key(start)) ?? [], hardRpe));
     const reached = progress.filter((item) => item.reached).length;
     const total = progress.length;
     return {

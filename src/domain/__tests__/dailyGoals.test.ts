@@ -162,3 +162,44 @@ describe('goals on one exercise', () => {
     expect(derived.add).toEqual([expect.objectContaining({ scope: 'exercise', key: 'plank', label: 'Plank', target: 600 })]);
   });
 });
+
+describe('hard-set goals', () => {
+  const hard = (over: Partial<DailyGoal> = {}) => goal({ measure: 'hardSets', target: 3, ...over });
+  const at = (minute: number) => new Date(2026, 9, 15, 8, minute);
+
+  it('count hard holds and hard rep sets together, one each', () => {
+    const progress = dailyGoalProgress(hard(), [
+      set({ reps: 8, rpe: 8, completedAt: at(1) }), set({ durationSec: 30, rpe: 7, completedAt: at(2) }), set({ durationSec: 20, rpe: 9, exerciseId: 'e2', completedAt: at(3) }),
+    ]);
+    expect(progress).toMatchObject({ done: 3, reached: true, remaining: 0 });
+    expect(progress.contributions.map((item) => [item.exerciseId, item.sets, item.amount])).toEqual([['e1', 2, 2], ['e2', 1, 1]]);
+  });
+
+  it('leave out sets under the threshold, without an RPE and warm-ups', () => {
+    const sets = [set({ reps: 8, rpe: 7.5 }), set({ reps: 8, rpe: 8 }), set({ reps: 8, rpe: null }), set({ reps: 8 }), set({ reps: 8, rpe: 9, kind: 'warmup' })];
+    expect(dailyGoalProgress(hard(), sets, 8).done).toBe(1);
+    expect(dailyGoalProgress(hard(), sets, 7.5).done).toBe(2);
+    expect(dailyGoalProgress(hard(), [set({ reps: 8, rpe: 6 }), set({ reps: 8, rpe: 5.5 })]).done).toBe(1);
+  });
+
+  it('count an L/R pair once, by the mean RPE of its sides, once both are done and rated', () => {
+    const pair = (left: number | null, right: number | null) => [set({ reps: 8, pairId: 'p', rpe: left }), set({ reps: 8, pairId: 'p', rpe: right })];
+    expect(dailyGoalProgress(hard(), pair(7, 9), 8).done).toBe(1);
+    expect(dailyGoalProgress(hard(), pair(7, 8), 8).done).toBe(0);
+    expect(dailyGoalProgress(hard(), pair(9, null), 8).done).toBe(0);
+    expect(dailyGoalProgress(hard(), pair(9, 9).slice(0, 1), 8).done).toBe(0);
+  });
+
+  it('can count every exercise, in hard sets only', () => {
+    const all = hard({ scope: 'all', key: 'all' });
+    expect(dailyGoalProgress(all, [set({ reps: 5, rpe: 8 }), set({ durationSec: 5, rpe: 8, tags: [], categories: ['pull'], exerciseId: 'e2' })]).done).toBe(2);
+    const store = (over: Partial<DailyGoal>) => parseDailyGoals(JSON.stringify([{ ...all, ...over }])).length;
+    expect([store({}), store({ measure: 'reps' }), store({ key: 'push' }), store({ target: targetMax('day', 'hardSets') + 1 }), store({ target: 1.5 })]).toEqual([1, 0, 0, 0, 0]);
+  });
+
+  it('become weekly goals next to the ones in reps', () => {
+    const daily = [hard(), goal({ id: 'r', measure: 'reps', target: 10 }), hard({ id: 'a', scope: 'all', key: 'all', target: 99 })];
+    const { add } = deriveWeeklyGoals(daily, [goal({ id: 'w', measure: 'reps', target: 50 })], 7, () => 'n');
+    expect(add.map((item) => [item.scope, item.measure, item.target])).toEqual([['tag', 'hardSets', 21], ['all', 'hardSets', 693]]);
+  });
+});

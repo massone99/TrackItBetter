@@ -1,4 +1,6 @@
 import { dateFromKey, dateKey } from '../shared/utils/date';
+import { countHardSets, DEFAULT_HARD_RPE } from './hardSets';
+import { groupSets } from './setPairs';
 import { measureOf } from './userProgram';
 
 /**
@@ -6,18 +8,21 @@ import { measureOf } from './userProgram';
  * Weekly goals are the same thing over the week (Monday to Sunday). A goal counts sets of one main
  * category, one movement group, one movement tag or one exercise, in minutes or reps. A goal on one
  * exercise follows how that exercise is measured (`exerciseGoalMeasure`): minutes for a hold, reps for the others.
+ * Any goal can count hard sets instead (holds and reps together, see `countHardSets`); a goal on all exercises counts only those.
  */
 export type GoalPeriod = 'day' | 'week';
-export type DailyGoalScope = 'category' | 'group' | 'tag' | 'exercise';
-export type DailyGoalMeasure = 'minutes' | 'reps';
+export type DailyGoalScope = 'category' | 'group' | 'tag' | 'exercise' | 'all';
+export type DailyGoalMeasure = 'minutes' | 'reps' | 'hardSets';
+/** The `key` of a goal on all exercises. */
+export const ALL_EXERCISES_KEY = 'all';
 
 export type DailyGoal = {
   id: string;
   scope: DailyGoalScope;
-  /** Category id, movement group id, movement tag or exercise id. */
+  /** Category id, movement group id, movement tag, exercise id or `ALL_EXERCISES_KEY`. */
   key: string;
   measure: DailyGoalMeasure;
-  /** Seconds for minutes goals, reps for reps goals. */
+  /** Seconds for minutes goals, reps for reps goals, sets for hard-set goals. */
   target: number;
   /** Tag goals only: count just active or just passive mobility exercises (unset: all of them). */
   mobilityMode?: GoalMobilityMode;
@@ -25,6 +30,8 @@ export type DailyGoal = {
   onDate?: string;
   /** Exercise goals only: the exercise's name, filled in when the goals are read and never stored. */
   label?: string;
+  /** Hard-set goals on an exercise: what the exercise is measured in (null: distance). Filled in like `label`, never stored. */
+  exerciseMeasure?: DailyGoalMeasure | null;
 };
 
 export type GoalMobilityMode = 'active' | 'passive';
@@ -41,6 +48,8 @@ export type DaySet = {
   pairId?: string | null;
   reps: number | null;
   durationSec: number | null;
+  kind?: string;
+  rpe?: number | null;
   categories: readonly string[];
   group: string | null;
   tags: readonly string[];
@@ -68,12 +77,12 @@ export type DailyGoalProgress = {
   contributions: GoalContribution[];
 };
 
-const SCOPES: readonly DailyGoalScope[] = ['category', 'group', 'tag', 'exercise'];
-const MEASURES: readonly DailyGoalMeasure[] = ['minutes', 'reps'];
+const SCOPES: readonly DailyGoalScope[] = ['category', 'group', 'tag', 'exercise', 'all'];
+const MEASURES: readonly DailyGoalMeasure[] = ['minutes', 'reps', 'hardSets'];
 /** Goals that can apply at once; past one-day goals are kept for the history and do not count. */
 export const MAX_DAILY_GOALS = 20;
-export const DAILY_TARGET_MAX = { minutes: 6 * 3600, reps: 5000 } as const;
-export const WEEKLY_TARGET_MAX = { minutes: 40 * 3600, reps: 35000 } as const;
+export const DAILY_TARGET_MAX = { minutes: 6 * 3600, reps: 5000, hardSets: 100 } as const;
+export const WEEKLY_TARGET_MAX = { minutes: 40 * 3600, reps: 35000, hardSets: 700 } as const;
 
 /** The biggest target a goal of the period can have. */
 export function targetMax(period: GoalPeriod, measure: DailyGoalMeasure): number {
@@ -90,6 +99,7 @@ export function isValidDailyGoal(value: unknown, period: GoalPeriod = 'day'): va
     && SCOPES.includes(goal.scope as DailyGoalScope)
     && typeof goal.key === 'string' && goal.key.trim().length > 0
     && MEASURES.includes(goal.measure as DailyGoalMeasure)
+    && (goal.scope !== 'all' || (goal.key === ALL_EXERCISES_KEY && goal.measure === 'hardSets'))
     && typeof goal.target === 'number' && Number.isInteger(goal.target) && goal.target >= 1
     && goal.target <= targetMax(period, goal.measure as DailyGoalMeasure)
     && (goal.mobilityMode === undefined || (goal.scope === 'tag' && GOAL_MOBILITY_MODES.includes(goal.mobilityMode as GoalMobilityMode)))
@@ -147,6 +157,7 @@ export function fitsGoalLimit(next: readonly DailyGoal[], before: readonly Daily
 }
 
 export function goalMatches(goal: Pick<DailyGoal, 'scope' | 'key' | 'mobilityMode'>, item: Pick<DaySet, 'exerciseId' | 'categories' | 'group' | 'tags' | 'mobilityMode'>): boolean {
+  if (goal.scope === 'all') return true;
   if (goal.scope === 'exercise') return item.exerciseId === goal.key;
   if (goal.scope === 'category') return item.categories.includes(goal.key);
   if (goal.scope === 'group') return item.group === goal.key;
@@ -155,29 +166,28 @@ export function goalMatches(goal: Pick<DailyGoal, 'scope' | 'key' | 'mobilityMod
 }
 
 /** What a set adds: its seconds for minutes goals (timed sets only), its reps for reps goals. */
-export function setAmount(measure: DailyGoalMeasure, set: Pick<DaySet, 'reps' | 'durationSec'>): number {
+export function setAmount(measure: Exclude<DailyGoalMeasure, 'hardSets'>, set: Pick<DaySet, 'reps' | 'durationSec'>): number {
   const value = measure === 'minutes' ? set.durationSec : set.reps;
   return value != null && value > 0 ? value : 0;
 }
 
-export function dailyGoalProgress(goal: DailyGoal, sets: readonly DaySet[]): DailyGoalProgress {
+/** An L/R pair is one set: 10 reps (or 30 s) on each side count 10 (30), unequal sides their mean. */
+function groupAmount(measure: DailyGoalMeasure, group: readonly DaySet[], hardRpe: number): number {
+  // With one side still to do, the RPE of the pair is not known yet.
+  if (measure === 'hardSets') return group[0].pairId && group.length < 2 ? 0 : countHardSets(group, hardRpe).hard;
+  const amounts = group.map((set) => setAmount(measure, set)).filter((amount) => amount > 0);
+  return amounts.length === 0 ? 0 : amounts.reduce((total, value) => total + value, 0) / amounts.length;
+}
+
+/** `hardRpe`: the user's threshold for hard sets (`readHardRpe`). */
+export function dailyGoalProgress(goal: DailyGoal, sets: readonly DaySet[], hardRpe: number = DEFAULT_HARD_RPE): DailyGoalProgress {
   const byKey = new Map<string, GoalContribution>();
   let done = 0;
-  // An L/R pair is one set: 10 reps (or 30 s) on each side count 10 (30), unequal sides their mean.
-  const pairs = new Map<string, { set: DaySet; amounts: number[] }>();
-  for (const set of [...sets].sort((a, b) => a.completedAt.getTime() - b.completedAt.getTime())) {
-    if (!goalMatches(goal, set)) continue;
-    const amount = setAmount(goal.measure, set);
+  const matching = sets.filter((set) => goalMatches(goal, set)).sort((a, b) => a.completedAt.getTime() - b.completedAt.getTime());
+  for (const group of groupSets(matching)) {
+    const [set] = group;
+    const amount = groupAmount(goal.measure, group, hardRpe);
     if (amount === 0) continue;
-    const pair = set.pairId ? pairs.get(set.pairId) : undefined;
-    if (pair) pair.amounts.push(amount);
-    else {
-      const entry = { set, amounts: [amount] };
-      pairs.set(set.pairId ?? `solo:${pairs.size}`, entry);
-    }
-  }
-  for (const { set, amounts } of pairs.values()) {
-    const amount = amounts.reduce((total, value) => total + value, 0) / amounts.length;
     done += amount;
     const key = `${set.workoutId}:${set.exerciseId}`;
     const current = byKey.get(key);

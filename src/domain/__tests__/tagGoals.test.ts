@@ -2,7 +2,7 @@ import type { DailyGoal } from '../dailyGoals';
 import { applyGoalChange, groupGoalRows, groupGoalsByScope, moveGoalIds, moveGoalIdsInScope, tagRowsFor, tagRowsToChange } from '../tagGoals';
 
 const goal = (over: Partial<DailyGoal>): DailyGoal => ({ id: 'g', scope: 'tag', key: 'Hip flexion', measure: 'minutes', target: 60, ...over });
-const defaults = { minutes: 60, reps: 30 };
+const defaults = { minutes: 60, reps: 30, hardSets: 5 };
 
 describe('tag goals', () => {
   it('starts a new tag with the total on, and loads the goals a tag already has', () => {
