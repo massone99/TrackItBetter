@@ -2,6 +2,13 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.97.0 - 2026-12-27
+
+- **Core is a movement group**: choose it for daily and weekly goals, in the exercise form and in statistics by group. The catalog's core exercises (planks, hollow body, leg raises, dragon flags, floor L-sit) get it by themselves; for your own exercises, set it in the exercise form.
+- **Trim a VBT video in full screen**: set start and end from the video, preview, apply or reset, with a warning when a new trim clears edited or excluded reps.
+- **Messages in the full-screen player**: they now appear over the video, with Undo after excluding a rep.
+- **Failed saves are reported**: when a VBT trim or exclusion cannot be saved, the app says so and changes nothing.
+
 ## 0.96.0 - 2026-12-27
 
 - **Goals for today only**: a daily goal can now count every day or only today ("When" in the goal sheet), for a category, a movement pattern, a tag or an exercise. For that day it takes the place of the every-day goal on the same thing, which is back the next day.
