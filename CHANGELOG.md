@@ -2,6 +2,12 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.99.0 - 2026-12-27
+
+- Max test reminders for any exercise in reps or seconds: every 1–12 weeks or on one date, from the exercise, a program, a workout or Reminders. When the day comes there is a notification and a "To do" task on Today: test now, enter the result, put it off or skip it. New K Boges blocks plan the hang every 3 weeks.
+- Change the layout of a program already made: "Edit exercises and order" on a workout, "Exchange places with…" for two exercises in this workout and those after it, and the same order for the same day of the next weeks. Tuning the program keeps both.
+- Progress: hard sets of the last 7 days by group.
+
 ## 0.98.0 - 2026-12-27
 
 - **Goals in hard sets**: daily and weekly goals can count hard sets, holds and rep sets together, for a category, a movement group, a tag or an exercise. A set counts from the RPE you chose for hard sets; sets without an RPE do not count, and a left/right pair counts once both sides are rated.
