@@ -20,8 +20,10 @@ const ICON = { easier: 'arrow-down', harder: 'arrow-up', variation: 'swap-horizo
  * as a ladder, so any step is one tap away (not only the nearest ones); the step your sets point to is marked
  * (easier after a set at the limit, harder once its target is reached). Relations outside the chain follow.
  */
-export function SwitchSection({ exercise, onSwitch, onOther }: {
+export function SwitchSection({ exercise, suggestions = true, onSwitch, onOther }: {
   exercise: SessionExercise;
+  /** Off: a harder step is not pointed to; an easier one still is, after a set at the limit. */
+  suggestions?: boolean;
   onSwitch: (id: string, name: string) => void;
   onOther: () => void;
 }) {
@@ -46,7 +48,7 @@ export function SwitchSection({ exercise, onSwitch, onOther }: {
 
   const signal = switchSignal(
     exercise.sets.map((set) => ({ kind: set.kind === 'warmup' ? 'warmup' : 'working', completed: set.completedAt !== null, rpe: set.rpe, targetRpe: set.targetRpe })),
-    data.reached.has(exercise.exerciseId),
+    suggestions && data.reached.has(exercise.exerciseId),
   );
   const options = switchOptions(data.tree, signal);
   const suggested = options.find((option) => option.suggested) ?? null;

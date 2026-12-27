@@ -3,15 +3,18 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 import {
   DEFAULT_EXERCISE_RULE,
+  hasTempo,
   isCustomRule,
   PROGRESSION_FAMILIES,
   PROGRESSION_METHOD_BY_ID,
   PROGRESSION_METHODS,
   RULE_DEFAULTS,
+  tempoRuleOf,
   type ExerciseProgressionRule,
   type ProgressionFamily,
   type ProgressionMethodId,
 } from '../../domain/progressionMethods';
+import { TEMPO_MAX_SEC, TEMPO_PHASES, tempoLadder } from '../../domain/tempo';
 import { ActionButton, Body, Chip, Icon, Label, Sheet, Stepper, tapFeedback, Text, TextField } from '../../shared/components/ui';
 import { useTheme } from '../../shared/theme/ThemeProvider';
 import { MIN_TOUCH_TARGET, radii, spacing } from '../../shared/theme/tokens';
@@ -60,7 +63,9 @@ export function ProgressionRuleSheet({ visible, exerciseName, metric, initialRul
 
   const activeMeta = draft.method === 'auto' ? null : PROGRESSION_METHOD_BY_ID.get(draft.method) ?? null;
   const hasParam = (key: string) => activeMeta?.params.includes(key as never) ?? false;
-  const familyMethods = tab === 'auto' ? [] : PROGRESSION_METHODS.filter((item) => item.family === tab);
+  // Only reps have a tempo to slow down.
+  const familyMethods = tab === 'auto' ? [] : PROGRESSION_METHODS.filter((item) => item.family === tab && (item.id !== 'tempo' || hasTempo(metric) || draft.method === 'tempo'));
+  const tempoRule = tempoRuleOf(draft);
 
   const submit = async () => {
     if (saving) return;
@@ -258,6 +263,17 @@ export function ProgressionRuleSheet({ visible, exerciseName, metric, initialRul
               onChange={(value) => patch({ eccentricSec: Math.max(3, Math.round(value)) })}
             />
           ) : null}
+          {hasParam('tempoPhase') ? (
+            <>
+              <Label>{t('progRules.params.tempoPhase')}</Label>
+              <View style={styles.chips}>
+                {TEMPO_PHASES.map((phase) => <Chip key={phase} label={t(`tempo.phase.${phase}`)} selected={tempoRule.phase === phase} onPress={() => patch({ tempoPhase: phase })} />)}
+              </View>
+              <Stepper layout="row" label={t('progRules.params.tempoStepSec')} value={tempoRule.stepSec} display={`+${tempoRule.stepSec} s`} min={1} max={5} onChange={(value) => patch({ tempoStepSec: value })} />
+              <Stepper layout="row" label={t('progRules.params.tempoMaxSec')} value={tempoRule.maxSec} display={`${tempoRule.maxSec} s`} min={2} max={TEMPO_MAX_SEC} onChange={(value) => patch({ tempoMaxSec: value })} />
+              <Text style={[styles.ladder, { color: palette.accentStrong }]}>{tempoLadder(tempoRule).join(' → ')}</Text>
+            </>
+          ) : null}
           {hasParam('hybridReps') ? (
             <Stepper
               layout="row"
@@ -364,5 +380,6 @@ const baseStyles = StyleSheet.create({
   },
   methodCopy: { flex: 1, minWidth: 0, gap: 2 },
   methodName: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 20 },
+  ladder: { fontFamily: fonts.mono, fontSize: 13, lineHeight: 20 },
   methodDesc: { fontFamily: fonts.body, fontSize: 13, lineHeight: 18 },
 });

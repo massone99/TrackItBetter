@@ -16,7 +16,11 @@ import { LinkSheet } from './LinkSheet';
 import { ProgressionRuleSheet } from './ProgressionRuleSheet';
 import { getExerciseRule, saveExerciseRule } from './exerciseRules';
 import { ruleSummary } from './ruleText';
-import { DEFAULT_EXERCISE_RULE, type ExerciseProgressionRule } from '../../domain/progressionMethods';
+import { parseTempo } from '../../domain/tempo';
+import { readExerciseTempo, writeExerciseTempo } from '../tempo/exerciseTempo';
+import { TempoSheet } from '../tempo/TempoSheet';
+import { tempoSentence } from '../tempo/tempoText';
+import { DEFAULT_EXERCISE_RULE, hasTempo, type ExerciseProgressionRule } from '../../domain/progressionMethods';
 import { radii } from '../../shared/theme/tokens';
 
 type Line = { id: string; depth: number; also: string[] };
@@ -39,6 +43,8 @@ export function ExerciseProgressionsSection({ exerciseId, exerciseName, metric =
   const [message, setMessage] = useState<string | null>(null);
   const [rule, setRule] = useState<ExerciseProgressionRule>(DEFAULT_EXERCISE_RULE);
   const [ruleOpen, setRuleOpen] = useState(false);
+  const [tempo, setTempo] = useState(() => readExerciseTempo(exerciseId));
+  const [tempoOpen, setTempoOpen] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -140,10 +146,14 @@ export function ExerciseProgressionsSection({ exerciseId, exerciseName, metric =
         <ListRow
           icon="trending-up-outline"
           title={t('progRules.rowTitle')}
-          value={ruleSummary(rule, metric, t)}
-          subtitle={rule.note ?? undefined}
+          // A rule with its settings is too long to sit beside the title.
+          value={rule.method === 'auto' ? ruleSummary(rule, metric, t) : undefined}
+          subtitle={[rule.method === 'auto' ? null : ruleSummary(rule, metric, t), rule.note].filter(Boolean).join(' · ') || undefined}
           onPress={() => setRuleOpen(true)}
         />
+        {hasTempo(metric) ? (
+          <ListRow icon="pulse-outline" title={t('tempo.title')} value={tempo ?? t('tempo.none')} subtitle={tempo ? tempoSentence(parseTempo(tempo)!, t) : undefined} onPress={() => setTempoOpen(true)} />
+        ) : null}
       </ListGroup>
       {data.chains.length > 0 ? (
         <View style={styles.chips}>
@@ -229,6 +239,7 @@ export function ExerciseProgressionsSection({ exerciseId, exerciseName, metric =
           ))}
         </ListGroup>
       </Sheet>
+      {tempoOpen ? <TempoSheet name={exerciseName} initial={tempo} onSave={(next) => { writeExerciseTempo(exerciseId, next); setTempo(next); }} onClose={() => setTempoOpen(false)} /> : null}
       {ruleOpen ? (
         <ProgressionRuleSheet
           key={`rule-${exerciseId}-${rule.method}`}

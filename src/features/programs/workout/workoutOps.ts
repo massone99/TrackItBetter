@@ -1,3 +1,4 @@
+import { hasTempo } from '../../../domain/progressionMethods';
 import { BLOCKS, blockOf, type Block } from '../../../domain/blocks';
 import { isLoadMetric, isTimedMetric, type UserProgramExercise, type UserProgramSession } from '../../../domain/userProgram';
 import i18n from '../../../shared/i18n';
@@ -44,7 +45,7 @@ export function workingSetCount(session: Pick<UserProgramSession, 'exercises'>):
   return session.exercises.reduce((sum, exercise) => sum + (blockOf(exercise.block) === 'warmup' ? 0 : exercise.sets), 0);
 }
 
-/** The prescription in one mono line: "4 × 6 @8 · 2:00 · 20 kg · total 50". */
+/** The prescription in one mono line: "4 × 6 @8 · 30X0 · 20 kg · 2:00". */
 export function prescriptionLine(prescription: UserProgramExercise, metric: string | undefined): string {
   const unit = isTimedMetric(metric) ? ' s' : metric === 'distance' ? ' m' : '';
   const rpe = rpeTargetText(prescription);
@@ -59,6 +60,7 @@ export function prescriptionLine(prescription: UserProgramExercise, metric: stri
     parts.push(rpe ? `${head} @${rpe}` : head);
   }
   if (prescription.totalTarget != null && rpe) parts[0] = `${parts[0]} @${rpe}`;
+  if (prescription.tempo && hasTempo(metric)) parts.push(prescription.tempo);
   if (isLoadMetric(metric) && prescription.loadKg != null) parts.push(`${prescription.loadKg} kg`);
   if (prescription.restSeconds != null && prescription.restSeconds > 0) parts.push(formatClock(prescription.restSeconds));
   return parts.join(' · ');

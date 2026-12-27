@@ -1,9 +1,11 @@
 import { migrateDatabase } from '../../../db/migrations';
 import { seedCatalogIfEmpty } from '../../../db/seed/import';
 import { createCustomExercise } from '../../exercises/customRepository';
-import { completeSet, finishWorkout, updateSet, getActiveWorkout, getCompletedWorkout, getPreviousPerformance, setSetFormRating, updateWorkoutDetails } from '../../session/repository';
+import { addExerciseToWorkout, addSet, completeSet, finishWorkout, replaceEntryExercise, setTempo, startWorkout, updateSet, getActiveWorkout, getCompletedWorkout, getPreviousPerformance, setSetFormRating, updateWorkoutDetails } from '../../session/repository';
+import { saveExerciseRule } from '../../progressions/exerciseRules';
+import { writeExerciseTempo } from '../../tempo/exerciseTempo';
 import { logPastUserProgramSession, startUserProgramSession } from '../startUserSession';
-import { getUserProgram, saveUserProgram } from '../userPrograms';
+import { getUserProgram, saveUserProgram, updateUserProgram } from '../userPrograms';
 
 jest.mock('../../../db/client', () => {
   const { createRealDatabase } = jest.requireActual('../../../test/realDatabase');
@@ -11,6 +13,11 @@ jest.mock('../../../db/client', () => {
   return { db: real.db, initializeDatabase: jest.fn(async () => undefined), mockReal: real };
 });
 jest.mock('expo-crypto', () => ({ randomUUID: jest.requireActual('node:crypto').randomUUID }));
+// Preferences live in the native key-value store, which tests do not have.
+jest.mock('../../tempo/exerciseTempo', () => {
+  const usual = new Map<string, string | null>();
+  return { readExerciseTempo: (id: string) => usual.get(id) ?? null, writeExerciseTempo: (id: string, tempo: string | null) => { usual.set(id, tempo); } };
+});
 const { mockReal: real } = jest.requireMock('../../../db/client');
 
 beforeAll(async () => {
@@ -165,5 +172,90 @@ describe('RPE targets and form', () => {
     expect(previous.get('pull-up')?.sets.map((set) => set.formRating)).toEqual([4, 4, 4]);
     expect((await getCompletedWorkout(workoutId))?.exercises[1].sets[0].formRating).toBe(4);
     await expect(setSetFormRating(workout.exercises[1].sets[0].id, 6)).rejects.toThrow();
+  });
+});
+
+describe('execution tempo', () => {
+  const plan = async (exerciseId: string, name: string, tempo?: string | null) => {
+    const saved = await saveUserProgram({ name, sessions: [{ id: 's1', name: 'Day', exercises: [{ id: 'e', exerciseId, sets: 2, target: 8, ...(tempo === undefined ? {} : { tempo }) }] }] });
+    return (await getUserProgram(saved.id))!;
+  };
+  const start = async (program: Awaited<ReturnType<typeof plan>>) => startUserProgramSession(program, program.sessions[0]);
+  const tempos = async (workoutId: string) => (await getActiveWorkout(workoutId))!.exercises[0].sets.map((set) => set.tempo);
+  const finishAt = async (workoutId: string, tempo: string | null) => {
+    const { entryId, sets } = (await getActiveWorkout(workoutId))!.exercises[0];
+    await setTempo({ entryId }, tempo);
+    for (const set of sets) await completeSet(set.id);
+    await finishWorkout(workoutId);
+  };
+  afterEach(() => { real.sqlite.prepare('DELETE FROM workout').run(); });
+
+  it('follows the plan, whatever was done last time', async () => {
+    const id = await custom('Tempo plan', 'reps');
+    const program = await plan(id, 'Tempo plan', '3-0-x-0');
+    expect(program.sessions[0].exercises[0].tempo).toBe('30X0');
+    const first = await start(program);
+    expect(await tempos(first)).toEqual(['30X0', '30X0']);
+    await finishAt(first, '40X0');
+    expect(await tempos(await start(program))).toEqual(['30X0', '30X0']);
+  });
+
+  it('goes on from last time when the exercise progresses by tempo', async () => {
+    const id = await custom('Tempo rule', 'reps');
+    await saveExerciseRule(id, { method: 'tempo' });
+    const program = await plan(id, 'Tempo rule', '30X0');
+    await finishAt(await start(program), '40X0');
+    expect(await tempos(await start(program))).toEqual(['40X0', '40X0']);
+  });
+
+  it('without a plan takes last time, then the usual one, and none when the plan says so', async () => {
+    const id = await custom('Tempo usual', 'reps');
+    writeExerciseTempo(id, '22X0');
+    const program = await plan(id, 'Tempo usual');
+    const first = await start(program);
+    expect(await tempos(first)).toEqual(['22X0', '22X0']);
+    await finishAt(first, '20X2');
+    expect(await tempos(await start(program))).toEqual(['20X2', '20X2']);
+    real.sqlite.prepare('DELETE FROM workout').run();
+    expect(await tempos(await start(await plan(id, 'Tempo none', null)))).toEqual([null, null]);
+  });
+
+  it('last time may be any workout with the exercise, also the first time a program has it', async () => {
+    const id = await custom('Tempo elsewhere', 'reps');
+    const free = await startWorkout('Free day');
+    await addExerciseToWorkout(free, id);
+    await finishAt(free, '40X0');
+    expect(await tempos(await start(await plan(id, 'New without')))).toEqual(['40X0', '40X0']);
+    await saveExerciseRule(id, { method: 'tempo' });
+    real.sqlite.prepare("DELETE FROM workout WHERE ended_at IS NULL").run();
+    expect(await tempos(await start(await plan(id, 'New with', '30X0')))).toEqual(['40X0', '40X0']);
+  });
+
+  it('slows down week by week over last time', async () => {
+    const id = await custom('Tempo weeks', 'reps');
+    await saveExerciseRule(id, { method: 'tempo' });
+    const made = await plan(id, 'Tempo weeks', '30X0');
+    const program = (await updateUserProgram(made.id, () => ({ cycle: { weeks: [{ kind: 'train' }, { kind: 'train' }], steps: { reps: 0, sets: 0, loadKg: 0, restSec: 0, tempoSec: 1, total: 0, dripReps: 0 }, sizing: 'planned', pace: 'workouts', perWeek: 1, roundLoadKg: 0, roundLoadLegsKg: 0, anchor: null } })))!;
+    const first = await start(program);
+    expect(await tempos(first)).toEqual(['30X0', '30X0']);
+    await finishAt(first, '50X0');
+    expect(await tempos(await start((await getUserProgram(program.id))!))).toEqual(['40X0', '40X0']);
+  });
+
+  it('is copied to new sets, set on open sets only, and dropped with another measure', async () => {
+    const id = await custom('Tempo sets', 'reps');
+    const hold = await custom('Tempo hold', 'time');
+    writeExerciseTempo(id, '30X0');
+    const workoutId = await startWorkout('Free');
+    await addExerciseToWorkout(workoutId, id);
+    const { entryId, sets } = (await getActiveWorkout(workoutId))!.exercises[0];
+    expect(sets.map((set) => set.tempo)).toEqual(['30X0']);
+    await completeSet(sets[0].id);
+    await addSet(entryId);
+    expect(await setTempo({ entryId }, '40X0')).toBe(1);
+    expect(await tempos(workoutId)).toEqual(['30X0', '40X0']);
+    await expect(setTempo({ entryId }, 'fast')).rejects.toThrow('Invalid tempo');
+    await replaceEntryExercise(entryId, hold);
+    expect(await tempos(workoutId)).toEqual([null, null]);
   });
 });

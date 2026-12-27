@@ -125,3 +125,18 @@ describe('saving a workout under a name that already exists', () => {
     });
   });
 });
+
+describe('the tempo of a workout done', () => {
+  const plan = (tempo?: string | null) => ({ id: 's', name: 'Day', exercises: [{ id: 'e', exerciseId: 'dip', sets: 1, target: 5, restSeconds: null, loadKg: null, ...(tempo === undefined ? {} : { tempo }) }] });
+  const done = (tempo: string | null) => [{ exerciseId: 'dip', metric: 'reps', notes: null, sets: [{ kind: 'working', side: 'both', completedAt: new Date(), reps: 5, durationSec: null, distanceM: null, addedLoadKg: 0, restSec: null, tempo }] }] as unknown as Parameters<typeof prescriptionChanges>[1];
+  it('alone never asks to update the program', () => {
+    for (const tempo of [undefined, null, '30X0']) expect(prescriptionChanges(plan(tempo), done('40X0')).valuesChanged).toEqual([]);
+  });
+  it('goes into the plan with the rest, "free" included', () => {
+    const after = (tempo: string | null | undefined, did: string | null) => applyWorkoutToPrescription(plan(tempo), done(did), 'values', () => 'x').exercises[0].tempo;
+    expect(after('30X0', '40X0')).toBe('40X0');
+    expect(after(null, null)).toBeNull();
+    expect(after('30X0', null)).toBeNull();
+    expect(after(undefined, null)).toBeUndefined();
+  });
+});

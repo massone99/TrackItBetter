@@ -37,6 +37,8 @@ export interface LedgerRowProps extends LedgerCommon {
   active?: boolean;
   record?: boolean;
   onRecordPress?: () => void;
+  /** Only when the sets have different ones; one for all reads in the exercise's header. */
+  tempo?: string | null;
   progression?: string | null;
   units?: string;
   rpe?: string | null;
@@ -104,6 +106,8 @@ export interface LedgerActiveRowProps extends LedgerCommon {
     /** Rest after this set, and the set's clips: chips of the editor. */
     rest?: { value: string; filled: boolean; onPress: () => void };
     video?: { clips: number; onPress: () => void };
+    /** How each rep is done, on exercises that use a tempo. */
+    tempo?: { value: string; filled: boolean; onPress: () => void };
     /** Off when the screen's footer carries the action (the set to do in one-at-a-time mode). */
     inlineAction?: boolean;
     /** Timed/hold set controls: active mode toggle, live countdown readout, and 1-tap manual log without timer. */
@@ -177,6 +181,7 @@ function summary(t: (key: string, options?: Record<string, unknown>) => string, 
   if (props.bands && props.bands.colors.length > 0) parts.push(props.bands.assist ? t('ledger.withAssist', { value: props.bands.assist }) : t('bands.unknown'));
   if ((props.live || !props.bands?.colors.length) && props.withLoad !== false && props.load) parts.push(t('ledger.withLoad', { value: props.load }));
   if (props.rpe) parts.push(t('ledger.withRpe', { value: props.rpe }));
+  if (props.tempo) parts.push(props.tempo);
   if (props.progression) parts.push(props.progression);
   return t(`ledger.${key}`, { set: name, value: parts.join(', ') });
 }
@@ -266,7 +271,7 @@ function StaticRow(props: LedgerRowProps & { done: boolean }) {
         accessibilityActions={props.onRecordPress ? [{ name: 'record', label: t('records.prExplainAction') }] : undefined}
         onAccessibilityAction={({ nativeEvent }) => { if (nativeEvent.actionName === 'record') props.onRecordPress?.(); }}
         onPress={() => { tapFeedback(); props.onOpen(); }} onLongPress={props.onMenu}
-        style={pressable([styles.row, styles.liveRow, (props.progression || marks.below) && styles.wrapRow, { borderBottomColor: palette.border, backgroundColor: current || props.progression ? palette.accentSoft : 'transparent' }])}>
+        style={pressable([styles.row, styles.liveRow, (props.progression || props.tempo || marks.below) && styles.wrapRow, { borderBottomColor: palette.border, backgroundColor: current || props.progression ? palette.accentSoft : 'transparent' }])}>
         <View style={styles.liveRowNumber}>
           <Text style={[styles.figure, { color: current ? palette.accentStrong : color }]}>{props.warmup ? setText(props.label, props.side) : setText(props.label, props.side).padStart(2, '0')}</Text>
         </View>
@@ -284,6 +289,7 @@ function StaticRow(props: LedgerRowProps & { done: boolean }) {
         <View style={styles.colDone}><Icon name={done && !props.active ? 'checkmark' : props.active ? 'chevron-down' : 'chevron-forward'}
           size={17} color={done && !props.active ? palette.success : current ? palette.accentStrong : palette.textMuted} /></View>
         {marks.below ? <RowMarks {...props} /> : null}
+        {props.tempo ? <Text style={[styles.small, styles.progressionLine, { color: palette.textMuted, paddingLeft: styles.liveRowNumber.width + styles.row.gap }]}>{props.tempo}</Text> : null}
         {props.progression ? <Text style={[styles.progression, styles.progressionLine, { color: palette.accentStrong }]}>{props.progression}</Text> : null}
       </Pressable>
     );
@@ -399,6 +405,7 @@ function LiveSetEditor({ label, live, note, bands, bandsInUse = false, side, val
     withLoad ? null : chip('load', loadOpen ? 'remove' : 'add', t('simple.load'), () => setLoadOpen(!loadOpen), loadOpen, !loadOpen),
     bands && (bands.colors.length > 0 || bandsInUse) ? chip('bands', 'git-commit-outline', bands.colors.length > 0 ? (bands.assist ? `−${bands.assist} kg` : t('bands.title')) : t('bands.title'), bands.onPress, bands.colors.length > 0, false, bands.colors) : null,
     live.rest ? chip('rest', 'timer-outline', t('logger.restChip', { value: live.rest.value }), live.rest.onPress, live.rest.filled) : null,
+    live.tempo ? chip('tempo', 'pulse-outline', live.tempo.value, live.tempo.onPress, live.tempo.filled) : null,
     note && note.text ? chip('note', 'document-text-outline', note.text, note.onPress, true) : null,
     live.video && live.video.clips > 0 ? chip('video', 'play-circle-outline', t('logger.clip', { count: live.video.clips }), live.video.onPress, true) : null,
     onMenu ? chip('more', 'ellipsis-horizontal', t('logger.setDetailsChip'), onMenu) : null,

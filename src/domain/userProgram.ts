@@ -7,6 +7,7 @@ import { nextSession, type ProgramGroup, type ProgramLayout, type ProgramStatus 
 import { ESTIMATED_SEC_PER_REP } from './mobilityPlan';
 import { isValidRpe } from './rpe';
 import { groupSets } from './setPairs';
+import { repSeconds } from './tempo';
 
 /** 0 = Sunday … 6 = Saturday, as returned by Date#getDay. */
 export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
@@ -24,6 +25,8 @@ export interface UserProgramExercise {
   note?: string | null;
   /** Rest after each set; null or missing means "use the default rest" (per exercise, or Profile). */
   restSeconds?: number | null;
+  /** How each rep is done, "30X0" (see domain/tempo); missing uses last time's or the exercise's usual one, null asks for none. */
+  tempo?: string | null;
   /** Planned added load for weighted exercises; null or missing means "reuse last time's load". */
   loadKg?: number | null;
   /** Target RPE for every set; null or missing means no target. */
@@ -58,6 +61,8 @@ export interface UserProgramSession {
   exercises: UserProgramExercise[];
   /** Group (week, phase, alternatives) this workout belongs to; null or missing: ungrouped. */
   groupId?: string | null;
+  /** Progression suggestions while training it; null or missing follows the program. */
+  suggestions?: boolean | null;
 }
 
 export const CATEGORY_MAX = 40;
@@ -118,6 +123,8 @@ export interface UserProgram {
   cycle?: ProgramCycle | null;
   /** The author's method the program was generated from and its settings, to tune it again; see `features/programs/methods`. */
   recipe?: ProgramRecipe | null;
+  /** Progression suggestions while training its workouts; missing means shown. */
+  suggestions?: boolean;
 }
 
 export interface ProgramRecipe {
@@ -230,7 +237,7 @@ export function replaceExercise(prescription: UserProgramExercise, exerciseId: s
     ...(prescription.totalTarget != null ? { totalTarget: sameMeasure ? prescription.totalTarget : null } : {}),
     loadKg: isLoadMetric(newMetric) ? prescription.loadKg ?? null : null,
     // Reps short of a max, ladders and rep plans mean nothing on another measure.
-    ...(sameMeasure ? {} : { fromMax: null, perSet: null, everySec: null, ...(prescription.cluster ? { cluster: null } : {}) }),
+    ...(sameMeasure ? {} : { fromMax: null, perSet: null, everySec: null, ...(prescription.tempo !== undefined ? { tempo: null } : {}), ...(prescription.cluster ? { cluster: null } : {}) }),
   };
 }
 
@@ -270,7 +277,7 @@ export function sessionSetCount(session: Pick<UserProgramSession, 'exercises'>):
 }
 
 /**
- * Rough length of a day: every set's work (hold seconds, or reps at ESTIMATED_SEC_PER_REP; distance
+ * Rough length of a day: every set's work (hold seconds, or reps at their tempo, else ESTIMATED_SEC_PER_REP; distance
  * counts as a minute) plus the rest after each set except the last one of the day. Movements without
  * a rest of their own count `defaultRestSec`.
  */
@@ -280,12 +287,13 @@ export function estimateSessionSeconds(session: Pick<UserProgramSession, 'exerci
   for (const exercise of session.exercises) {
     const metric = metricById.get(exercise.exerciseId);
     const target = exercise.target ?? DEFAULT_TARGET[measureOf(metric)];
-    const work = isTimedMetric(metric) ? target : metric === 'distance' ? 60 : target * ESTIMATED_SEC_PER_REP;
+    const perRep = repSeconds(exercise.tempo) ?? ESTIMATED_SEC_PER_REP;
+    const work = isTimedMetric(metric) ? target : metric === 'distance' ? 60 : target * perRep;
     const rest = exercise.restSeconds ?? defaultRestSec;
     if (exercise.totalTarget != null) {
       // A total goal: the whole amount of work, in as many sets as one set's value fits into it.
       const sets = Math.max(1, Math.ceil(exercise.totalTarget / Math.max(1, target)));
-      const totalWork = isTimedMetric(metric) ? exercise.totalTarget : metric === 'distance' ? sets * 60 : exercise.totalTarget * ESTIMATED_SEC_PER_REP;
+      const totalWork = isTimedMetric(metric) ? exercise.totalTarget : metric === 'distance' ? sets * 60 : exercise.totalTarget * perRep;
       total += totalWork + sets * rest;
       lastRest = rest;
       continue;
@@ -316,6 +324,7 @@ export interface WorkoutSetLike {
   addedLoadKg: number;
   restSec: number | null;
   targetRpe?: number | null;
+  tempo?: string | null;
 }
 
 export interface WorkoutExerciseLike {
@@ -362,6 +371,7 @@ export function sessionFromWorkout(name: string, exercises: readonly WorkoutExer
         note: exercise.notes?.trim() || null,
         restSeconds: first?.restSec != null && first.restSec >= 0 ? Math.round(first.restSec) : null,
         loadKg: load,
+        ...(first?.tempo ? { tempo: first.tempo } : {}),
         ...rpeTargetsOf(groups.map((group) => group[0]?.targetRpe ?? null)),
         ...(exercise.totalTarget != null && exercise.totalTarget > 0 ? { totalTarget: exercise.totalTarget, sets: 1 } : {}),
       };

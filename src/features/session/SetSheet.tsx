@@ -6,7 +6,7 @@ import { View } from 'react-native';
 import type { HoldMode } from '../../domain/holdTimer';
 import { poseDetectionAvailable } from '../pose/detectPose';
 import { getVbtBadgesForSetIds, getVbtExerciseConfig, type SetVbtBadge } from '../vbt/repository';
-import { ActionButton, Body, Chip, IconButton, Label, MenuList, MenuRow, SegmentedControl, Sheet, TextField } from '../../shared/components/ui';
+import { ActionButton, Body, Chip, IconButton, Label, ListGroup, MenuList, MenuRow, SegmentedControl, Sheet, SwitchRow, TextField } from '../../shared/components/ui';
 import { formatClock, formatNumber } from '../../shared/utils/format';
 import { formatRpe } from '../../domain/rpe';
 import { SET_RATINGS_KEY, readBooleanPreference } from '../../shared/settings/preferences';
@@ -14,7 +14,9 @@ import { RpeVernierRuler, ScaleRow } from './ScaleRow';
 import { describePreviousSet } from './ExerciseCard';
 import { formatClusterNotation } from '../../domain/clusterSet';
 import { ClusterSetupSheet, type ClusterSuggestionOption } from './ClusterSetupSheet';
-import { removeSetWithUndo, setSetFormRating, setSetRomRating, updateSetCluster, updateSetNote, updateSetRpe, type PreviousSetValues, type RemovedRows, type SessionExercise, type SessionSet } from './repository';
+import { hasTempo } from '../../domain/progressionMethods';
+import { TempoEditor } from '../tempo/TempoEditor';
+import { removeSetWithUndo, setSetFormRating, setSetRomRating, setTempo, updateSetCluster, updateSetNote, updateSetRpe, type PreviousSetValues, type RemovedRows, type SessionExercise, type SessionSet } from './repository';
 import { WorkoutNote } from './WorkoutNote';
 import { SetBandsField } from '../equipment/SetBandsField';
 import { bandsById, describeSetBands, useEquipment } from '../equipment/useEquipment';
@@ -24,9 +26,9 @@ import { bandsById, describeSetBands, useEquipment } from '../equipment/useEquip
  * note, video, pose analysis, L/R pair and removal. The live-only parts (hold timer mode, done
  * without the timer, copy last time) show when their handlers are given.
  */
-export function SetSheet({ initialView, exercise, set, holdMode, onHoldMode, onClose, onChanged, onRemoved, onCompleteManually, lastTime, onCopyLast, onPair, onOpenNote, onToggleWarmup, clusterSuggestion }: {
-  /** Opens straight on the set's bands or its note. */
-  initialView?: 'bands' | 'note' | 'rest';
+export function SetSheet({ initialView, exercise, set, holdMode, onHoldMode, onClose, onChanged, onRemoved, onCompleteManually, lastTime, onCopyLast, onPair, onOpenNote, onToggleWarmup, clusterSuggestion, finished = false }: {
+  /** Opens straight on the set's bands, note, rest or tempo. */
+  initialView?: 'bands' | 'note' | 'rest' | 'tempo';
   exercise: SessionExercise;
   set: SessionSet;
   holdMode?: HoldMode;
@@ -46,6 +48,8 @@ export function SetSheet({ initialView, exercise, set, holdMode, onHoldMode, onC
   onPair?: () => void;
   /** Optional auto-suggested cluster progression from the exercise's previous session. */
   clusterSuggestion?: ClusterSuggestionOption | null;
+  /** A finished workout: a change can go to every set, all of them done. */
+  finished?: boolean;
 }) {
   const { t } = useTranslation();
   const [note, setNote] = useState(set.note ?? '');
@@ -56,6 +60,12 @@ export function SetSheet({ initialView, exercise, set, holdMode, onHoldMode, onC
   // Bands open in their own view of the sheet, so the main view stays short.
   const [bandsOpen, setBandsOpen] = useState(initialView === 'bands');
   const [restOpen, setRestOpen] = useState(initialView === 'rest');
+  const [tempoOpen, setTempoOpen] = useState(initialView === 'tempo');
+  const [tempo, setTempoDraft] = useState(set.tempo ?? null);
+  // The other sets a tempo can go to: those still to do, or all of them once the workout is finished.
+  const tempoOthers = set.kind !== 'working' ? [] : exercise.sets.filter((other) => other.id !== set.id && other.kind === 'working' && (finished || !other.completedAt));
+  // On while the sets still to do are all done the same way; with different tempos, evening them out is a choice.
+  const [tempoAll, setTempoAll] = useState(!finished && !set.completedAt && tempoOthers.every((other) => other.tempo === set.tempo));
   const [clusterOpen, setClusterOpen] = useState(false);
   // The ⋮ menu in the header: rare actions and removal.
   const [moreOpen, setMoreOpen] = useState(false);
@@ -99,9 +109,16 @@ export function SetSheet({ initialView, exercise, set, holdMode, onHoldMode, onC
     await updateSetNote(set.id, note);
     await onChanged();
   };
+  const saveTempo = async () => {
+    const spread = tempoAll && tempoOthers.some((other) => (other.tempo ?? null) !== tempo);
+    if (tempo === (set.tempo ?? null) && !spread) return;
+    await setTempo({ setId: set.id }, tempo);
+    if (spread) await setTempo({ entryId: exercise.entryId }, tempo);
+    await onChanged();
+  };
   const close = () => {
     onClose();
-    void saveNote();
+    void saveTempo().then(saveNote);
   };
   const openVideo = () => {
     close();
@@ -116,13 +133,13 @@ export function SetSheet({ initialView, exercise, set, holdMode, onHoldMode, onC
 
   const valueText = timed ? formatClock(set.durationSec ?? 0) : exercise.metric === 'distance' ? `${formatNumber(set.distanceM ?? 0)} m` : `${set.reps ?? 0} ${t('history.units.reps')}`;
   const subtitle = [valueText, set.addedLoadKg ? `${formatNumber(set.addedLoadKg)} kg` : null, set.completedAt ? t('history.setCompleted') : null].filter(Boolean).join(' · ');
-  const mainView = !(confirming || bandsOpen || restOpen);
+  const mainView = !(confirming || bandsOpen || restOpen || tempoOpen);
 
   return (
     <Sheet
       visible
       onClose={close}
-      title={restOpen ? `${t('logger.restGroup')} · ${exercise.name}` : bandsOpen ? `${t('bands.title')} · ${t('logger.setTitle', { number: set.index })}` : `${exercise.name} · ${t('logger.setTitle', { number: set.index })}`}
+      title={tempoOpen ? `${t('tempo.title')} · ${exercise.name}` : restOpen ? `${t('logger.restGroup')} · ${exercise.name}` : bandsOpen ? `${t('bands.title')} · ${t('logger.setTitle', { number: set.index })}` : `${exercise.name} · ${t('logger.setTitle', { number: set.index })}`}
       subtitle={mainView ? subtitle : undefined}
       headerAction={mainView ? <IconButton icon="ellipsis-vertical" label={t('logger.moreSetActions')} tone="plain" onPress={() => setMoreOpen(!moreOpen)} /> : undefined}
       body={confirming ? t('logger.removeCompletedWarning') : undefined}
@@ -131,6 +148,15 @@ export function SetSheet({ initialView, exercise, set, holdMode, onHoldMode, onC
         <>
           <ExerciseRestFields exercise={exercise} onSaved={() => void onChanged()} />
           {initialView === 'rest' ? <ActionButton label={t('logger.done')} onPress={close} /> : <ActionButton icon="arrow-back" label={t('bands.back')} onPress={() => setRestOpen(false)} />}
+        </>
+      ) : null}
+      {tempoOpen ? (
+        <>
+          <TempoEditor value={tempo} reps={set.reps} onChange={setTempoDraft} />
+          {tempoOthers.length > 0 ? (
+            <ListGroup><SwitchRow title={t(finished ? 'tempo.allSets' : 'tempo.allOpen')} value={tempoAll} onChange={setTempoAll} /></ListGroup>
+          ) : null}
+          {initialView === 'tempo' ? <ActionButton label={t('logger.done')} onPress={close} /> : <ActionButton icon="arrow-back" label={t('bands.back')} onPress={() => { setTempoOpen(false); void saveTempo(); }} />}
         </>
       ) : null}
       {bandsOpen ? (
@@ -227,6 +253,7 @@ export function SetSheet({ initialView, exercise, set, holdMode, onHoldMode, onC
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             <Chip icon="git-commit-outline" label={bandsText ?? t('bands.chipEmpty')} selected={Boolean(bandsText)} onPress={() => setBandsOpen(true)} />
             <Chip icon="timer-outline" label={set.restSec !== null ? t('logger.restChip', { value: formatClock(set.restSec) }) : t('logger.restGroup')} selected={set.restSec !== null} onPress={() => setRestOpen(true)} />
+            {hasTempo(exercise.metric) ? <Chip icon="pulse-outline" label={tempo ? t('tempo.value', { value: tempo }) : t('tempo.short')} selected={Boolean(tempo)} onPress={() => setTempoOpen(true)} /> : null}
             <Chip
               icon="layers-outline"
               label={set.cluster ? formatClusterNotation(set.cluster, timed ? 'time' : 'reps') : t('cluster.chipEmpty')}
@@ -241,7 +268,7 @@ export function SetSheet({ initialView, exercise, set, holdMode, onHoldMode, onC
         </>
       ) : null}
       {confirming ? <ActionButton icon="trash-outline" label={t('logger.confirmRemove')} variant="danger" onPress={() => void remove()} /> : null}
-      {bandsOpen || restOpen ? null : confirming
+      {bandsOpen || restOpen || tempoOpen ? null : confirming
         ? <ActionButton label={t('common.cancel')} secondary onPress={() => setConfirming(false)} />
         : <ActionButton label={t('logger.done')} onPress={close} />}
       <ClusterSetupSheet

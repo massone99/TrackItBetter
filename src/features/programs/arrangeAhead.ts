@@ -53,12 +53,16 @@ function withOrders(recipe: ProgramRecipe, sessions: readonly UserProgramSession
   return Object.keys(orders).length > 0 ? { ...rest, orders } : rest;
 }
 
-/** Stores a workout inside its program, and gives its order to the workouts `alsoOrder`. */
-export async function saveProgramWorkout(programId: string, draft: UserProgramSession, alsoOrder: readonly string[] = []): Promise<UserProgram | null> {
+/** Stores a workout inside its program, gives its order to the workouts `alsoOrder` and its choice on suggestions to `alsoSuggestions`. */
+export async function saveProgramWorkout(programId: string, draft: UserProgramSession, alsoOrder: readonly string[] = [], alsoSuggestions: readonly string[] = []): Promise<UserProgram | null> {
   const library = await listExercises();
   return updateUserProgram(programId, (current) => {
     const sessions = current.sessions.some((session) => session.id === draft.id)
-      ? current.sessions.map((session) => (session.id === draft.id ? draft : alsoOrder.includes(session.id) ? { ...session, exercises: inSameOrder(session, draft.exercises) } : session))
+      ? current.sessions.map((session) => (session.id === draft.id ? draft : {
+        ...session,
+        ...(alsoOrder.includes(session.id) ? { exercises: inSameOrder(session, draft.exercises) } : {}),
+        ...(alsoSuggestions.includes(session.id) ? { suggestions: draft.suggestions } : {}),
+      }))
       : [...current.sessions, draft];
     return { sessions, ...(current.recipe ? { recipe: withOrders(current.recipe, sessions.filter((session) => session.id === draft.id || alsoOrder.includes(session.id)), library) } : {}) };
   });

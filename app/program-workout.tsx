@@ -31,6 +31,7 @@ import { ExerciseRow } from '../src/features/programs/workout/ExerciseRow';
 import { WorkoutSummary } from '../src/features/programs/workout/WorkoutSummary';
 import { duplicateExercise, moveInBlock, normalizeBlocks, prescriptionLine, setBlock, workingSetCount } from '../src/features/programs/workout/workoutOps';
 import { getActiveWorkout } from '../src/features/session/repository';
+import { getAllExerciseRules } from '../src/features/progressions/exerciseRules';
 import { readDefaultRest } from '../src/features/session/restDefaults';
 import { useStartGuard } from '../src/features/session/useStartGuard';
 import { TextInput } from '../src/shared/components/AppTextInput';
@@ -58,6 +59,7 @@ import {
   Toast,
 } from '../src/shared/components/ui';
 import { useSaveOnLeave } from '../src/shared/forms/useSaveOnLeave';
+import { suggestionsChoice, suggestionsOn } from '../src/domain/suggestions';
 import { canRetest } from '../src/domain/retest';
 import { passProgramRetests, replacedIn } from '../src/features/retests/repository';
 import { useRetestSheet } from '../src/features/retests/RetestSheet';
@@ -92,6 +94,7 @@ export default function ProgramWorkoutScreen() {
   const [draft, setDraft] = useState<UserProgramSession | null>(null);
   const [snapshot, setSnapshot] = useState('');
   const [info, setInfo] = useState<Map<string, BuilderExercise>>(new Map());
+  const [byTempo, setByTempo] = useState<string[]>([]);
   const [errors, setErrors] = useState<ProgramError[]>([]);
   const [saving, setSaving] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
@@ -106,6 +109,8 @@ export default function ProgramWorkoutScreen() {
   const [ahead, setAhead] = useState<Ahead>({ sameDay: [], all: [] });
   /** A new order also goes to the same day of the next weeks. */
   const [orderAhead, setOrderAhead] = useState(true);
+  /** The same for a change of the suggestions switch. */
+  const [suggestionsAhead, setSuggestionsAhead] = useState(true);
   const [exchanging, setExchanging] = useState<string | null>(null);
   const [exchanged, setExchanged] = useState<{ message: string; before?: UserProgram } | null>(null);
   const [maxes, setMaxes] = useState<Awaited<ReturnType<typeof listMaxes>>>(new Map());
@@ -118,6 +123,10 @@ export default function ProgramWorkoutScreen() {
   const stored = program?.sessions.find((session) => session.id === sid);
   const moved = Boolean(draft && stored && reorderedBy({ ...program!, sessions: [stored] }, [sid], draft.exercises).length > 0);
   const reordered = moved && program && draft ? reorderedBy(program, ahead.sameDay, draft.exercises) : [];
+
+  const suggesting = draft?.suggestions ?? null;
+  const toSuggest = program && stored && suggesting !== (stored.suggestions ?? null)
+    ? program.sessions.filter((session) => ahead.sameDay.includes(session.id) && (session.suggestions ?? null) !== suggesting).map((session) => session.id) : [];
 
   const patchDraft = (patch: Partial<UserProgramSession>) => setDraft((current) => (current ? { ...current, ...patch } : current));
   const setExercises = (change: (list: UserProgramExercise[]) => UserProgramExercise[]) => setDraft((current) => (current ? { ...current, exercises: change(current.exercises) } : current));
@@ -142,13 +151,14 @@ export default function ProgramWorkoutScreen() {
   useFocusEffect(useCallback(() => {
     let mounted = true;
     void (async () => {
-      const [exercises, found] = await Promise.all([listExercises(), status === 'loading' ? getUserProgram(programId) : Promise.resolve(null)]);
+      const [exercises, found, rules] = await Promise.all([listExercises(), status === 'loading' ? getUserProgram(programId) : Promise.resolve(null), getAllExerciseRules()]);
       if (!mounted) return;
       const infoById = new Map(exercises.map((exercise): [string, BuilderExercise] => [
         exercise.id,
         { id: exercise.id, name: exercise.name, metric: exercise.metric, categories: categoriesOfRow(exercise), movementGroup: exercise.movementGroup as MovementGroupId | null },
       ]));
       setInfo(infoById);
+      setByTempo([...rules].filter(([, rule]) => rule.method === 'tempo').map(([id]) => id));
       void listMaxes().then((found) => { if (mounted) setMaxes(found); }).catch(() => undefined);
       if (status === 'loading') {
         const existing = found?.sessions.find((session) => session.id === sid);
@@ -193,7 +203,7 @@ export default function ProgramWorkoutScreen() {
       if (bad?.exerciseId) setEditingId(bad.exerciseId);
       return null;
     }
-    const saved = await saveProgramWorkout(programId, draft, orderAhead ? reordered : []);
+    const saved = await saveProgramWorkout(programId, draft, orderAhead ? reordered : [], suggestionsAhead ? toSuggest : []);
     if (!saved) throw new Error('Program not found');
     // A max test planned for an exercise replaced here goes to the new one.
     if (program) await passProgramRetests(saved, replacedIn(program, saved)).catch(() => undefined);
@@ -357,6 +367,17 @@ export default function ProgramWorkoutScreen() {
         </View>
       ) : null}
 
+      <ListGroup>
+        <SwitchRow
+          icon="trending-up-outline"
+          title={t('suggestions.title')}
+          subtitle={t(suggesting === null ? 'suggestions.follows' : 'suggestions.own')}
+          value={suggestionsOn(program, draft)}
+          onChange={(on) => patchDraft({ suggestions: suggestionsChoice(program, on) })}
+        />
+        {toSuggest.length > 0 ? <SwitchRow icon="albums-outline" title={t('suggestions.ahead')} subtitle={t('arrange.orderAheadBody', { count: toSuggest.length })} value={suggestionsAhead} onChange={setSuggestionsAhead} /> : null}
+      </ListGroup>
+
       <WorkoutSummary exercises={draft.exercises.length} workingSets={workingSetCount(draft)} volume={volume} />
 
       <SectionTitle
@@ -448,6 +469,7 @@ export default function ProgramWorkoutScreen() {
         prescription={editing}
         name={editing ? nameOf(editing.exerciseId) : ''}
         metric={editing ? metricOf(editing.exerciseId) ?? 'reps' : 'reps'}
+        progressesByTempo={editing ? byTempo.includes(editing.exerciseId) : false}
         max={editing ? maxes.get(editing.exerciseId)?.value ?? null : null}
         position={editing ? t('programBuilder.exerciseOf', { number: ordered.findIndex((item) => item.id === editing.id) + 1, total: ordered.length }) : ''}
         onRetest={editing && canRetest(metricOf(editing.exerciseId)) ? () => { const { exerciseId } = editing; setEditingId(null); openRetest(exerciseId); } : undefined}

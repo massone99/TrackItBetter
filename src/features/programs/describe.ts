@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 import { formatRpe } from '../../domain/rpe';
 import { sizeOfSet, type MaxSize } from '../../domain/maxSizing';
+import { hasTempo } from '../../domain/progressionMethods';
 import type { ResolvedPrescription } from '../../domain/programCycle';
 import { isLoadMetric, isTimedMetric, type UserProgramExercise } from '../../domain/userProgram';
 import { formatNumber } from '../../shared/utils/format';
@@ -58,6 +59,7 @@ export function describePrescription(prescription: ResolvedPrescription, metric:
   const rpe = rpeTargetText(prescription);
   const sets = setsText(prescription, metric, t);
   const parts = [rpe ? `${sets} @ ${t('logger.rpeTag', { value: rpe })}` : sets];
+  if (prescription.tempo && hasTempo(metric)) parts.push(t('tempo.value', { value: prescription.tempo }));
   if (isLoadMetric(metric)) parts.push(loadText(prescription, t));
   if (prescription.everySec) parts.push(t('cycle.describe.every', { value: prescription.everySec }));
   else if (prescription.restSeconds != null && prescription.restSeconds > 0 && (!prescription.test || (prescription.perSet?.length ?? 0) > 1)) parts.push(t('userProgram.restShort', { value: prescription.restSeconds }));

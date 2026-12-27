@@ -1,5 +1,6 @@
 import type { SetBand } from './equipment';
 import { groupSets } from './setPairs';
+import { repSeconds } from './tempo';
 
 /** What the comparison needs from a set, current or from last time. */
 export interface ComparableSet {
@@ -15,6 +16,7 @@ export interface ComparableSet {
   formRating?: number | null;
   romRating?: number | null;
   rpe?: number | null;
+  tempo?: string | null;
   /** Bands on the set; with `assistKg` null they are bands whose kg are unknown. */
   bands?: readonly SetBand[];
   assistKg?: number | null;
@@ -34,6 +36,8 @@ export interface LastTimeComparison {
   rom: Pairing | null;
   /** Average RPE of the sets; only when every set has one (last time; and today, for `now`). */
   rpe: Pairing | null;
+  /** Average seconds a rep takes at the tempo of the sets; only when every set has one (last time; and today, for `now`). */
+  tempo: Pairing | null;
   /** Average band assistance in kg (a set without bands counts 0); null when no set used bands. */
   assist: Pairing | null;
   /** Some set used a band whose kg are unknown and the strength order cannot compare them either. */
@@ -41,10 +45,10 @@ export interface LastTimeComparison {
   /** Without kg, help from the bands compared set by set through the strength order; null when not needed or not possible. */
   assistOrder: 'less' | 'same' | 'more' | null;
   /**
-   * The mini PRs: more in total, less rest, better form, better ROM, and the same work at a lower average RPE
-   * (every set done with the same reps or time and load as last time, rest no longer, form and ROM no worse).
+   * The mini PRs: more in total, less rest, better form, better ROM, the same work at a slower tempo, and the same work at a lower average RPE
+   * (every set done with the same reps or time and load as last time, no faster, rest no longer, form and ROM no worse).
    */
-  improved: { total: boolean; rest: boolean; form: boolean; rom: boolean; rpe: boolean; assist: boolean };
+  improved: { total: boolean; rest: boolean; form: boolean; rom: boolean; rpe: boolean; tempo: boolean; assist: boolean };
   /** Regressions worth flagging. Only form and ROM: total and rest fill up during the workout, so "less so far" is not one. */
   worse: { form: boolean; rom: boolean };
 }
@@ -101,6 +105,10 @@ export function compareWithLast(
   const rpeLast = previous ? fullMean(previous, (set) => set.rpe) : null;
   const rpeNow = done.length ? fullMean(done, (set) => set.rpe) : null;
   const rpe = rpeLast !== null ? { now: rpeNow === null ? null : round(rpeNow), last: round(rpeLast) } : null;
+  const tempoLast = previous ? fullMean(previous, (set) => repSeconds(set.tempo)) : null;
+  const tempoNow = done.length ? fullMean(done, (set) => repSeconds(set.tempo)) : null;
+  const tempo = tempoLast !== null ? { now: tempoNow === null ? null : round(tempoNow), last: round(tempoLast) } : null;
+  const faster = tempo !== null && (tempo.now === null || tempo.now < tempo.last);
   const banded = (set: ComparableSet) => (set.bands?.length ?? 0) > 0;
   const assistOf = (set: ComparableSet) => (banded(set) ? set.assistKg ?? null : 0);
   const workingLast = (previous ?? []).filter((set) => set.kind !== 'warmup');
@@ -135,6 +143,7 @@ export function compareWithLast(
     form,
     rom,
     rpe,
+    tempo,
     assist,
     assistUnknown,
     assistOrder,
@@ -145,7 +154,8 @@ export function compareWithLast(
       rom: improvedRom,
       // Less help from the bands for the work done is progress; it fills up like the total.
       assist: working.every((set) => set.completedAt) && ((assist !== null && assist.now !== null && assist.now < assist.last) || assistOrder === 'less'),
-      rpe: sameWork && rpe !== null && rpe.now !== null && rpe.now < rpe.last
+      tempo: sameWork && tempo !== null && tempo.now !== null && tempo.now > tempo.last,
+      rpe: sameWork && !faster && rpe !== null && rpe.now !== null && rpe.now < rpe.last
         && (rest === null || rest.now === null || rest.now <= rest.last) && !worseForm && !worseRom,
     },
     worse: { form: worseForm, rom: worseRom },

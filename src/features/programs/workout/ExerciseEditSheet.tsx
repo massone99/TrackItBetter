@@ -19,14 +19,17 @@ import { readDefaultRest } from '../../session/restDefaults';
 import { RpePicker } from '../../session/RpePicker';
 import { fitPerSet, isLadder, ladderRungs, MAX_SHORT } from '../../../domain/maxSizing';
 import { DEFAULT_SHORT } from '../../../domain/programCycle';
+import { hasTempo } from '../../../domain/progressionMethods';
+import { readExerciseTempo } from '../../tempo/exerciseTempo';
+import { TempoEditor } from '../../tempo/TempoEditor';
 import { rpeTargetText, setsText } from '../describe';
 import { TotalTargetField, totalDefaultFor } from '../TotalTargetField';
 
 /** Stepper value below zero stands for "reuse last time's load". */
 const LOAD_AUTO = -2.5;
 
-/** Everything one prescription can say, in a sheet: block, sets or total, target, rest, RPE, load, note. */
-export function ExerciseEditSheet({ prescription, name, metric, max = null, position, onRetest, onExchange, onChange, onBlock, onReplace, onRemove, onClose }: {
+/** Everything one prescription can say, in a sheet: block, sets or total, target, rest, RPE, tempo, load, note. */
+export function ExerciseEditSheet({ prescription, name, metric, max = null, position, onRetest, onExchange, progressesByTempo = false, onChange, onBlock, onReplace, onRemove, onClose }: {
   /** Null keeps the sheet closed. */
   prescription: UserProgramExercise | null;
   name: string;
@@ -37,6 +40,8 @@ export function ExerciseEditSheet({ prescription, name, metric, max = null, posi
   position: string;
   /** Opens the plan to test its max again; missing for an exercise with no max to test. */
   onRetest?: () => void;
+  /** The exercise follows the Tempo change rule, so last time's tempo goes before the one set here. */
+  progressesByTempo?: boolean;
   /** Trades its place with another exercise of the program. */
   onExchange?: () => void;
   onChange: (patch: Partial<UserProgramExercise>) => void;
@@ -126,6 +131,13 @@ export function ExerciseEditSheet({ prescription, name, metric, max = null, posi
             )}
             {!rpeTargetText(prescription) ? <Label>{t('programBuilder.rpeNone')}</Label> : null}
           </MenuGroup>
+          {hasTempo(metric) ? (
+            <MenuGroup title={t('tempo.title')}>
+              <TempoEditor value={prescription.tempo ?? null} reps={prescription.fromMax || prescription.perSet || prescription.cluster ? null : prescription.target} asBefore={{ selected: prescription.tempo === undefined, onPress: () => onChange({ tempo: undefined }) }} onChange={(tempo) => onChange({ tempo })} />
+              {progressesByTempo && prescription.tempo ? <Label>{t('tempo.ruleHint')}</Label> : null}
+              {prescription.tempo === undefined && readExerciseTempo(prescription.exerciseId) ? <Label>{t('tempo.usualHint', { value: readExerciseTempo(prescription.exerciseId) })}</Label> : null}
+            </MenuGroup>
+          ) : null}
           {isLoadMetric(metric) ? (
             <MenuGroup title={t('userProgram.load')}>
               <Stepper

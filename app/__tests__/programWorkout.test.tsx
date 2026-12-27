@@ -33,6 +33,7 @@ jest.mock('../../src/features/programs/arrangeAhead', () => ({
 jest.mock('../../src/features/programs/startUserSession', () => ({ startUserProgramSession: jest.fn(async () => 'workout-1') }));
 jest.mock('../../src/features/session/repository', () => ({ getActiveWorkout: jest.fn(async () => null) }));
 jest.mock('../../src/features/programs/maxes', () => ({ listMaxes: jest.fn(async () => new Map()), recentBests: jest.fn(async () => new Map()), finishedWorkoutDates: jest.fn(async () => new Map()), saveMaxes: jest.fn(async () => undefined) }));
+jest.mock('../../src/features/progressions/exerciseRules', () => ({ getAllExerciseRules: jest.fn(async () => new Map()) }));
 jest.mock('../../src/features/retests/repository', () => ({ loadRetests: jest.fn(async () => []), listRetestRules: jest.fn(async () => []), putRetestRule: jest.fn(async () => undefined), removeRetestRule: jest.fn(async () => null), passProgramRetests: jest.fn(async () => undefined), replacedIn: jest.fn(() => []) }));
 const { router } = jest.requireMock('expo-router');
 const { getUserProgram, updateUserProgram } = jest.requireMock('../../src/features/programs/userPrograms');
@@ -146,4 +147,20 @@ describe('trading places and order', () => {
     fireEvent.press(screen.getByText(t('userProgram.undo')));
     expect(await screen.findByRole('button', { name: t('programBuilder.editExercise', { name: 'Push-up' }) })).toBeTruthy();
   });
+});
+
+it('turns the progression suggestions off for one workout, and back to the program', async () => {
+  updateUserProgram.mockImplementation(async (_id: string, change: (value: object) => object) => ({ ...program([oldPushUp]), ...change(program([oldPushUp])) }));
+  getUserProgram.mockResolvedValue(program([oldPushUp]));
+  renderScreen();
+  const toggle = () => screen.getByRole('switch', { name: new RegExp(t('suggestions.title')) });
+  await screen.findByText(t('suggestions.follows'));
+  fireEvent.press(toggle());
+  expect(screen.getByText(t('suggestions.own'))).toBeTruthy();
+  fireEvent.press(toggle());
+  expect(screen.getByText(t('suggestions.follows'))).toBeTruthy();
+  fireEvent.press(toggle());
+  fireEvent.press(screen.getByRole('button', { name: t('workoutBuilder.save') }));
+  await waitFor(() => expect(updateUserProgram).toHaveBeenCalled());
+  expect(updateUserProgram.mock.calls[0][1](program([oldPushUp])).sessions[0].suggestions).toBe(false);
 });

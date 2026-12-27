@@ -63,6 +63,7 @@ describe('transferring history', () => {
     await logSet('weighted-pull-up', 5, 20);
     await saveUserProgram({ name: 'P', sessions: [{ id: 's', name: 'A', exercises: [{ id: 'e', exerciseId: 'weighted-pull-up', sets: 3, target: 5, restSeconds: null }] }] });
     mockPrefs.set('rest.exercise.weighted-pull-up.working', '180');
+    mockPrefs.set('tempo.exercise.weighted-pull-up', '30X0');
     mockPrefs.set('progress.trends', JSON.stringify({ exerciseIds: ['weighted-pull-up', 'dip'], limit: 5 }));
 
     await transferExerciseHistory('weighted-pull-up', 'chin-up', { deleteSource: true });
@@ -73,6 +74,7 @@ describe('transferring history', () => {
     expect(await getExerciseById('weighted-pull-up')).toBeNull();
     expect((await listUserPrograms())[0].sessions[0].exercises[0].exerciseId).toBe('chin-up');
     expect(mockPrefs.get('rest.exercise.chin-up.working')).toBe('180');
+    expect(mockPrefs.get('tempo.exercise.chin-up')).toBe('30X0');
     expect(JSON.parse(mockPrefs.get('progress.trends')!).exerciseIds).toEqual(['chin-up', 'dip']);
   });
 

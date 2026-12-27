@@ -20,6 +20,7 @@ jest.mock('../../src/shared/settings/preferences', () => {
 jest.mock('react-native-keyboard-controller', () => jest.requireActual('react-native-keyboard-controller/jest'));
 jest.mock('expo-crypto', () => ({ randomUUID: jest.fn(() => 'id-1') }));
 jest.mock('../../src/features/programs/maxes', () => ({ listMaxes: jest.fn(async () => new Map()), recentBests: jest.fn(async () => new Map()), finishedWorkoutDates: jest.fn(async () => new Map()), saveMaxes: jest.fn(async () => undefined) }));
+jest.mock('../../src/features/progressions/exerciseRules', () => ({ getAllExerciseRules: jest.fn(async () => new Map()) }));
 jest.mock('../../src/features/retests/repository', () => ({ loadRetests: jest.fn(async () => []), listRetestRules: jest.fn(async () => []), putRetestRule: jest.fn(async () => undefined), removeRetestRule: jest.fn(async () => null), passProgramRetests: jest.fn(async () => undefined), replacedIn: jest.fn(() => []) }));
 jest.mock('expo-router', () => {
   const React = jest.requireActual('react');

@@ -6,6 +6,7 @@ import * as Crypto from 'expo-crypto';
 import { duplicateGroup, type GroupKind, type ProgramLayout } from '../../../src/domain/programStructure';
 import { disciplineOf, moveItem, nextSessionInRotation, type UserProgram, type UserProgramSession } from '../../../src/domain/userProgram';
 import { canRetest } from '../../../src/domain/retest';
+import { suggestionsOn } from '../../../src/domain/suggestions';
 import { exercisesFromMax } from '../../../src/domain/programCycle';
 import { listExercises } from '../../../src/features/exercises/repository';
 import { CycleCard } from '../../../src/features/programs/cycle/CycleCard';
@@ -451,6 +452,10 @@ export default function UserProgramScreen() {
         <MenuList>
           <MenuSwitchRow label={t('programsList.barebone')} value={barebone} onChange={() => toggleBarebone()} />
         </MenuList>
+        <MenuList>
+          <MenuSwitchRow label={t('suggestions.title')} value={suggestionsOn(program)} onChange={(on) => void change(() => ({ suggestions: on ? undefined : false }))} />
+        </MenuList>
+        <Label>{t('suggestions.programHint')}</Label>
         <MenuList>
           <MenuRow icon="trash-outline" tone="danger" label={t('programBuilder.delete')} onPress={() => { setMenuOpen(false); setConfirmDelete(true); }} />
         </MenuList>

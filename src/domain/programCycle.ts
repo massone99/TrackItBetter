@@ -1,5 +1,6 @@
 import { blockOf } from './blocks';
 import { fitPerSet, resolveLadder, sizeAfterTest, sizeFromMax, sizeOfSet, type EstablishedMax, type MaxSize } from './maxSizing';
+import { formatTempo, parseTempo, slowerBy } from './tempo';
 import { fitRpePerSet, isLoadMetric, type UserProgram, type UserProgramExercise, type UserProgramSession } from './userProgram';
 
 /**
@@ -32,6 +33,8 @@ export interface CycleSteps {
   loadKg: number;
   /** Seconds taken off the rest. */
   restSec: number;
+  /** Seconds added to the lowering of exercises with a tempo. */
+  tempoSec: number;
   /** Added to a total goal. */
   total: number;
   /** Reps added workout after workout, one set at a time. */
@@ -59,7 +62,7 @@ export interface ProgramCycle {
   anchor: CycleAnchor | null;
 }
 
-export const NO_STEPS: CycleSteps = { reps: 0, sets: 0, loadKg: 0, restSec: 0, total: 0, dripReps: 0 };
+export const NO_STEPS: CycleSteps = { reps: 0, sets: 0, loadKg: 0, restSec: 0, tempoSec: 0, total: 0, dripReps: 0 };
 export const MAX_CYCLE_WEEKS = 16;
 export const DEFAULT_SHORT = 3;
 const EASY_SHORT = 5;
@@ -173,6 +176,8 @@ export interface ResolvedPrescription extends UserProgramExercise {
   setTargets?: (number | null)[];
   /** Load of each set in kg, when the plan works it out; null leaves it to last time. */
   setLoads?: (number | null)[];
+  /** The weekly progression decides the tempo. */
+  tempoStepped?: boolean;
   /** One all-out set, which becomes the max. */
   test?: boolean;
   /** The size and the max the sets come from, to explain them. */
@@ -217,7 +222,7 @@ function resolveExercise(exercise: UserProgramExercise, context: ResolveContext,
 
   if (exercise.totalTarget != null) {
     const total = (week?.total ?? exercise.totalTarget) + (week?.total == null ? steps.total * added : 0);
-    return { ...exercise, totalTarget: easy ? Math.max(1, Math.round(total / 2)) : total, ...restOf(exercise, week, steps, added) };
+    return { ...exercise, totalTarget: easy ? Math.max(1, Math.round(total / 2)) : total, ...restOf(exercise, week, steps, added), ...tempoOf(exercise, steps, added) };
   }
 
   const canMeasure = metric !== 'distance';
@@ -302,6 +307,7 @@ function resolveExercise(exercise: UserProgramExercise, context: ResolveContext,
     ...(isLoadMetric(metric) ? { loadKg: load } : {}),
     ...(exercise.rpePerSet ? { rpePerSet: fitRpePerSet(exercise.rpePerSet, sets) } : {}),
     ...restOf(exercise, week, steps, added),
+    ...tempoOf(exercise, steps, added),
     ...(same ? {} : { setTargets: values }),
     ...(loads ? { setLoads: loads } : {}),
   };
@@ -315,6 +321,12 @@ function restOf(exercise: UserProgramExercise, week: CycleWeek | null, steps: Cy
   if (week?.restSec != null) return { restSeconds: week.restSec };
   if (!steps.restSec || exercise.restSeconds == null || exercise.restSeconds <= 0) return {};
   return { restSeconds: Math.max(Math.min(15, exercise.restSeconds), exercise.restSeconds - steps.restSec * added) };
+}
+
+/** The lowering a little slower each training week; a program that does this is followed over last time's tempo. */
+function tempoOf(exercise: UserProgramExercise, steps: CycleSteps, added: number): Pick<ResolvedPrescription, 'tempo' | 'tempoStepped'> {
+  const tempo = steps.tempoSec > 0 ? parseTempo(exercise.tempo) : null;
+  return tempo ? { tempo: formatTempo(slowerBy(tempo, 'down', steps.tempoSec * added)), tempoStepped: true } : {};
 }
 
 /** Whether anything in the workout has to be worked out before it can be shown or started. */
@@ -382,6 +394,7 @@ export function parseCycle(value: unknown): ProgramCycle | null {
       sets: clampNumber(steps.sets, 0, 5, 0),
       loadKg: clampNumber(steps.loadKg, 0, 50, 0),
       restSec: clampNumber(steps.restSec, 0, 120, 0),
+      tempoSec: Math.round(clampNumber(steps.tempoSec, 0, 5, 0)),
       total: clampNumber(steps.total, 0, 500, 0),
       dripReps: clampNumber(steps.dripReps, 0, 10, 0),
     },

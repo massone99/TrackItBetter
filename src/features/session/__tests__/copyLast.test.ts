@@ -11,6 +11,8 @@ describe('matchesLastTime: is there anything left to copy', () => {
   });
   it('treats no note and an empty one as the same', () => {
     expect(matchesLastTime(set({ note: '' }), values())).toBe(true);
+    expect(matchesLastTime(set({ tempo: '30X0' }), values({ tempo: '40X0' }))).toBe(false);
+    expect(matchesLastTime(set({ tempo: '30X0' }), values({ tempo: null }))).toBe(true);
   });
   it.each([
     ['reps', { reps: 7 }], ['seconds', { reps: null, durationSec: 20 }], ['load', { addedLoadKg: 5 }], ['note', { note: 'slow' }], ['bands', { bands: band }],

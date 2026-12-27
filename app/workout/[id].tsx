@@ -21,6 +21,7 @@ import type { ScrollHandle } from '../../src/shared/components/keyboard';
 import { getSessionRecords } from '../../src/features/analytics/repository';
 import type { RecordKind, SameLoadRecord, SetRecord, VolumeRecord } from '../../src/features/analytics/records';
 import { ExerciseCompareField } from '../../src/features/session/ExerciseCompareField';
+import { useSuggestions } from '../../src/features/session/useSuggestions';
 import { SwitchSection } from '../../src/features/progressions/SwitchSection';
 import { ProgressionRuleSheet } from '../../src/features/progressions/ProgressionRuleSheet';
 import { getAllExerciseRules, saveExerciseRule, type ExerciseRuleMap } from '../../src/features/progressions/exerciseRules';
@@ -31,6 +32,7 @@ import { formatClusterNotation } from '../../src/domain/clusterSet';
 import { ExerciseAveragesField } from '../../src/features/session/ExerciseAveragesField';
 import { ExerciseRestFields } from '../../src/features/session/ExerciseRestFields';
 import {
+  setTempo,
   updateEntryNote,
   addExerciseToWorkout,
   enableExerciseLoad,
@@ -183,6 +185,7 @@ export default function WorkoutScreen() {
   const sections = useMemo(() => workout ? workoutSections(workout.exercises, workout.groupLayout) : [], [workout]);
   const groups = useOverviewGroups(sections, workout?.groupLayout);
   const [previous, setPrevious] = useState<Map<string, PreviousPerformance>>(new Map());
+  const suggestions = useSuggestions(workout);
   const [exerciseRules, setExerciseRules] = useState<ExerciseRuleMap>(() => new Map());
   const [ruleFor, setRuleFor] = useState<SessionExercise | null>(null);
   const [loading, setLoading] = useState(true);
@@ -324,7 +327,7 @@ export default function WorkoutScreen() {
   const telemetry = useExerciseTelemetry(telemetryExercise, records.sets);
   const [referenceFor, setReferenceFor] = useState<SessionExercise | null>(null);
   const [removeExerciseFor, setRemoveExerciseFor] = useState<SessionExercise | null>(null);
-  const [setSheet, setSetSheet] = useState<{ exercise: SessionExercise; setId: string; view?: 'bands' | 'note' | 'rest' } | null>(null);
+  const [setSheet, setSetSheet] = useState<{ exercise: SessionExercise; setId: string; view?: 'bands' | 'note' | 'rest' | 'tempo' } | null>(null);
   // Set that just got completed and is waiting for an optional RPE tap.
   // RPE chips under every working set; Profile can hide them.
   const showRatings = readBooleanPreference(SET_RATINGS_KEY, true);
@@ -676,7 +679,7 @@ export default function WorkoutScreen() {
   const openExerciseNote = (exercise: SessionExercise) => setNoteTarget({
     kind: 'exerciseNote', id: exercise.entryId, context: t('liveWorkout.exerciseNoteContext', { name: exercise.name }), value: exercise.notes,
   });
-  const openSetOptions = (exercise: SessionExercise, set: SessionSet, view?: 'bands' | 'note' | 'rest') => {
+  const openSetOptions = (exercise: SessionExercise, set: SessionSet, view?: 'bands' | 'note' | 'rest' | 'tempo') => {
     if (view !== 'note') { setSetSheet({ exercise, setId: set.id, view }); return; }
     const sets = groupSets(exercise.sets.filter((entry) => entry.kind === set.kind));
     const index = sets.findIndex((group) => group.some((entry) => entry.id === set.id)) + 1;
@@ -1009,7 +1012,7 @@ export default function WorkoutScreen() {
   const sheetSet = sheetExercise?.sets.find((item) => item.id === setSheet?.setId);
   const sheetPrevPerf = sheetExercise ? previous.get(sheetExercise.exerciseId) : undefined;
   const sheetClusterSuggestion = (() => {
-    if (!sheetExercise || !sheetPrevPerf) return null;
+    if (!suggestions.on || !sheetExercise || !sheetPrevPerf) return null;
     const sheetRule = exerciseRules.get(sheetExercise.exerciseId) ?? null;
     const suggestion = evaluateExerciseRule(sheetRule, {
       metric: sheetExercise.metric,
@@ -1045,6 +1048,12 @@ export default function WorkoutScreen() {
           : String(plan.straightTarget ?? 0);
       setLoadNotice(t('cluster.appliedSuggestion', { count: updated, value }));
     }
+  };
+
+  const applyTempo = async (exercise: SessionExercise, tempo: string) => {
+    const count = await setTempo({ entryId: exercise.entryId }, tempo);
+    if (workout) await refresh(workout.id);
+    setLoadNotice(t('tempo.applied', { count, value: tempo }));
   };
 
   const setValueForExercise = async (
@@ -1222,7 +1231,10 @@ export default function WorkoutScreen() {
         onChange={changeSet}
         onSetValue={(set, field, value) => void setValueForExercise(exercise, set, field, value)}
         onClusterChange={(set, cluster, completedAll) => void updateClusterForExercise(exercise, set, cluster, completedAll)}
+        suggestions={suggestions.on}
+        tempoByProgram={suggestions.tempoByProgram.includes(exercise.exerciseId)}
         onApplyClusterSuggestion={(plan: ActionableClusterPlan) => void applyClusterSuggestion(exercise, plan)}
+        onApplyTempo={(tempo) => void applyTempo(exercise, tempo)}
         onComplete={(set) => void completeHoldManually(set.id)}
         onCompleteBoth={(set) => void completeBothSides(exercise, set)}
         ratedInBar={barRates && !dockMinimized && rateTarget ? rateTarget.set.pairId ?? rateTarget.set.id : null}
@@ -1550,6 +1562,8 @@ export default function WorkoutScreen() {
         hasNote={Boolean(workout.notes)}
         rated={workout.sleep !== null || workout.energy !== null || workout.soreness !== null}
         focusMode={focusMode}
+        suggestions={suggestions.on}
+        onSuggestions={suggestions.set}
         telemetryOn={telemetryOn}
         voiceCues={voiceCues}
         canNarrate={workout.exercises.some((exercise) => exercise.sets.some((set) => !set.completedAt))}
@@ -1858,7 +1872,7 @@ export default function WorkoutScreen() {
               </MenuList>
             </> : <>
               {optionsView === 'replace' ? (
-                <SwitchSection key={`switch-${optionsFor.entryId}-${optionsFor.exerciseId}`} exercise={optionsFor} onSwitch={(id, name) => void switchTo(optionsFor, id, name)} onOther={() => { setReplacing(optionsFor); setOptionsFor(null); setPickerOpen(true); }} />
+                <SwitchSection key={`switch-${optionsFor.entryId}-${optionsFor.exerciseId}`} exercise={optionsFor} suggestions={suggestions.on} onSwitch={(id, name) => void switchTo(optionsFor, id, name)} onOther={() => { setReplacing(optionsFor); setOptionsFor(null); setPickerOpen(true); }} />
               ) : null}
               {optionsView === 'setup' ? <>
                 {!workout.groupLayout ? <ExerciseBlockField key={`block-${optionsFor.entryId}-${optionsFor.block}`} entryId={optionsFor.entryId} value={optionsFor.block} onChanged={() => { void refresh(workout.id); }} /> : null}

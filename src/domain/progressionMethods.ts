@@ -5,6 +5,7 @@ import {
   type ClusterSuggestion,
 } from './clusterProgression';
 import type { ClusterSetData } from './clusterSet';
+import { nextTempo, TEMPO_MAX_SEC, TEMPO_PHASES, type TempoPhase, type TempoRule, type TempoStep } from './tempo';
 import { suggestNextStep, type NextStepInput, type NextStepSuggestion, type ProgressionSet } from './progression';
 
 export type ProgressionFamily = 'intra' | 'inter' | 'cluster' | 'complex';
@@ -55,7 +56,10 @@ export type RuleParamKey =
   | 'hybridReps'
   | 'intraRestStepSec'
   | 'minIntraRestSec'
-  | 'maxMiniSets';
+  | 'maxMiniSets'
+  | 'tempoPhase'
+  | 'tempoStepSec'
+  | 'tempoMaxSec';
 
 export interface ProgressionMethodMeta {
   id: ProgressionMethodId;
@@ -73,7 +77,7 @@ export const PROGRESSION_METHODS: readonly ProgressionMethodMeta[] = [
   { id: 'additional_set', family: 'intra', params: ['maxSets'] },
   { id: 'rest_pause', family: 'intra', params: ['restPauseSec'] },
   { id: 'density', family: 'intra', params: ['restStepSec', 'minRestSec'] },
-  { id: 'tempo', family: 'intra', params: [] },
+  { id: 'tempo', family: 'intra', params: ['tempoPhase', 'tempoStepSec', 'tempoMaxSec'] },
   { id: 'frequency', family: 'intra', params: [] },
   // Simple inter-exercise
   { id: 'weight_bridge', family: 'inter', params: ['loadStepKg'] },
@@ -116,6 +120,10 @@ export interface ExerciseProgressionRule {
   intraRestStepSec?: number;
   minIntraRestSec?: number;
   maxMiniSets?: number;
+  /** The part of the rep that gets slower, by how much, and up to how long. */
+  tempoPhase?: TempoPhase;
+  tempoStepSec?: number;
+  tempoMaxSec?: number;
   /** Minimum average form rating (1–5) required before progressing; null/undefined uses default guard. */
   minForm?: number | null;
   /** Maximum average RPE (6–10) allowed before progressing; null/undefined uses default guard. */
@@ -140,6 +148,9 @@ export const RULE_DEFAULTS = {
   intraRestStepSec: CLUSTER_RULE_DEFAULTS.intraRestStepSec,
   minIntraRestSec: CLUSTER_RULE_DEFAULTS.minIntraRestSec,
   maxMiniSets: CLUSTER_RULE_DEFAULTS.maxMiniSets,
+  tempoPhase: 'down',
+  tempoStepSec: 1,
+  tempoMaxSec: 5,
 } as const;
 
 const NOTE_MAX = 200;
@@ -185,6 +196,11 @@ export function sanitizeExerciseRule(raw: unknown): ExerciseProgressionRule | nu
   if (minIntraRestSec !== undefined) rule.minIntraRestSec = minIntraRestSec;
   const maxMiniSets = clampNum(obj.maxMiniSets, 2, 10, 1);
   if (maxMiniSets !== undefined) rule.maxMiniSets = maxMiniSets;
+  if (TEMPO_PHASES.includes(obj.tempoPhase as TempoPhase)) rule.tempoPhase = obj.tempoPhase as TempoPhase;
+  const tempoStepSec = clampNum(obj.tempoStepSec, 1, 5, 1);
+  if (tempoStepSec !== undefined) rule.tempoStepSec = tempoStepSec;
+  const tempoMaxSec = clampNum(obj.tempoMaxSec, 2, TEMPO_MAX_SEC, 1);
+  if (tempoMaxSec !== undefined) rule.tempoMaxSec = tempoMaxSec;
   const minForm = obj.minForm === null ? null : clampNum(obj.minForm, 1, 5, 0.5);
   if (minForm !== undefined && minForm !== null) rule.minForm = minForm;
   const maxRpe = obj.maxRpe === null ? null : clampNum(obj.maxRpe, 6, 10, 0.5);
@@ -225,7 +241,7 @@ export type ExerciseRuleSuggestion =
   | { kind: 'reduce_rest'; nextRestSec: number; stepSec: number; alsoAddSet?: number }
   | { kind: 'rest_at_min'; minRestSec: number }
   | { kind: 'rest_pause'; pauseSec: number }
-  | { kind: 'slow_tempo'; nextTempo: string | null }
+  | TempoStep
   | { kind: 'eccentric_cluster'; seconds: number }
   | { kind: 'hybrid_bridge'; reps: number; simple: boolean; nextExerciseName?: string | null }
   | { kind: 'method_cue'; method: ProgressionMethodId; note?: string | null };
@@ -235,15 +251,14 @@ function meanOf(values: readonly (number | null | undefined)[]): number | null {
   return ok.length ? ok.reduce((sum, value) => sum + value, 0) / ok.length : null;
 }
 
-const TEMPO_LADDER = ['10X0', '20X0', '30X0', '40X0', '50X0'] as const;
+/** Only reps have a tempo: a hold has its duration, a distance its pace. */
+export const hasTempo = (metric: string | undefined): boolean => metric === 'reps' || metric === 'reps_load';
 
-function nextTempoFrom(last: string | null | undefined): string | null {
-  if (!last) return null;
-  const upper = last.trim().toUpperCase();
-  const idx = TEMPO_LADDER.indexOf(upper as (typeof TEMPO_LADDER)[number]);
-  if (idx >= 0 && idx + 1 < TEMPO_LADDER.length) return TEMPO_LADDER[idx + 1];
-  return null;
-}
+export const tempoRuleOf = (rule: ExerciseProgressionRule): TempoRule => ({
+  phase: rule.tempoPhase ?? RULE_DEFAULTS.tempoPhase,
+  stepSec: rule.tempoStepSec ?? RULE_DEFAULTS.tempoStepSec,
+  maxSec: rule.tempoMaxSec ?? RULE_DEFAULTS.tempoMaxSec,
+});
 
 /**
  * Evaluates a user-configured per-exercise progression rule against the last session's sets.
@@ -356,10 +371,8 @@ export function evaluateExerciseRule(
       }
       return { kind: 'sets_at_cap', maxSets };
     }
-    case 'tempo': {
-      const lastTempo = input.sets.find((set) => set.tempo)?.tempo ?? null;
-      return { kind: 'slow_tempo', nextTempo: nextTempoFrom(lastTempo) };
-    }
+    case 'tempo':
+      return hasTempo(input.metric) ? nextTempo(input.sets.map((set) => set.tempo), tempoRuleOf(rule)) : null;
     case 'assistance':
       return { kind: 'less_assistance' };
     case 'eccentrics':

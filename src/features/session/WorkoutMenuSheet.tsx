@@ -8,7 +8,7 @@ import { useScaledStyles } from '../../shared/theme/useScaledStyles';
  * The workout's one menu: Finish first, then actions on this workout, then display and sound switches with their
  * state, and the destructive actions apart at the end.
  */
-export function WorkoutMenuSheet({ visible, onClose, subtitle, position, hasNote, rated, focusMode, telemetryOn, voiceCues, canNarrate, canClear, canFinish, onFinish, onInol, onCheckIn, onFocus, onTelemetry, onVoice, onNarrate, onDetails, onSave, onClear, onOverview, onDiscard }: {
+export function WorkoutMenuSheet({ visible, onClose, subtitle, position, hasNote, rated, focusMode, suggestions, telemetryOn, voiceCues, canNarrate, canClear, canFinish, onFinish, onInol, onCheckIn, onFocus, onSuggestions, onTelemetry, onVoice, onNarrate, onDetails, onSave, onClear, onOverview, onDiscard }: {
   visible: boolean;
   onClose: () => void;
   /** Program, elapsed time and sets, under the title. */
@@ -18,6 +18,8 @@ export function WorkoutMenuSheet({ visible, onClose, subtitle, position, hasNote
   hasNote: boolean;
   rated: boolean;
   focusMode: boolean;
+  /** Progression suggestions in this workout. */
+  suggestions: boolean;
   telemetryOn: boolean;
   voiceCues: boolean;
   canNarrate: boolean;
@@ -27,6 +29,7 @@ export function WorkoutMenuSheet({ visible, onClose, subtitle, position, hasNote
   onInol: () => void;
   onCheckIn: () => void;
   onFocus: () => void;
+  onSuggestions: (on: boolean) => void;
   onTelemetry: () => void;
   onVoice: () => void;
   onNarrate: () => void;
@@ -58,6 +61,7 @@ export function WorkoutMenuSheet({ visible, onClose, subtitle, position, hasNote
         <Label>{t('simple.displaySound')}</Label>
         <MenuList>
           <MenuSwitchRow label={t('simple.oneAtATime')} value={focusMode} onChange={onFocus} />
+          <MenuSwitchRow label={t('suggestions.title')} value={suggestions} onChange={onSuggestions} />
           <MenuSwitchRow label={t('telemetry.title')} value={telemetryOn} onChange={onTelemetry} />
           <MenuSwitchRow label={t('logger.voiceChip')} value={voiceCues} onChange={onVoice} />
         </MenuList>

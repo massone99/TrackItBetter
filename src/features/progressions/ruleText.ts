@@ -4,6 +4,7 @@ import { formatNextStepScheme } from '../../domain/progression';
 import {
   isCustomRule,
   RULE_DEFAULTS,
+  tempoRuleOf,
   type ExerciseProgressionRule,
   type ExerciseRuleSuggestion,
 } from '../../domain/progressionMethods';
@@ -40,6 +41,8 @@ export function ruleSummary(rule: ExerciseProgressionRule | null | undefined, me
         return `−${rule.restStepSec ?? RULE_DEFAULTS.restStepSec} s`;
       case 'rest_pause':
         return `${rule.restPauseSec ?? RULE_DEFAULTS.restPauseSec} s`;
+      case 'tempo':
+        return `${t(`tempo.phase.${tempoRuleOf(rule).phase}`)} +${tempoRuleOf(rule).stepSec} s`;
       case 'eccentrics':
         return `${rule.eccentricSec ?? RULE_DEFAULTS.eccentricSec} s`;
       case 'hybrid_sets':
@@ -116,11 +119,11 @@ export function formatRuleSuggestion(suggestion: ExerciseRuleSuggestion | null |
       return { text: t('progRules.cues.restPause', { seconds: suggestion.pauseSec }), tone: 'accent' };
     case 'slow_tempo':
       return {
-        text: suggestion.nextTempo
-          ? t('progRules.cues.slowTempoNext', { tempo: suggestion.nextTempo })
-          : t('progRules.cues.slowTempoGeneric'),
+        text: t('progRules.cues.slowTempoNext', { tempo: suggestion.nextTempo }),
         tone: 'accent',
       };
+    case 'tempo_at_cap':
+      return { text: t('progRules.cues.tempoAtCap', { tempo: suggestion.tempo }), tone: 'accent' };
     case 'eccentric_cluster':
       return { text: t('progRules.cues.eccentrics', { seconds: suggestion.seconds }), tone: 'accent' };
     case 'hybrid_bridge':

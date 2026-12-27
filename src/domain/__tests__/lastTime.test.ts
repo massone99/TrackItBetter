@@ -54,7 +54,7 @@ describe('compareWithLast', () => {
     const result = compareWithLast([hold(20, 4), hold(25, 5)], [hold(20, 3), hold(20, 4)], 'time', options);
     expect(result.total).toEqual({ now: 45, last: 40 });
     expect(result.form).toEqual({ now: 4.5, last: 3.5 });
-    expect(result.improved).toEqual({ total: true, rest: false, form: true, rom: false, rpe: false, assist: false });
+    expect(result.improved).toEqual({ total: true, rest: false, form: true, rom: false, rpe: false, tempo: false, assist: false });
     expect(result.worse.form).toBe(false);
   });
 
@@ -96,7 +96,7 @@ describe('compareWithLast', () => {
 
   it('has nothing to compare the first time', () => {
     const result = compareWithLast([set(8, { formRating: 4 })], null, 'reps', options);
-    expect(result).toEqual({ total: null, rest: null, form: null, rom: null, rpe: null, assist: null, assistUnknown: false, assistOrder: null, improved: { total: false, rest: false, form: false, rom: false, rpe: false, assist: false }, worse: { form: false, rom: false } });
+    expect(result).toEqual({ total: null, rest: null, form: null, rom: null, rpe: null, tempo: null, assist: null, assistUnknown: false, assistOrder: null, improved: { total: false, rest: false, form: false, rom: false, rpe: false, tempo: false, assist: false }, worse: { form: false, rom: false } });
   });
 
   it('keeps last time visible before anything is done today', () => {
@@ -104,7 +104,7 @@ describe('compareWithLast', () => {
     expect(result.total).toEqual({ now: 0, last: 8 });
     expect(result.rest).toEqual({ now: null, last: 60 });
     expect(result.form).toEqual({ now: null, last: 3 });
-    expect(result.improved).toEqual({ total: false, rest: false, form: false, rom: false, rpe: false, assist: false });
+    expect(result.improved).toEqual({ total: false, rest: false, form: false, rom: false, rpe: false, tempo: false, assist: false });
   });
 });
 

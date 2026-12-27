@@ -114,10 +114,11 @@ export async function tuneProgram(programId: string, method: AnyMethod, settings
     const groups: ProgramGroup[] = (next.groups ?? []).map((group) => ({ ...group, id: groupIds.get(group.name) ?? group.id }));
     const newGroupId = new Map((next.groups ?? []).map((group, index) => [group.id, groups[index].id]));
     const sessionIds = new Map(current.sessions.map((session) => [session.name, session.id]));
+    const suggestions = new Map(current.sessions.map((session) => [session.name, session.suggestions ?? null]));
     return {
       groups: [...groups, ...(current.groups ?? []).filter((group) => !written.groups.has(group.name))],
       sessions: [
-        ...next.sessions.map((session) => ({ ...session, id: sessionIds.get(session.name) ?? session.id, groupId: session.groupId ? newGroupId.get(session.groupId) ?? null : null })),
+        ...next.sessions.map((session) => ({ ...session, id: sessionIds.get(session.name) ?? session.id, groupId: session.groupId ? newGroupId.get(session.groupId) ?? null : null, suggestions: suggestions.get(session.name) ?? null })),
         ...current.sessions.filter((session) => !written.sessions.has(session.name)),
       ],
       recipe: { method: method.id, lang, settings: ready.settings, ...(orders ? { orders } : {}) },

@@ -124,6 +124,7 @@ export default function ProgramCycleScreen() {
   const metrics = program.sessions.flatMap((session) => session.exercises.map((exercise) => context.metricOf(exercise.exerciseId)));
   const hasLoads = metrics.some(isLoadMetric);
   const hasTotals = program.sessions.some((session) => session.exercises.some((exercise) => exercise.totalTarget != null));
+  const hasTempos = cycle.steps.tempoSec > 0 || program.sessions.some((session) => session.exercises.some((exercise) => exercise.tempo));
   const maxIds = exercisesFromMax({ sessions: program.sessions, cycle }, context.metricOf);
   const maxItems: MaxItem[] = maxIds.map((id) => ({ exerciseId: id, name: names.get(id) ?? t('userProgram.exerciseMissing'), metric: context.metricOf(id) ?? 'reps', max: context.maxes.get(id) ?? null, recent: loaded.recent.get(id) ?? null }));
 
@@ -176,6 +177,7 @@ export default function ProgramCycleScreen() {
         {hasLoads ? <Stepper layout="row" label={t('cycle.stepLoadLabel')} value={cycle.steps.loadKg} step={0.5} max={20} editable onChange={setStep('loadKg')} /> : null}
         {hasTotals ? <Stepper layout="row" label={t('cycle.stepTotalLabel')} value={cycle.steps.total} step={5} max={100} editable onChange={setStep('total')} /> : null}
         <Stepper layout="row" label={t('cycle.stepRestLabel')} value={cycle.steps.restSec} step={5} max={60} onChange={setStep('restSec')} />
+        {hasTempos ? <Stepper layout="row" label={t('cycle.stepTempoLabel')} value={cycle.steps.tempoSec} max={5} onChange={setStep('tempoSec')} /> : null}
         <Stepper layout="row" label={t('cycle.stepDripLabel')} value={cycle.steps.dripReps} max={10} onChange={setStep('dripReps')} />
       </Card>
 

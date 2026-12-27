@@ -5,6 +5,7 @@ import { BLOCKS } from '../../domain/blocks';
 import { MAX_SHORT, type MaxSize } from '../../domain/maxSizing';
 import { MAX_CYCLE_WEEKS, parseCycle, type ProgramCycle } from '../../domain/programCycle';
 import { GROUP_KINDS, PROGRAM_LAYOUTS } from '../../domain/programStructure';
+import { cleanTempo } from '../../domain/tempo';
 import { cleanSizing } from '../../domain/userProgramSizing';
 import { EXERCISE_CATEGORIES } from '../exercises/categories';
 import { createCustomExercise } from '../exercises/customRepository';
@@ -95,7 +96,7 @@ const cycleSchema = z.object({
   weeks: z.array(weekSchema).min(1).max(MAX_CYCLE_WEEKS),
   steps: z.object({
     reps: z.number().min(0).max(50), sets: z.number().min(0).max(5), loadKg: z.number().min(0).max(50),
-    restSec: z.number().min(0).max(120), total: z.number().min(0).max(500), dripReps: z.number().min(0).max(10),
+    restSec: z.number().min(0).max(120), tempoSec: z.number().min(0).max(5), total: z.number().min(0).max(500), dripReps: z.number().min(0).max(10),
   }).partial().default({}),
   sizing: z.enum(['planned', 'max']).default('planned'),
   pace: z.enum(['date', 'workouts']).default('date'),
@@ -112,6 +113,7 @@ const prescriptionSchema = z.object({
   restSeconds: count(0, 3600).nullable().default(null),
   loadKg: z.number().min(0).nullable().default(null),
   rpe: z.number().nullable().default(null),
+  tempo: z.union([z.string(), z.number()]).transform(String).refine((value) => cleanTempo(value) !== null, { message: 'four parts such as "30X0": lowering, pause, lifting, pause' }).nullable().optional(),
   rpePerSet: z.array(z.number().nullable()).nullable().default(null),
   totalTarget: z.number().positive().nullable().default(null),
   cluster: clusterPrescriptionSchema.nullable().default(null),
@@ -296,6 +298,7 @@ export function toProgram(program: FileProgram, idOf: (reference: string) => str
       exercises: session.exercises.map((item): UserProgramExercise => cleanSizing({
         id: Crypto.randomUUID(), exerciseId: idOf(item.exercise), sets: item.sets, target: item.target, note: item.note,
         restSeconds: item.restSeconds, loadKg: item.loadKg, rpe: item.rpe, rpePerSet: item.rpePerSet, totalTarget: item.totalTarget, cluster: item.cluster ?? null,
+        ...(item.tempo !== undefined ? { tempo: item.tempo } : {}),
         ...(item.block && item.block !== 'main' ? { block: item.block } : {}),
         ...(item.fromMax ? { fromMax: toSize(item.fromMax) } : {}),
         ...(item.perSet ? { perSet: item.perSet } : {}),

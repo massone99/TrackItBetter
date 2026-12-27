@@ -7,7 +7,8 @@ import { useEffect, useRef, useState, type ReactElement, type ReactNode } from '
 import { compareWithLast } from '../../domain/lastTime';
 import { formatRpe } from '../../domain/rpe';
 import { aggregatePairs, completedSetCount, groupSets } from '../../domain/setPairs';
-import { evaluateExerciseRule, type ExerciseProgressionRule } from '../../domain/progressionMethods';
+import { sharedTempo } from '../../domain/tempo';
+import { evaluateExerciseRule, hasTempo, type ExerciseProgressionRule } from '../../domain/progressionMethods';
 import { extractActionableClusterPlan, type ActionableClusterPlan } from '../../domain/clusterProgression';
 import { formatRuleSuggestion } from '../progressions/ruleText';
 import type { RecordKind, SameLoadRecord, VolumeRecord } from '../analytics/records';
@@ -64,7 +65,7 @@ const BANDS_FOLDED_KEY = 'workout.bandsFolded';
 const ADD_SLOP = { top: spacing.sm, bottom: spacing.sm, left: spacing.sm, right: 0 };
 const ADD_MORE_SLOP = { top: spacing.sm, bottom: spacing.sm, left: 0, right: spacing.md };
 
-export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCollapsed, previous, hold = null, holdModeFor, onHoldMode, onChange, onSetValue, onClusterChange, onApplyClusterSuggestion, onComplete, onCompleteBoth, ratedInBar = null, onStartHold, onFinishHold, onAddSet, onAddCopies, showRatings = readBooleanPreference(SET_RATINGS_KEY, true), onAddWarmup, onCopyAllLast, onClearPrefilled, onSetOptions, onUncomplete, onRemoveSet, onSwiped, showRpe, onRpe, onOptions, onToggleWarmup, setRecords = NO_RECORDS, onPressRecord, onOpenVbt, vbtActive = false, onOpenTelemetry, inolPill, volumeRecords = [], sameLoadRecords = [], onEntryNote, exerciseGoals = null, supersetLabel = null, emomLabel: emomBadgeLabel, defaultRest = 0, onFormRating, onRomRating, onNote, focus = false, nowLabel = null, figure = null, editDone = false, typeDone = false, compare = true, apparatusLabel = null, firstTimeLabel, describeBands, compareBands, renderBandsEditor, fixedAction = false, onSetExpanded, liveLayout, onOpenExerciseNote, wrapSetEditor, exerciseNavigation, footerAction = false, progressionRule = null }: {
+export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCollapsed, previous, hold = null, holdModeFor, onHoldMode, onChange, onSetValue, onClusterChange, onApplyClusterSuggestion, onApplyTempo, suggestions = true, tempoByProgram = false, onComplete, onCompleteBoth, ratedInBar = null, onStartHold, onFinishHold, onAddSet, onAddCopies, showRatings = readBooleanPreference(SET_RATINGS_KEY, true), onAddWarmup, onCopyAllLast, onClearPrefilled, onSetOptions, onUncomplete, onRemoveSet, onSwiped, showRpe, onRpe, onOptions, onToggleWarmup, setRecords = NO_RECORDS, onPressRecord, onOpenVbt, vbtActive = false, onOpenTelemetry, inolPill, volumeRecords = [], sameLoadRecords = [], onEntryNote, exerciseGoals = null, supersetLabel = null, emomLabel: emomBadgeLabel, defaultRest = 0, onFormRating, onRomRating, onNote, focus = false, nowLabel = null, figure = null, editDone = false, typeDone = false, compare = true, apparatusLabel = null, firstTimeLabel, describeBands, compareBands, renderBandsEditor, fixedAction = false, onSetExpanded, liveLayout, onOpenExerciseNote, wrapSetEditor, exerciseNavigation, footerAction = false, progressionRule = null }: {
   /** One-at-a-time mode: the screen's footer logs the set to do, so the editor drops its own button. */
   footerAction?: boolean;
   handle?: ReactNode;
@@ -87,8 +88,14 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
   onChange: (set: SessionSet, field: 'reps' | 'durationSec' | 'distanceM' | 'addedLoadKg', delta: number) => Promise<void>;
   onSetValue: (set: SessionSet, field: 'reps' | 'durationSec' | 'distanceM' | 'addedLoadKg', value: number) => void;
   onClusterChange?: (set: SessionSet, cluster: ClusterSetData, completedAll: boolean) => void;
+  /** Shows what to try next, from last time's sets. */
+  suggestions?: boolean;
   /** Applies an actionable cluster progression suggestion to open working sets. */
   onApplyClusterSuggestion?: (plan: ActionableClusterPlan) => void;
+  /** The program's weekly progression moves this exercise's tempo on: the tempo rule stays quiet. */
+  tempoByProgram?: boolean;
+  /** Puts a tempo on the working sets still to do. */
+  onApplyTempo?: (tempo: string) => void;
   onComplete: (set: SessionSet) => void;
   /** Logs both sides of a pair with the value of the side in hand. */
   onCompleteBoth?: (set: SessionSet) => void;
@@ -105,7 +112,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
   /** Empties an exercise still as it was filled in from last time; given only while nothing is logged in it. */
   onClearPrefilled?: () => void;
   /** Opens the set's sheet; `view` goes straight to its bands or its note. */
-  onSetOptions: (set: SessionSet, view?: 'bands' | 'note' | 'rest') => void;
+  onSetOptions: (set: SessionSet, view?: 'bands' | 'note' | 'rest' | 'tempo') => void;
   onUncomplete: (set: SessionSet) => void;
   onRemoveSet: (set: SessionSet) => void;
   onSwiped?: () => void;
@@ -216,7 +223,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
   const previousRuleSets = previousWorkingGroups.flatMap((group, index) =>
     aggregatePairs(group.map((set) => ({ ...set, side: set.side ?? undefined }))).map((set) => ({ ...set, number: index + 1 })),
   );
-  const nextStep = previous
+  const nextStep = previous && suggestions && !(tempoByProgram && progressionRule?.method === 'tempo')
     ? evaluateExerciseRule(progressionRule, {
         metric: exercise.metric,
         defaultRestSec: defaultRest > 0 ? defaultRest : undefined,
@@ -227,6 +234,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
           formRating: set.formRating ?? null,
           rpe: set.rpe ?? null,
           restSec: set.restSec ?? null,
+          tempo: set.tempo,
           assisted: (set.bands?.length ?? 0) > 0,
           cluster: set.cluster ?? null,
         })),
@@ -234,6 +242,11 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
     : null;
   const hasOpenWorkingSet = exercise.sets.some((set) => set.kind === 'working' && !set.completedAt);
   const actionableCluster = hasOpenWorkingSet ? extractActionableClusterPlan(nextStep) : null;
+  const tempoStep = nextStep?.kind === 'slow_tempo' ? nextStep.nextTempo : null;
+  const applyTempo = onApplyTempo && tempoStep && exercise.sets.some((set) => set.kind === 'working' && !set.completedAt && set.tempo !== tempoStep) ? onApplyTempo : undefined;
+  // One tempo for the whole exercise reads in its header; different ones only on their sets.
+  const tempoText = sharedTempo(exercise.sets.filter((set) => set.kind === 'working'));
+  const usesTempo = hasTempo(exercise.metric) && (progressionRule?.method === 'tempo' || exercise.sets.some((set) => set.tempo) || Boolean(previous?.sets.some((set) => set.tempo)));
   const previousAmounts = previousRuleSets.flatMap((set) => {
     const amount = timed ? set.durationSec : set.reps;
     return amount != null && Number.isFinite(amount) && amount > 0
@@ -250,6 +263,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
   const prNotes = [
     comparison.improved.total && comparison.total ? `↑ ${t('lastTime.totalShort', { delta: formatNumber(Math.round(((comparison.total.now ?? 0) - comparison.total.last) * 10) / 10) })}` : null,
     comparison.improved.rest && comparison.rest ? `↑ ${t('lastTime.restShort', { delta: comparison.rest.last - (comparison.rest.now ?? comparison.rest.last) })}` : null,
+    comparison.improved.tempo && comparison.tempo && comparison.tempo.now !== null ? `↑ ${t('tempo.slower', { value: formatNumber(Math.round((comparison.tempo.now - comparison.tempo.last) * 10) / 10) })}` : null,
   ].filter(Boolean);
   // The program's target RPE: one value when the sets agree, else set by set.
   const targets = groupSets(exercise.sets.filter((set) => set.kind === 'working')).map((group) => group[0].targetRpe);
@@ -782,11 +796,13 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
     );
     const current = holding || set.id === nextSetId;
     const rowUnit = timed ? '' : distance ? ' m' : ` ${t('history.units.reps')}`;
+    const rowTempo = !tempoText && set.tempo ? t('tempo.value', { value: set.tempo }) : null;
     const rowSummary = done && showRatings ? [
+      rowTempo,
       set.rpe !== null ? `RPE ${formatRpe(set.rpe)}` : null,
       set.formRating !== null ? `F ${formatNumber(set.formRating)}` : null,
       set.romRating !== null ? `ROM ${formatNumber(set.romRating)}` : null,
-    ].filter(Boolean).join(' · ') : '';
+    ].filter(Boolean).join(' · ') : rowTempo ?? '';
     const stateColor = done ? palette.success : current ? palette.accentStrong : palette.textMuted;
     const tableCheck = (
       <Pressable
@@ -919,6 +935,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
         // Live workout rows: a bodyweight exercise hides the empty "0 kg" column in both standalone and inline views.
         const rowLoad = liveLayout ? showLiveLoadCol : withLoad;
         const row = { label, side, warmup: set.kind === 'warmup', value: timed ? value : distance ? `${value} m` : value, load: rowLoad ? loadText : null, bands, withLoad: rowLoad, onOpen: openSet, onMenu: openMenu,
+          tempo: !tempoText && set.tempo ? t('tempo.value', { value: set.tempo }) : null,
           live: Boolean(liveLayout), note: liveLayout ? set.note : null, clips: liveLayout ? set.clipCount : 0, active: Boolean(liveLayout && setInHand(set)), units: liveLayout && !timed && !distance ? t('history.units.reps') : undefined,
           record: liveLayout && Boolean(setRecords.get(set.id)?.length), onRecordPress: onPressRecord && setRecords.get(set.id)?.length ? () => onPressRecord(set) : undefined, progression };
 
@@ -1012,6 +1029,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
                 onManual: !done && timed && onStartHold ? () => complete(set) : undefined,
                 badge: liveSetBadge(set, number),
                 rest: restSec > 0 ? { value: formatClock(restSec), filled: set.restSec !== null, onPress: () => { onSetOptions(set, 'rest'); } } : undefined,
+                tempo: usesTempo ? { value: set.tempo ? t('tempo.value', { value: set.tempo }) : t('tempo.short'), filled: Boolean(set.tempo), onPress: () => onSetOptions(set, 'tempo') } : undefined,
                 video: { clips: set.clipCount, onPress: () => { router.push({ pathname: '/form-check/[setId]', params: { setId: set.id } }); } },
                 inlineAction: !(footerAction && set.id === nextSetId),
                 hold: timed && onStartHold && !emomBadgeLabel ? {
@@ -1168,7 +1186,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
             </>
           );
         })() : null}
-        {!quiet && (!table || isOpen) && !(focus && editing && !detailsOpen.has(set.id)) && (strip || set.note || set.clipCount > 0 || (set.poseCount ?? 0) > 0 || set.rpe !== null || setRecords.has(set.id) || set.bands.length > 0) ? (() => {
+        {!quiet && (!table || isOpen) && !(focus && editing && !detailsOpen.has(set.id)) && (strip || set.note || set.clipCount > 0 || (set.poseCount ?? 0) > 0 || set.rpe !== null || setRecords.has(set.id) || set.bands.length > 0 || set.tempo) ? (() => {
           // The chips fold behind one quiet line, folded by default; the open set of the ledger has its own "Additional" fold.
           const folds = !(focus && editing);
           const chipsShown = !folds || chipsOpen.has(set.id);
@@ -1179,6 +1197,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
             canRom && set.romRating !== null ? `${t('lastTime.rom')} ${formatNumber(set.romRating)}` : null,
             described ? described.text : null,
             set.restSec !== null && set.restSec > 0 ? t('logger.restChip', { value: formatClock(set.restSec) }) : null,
+            set.tempo ? t('tempo.value', { value: set.tempo }) : null,
             set.note ? t('logger.noteChip') : null,
             set.clipCount > 0 ? t('logger.clip', { count: set.clipCount }) : null,
           ].filter(Boolean).join(' · ');
@@ -1219,6 +1238,9 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
                 />
               ) : null;
             })()}
+            {hasTempo(exercise.metric) && (strip || set.tempo) ? (
+              <ValueChip flat={table} label={set.tempo ? t('tempo.value', { value: set.tempo }) : t('tempo.short')} icon="pulse-outline" filled={Boolean(set.tempo)} onPress={() => { tapFeedback(); onSetOptions(set, 'tempo'); }} />
+            ) : null}
             {table || editing ? (
               <>
                 {(set.restSec ?? defaultRest) > 0 ? <ValueChip flat label={t('logger.restChip', { value: formatClock(set.restSec ?? defaultRest) })} filled={set.restSec !== null} onPress={() => { tapFeedback(); onSetOptions(set, 'rest'); }} /> : null}
@@ -1380,6 +1402,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
           detail={previousText ?? ''}
           nextStep={liveLayout === 'standalone' ? null : nextStep}
           onApplyClusterSuggestion={hasOpenWorkingSet ? onApplyClusterSuggestion : undefined}
+          onApplyTempo={applyTempo}
         />
       ) : null}
 
@@ -1447,6 +1470,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
         unknown && workingSets > 1 && firstWorking === working[0] ? `${t('userProgram.setsOnly', { count: workingSets })} · ${t('cycle.describe.firstMax')}`
           : target ? t(unilateral ? 'simple.targetEachSide' : 'simple.target', { count: workingSets, value: target }) : null,
         targetText ? t('logger.rpeTag', { value: targetText }) : null,
+        tempoText ? t('tempo.value', { value: tempoText }) : null,
         apparatusLabel,
       ].filter(Boolean).join(' · ');
       const borderless = liveLayout === 'standalone';
@@ -1555,6 +1579,8 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
                       label={t('cluster.applySuggestion')}
                       onPress={() => onApplyClusterSuggestion(actionableCluster)}
                     />
+                  ) : tempoStep && applyTempo ? (
+                    <ActionButton compact secondary icon="sparkles-outline" label={t('tempo.use', { value: tempoStep })} onPress={() => applyTempo(tempoStep)} />
                   ) : null}
                 </View>
               ) : null}
@@ -1656,6 +1682,7 @@ export function ExerciseCard({ handle, wrapDrag, exercise, collapsed, onToggleCo
               <Label style={allDone ? { color: palette.success } : undefined}>{t('logger.setsProgress', { done: doneSets, total: totalSets })}</Label>
             )}
             {targetText ? <Label>{`· @ ${t('logger.rpeTag', { value: targetText })}`}</Label> : null}
+            {tempoText ? <Label>{`· ${t('tempo.value', { value: tempoText })}`}</Label> : null}
             {apparatusLabel ? <Label>{`· ${apparatusLabel}`}</Label> : null}
             {supersetLabel ? <Label style={{ color: palette.accentStrong }}>{`· ${supersetLabel}`}</Label> : null}
             {emomBadgeLabel ? <Label accessibilityLiveRegion="polite" style={{ color: palette.accentStrong }}>{`· ${emomBadgeLabel}`}</Label> : null}
@@ -1742,10 +1769,13 @@ export function sideWord(side: 'left' | 'right', t: (key: string) => string): st
 }
 
 export function describePrevious(sets: PreviousPerformance['sets'], metric: string, compact = false): string {
+  // A tempo every set had is said once, at the end.
+  const tempo = sets.length > 1 ? sharedTempo(sets) : null;
+  if (tempo) return `${describePrevious(sets.map((set) => ({ ...set, tempo: null })), metric, compact)} (${tempo})`;
   const summarize = (rows: PreviousPerformance['sets']) => {
     const runs: { value: string; count: number }[] = [];
     for (const set of rows) {
-      const value = compact && !set.cluster && (metric === 'reps' || metric === 'reps_load')
+      const value = compact && !set.cluster && !set.tempo && (metric === 'reps' || metric === 'reps_load')
         ? String(set.reps ?? 0)
         : describePreviousSet(set, metric);
       const last = runs.at(-1);
@@ -1781,7 +1811,8 @@ export function describePreviousSet(set: PreviousPerformance['sets'][number], me
         : String(set.reps ?? 0);
   const loaded = metric === 'reps_load' || metric === 'time_load';
   const withLoad = !loaded || set.addedLoadKg === 0 ? base : `${base} ${formatLoad(set.addedLoadKg)}`;
-  return set.rpe !== null ? `${withLoad} (RPE ${formatRpe(set.rpe)})` : withLoad;
+  const details = [set.tempo, set.rpe !== null ? `RPE ${formatRpe(set.rpe)}` : null].filter(Boolean).join(', ');
+  return details ? `${withLoad} (${details})` : withLoad;
 }
 
 /** Value shown in the set row and timer bar while a hold runs. */

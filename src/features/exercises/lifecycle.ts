@@ -8,6 +8,7 @@ import { isLoadMetric, measureOf } from '../../domain/userProgram';
 import { deleteFormCheckVideosForSets } from '../media/formVideos';
 import { deleteExerciseImageFileNames, exerciseImageFileNames } from './images';
 import { readPreference, writePreference } from '../../shared/settings/preferences';
+import { readExerciseTempo, writeExerciseTempo } from '../tempo/exerciseTempo';
 import { retestInputsChanged } from '../retests/changed';
 import { readTrendChoice, writeTrendChoice } from '../analytics/trendChoice';
 
@@ -230,6 +231,8 @@ function moveLocalPreferences(fromId: string, toId: string | null): void {
       const value = readPreference(restKey(fromId, kind));
       if (value !== null && readPreference(restKey(toId, kind)) === null) writePreference(restKey(toId, kind), value);
     }
+    const tempo = readExerciseTempo(fromId);
+    if (tempo && !readExerciseTempo(toId)) writeExerciseTempo(toId, tempo);
   }
   const choice = readTrendChoice();
   if (choice.exerciseIds) {

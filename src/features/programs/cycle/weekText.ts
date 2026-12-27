@@ -33,6 +33,7 @@ export function weekText(cycle: ProgramCycle, index: number, t: TFunction, inLis
     week.sets || week.weeklySets ? null : grown('cycle.stepSets', steps.sets),
     grown('cycle.stepLoad', steps.loadKg),
     week.restSec != null ? null : grown('cycle.stepRest', steps.restSec),
+    grown('cycle.stepTempo', steps.tempoSec),
     week.total ? null : grown('cycle.stepTotal', steps.total),
     steps.dripReps > 0 && week.kind === 'train' ? t('cycle.stepDrip', { value: steps.dripReps }) : null,
   ].filter((part): part is string => part !== null);

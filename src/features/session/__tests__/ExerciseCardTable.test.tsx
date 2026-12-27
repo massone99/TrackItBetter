@@ -171,3 +171,27 @@ describe('ExerciseCard table rows', () => {
     expect(screen.getByLabelText('Reps +, set 2')).toBeTruthy();
   });
 });
+
+describe('progression suggestions and tempo', () => {
+  const last = { workoutStartedAt: new Date(2026, 11, 20), warmups: [], sets: [{ ...set(1), tempo: '30X0' }, { ...set(2), tempo: '30X0' }] };
+  const props = { liveLayout: 'standalone' as const, previous: last, progressionRule: { method: 'tempo' as const } };
+  const t = i18n.t.bind(i18n);
+
+  it('offers the next tempo in one tap until the sets have it', () => {
+    const onApplyTempo = jest.fn();
+    show([set(1, { tempo: '30X0' }), set(2, { tempo: '30X0' })], { ...props, onApplyTempo });
+    fireEvent.press(screen.getByRole('button', { name: t('tempo.use', { value: '40X0' }) }));
+    expect(onApplyTempo).toHaveBeenCalledWith('40X0');
+    screen.unmount();
+    show([set(1, { tempo: '40X0' }), set(2, { tempo: '40X0' })], { ...props, onApplyTempo });
+    expect(screen.queryByRole('button', { name: t('tempo.use', { value: '40X0' }) })).toBeNull();
+  });
+
+  it('says nothing about the next step when suggestions are off, but keeps last time and the tempo', () => {
+    show([set(1, { tempo: '30X0' }), set(2, { tempo: '30X0' })], { ...props, suggestions: false, onApplyTempo: jest.fn() });
+    expect(screen.queryByText(t('progRules.cues.slowTempoNext', { tempo: '40X0' }))).toBeNull();
+    expect(screen.queryByRole('button', { name: t('tempo.use', { value: '40X0' }) })).toBeNull();
+    expect(screen.getByText(/2×8 \(30X0\)/)).toBeTruthy();
+    expect(screen.getAllByText(new RegExp(t('tempo.value', { value: '30X0' }))).length).toBeGreaterThan(0);
+  });
+});

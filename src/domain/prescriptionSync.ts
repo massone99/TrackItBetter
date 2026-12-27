@@ -7,7 +7,7 @@ export type PrescriptionChanges = {
   reordered: boolean;
   /** Same exercise, different number of sets. */
   setsChanged: string[];
-  /** Same exercise, different target, load or rest (only looked at when updating from a past workout). */
+  /** Same exercise, different target, load, rest or tempo (only looked at when updating from a past workout). */
   valuesChanged: string[];
 };
 
@@ -84,6 +84,7 @@ export function prescriptionChanges(session: UserProgramSession, exercises: read
   const order = (list: readonly UserProgramExercise[]) => [...keyed(list).keys()].filter((key) => common.includes(key));
   const reordered = order(session.exercises).join('|') !== order(performed).join('|');
   const setsChanged = common.filter((key) => !movesByItself(planned.get(key)!, progressing) && (done.get(key)!.totalTarget ? null : done.get(key)!.sets) !== (planned.get(key)!.totalTarget ? null : planned.get(key)!.sets)).map((key) => done.get(key)!.exerciseId);
+  // The tempo is not compared: a plan without one follows last time's, and a rule moves it on by itself.
   const valuesChanged = common.filter((key) => {
     const a = planned.get(key)!;
     const b = done.get(key)!;
@@ -182,7 +183,8 @@ export function applyWorkoutToPrescription(session: UserProgramSession, exercise
     const before = planned.get(`${item.exerciseId}#${count}`);
     if (!before) return item;
     if (movesByItself(before, progressing)) return before;
-    if (mode === 'values') return { ...item, id: before.id };
+    // Done freely against a plan that says how: "free" is written down, or the usual tempo would come back.
+    if (mode === 'values') return { ...item, id: before.id, ...(item.tempo === undefined && before.tempo !== undefined ? { tempo: null } : {}) };
     return item.totalTarget ? { ...before, totalTarget: item.totalTarget, sets: 1 } : { ...before, sets: item.sets };
   });
   return { ...session, exercises: merged };

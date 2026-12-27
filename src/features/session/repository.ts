@@ -11,6 +11,9 @@ import { deleteFormCheckVideosForSets, deleteClipFilesIfUnused, releaseClipFiles
 import { countPoseCapturesBySet } from '../pose/repository';
 import { isValidRpe } from '../../domain/rpe';
 import { isLoadMetric, measureOf } from '../../domain/userProgram';
+import { hasTempo } from '../../domain/progressionMethods';
+import { cleanTempo } from '../../domain/tempo';
+import { readExerciseTempo } from '../tempo/exerciseTempo';
 import type { SetKind } from './restDefaults';
 import { formatSupersetType, type SupersetRest } from './superset';
 import { groupSets, completedSetCount, validatePairs } from '../../domain/setPairs';
@@ -48,6 +51,8 @@ export interface SessionSet {
   rpe: number | null;
   /** RPE the program planned for this set, if any. */
   targetRpe: number | null;
+  /** How each rep of this set is done, "30X0"; null when free. */
+  tempo?: string | null;
   /** How clean the form of this set was, 1–5; null when not rated. */
   formRating: number | null;
   /** Range of motion of this set, 1–5 in half steps; null when not rated. */
@@ -483,6 +488,7 @@ async function loadSessionExercises(workoutId: string): Promise<SessionExercise[
         restSec: set.restSec,
         rpe: set.rpe,
         targetRpe: set.targetRpe,
+        tempo: cleanTempo(set.tempo),
         formRating: set.formRating,
         romRating: set.romRating,
         note: set.note,
@@ -588,7 +594,7 @@ async function prefillFromLastTime(entryId: string, workoutId: string, exerciseI
   let index = 0;
   for (const { set, kind } of source) {
     const bands = set.bands && set.bands.length > 0 ? JSON.stringify(set.bands) : null;
-    const base = { entryId, kind, reps: set.reps, durationSec: set.durationSec, distanceM: set.distanceM, addedLoadKg: set.addedLoadKg, restSec: set.restSec ?? null, band: null, bands, assistKg: bands ? set.assistKg ?? null : null, rpe: null, targetRpe: null, note: null, completedAt: null };
+    const base = { entryId, kind, reps: set.reps, durationSec: set.durationSec, distanceM: set.distanceM, addedLoadKg: set.addedLoadKg, restSec: set.restSec ?? null, tempo: set.tempo ?? (kind === 'working' ? readExerciseTempo(exerciseId) : null), band: null, bands, assistKg: bands ? set.assistKg ?? null : null, rpe: null, targetRpe: null, note: null, completedAt: null };
     if (set.pairId) {
       const known = pairs.get(set.pairId);
       if (!known) { index += 1; pairs.set(set.pairId, id()); }
@@ -658,7 +664,7 @@ export async function addSet(entryId: string, pairValues?: { left: PairEditValue
   await initializeDatabase();
   if (pairValues) validatePairValues(pairValues.left, pairValues.right);
   const [entryExercise] = await db
-    .select({ metric: exercises.metric, unilateral: exercises.unilateral, endedAt: workouts.endedAt })
+    .select({ exerciseId: exercises.id, metric: exercises.metric, unilateral: exercises.unilateral, endedAt: workouts.endedAt })
     .from(exerciseEntries)
     .innerJoin(exercises, eq(exerciseEntries.exerciseId, exercises.id))
     .innerJoin(workouts, eq(exerciseEntries.workoutId, workouts.id))
@@ -692,6 +698,7 @@ export async function addSet(entryId: string, pairValues?: { left: PairEditValue
       assistKg: previous?.assistKg ?? null,
       rpe: previous?.rpe ?? null,
       targetRpe: previous?.targetRpe ?? null,
+      tempo: previous ? previous.tempo : entryExercise && hasTempo(entryExercise.metric) ? readExerciseTempo(entryExercise.exerciseId) : null,
       side: 'both',
       note: previous?.note ?? null,
       completedAt: entryExercise?.endedAt ?? null,
@@ -703,7 +710,7 @@ export async function addSet(entryId: string, pairValues?: { left: PairEditValue
         const pairId = id();
         await tx.insert(trainingSets).values(['left', 'right'].map((side, position) => {
           const source = prior.find((s) => s.side === side);
-          return { ...copy, ...(source ? { reps: source.reps, durationSec: source.durationSec, distanceM: source.distanceM, addedLoadKg: source.addedLoadKg, bands: source.bands, band: source.band, assistKg: source.assistKg, restSec: source.restSec, targetRpe: source.targetRpe, rpe: source.rpe, note: source.note } : {}), ...(pairValues ? pairValues[side as 'left' | 'right'] : {}), id: position === 0 ? copy.id : id(), side, pairId };
+          return { ...copy, ...(source ? { reps: source.reps, durationSec: source.durationSec, distanceM: source.distanceM, addedLoadKg: source.addedLoadKg, bands: source.bands, band: source.band, assistKg: source.assistKg, restSec: source.restSec, targetRpe: source.targetRpe, tempo: source.tempo, rpe: source.rpe, note: source.note } : {}), ...(pairValues ? pairValues[side as 'left' | 'right'] : {}), id: position === 0 ? copy.id : id(), side, pairId };
         }));
       } else await tx.insert(trainingSets).values(copy);
     }
@@ -829,7 +836,7 @@ function timedPairWriter(tx: SetTx, entryId: string, rows: (typeof trainingSets.
           reps: values.reps === undefined ? template?.reps : template?.reps ?? values.reps,
           durationSec: values.durationSec === undefined ? template?.durationSec : template?.durationSec ?? values.durationSec,
           addedLoadKg: template?.addedLoadKg, band: template?.band, bands: template?.bands,
-          assistKg: template?.assistKg, targetRpe: template?.targetRpe,
+          assistKg: template?.assistKg, targetRpe: template?.targetRpe, tempo: template?.tempo,
         };
         return tx.insert(trainingSets).values(row).returning().get();
       });
@@ -891,7 +898,7 @@ export async function recordTimedMethod(plan: TimedMethodPlan, until: number, fi
         tx.insert(trainingSets).values({
           ...values, entryId: plan.entryId, id: id(), index, note,
           addedLoadKg: template?.addedLoadKg, band: template?.band, bands: template?.bands, assistKg: template?.assistKg,
-          targetRpe: template?.targetRpe,
+          targetRpe: template?.targetRpe, tempo: template?.tempo,
         }).run();
       }
     }
@@ -951,7 +958,7 @@ export async function planTimedRepsSets(workoutId: string, entryId: string, plan
         tx.insert(trainingSets).values({
           ...values, entryId, id: setId, index,
           addedLoadKg: template?.addedLoadKg, band: template?.band, bands: template?.bands, assistKg: template?.assistKg,
-          targetRpe: template?.targetRpe,
+          targetRpe: template?.targetRpe, tempo: template?.tempo,
         }).run();
         ids.push(setId);
       }
@@ -1327,7 +1334,7 @@ export async function addWarmupSet(entryId: string): Promise<string> {
   await db.transaction(async (tx) => {
     for (const [position2, group] of ordered.entries()) {
       for (const row of group) {
-        await tx.update(trainingSets).set({ index: position2 + 1, ...(group === newGroup ? { kind: 'warmup', restSec: null } : {}) }).where(eq(trainingSets.id, row.id));
+        await tx.update(trainingSets).set({ index: position2 + 1, ...(group === newGroup ? { kind: 'warmup', restSec: null, tempo: null } : {}) }).where(eq(trainingSets.id, row.id));
       }
     }
   });
@@ -1395,6 +1402,7 @@ export async function addWorkingSetsFromLastTime(entryId: string, workingSets: r
             bands: bandsJson,
             assistKg: bandsJson ? (source.assistKg ?? null) : null,
             note: source.note ?? null,
+            tempo: source.tempo ?? null,
             side,
             pairId,
             completedAt: entryExercise?.endedAt ?? null,
@@ -1415,6 +1423,7 @@ export async function addWorkingSetsFromLastTime(entryId: string, workingSets: r
           bands: bandsJson,
           assistKg: bandsJson ? (source.assistKg ?? null) : null,
           note: source.note ?? null,
+          tempo: source.tempo ?? null,
           side: 'both',
           pairId: null,
           completedAt: entryExercise?.endedAt ?? null,
@@ -1432,6 +1441,26 @@ export async function setEntryRest(entryId: string, kind: SetKind, seconds: numb
   await initializeDatabase();
   await db.update(trainingSets).set({ restSec: seconds })
     .where(and(eq(trainingSets.entryId, entryId), eq(trainingSets.kind, kind), isNull(trainingSets.completedAt)));
+}
+
+/**
+ * Sets (or clears, with null) how reps are done: on one set with its other side, or on every working set of the
+ * exercise still to do (all of them in a finished workout). Returns how many sets changed.
+ */
+export async function setTempo(target: { setId: string } | { entryId: string }, tempo: string | null): Promise<number> {
+  const value = cleanTempo(tempo);
+  if (tempo !== null && value === null) throw new RangeError('Invalid tempo');
+  await initializeDatabase();
+  const changed = await db.update(trainingSets).set({ tempo: value }).where('setId' in target ? await pairCondition(target.setId)
+    : and(eq(trainingSets.entryId, target.entryId), eq(trainingSets.kind, 'working'), await entryFinished(target.entryId) ? undefined : isNull(trainingSets.completedAt)))
+    .returning({ id: trainingSets.id });
+  await bumpIfFinished(target);
+  return changed.length;
+}
+
+async function entryFinished(entryId: string): Promise<boolean> {
+  const [row] = await db.select({ endedAt: workouts.endedAt }).from(exerciseEntries).innerJoin(workouts, eq(exerciseEntries.workoutId, workouts.id)).where(eq(exerciseEntries.id, entryId)).limit(1);
+  return Boolean(row?.endedAt);
 }
 
 /** Saves (or clears, with null) the RPE of a set. */
@@ -1617,16 +1646,16 @@ export interface PreviousPerformance {
   warmups: PreviousSetValues[];
 }
 
-export type PreviousSetValues = Pick<SessionSet, 'reps' | 'durationSec' | 'distanceM' | 'addedLoadKg' | 'rpe' | 'note' | 'side' | 'pairId'> & { kind?: SetKind; restSec?: number | null; formRating?: number | null; romRating?: number | null; bands?: SetBand[]; assistKg?: number | null; cluster?: ClusterSetData | null };
+export type PreviousSetValues = Pick<SessionSet, 'reps' | 'durationSec' | 'distanceM' | 'addedLoadKg' | 'rpe' | 'note' | 'side' | 'pairId'> & { kind?: SetKind; restSec?: number | null; formRating?: number | null; romRating?: number | null; bands?: SetBand[]; assistKg?: number | null; cluster?: ClusterSetData | null; tempo?: string | null };
 
-/** Fills an open set with the values of a set from last time, note, bands and cluster structure included, but not RPE, form or ROM. */
+/** Fills an open set with the values of a set from last time, note, tempo, bands and cluster structure included, but not RPE, form or ROM. */
 export async function copyValuesToSet(setId: string, values: PreviousSetValues): Promise<void> {
   await initializeDatabase();
   const { reps, durationSec, distanceM, addedLoadKg, note } = values;
   const bands = values.bands && values.bands.length > 0 ? { bands: JSON.stringify(values.bands), assistKg: values.assistKg ?? null } : {};
   const clusterMode: 'reps' | 'time' = values.durationSec != null && values.reps == null ? 'time' : 'reps';
   const cluster = values.cluster ? { cluster: serializeClusterSet(resetClusterForNextSet(values.cluster, clusterMode)) } : {};
-  await db.update(trainingSets).set({ reps, durationSec, distanceM, addedLoadKg, note, ...bands, ...cluster }).where(eq(trainingSets.id, setId));
+  await db.update(trainingSets).set({ reps, durationSec, distanceM, addedLoadKg, note, ...bands, ...cluster, ...(values.tempo ? { tempo: values.tempo } : {}) }).where(eq(trainingSets.id, setId));
   await bumpIfFinished({ setId });
 }
 
@@ -1703,6 +1732,7 @@ export type PlannedSet = {
   addedLoadKg: number;
   restSec: number | null;
   targetRpe: number | null;
+  tempo?: string | null;
   /** Defaults to a working set. */
   kind?: SetKind;
   bands?: SetBand[];
@@ -1814,7 +1844,7 @@ export async function getLastSameWorkoutSets(name: string, excludeWorkoutId: str
     .select({
       exerciseId: exerciseEntries.exerciseId, kind: trainingSets.kind, bands: trainingSets.bands, assistKg: trainingSets.assistKg, cluster: trainingSets.cluster, side: trainingSets.side, pairId: trainingSets.pairId, reps: trainingSets.reps,
       durationSec: trainingSets.durationSec, distanceM: trainingSets.distanceM, addedLoadKg: trainingSets.addedLoadKg,
-      rpe: trainingSets.rpe, note: trainingSets.note, restSec: trainingSets.restSec,
+      rpe: trainingSets.rpe, note: trainingSets.note, restSec: trainingSets.restSec, tempo: trainingSets.tempo,
     })
     .from(trainingSets)
     .innerJoin(exerciseEntries, eq(trainingSets.entryId, exerciseEntries.id))
@@ -1822,7 +1852,7 @@ export async function getLastSameWorkoutSets(name: string, excludeWorkoutId: str
     .orderBy(asc(exerciseEntries.order), asc(trainingSets.index));
   for (const row of rows) {
     const sets = result.get(row.exerciseId) ?? [];
-    sets.push({ kind: row.kind as SetKind, side: row.side, pairId: row.pairId, reps: row.reps, durationSec: row.durationSec, distanceM: row.distanceM, addedLoadKg: row.addedLoadKg, rpe: row.rpe, note: row.note, restSec: row.restSec, bands: parseSetBands(row.bands), assistKg: row.assistKg, cluster: parseClusterSet(row.cluster) });
+    sets.push({ kind: row.kind as SetKind, side: row.side, pairId: row.pairId, reps: row.reps, durationSec: row.durationSec, distanceM: row.distanceM, addedLoadKg: row.addedLoadKg, rpe: row.rpe, note: row.note, restSec: row.restSec, bands: parseSetBands(row.bands), assistKg: row.assistKg, cluster: parseClusterSet(row.cluster), tempo: cleanTempo(row.tempo) });
     result.set(row.exerciseId, sets);
   }
   return result;
@@ -1897,6 +1927,7 @@ export async function getPreviousPerformance(exerciseIds: string[], excludeWorko
       bands: trainingSets.bands,
       assistKg: trainingSets.assistKg,
       cluster: trainingSets.cluster,
+      tempo: trainingSets.tempo,
     })
     .from(trainingSets)
     .innerJoin(exerciseEntries, eq(trainingSets.entryId, exerciseEntries.id))
@@ -1906,7 +1937,7 @@ export async function getPreviousPerformance(exerciseIds: string[], excludeWorko
   for (const row of rows) {
     if (latestWorkout.get(row.exerciseId) !== row.workoutId) continue;
     const entry: PreviousPerformance = result.get(row.exerciseId) ?? { workoutStartedAt: row.startedAt, sets: [], warmups: [] };
-    (row.kind === 'warmup' ? entry.warmups : entry.sets).push({ side: row.side, pairId: row.pairId, reps: row.reps, durationSec: row.durationSec, distanceM: row.distanceM, addedLoadKg: row.addedLoadKg, rpe: row.rpe, note: row.note, restSec: row.restSec, formRating: row.formRating, romRating: row.romRating, bands: parseSetBands(row.bands), assistKg: row.assistKg, cluster: parseClusterSet(row.cluster) });
+    (row.kind === 'warmup' ? entry.warmups : entry.sets).push({ side: row.side, pairId: row.pairId, reps: row.reps, durationSec: row.durationSec, distanceM: row.distanceM, addedLoadKg: row.addedLoadKg, rpe: row.rpe, note: row.note, restSec: row.restSec, formRating: row.formRating, romRating: row.romRating, bands: parseSetBands(row.bands), assistKg: row.assistKg, cluster: parseClusterSet(row.cluster), tempo: cleanTempo(row.tempo) });
     result.set(row.exerciseId, entry);
   }
   return result;
@@ -1999,6 +2030,7 @@ export async function replaceEntryExercise(entryId: string, exerciseId: string):
       reps: measure === 'reps' ? 8 : null,
       durationSec: measure === 'time' ? 10 : null,
       distanceM: measure === 'distance' ? 10 : null,
+      tempo: null,
     }).where(eq(trainingSets.entryId, entryId));
   }
   if (!isLoadMetric(next.metric)) await db.update(trainingSets).set({ addedLoadKg: 0 }).where(eq(trainingSets.entryId, entryId));

@@ -1,3 +1,4 @@
+import { cleanTempo } from '../../domain/tempo';
 import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { db, initializeDatabase } from '../../db/client';
 import { cachedUntilHistoryChange } from '../../db/cache';
@@ -292,6 +293,7 @@ export interface ExerciseHistorySet {
   rpe: number | null;
   formRating?: number | null;
   romRating?: number | null;
+  tempo?: string | null;
 }
 
 export interface ExerciseHistorySession {
@@ -360,6 +362,7 @@ export async function getExerciseHistory(exerciseId: string, limit?: number): Pr
     rpe: trainingSets.rpe,
     formRating: trainingSets.formRating,
     romRating: trainingSets.romRating,
+    tempo: trainingSets.tempo,
   }).from(exerciseEntries)
     .innerJoin(workouts, eq(workouts.id, exerciseEntries.workoutId))
     .innerJoin(exercises, eq(exercises.id, exerciseEntries.exerciseId))
@@ -374,7 +377,7 @@ export async function getExerciseHistory(exerciseId: string, limit?: number): Pr
       session = { entryId: row.entryId, workoutId: row.workoutId, workoutName: row.workoutName, startedAt: row.startedAt, notes: row.notes, apparatusId: row.apparatusId ?? null, sets: [] };
       sessions.set(row.workoutId, session);
     }
-    session.sets.push({ id: row.setId, pairId: row.pairId, side: row.side, kind: row.kind, reps: row.reps, durationSec: row.durationSec, distanceM: row.distanceM, addedLoadKg: row.addedLoadKg, assistKg: row.assistKg, bandCount: parseSetBands(row.bands).length, bands: parseSetBands(row.bands), rpe: row.rpe, formRating: row.formRating, romRating: row.romRating });
+    session.sets.push({ id: row.setId, pairId: row.pairId, side: row.side, kind: row.kind, reps: row.reps, durationSec: row.durationSec, distanceM: row.distanceM, addedLoadKg: row.addedLoadKg, assistKg: row.assistKg, bandCount: parseSetBands(row.bands).length, bands: parseSetBands(row.bands), rpe: row.rpe, formRating: row.formRating, romRating: row.romRating, tempo: cleanTempo(row.tempo) });
   }
   return [...sessions.values()];
 }

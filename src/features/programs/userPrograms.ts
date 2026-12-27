@@ -52,6 +52,7 @@ export async function saveUserProgram(input: Omit<UserProgram, 'id' | 'updatedAt
     lastUsedAt: program.lastUsedAt,
     cycle: program.cycle ? parseCycle(program.cycle) ?? undefined : undefined,
     recipe: parseRecipe(program.recipe),
+    suggestions: program.suggestions === false ? false : undefined,
   };
   if (validateUserProgram(next).length > 0) {
     throw new Error('A program needs a name, and every workout in it a name and at least one valid exercise.');
@@ -82,6 +83,7 @@ export async function duplicateUserProgram(programId: string, name: string): Pro
     // The copy starts its progression from the first week.
     cycle: source.cycle ? { ...source.cycle, anchor: null } : null,
     recipe: source.recipe,
+    suggestions: source.suggestions,
     groups: source.groups?.map((group) => ({ ...group, id: groupIds.get(group.id)!, parentId: group.parentId ? groupIds.get(group.parentId) ?? null : null })),
     sessions: source.sessions.map((session) => ({
       ...session,
@@ -131,7 +133,7 @@ function parseProgram(value: unknown): UserProgram | null {
     const exercises = candidate.exercises.filter((exercise) => exercise && typeof exercise === 'object' && isValidPrescription(exercise)).map(cleanSizing);
     if (exercises.length === 0) continue;
     const day = WEEK_ORDER.indexOf(candidate.weekday as never);
-    sessions.push({ id: candidate.id, name: candidate.name, notes: typeof candidate.notes === 'string' ? candidate.notes : null, exercises, groupId: typeof candidate.groupId === 'string' ? candidate.groupId : null, order: (day >= 0 ? day : 7) * 1000 + position });
+    sessions.push({ id: candidate.id, name: candidate.name, notes: typeof candidate.notes === 'string' ? candidate.notes : null, exercises, groupId: typeof candidate.groupId === 'string' ? candidate.groupId : null, ...(typeof candidate.suggestions === 'boolean' ? { suggestions: candidate.suggestions } : {}), order: (day >= 0 ? day : 7) * 1000 + position });
   }
   return {
     id: item.id,
@@ -151,6 +153,7 @@ function parseProgram(value: unknown): UserProgram | null {
     lastUsedAt: typeof item.lastUsedAt === 'string' ? item.lastUsedAt : null,
     ...(item.cycle ? { cycle: parseCycle(item.cycle) } : {}),
     ...(item.recipe ? { recipe: parseRecipe(item.recipe) } : {}),
+    ...(item.suggestions === false ? { suggestions: false } : {}),
   };
 }
 

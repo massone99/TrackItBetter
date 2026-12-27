@@ -30,6 +30,8 @@ describe('workoutOps', () => {
   it('writes the prescription in one line', () => {
     expect(prescriptionLine({ ...ex('a'), sets: 4, target: 6, rpe: 8, restSeconds: 120, loadKg: 20 }, 'reps_load')).toBe('4 × 6 @8 · 20 kg · 2:00');
     expect(prescriptionLine({ ...ex('a'), target: null }, 'reps')).toBe('3 × –');
+    expect(prescriptionLine({ ...ex('a'), sets: 3, target: 8, tempo: '30X0' }, 'reps')).toBe('3 × 8 · 30X0');
+    expect(prescriptionLine({ ...ex('a'), sets: 3, target: 8, tempo: '30X0' }, 'time')).toBe('3 × 8 s');
     expect(prescriptionLine({ ...ex('a'), totalTarget: 50 }, 'reps')).toBe('Σ 50');
   });
 });

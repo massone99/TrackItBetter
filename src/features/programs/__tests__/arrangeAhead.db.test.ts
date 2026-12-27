@@ -5,7 +5,7 @@ import { listExercises } from '../../exercises/repository';
 import { exchangeChoices, exchangeExercises, loadAhead, reorderedBy, saveProgramWorkout, undoExchange } from '../arrangeAhead';
 import { kbogesMethod, type KBogesSettings } from '../methods/kboges';
 import { createFromMethod, editedByHand, tuneProgram } from '../methods/save';
-import { getUserProgram, saveUserProgram } from '../userPrograms';
+import { duplicateUserProgram, getUserProgram, saveUserProgram, updateUserProgram } from '../userPrograms';
 
 jest.mock('../../../db/client', () => {
   const { createRealDatabase } = jest.requireActual('../../../test/realDatabase');
@@ -142,5 +142,32 @@ describe('programs made by hand', () => {
     expect(ahead).toEqual({ sameDay: [], all: ['a', 'b'] });
     const { after } = await exchangeExercises(program.id, 'b', PIKE, 'push-up', ahead);
     expect(after.sessions.map((session) => session.exercises[0].exerciseId)).toEqual(['push-up', PIKE]);
+  });
+});
+
+describe('progression suggestions off', () => {
+  it('is kept for a program and a workout when it is read, tuned, renamed and copied', async () => {
+    const made = await create();
+    await updateUserProgram(made.id, () => ({ suggestions: false }));
+    await saveProgramWorkout(made.id, { ...day(made, 'W2 · Day 1'), suggestions: true });
+    const tuned = (await tuneProgram(made.id, kbogesMethod, { ...settingsOf(made), maxSets: 5 }))!;
+    await saveUserProgram({ id: made.id, name: 'Other name', sessions: tuned.sessions });
+    const stored = (await getUserProgram(made.id))!;
+    for (const program of [stored, (await duplicateUserProgram(made.id, 'Copy'))!]) {
+      expect(program.suggestions).toBe(false);
+      expect(program.sessions.filter((session) => typeof session.suggestions === 'boolean').map((session) => [session.name, session.suggestions])).toEqual([['W2 · Day 1', true]]);
+    }
+    expect(editedByHand(stored, kbogesMethod, await listExercises())).toBe(false);
+    expect((await updateUserProgram(made.id, () => ({ suggestions: undefined })))!.suggestions).toBeUndefined();
+    expect((await getUserProgram(made.id))!.suggestions).toBeUndefined();
+  });
+
+  it('goes to the same day of the next weeks when asked, without touching their exercises', async () => {
+    const made = await create();
+    const own = day(made, 'W3 · Day 1');
+    const { sameDay } = await loadAhead(made, own.id);
+    const after = (await saveProgramWorkout(made.id, { ...own, suggestions: false }, [], sameDay))!;
+    expect(after.sessions.filter((session) => session.suggestions === false).map((session) => session.name)).toEqual(['W3 · Day 1', 'W4 · Day 1', 'W5 · Day 1', 'W6 · Day 1', 'W7 · Day 1']);
+    expect(after.sessions.map((session) => session.exercises)).toEqual(made.sessions.map((session) => session.exercises));
   });
 });

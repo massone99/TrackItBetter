@@ -100,7 +100,7 @@ export default function PastWorkoutScreen() {
   const [error, setError] = useState<string | null>(null);
   const { block, sheet } = useStartGuard();
   const [loadError, setLoadError] = useState(false);
-  const [setFor, setSetFor] = useState<(SetTarget & { view?: 'bands' | 'note' | 'rest' }) | null>(null);
+  const [setFor, setSetFor] = useState<(SetTarget & { view?: 'bands' | 'note' | 'rest' | 'tempo' }) | null>(null);
   const [pairFor, setPairFor] = useState<(SetTarget & { pairedSet: SessionSet | null }) | null>(
     null,
   );
@@ -511,6 +511,7 @@ export default function PastWorkoutScreen() {
           initialView={setFor.view}
           exercise={setFor.exercise}
           set={liveSet}
+          finished
           onClose={() => setSetFor(null)}
           onChanged={async () => { editedRef.current = true; await refresh(); }}
           onRemoved={(removed) => { if (removed) setUndo({ message: t("logger.removedSet", { number: liveSet.index }), removed }); }}

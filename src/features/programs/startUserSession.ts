@@ -3,7 +3,10 @@ import { buildClusterSet, clusterTargetDurationSec, clusterTargetReps } from '..
 import { isLoadMetric, isTimedMetric, plannedLoads, programSessionWorkoutName, targetRpeFor, type UserProgram, type UserProgramSession } from '../../domain/userProgram';
 import { sizeOfSet, type MaxSize } from '../../domain/maxSizing';
 import { needsResolving, type ResolvedPrescription } from '../../domain/programCycle';
+import { hasTempo } from '../../domain/progressionMethods';
 import { getExerciseById } from '../exercises/repository';
+import { getAllExerciseRules } from '../progressions/exerciseRules';
+import { readExerciseTempo } from '../tempo/exerciseTempo';
 import { writeEmomConfig } from '../session/emomPlan';
 import { dueSession } from './dueNow';
 import { loadDueContext } from './loadDue';
@@ -13,6 +16,7 @@ import { updateUserProgram } from './userPrograms';
 import { addPlannedEntries, convertToPastWorkout, deleteWorkout, getLastSameWorkoutSets, getPreviousPerformance, startWorkout, type PlannedEntry, type PlannedSet } from '../session/repository';
 
 type PreviousProgramSet = {
+  tempo?: string | null;
   reps: number | null;
   durationSec: number | null;
   distanceM: number | null;
@@ -122,10 +126,21 @@ function initialValues(metric: string): Pick<PlannedSet[number], 'reps' | 'durat
   return { reps: 8, durationSec: null, distanceM: null };
 }
 
+/**
+ * The tempo a set starts with. The plan says how to do it; an exercise that progresses by tempo goes on from last time
+ * instead, unless the program slows it down week by week. Without either, last time's, then the exercise's usual one.
+ */
+function tempoToDo(plan: Pick<ResolvedPrescription, 'exerciseId' | 'tempo' | 'tempoStepped'>, last: string | null, latest: string | null, progresses: boolean): string | null {
+  // The rule suggests its next step from the latest workout with the exercise, whichever that was: start there too.
+  if (progresses && latest && !plan.tempoStepped) return latest;
+  return plan.tempo !== undefined ? plan.tempo : last ?? readExerciseTempo(plan.exerciseId);
+}
+
 /** Builds every set in memory from the plan and last time, then writes them in one transaction. */
 async function fillWorkout(workoutId: string, known: readonly KnownPrescription[], name?: string, fromPlan = false): Promise<void> {
   const previous = await getPreviousPerformance(known.map(({ prescription }) => prescription.exerciseId), workoutId);
   const sameWorkout = name ? await getLastSameWorkoutSets(name, workoutId) : new Map<string, PreviousProgramSet[]>();
+  const rules = await getAllExerciseRules();
   const planned: PlannedEntry[] = known.map(({ prescription, metric, unilateral }) => {
     const previousSets = (previous.get(prescription.exerciseId)?.sets ?? []) as PreviousProgramSet[];
     const loads = isLoadMetric(metric) ? plannedLoads(prescription, previousSets.map((set) => set.addedLoadKg)) : [];
@@ -153,6 +168,8 @@ async function fillWorkout(workoutId: string, known: readonly KnownPrescription[
       const sameSets = sameAll.filter((set) => set.kind !== 'warmup');
       const sideSets = unilateral && sameSets.some((set) => set.side === side) ? sameSets.filter((set) => set.side === side) : sameSets;
       const repeat = previousForSide(sameSets, setIndex, unilateral ? side : undefined, unilateral) ?? sideSets[sideSets.length - 1];
+      // The latest workout with the exercise, whichever it was; a set it did not have goes on like its last one.
+      const latest = last ?? previousSets.filter((set) => set.kind !== 'warmup' && (!unilateral || !set.side || set.side === side || set.side === 'both')).at(-1);
       // A plan that changes week by week, or comes from the max, is followed instead.
       if (repeat && !(fromPlan && target !== null)) {
         if (isTimedMetric(metric) && repeat.durationSec != null) values.durationSec = repeat.durationSec;
@@ -179,6 +196,7 @@ async function fillWorkout(workoutId: string, known: readonly KnownPrescription[
         // Without a rest of its own the set keeps none, and the exercise's or Profile's rest applies.
         restSec: prescription.perSet?.[setIndex]?.restSec ?? prescription.restSeconds ?? null,
         targetRpe: targetRpeFor(prescription, setIndex),
+        tempo: hasTempo(metric) ? tempoToDo(prescription, (repeat ?? latest)?.tempo ?? null, latest?.tempo ?? null, rules.get(prescription.exerciseId)?.method === 'tempo') : null,
         bands: repeat?.bands,
         assistKg: repeat?.assistKg,
         cluster: plannedCluster,

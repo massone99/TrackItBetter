@@ -80,10 +80,11 @@ export function WorkoutExerciseRow({ exercise, next, marker, expanded, onPress, 
   const unset = shown && !shown.completedAt && !shown.cluster && exercise.metric !== 'distance' && shown.reps === null && shown.durationSec === null;
   const value = !shown ? '' : unset ? t('cycle.describe.max') : exerciseValue(exercise, shown, t('history.units.reps'));
   const hint = next && open
-    ? t('liveWorkout.nextSet', { number: setNumber, value })
+    ? [t('liveWorkout.nextSet', { number: setNumber, value }), open.tempo ? t('tempo.value', { value: open.tempo }) : null].filter(Boolean).join(' · ')
     : [
       value && shown?.durationSec && !finished ? t('liveWorkout.valuePerSet', { value }) : value,
       shown?.addedLoadKg ? formatLoad(shown.addedLoadKg) : null,
+      shown?.tempo ? t('tempo.value', { value: shown.tempo }) : null,
       shown?.bands.length ? t('liveWorkout.bandHelp') : null,
       finished ? t('liveWorkout.completed') : null,
     ].filter(Boolean).join(' · ');

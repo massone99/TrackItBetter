@@ -24,7 +24,7 @@ import { Chevron, Unfold } from '../../shared/components/Unfold';
  */
 const LAST_TIME_OPEN_KEY = 'workout.lastTime.open';
 
-export function LastTimeStrip({ comparison, metric, date, detail, nextStep, onApplyClusterSuggestion, live = false, finished = false }: {
+export function LastTimeStrip({ comparison, metric, date, detail, nextStep, onApplyClusterSuggestion, onApplyTempo, live = false, finished = false }: {
   comparison: LastTimeComparison;
   /** The exercise's metric, which names the total (reps, time or metres). */
   metric: string;
@@ -36,6 +36,8 @@ export function LastTimeStrip({ comparison, metric, date, detail, nextStep, onAp
   nextStep?: ExerciseRuleSuggestion | null;
   /** Applies an actionable cluster progression suggestion to open working sets. */
   onApplyClusterSuggestion?: (plan: ActionableClusterPlan) => void;
+  /** Puts the suggested tempo on the sets still to do; missing when they have it already. */
+  onApplyTempo?: (tempo: string) => void;
   /** Under an exercise that already shows last time's day and sets at its top: only the comparison. */
   live?: boolean;
   /** Every set is done: the comparison opens by itself. */
@@ -53,7 +55,7 @@ export function LastTimeStrip({ comparison, metric, date, detail, nextStep, onAp
   const toggleBody = (value: boolean) => { setChosen(true); setBody(value); writePreference(LAST_TIME_OPEN_KEY, String(value)); };
   const formattedStep = formatRuleSuggestion(nextStep, t);
   const actionableCluster = extractActionableClusterPlan(nextStep);
-  const { total, rest, form, rom, rpe, assist, assistUnknown, assistOrder, improved, worse } = comparison;
+  const { total, rest, form, rom, rpe, tempo, assist, assistUnknown, assistOrder, improved, worse } = comparison;
   const totalLabel = metric === 'time' || metric === 'time_load' ? t('lastTime.totalTime') : metric === 'distance' ? t('lastTime.totalMeters') : t('lastTime.totalReps');
   const cells: { key: string; label: string; pairing: Pairing; trend: 'up' | 'down' | null; delta: string | null; format: (value: number) => string }[] = [];
   const signed = (value: number) => `${value > 0 ? '+' : '−'}${formatNumber(Math.abs(Math.round(value * 10) / 10))}`;
@@ -61,6 +63,8 @@ export function LastTimeStrip({ comparison, metric, date, detail, nextStep, onAp
   if (rest) cells.push({ key: 'rest', label: t('lastTime.restAverage'), pairing: rest, trend: improved.rest ? 'up' : null, delta: improved.rest && rest.now !== null ? `${signed(rest.now - rest.last)} s` : null, format: (value) => `${value} s` });
   // Average RPE shows only when last time had one; lower is a mini PR only for the same work.
   if (rpe) cells.push({ key: 'rpe', label: t('lastTime.rpeAverage'), pairing: rpe, trend: improved.rpe ? 'up' : null, delta: improved.rpe && rpe.now !== null ? signed(rpe.now - rpe.last) : null, format: (value) => formatNumber(value) });
+  // Slower is progress only for the same work; the tempo itself is on the sets.
+  if (tempo) cells.push({ key: 'tempo', label: t('tempo.average'), pairing: tempo, trend: improved.tempo ? 'up' : null, delta: improved.tempo && tempo.now !== null ? `${signed(tempo.now - tempo.last)} s` : null, format: (value) => t('userProgram.secondsValue', { value: formatNumber(value) }) });
   if (assist) cells.push({ key: 'assist', label: t('lastTime.assistAverage'), pairing: assist, trend: improved.assist ? 'up' : null, delta: improved.assist && assist.now !== null ? `${signed(assist.now - assist.last)} kg` : null, format: (value) => `${formatNumber(value)} kg` });
   if (form) cells.push({ key: 'form', label: t('lastTime.formAverage', { value: '' }).trim(), pairing: form, trend: improved.form ? 'up' : worse.form ? 'down' : null, delta: form.now !== null && form.now !== form.last ? signed(form.now - form.last) : null, format: (value) => formatNumber(value) });
   if (rom) cells.push({ key: 'rom', label: t('lastTime.romAverage'), pairing: rom, trend: improved.rom ? 'up' : worse.rom ? 'down' : null, delta: rom.now !== null && rom.now !== rom.last ? signed(rom.now - rom.last) : null, format: (value) => formatNumber(value) });
@@ -139,6 +143,8 @@ export function LastTimeStrip({ comparison, metric, date, detail, nextStep, onAp
               label={t('cluster.applySuggestion')}
               onPress={() => onApplyClusterSuggestion(actionableCluster)}
             />
+          ) : nextStep?.kind === 'slow_tempo' && onApplyTempo ? (
+            <ActionButton compact secondary icon="sparkles-outline" label={t('tempo.use', { value: nextStep.nextTempo })} onPress={() => onApplyTempo(nextStep.nextTempo)} />
           ) : null}
         </View>
       ) : null}
