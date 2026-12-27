@@ -32,7 +32,20 @@ describe('hold groups migration', () => {
     // Already handled by earlier migrations, or deliberately left without a group.
     expect(row(real, 'tuck-planche')).toMatchObject({ movement_group: 'horizontal-push', extra_categories: '["push"]' });
     expect(row(real, 'full-human-flag')).toMatchObject({ movement_group: null, extra_categories: '[]' });
-    expect(row(real, 'plank')).toMatchObject({ movement_group: null, extra_categories: '[]' });
+  });
+
+  it('puts every catalog core exercise in the core group, and no other', async () => {
+    const { real, ready } = legacyDatabase();
+    await ready;
+    real.sqlite.exec(`UPDATE exercise SET is_custom = 1 WHERE id = 'side-plank'`);
+    await migrateDatabase(real.expo);
+    const core = real.sqlite.prepare("SELECT id FROM exercise WHERE movement_group = 'core' ORDER BY id").all().map((item) => (item as { id: string }).id);
+    expect(core).toEqual(exerciseSeed.filter((e) => e.category === 'core' && e.id !== 'side-plank').map((e) => e.id).sort());
+    // The user's own exercise keeps no group; a group cleared after the update stays cleared.
+    expect(row(real, 'side-plank').movement_group).toBeNull();
+    real.sqlite.exec(`UPDATE exercise SET movement_group = NULL WHERE id = 'plank'`);
+    await migrateDatabase(real.expo);
+    expect(row(real, 'plank').movement_group).toBeNull();
   });
 
   it('leaves the user\'s own exercises alone', async () => {

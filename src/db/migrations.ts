@@ -143,6 +143,15 @@ UPDATE exercise SET movement_group = 'horizontal-pull', extra_categories = '["pu
 PRAGMA user_version = 8;
 `;
 
+// Core became a movement group: catalog core exercises without a group get it (same list as `seededMovementGroup`).
+// The user's own exercises and any group already chosen are left alone.
+const coreGroupSchema = `
+UPDATE exercise SET movement_group = 'core'
+  WHERE is_custom = 0 AND movement_group IS NULL AND category = 'core'
+    AND (movement_pattern IN ('trunk-flexion', 'anti-extension') OR id IN ('side-plank', 'reverse-plank', 'l-sit-floor'));
+PRAGMA user_version = 29;
+`;
+
 const poseCapturesSchema = `
 CREATE TABLE IF NOT EXISTS pose_capture (
   id TEXT PRIMARY KEY NOT NULL,
@@ -511,6 +520,12 @@ export async function migrateDatabase(database: SQLiteDatabase): Promise<void> {
   if (version < 28) {
     await database.withTransactionAsync(async () => {
       await database.execAsync(vbtTrimExcludeSchema);
+    });
+  }
+
+  if (version < 29) {
+    await database.withTransactionAsync(async () => {
+      await database.execAsync(coreGroupSchema);
     });
   }
 }

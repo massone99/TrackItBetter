@@ -13,7 +13,9 @@ describe('movement catalog', () => {
     const find = (id: string) => exerciseSeed.find((exercise) => exercise.id === id)!;
     expect(seededMovementGroup(find('pistol-squat'))).toBe('squat');
     expect(seededMovementGroup(find('glute-bridge'))).toBe('hinge');
-    expect(seededMovementGroup(find('reverse-plank'))).toBeNull();
+    expect(seededMovementGroup(find('reverse-plank'))).toBe('core');
+    expect(exerciseSeed.filter((item) => seededMovementGroup(item) === 'core').map((item) => item.id).sort())
+      .toEqual(exerciseSeed.filter((item) => item.category === 'core').map((item) => item.id).sort());
   });
 
   it('puts handstands, back levers and support holds in the group they train, and leaves human flags out', () => {

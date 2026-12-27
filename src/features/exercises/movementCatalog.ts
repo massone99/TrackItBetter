@@ -7,6 +7,7 @@ export const MOVEMENT_GROUPS = [
   { id: 'vertical-pull', label: 'Vertical pull' },
   { id: 'squat', label: 'Squat' },
   { id: 'hinge', label: 'Hinge' },
+  { id: 'core', label: 'Core' },
 ] as const;
 
 export const MOVEMENT_GROUP_IDS = MOVEMENT_GROUPS.map(({ id }) => id) as readonly MovementGroupId[];
@@ -124,12 +125,16 @@ export const MOVEMENT_TAG_SECTIONS: readonly { id: string; tags: readonly Sectio
 
 export type MovementTag = (typeof MOVEMENT_TAGS)[number];
 
+/** Catalog core exercises whose pattern is shared with others (human flags, hip stretches): named one by one. */
+const CORE_EXERCISE_IDS: readonly string[] = ['side-plank', 'reverse-plank', 'l-sit-floor'];
+
 export function seededMovementGroup(
   exercise: Pick<(typeof exerciseSeed)[number], 'id' | 'movementPattern'>,
 ): MovementGroupId | null {
   if (exercise.id === 'glute-bridge' || exercise.id === 'single-leg-glute-bridge' || exercise.id === 'glute-bridge-progression') {
     return 'hinge';
   }
+  if (exercise.movementPattern === 'trunk-flexion' || exercise.movementPattern === 'anti-extension' || CORE_EXERCISE_IDS.includes(exercise.id)) return 'core';
   if (exercise.movementPattern === 'single-leg-squat') return 'squat';
   // Holds whose catalog pattern names a position, not a push or pull: put them where they train.
   if (exercise.movementPattern === 'inversion' || exercise.movementPattern === 'support-hold') return 'vertical-push';
