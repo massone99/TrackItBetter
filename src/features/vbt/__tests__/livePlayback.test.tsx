@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { analyzeVbtTrack, defaultConfigForExercise, LiveVbtTracker, MP } from '../../../domain/vbt';
 import { generateSyntheticTrack } from '../../../domain/vbt/eval/syntheticGenerator';
@@ -162,7 +162,8 @@ function Harness({
   videoUri,
   rawTrack,
   analysis,
-}: {
+  ...player
+}: Omit<Partial<ComponentProps<typeof VbtVideoOverlay>>, 'rawTrack'> & {
   videoUri: string | null;
   rawTrack: ReturnType<typeof buildLiveSideViewSession>['savedTrack'];
   analysis: ReturnType<typeof buildLiveSideViewSession>['analysis'];
@@ -182,6 +183,7 @@ function Harness({
           currentTimeMs={timeMs}
           onTimeChange={setTimeMs}
           maxWidth={340}
+          {...player}
         />
       </ThemeProvider>
     </SafeAreaProvider>
@@ -189,6 +191,10 @@ function Harness({
 }
 
 beforeAll(async () => {
+  // The shared mock makes a new value on every render; the real one lasts, and the trim bar reads the playhead from it.
+  jest.requireMock('react-native-reanimated').useSharedValue = function useSharedValue(initial: unknown) {
+    return useState(() => ({ value: initial }))[0];
+  };
   await i18n.changeLanguage('en');
 });
 
@@ -264,5 +270,85 @@ describe('VbtVideoOverlay realistic live-session playback', () => {
 
     expect(screen.queryByTestId('expo-video-view')).toBeNull();
     expect(screen.getByText(t('vbt.videoMissingSkeletonOnly'))).toBeTruthy();
+  });
+});
+
+describe('VbtVideoOverlay in full screen', () => {
+  const press = (key: string, options?: Record<string, unknown>) => fireEvent.press(screen.getByRole('button', { name: String(t(key, options)) }));
+
+  /** The player in full screen, with the playhead at `atSec`. */
+  function openFullscreen(props: Omit<Partial<ComponentProps<typeof VbtVideoOverlay>>, 'rawTrack'>) {
+    const { savedTrack, analysis } = buildLiveSideViewSession();
+    const element = (extra: typeof props = {}) => <Harness videoUri="file:///app/vbt-videos/set.mp4" rawTrack={savedTrack} analysis={analysis} {...props} {...extra} />;
+    const view = render(element());
+    press('vbt.expandPlayer');
+    return { analysis, savedTrack, update: (extra: typeof props) => view.rerender(element(extra)) };
+  }
+  const playTo = (sec: number) => act(() => {
+    mockVideoState.currentTime = sec;
+    mockVideoState.emit('timeUpdate', { currentTime: sec });
+  });
+
+  it('trims from the playhead and closes the bar once the trim is saved', async () => {
+    const onApplyTrim = jest.fn(async () => true);
+    openFullscreen({ onApplyTrim });
+    press('vbt.trimButton');
+    expect(screen.queryByText(t('vbt.trimResetsEditsNote'))).toBeNull();
+    playTo(1);
+    press('vbt.trimSetIn');
+    playTo(3);
+    press('vbt.trimSetOut');
+    press('vbt.trimApply');
+    expect(onApplyTrim).toHaveBeenCalledWith(1000, 3000);
+    await act(async () => undefined);
+    expect(screen.queryByRole('button', { name: t('vbt.trimApply') })).toBeNull();
+  });
+
+  it('keeps the bar and the chosen start when the trim is not saved', async () => {
+    const onApplyTrim = jest.fn(async () => false);
+    openFullscreen({ onApplyTrim, trimResetsEdits: true });
+    press('vbt.trimButton');
+    expect(screen.getByText(t('vbt.trimResetsEditsNote'))).toBeTruthy();
+    playTo(1);
+    press('vbt.trimSetIn');
+    press('vbt.trimApply');
+    await act(async () => undefined);
+    expect(screen.getByRole('button', { name: t('vbt.trimApply') })).toBeTruthy();
+    expect(screen.getByText(/^1\.00s – /)).toBeTruthy();
+  });
+
+  it('resets a saved trim through the page, and an unsaved one in place', async () => {
+    const onApplyTrim = jest.fn(async () => true);
+    const { update } = openFullscreen({ onApplyTrim });
+    press('vbt.trimButton');
+    playTo(1);
+    press('vbt.trimSetIn');
+    press('vbt.trimReset');
+    expect(onApplyTrim).not.toHaveBeenCalled();
+    expect(screen.getByText(/^0\.00s – /)).toBeTruthy();
+    update({ trimStartMs: 1000, trimEndMs: 3000 });
+    press('vbt.trimReset');
+    expect(onApplyTrim).toHaveBeenCalledWith(null, null);
+    await act(async () => undefined);
+    expect(screen.queryByRole('button', { name: t('vbt.trimApply') })).toBeNull();
+  });
+
+  it('does not answer taps on the trim bar while a change is being saved', () => {
+    const onApplyTrim = jest.fn(async () => true);
+    openFullscreen({ onApplyTrim, recomputing: true });
+    press('vbt.trimButton');
+    expect(screen.getByRole('button', { name: t('vbt.trimApply') })).toBeDisabled();
+    press('vbt.trimApply');
+    expect(onApplyTrim).not.toHaveBeenCalled();
+  });
+
+  it('shows the message with Undo', () => {
+    const onToastAction = jest.fn();
+    const onToastHide = jest.fn();
+    openFullscreen({ toastMessage: 'Rep #1 excluded', toastActionLabel: 'Undo', onToastAction, onToastHide });
+    expect(screen.getByText('Rep #1 excluded')).toBeTruthy();
+    fireEvent.press(screen.getByText('Undo'));
+    expect(onToastAction).toHaveBeenCalledTimes(1);
+    expect(onToastHide).toHaveBeenCalled();
   });
 });

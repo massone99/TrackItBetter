@@ -116,6 +116,14 @@ export function VbtVideoOverlay({
   trimEditing?: boolean;
   onToggleExcludeRep?: (repIndex: number, nextExcluded: boolean) => void;
   recomputing?: boolean;
+  /** Full screen only, which the web player does not have. */
+  onApplyTrim?: (startMs: number | null, endMs: number | null) => Promise<boolean>;
+  trimResetsEdits?: boolean;
+  toastMessage?: string | null;
+  toastActionLabel?: string;
+  onToastAction?: () => void;
+  onToastHide?: () => void;
+  onExpandedChange?: (expanded: boolean) => void;
   controllerRef?: { current: VbtVideoOverlayController | null };
   currentTimeMs: number;
   onTimeChange: (timeMs: number) => void;

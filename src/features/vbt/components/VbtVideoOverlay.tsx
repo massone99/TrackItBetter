@@ -550,7 +550,10 @@ export interface VbtVideoOverlayProps {
   trimStartMs?: number | null;
   trimEndMs?: number | null;
   trimEditing?: boolean;
-  onApplyTrim?: (startMs: number | null, endMs: number | null) => void;
+  /** Saves a trim (null and null: the full recording); true when it was saved. */
+  onApplyTrim?: (startMs: number | null, endMs: number | null) => Promise<boolean>;
+  /** Saving a trim clears rep edits and exclusions: the trim bar says so. */
+  trimResetsEdits?: boolean;
   onToggleExcludeRep?: (repIndex: number, nextExcluded: boolean) => void;
   recomputing?: boolean;
   toastMessage?: string | null;
@@ -587,6 +590,7 @@ export function VbtVideoOverlay({
   trimEndMs = null,
   trimEditing = false,
   onApplyTrim,
+  trimResetsEdits = false,
   onToggleExcludeRep,
   recomputing = false,
   toastMessage = null,
@@ -1136,6 +1140,11 @@ export function VbtVideoOverlay({
     });
   }, [trimStartMs, trimEndMs, durationMs]);
 
+  /** The bar closes only once the trim is saved; a refused or failed one keeps the chosen start and end. */
+  const saveModalTrim = (startMs: number | null, endMs: number | null) => {
+    void onApplyTrim?.(startMs, endMs).then((saved) => { if (saved) setModalTrimOpen(false); });
+  };
+
   const liveSample = useMemo(() => {
     if (!series || series.length === 0) return null;
     const idx = findSeriesIndexAtTime(series, displayTimeMs);
@@ -1653,7 +1662,8 @@ export function VbtVideoOverlay({
                   {`${(Math.max(0, modalTrimEndMs - modalTrimStartMs) / 1000).toFixed(1)}s / ${(durationMs / 1000).toFixed(1)}s`}
                 </Text>
               </View>
-              <View style={styles.quickTrimActions}>
+              {trimResetsEdits ? <Text style={[styles.trimNote, { color: tp.warning }]}>{t('vbt.trimResetsEditsNote')}</Text> : null}
+              <View style={[styles.quickTrimActions, recomputing && styles.busy]}>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={t('vbt.trimSetIn')}
@@ -1694,10 +1704,7 @@ export function VbtVideoOverlay({
                   accessibilityRole="button"
                   accessibilityLabel={t('vbt.trimApply')}
                   disabled={recomputing}
-                  onPress={() => {
-                    onApplyTrim(modalTrimStartMs, modalTrimEndMs);
-                    setModalTrimOpen(false);
-                  }}
+                  onPress={() => saveModalTrim(modalTrimStartMs, modalTrimEndMs)}
                   style={pressable([styles.trimChipBtn, { backgroundColor: tp.accent, borderColor: tp.accent }])}
                 >
                   <Text style={[styles.toolLabel, { color: tp.accentText }]}>{t('vbt.trimApply')}</Text>
@@ -1708,12 +1715,12 @@ export function VbtVideoOverlay({
                     accessibilityLabel={t('vbt.trimReset')}
                     disabled={recomputing}
                     onPress={() => {
+                      if (isTrimActive) {
+                        saveModalTrim(null, null);
+                        return;
+                      }
                       setModalTrimStartMs(0);
                       setModalTrimEndMs(durationMs);
-                      if (isTrimActive) {
-                        onApplyTrim(null, null);
-                        setModalTrimOpen(false);
-                      }
                     }}
                     style={pressable([styles.trimChipBtn, { backgroundColor: tp.surfaceMuted, borderColor: tp.border }])}
                   >
@@ -2107,7 +2114,6 @@ export function VbtVideoOverlay({
               actionLabel={toastActionLabel}
               onAction={onToastAction}
               onHide={onToastHide}
-              bottomOffset={modalBottomInset + spacing.md}
             />
           ) : null}
         </GestureHandlerRootView>
@@ -2196,6 +2202,8 @@ const baseStyles = StyleSheet.create({
   },
   quickTrimHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm },
   quickTrimActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  trimNote: { fontFamily: fonts.medium, fontSize: 13 },
+  busy: { opacity: 0.5 },
   trimChipBtn: {
     flexGrow: 1,
     minHeight: MIN_TOUCH_TARGET,
@@ -2285,7 +2293,7 @@ const baseStyles = StyleSheet.create({
     justifyContent: 'center',
     gap: spacing.xs,
   },
-  toolLabel: { fontFamily: fonts.semibold, fontSize: 12 },
+  toolLabel: { flexShrink: 1, fontFamily: fonts.semibold, fontSize: 12 },
   layersTray: {
     width: '100%',
     flexDirection: 'row',

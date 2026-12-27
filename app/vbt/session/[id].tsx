@@ -180,6 +180,8 @@ export default function VbtSessionDetailScreen() {
   const [draftTrimEndMs, setDraftTrimEndMs] = useState(0);
   const [recomputing, setRecomputing] = useState(false);
   const busyRef = useRef(false);
+  /** The player is in full screen: it shows the messages, over a page that must not repeat them. */
+  const [playerExpanded, setPlayerExpanded] = useState(false);
   const overlayControllerRef = useRef<VbtVideoOverlayController | null>(null);
 
   // Rules sheet
@@ -285,8 +287,14 @@ export default function VbtSessionDetailScreen() {
     setTrimOpen(true);
   };
 
-  const applyTrim = async (startMs: number | null, endMs: number | null) => {
-    if (!session || !rawTrack || !config || busyRef.current) return;
+  const hideToast = () => {
+    setToast(null);
+    setUndoExcludeIndex(null);
+  };
+
+  /** Saves a trim (null and null: the full recording) and says whether it was saved. */
+  const applyTrim = async (startMs: number | null, endMs: number | null): Promise<boolean> => {
+    if (!session || !rawTrack || !config || busyRef.current) return false;
     const isFullRange =
       startMs === null && endMs === null
         ? true
@@ -295,15 +303,17 @@ export default function VbtSessionDetailScreen() {
     const normEnd = isFullRange ? null : Math.min(trackDurationMs, Math.round(endMs ?? trackDurationMs));
     if (normStart !== null && normEnd !== null) {
       if (normEnd - normStart < effectiveMinTrimSpanMs) {
+        setUndoExcludeIndex(null);
         setToast(t('vbt.trimTooShort'));
-        return;
+        return false;
       }
       const framesInWindow = rawTrack.frames.filter(
         (f) => f.timestampMs >= normStart && f.timestampMs <= normEnd,
       ).length;
       if (framesInWindow < 2) {
+        setUndoExcludeIndex(null);
         setToast(t('vbt.trimTooShort'));
-        return;
+        return false;
       }
     }
     busyRef.current = true;
@@ -317,9 +327,10 @@ export default function VbtSessionDetailScreen() {
         undefined,
         { trimStartMs: normStart, trimEndMs: normEnd },
       );
-      if (recomputed) {
-        setAnalysis({ ...recomputed, calibration: { ...recomputed.calibration, mode: session.calibrationMode } });
-      }
+      if (!recomputed) throw new Error('VBT session or track missing');
+      setAnalysis({ ...recomputed, calibration: { ...recomputed.calibration, mode: session.calibrationMode } });
+      // The next recalculation reads the trim from here, also if reading the session back fails.
+      setSession((current) => (current ? { ...current, trimStartMs: normStart, trimEndMs: normEnd } : current));
       setReferenceRepIndex(null);
       setUndoExcludeIndex(null);
       setTrimOpen(false);
@@ -331,8 +342,13 @@ export default function VbtSessionDetailScreen() {
         overlayControllerRef.current?.seekAndPause(normEnd);
         setCurrentTimeMs(normEnd);
       }
+      await refreshSessionMeta(session.id).catch(() => undefined);
       setToast(isFullRange ? t('vbt.trimResetDone') : t('vbt.trimApplied'));
-      await refreshSessionMeta(session.id);
+      return true;
+    } catch {
+      setUndoExcludeIndex(null);
+      setToast(t('vbt.changeNotSaved'));
+      return false;
     } finally {
       busyRef.current = false;
       setRecomputing(false);
@@ -346,7 +362,6 @@ export default function VbtSessionDetailScreen() {
     try {
       const nextReps = reps.map((r) => (r.repIndex === repIndex ? { ...r, excluded: nextExcluded } : r));
       const nextRef = nextExcluded && referenceRepIndex === repIndex ? null : referenceRepIndex;
-      if (nextRef !== referenceRepIndex) setReferenceRepIndex(nextRef);
       const boundaries = toManualBoundaries(nextReps);
       const calib = buildSessionCalib(session, rawTrack);
       const recomputed = await recomputeStoredVbtSession(
@@ -360,16 +375,20 @@ export default function VbtSessionDetailScreen() {
           referenceRepIndex: nextRef,
         },
       );
-      if (recomputed) {
-        setAnalysis({ ...recomputed, calibration: { ...recomputed.calibration, mode: session.calibrationMode } });
-      }
+      if (!recomputed) throw new Error('VBT session or track missing');
+      setAnalysis({ ...recomputed, calibration: { ...recomputed.calibration, mode: session.calibrationMode } });
+      setReferenceRepIndex(nextRef);
+      // The message comes last: its Undo would do nothing while this change is still running.
+      await refreshSessionMeta(session.id).catch(() => undefined);
       setUndoExcludeIndex(nextExcluded ? repIndex : null);
       setToast(
         nextExcluded
           ? t('vbt.repExcludedToast', { index: repIndex })
           : t('vbt.repRestoredToast', { index: repIndex }),
       );
-      await refreshSessionMeta(session.id);
+    } catch {
+      setUndoExcludeIndex(null);
+      setToast(t('vbt.changeNotSaved'));
     } finally {
       busyRef.current = false;
       setRecomputing(false);
@@ -682,27 +701,16 @@ export default function VbtSessionDetailScreen() {
       : 'equipment'
     : 'anatomical';
 
+  // No Undo while another change is being saved: it would be ignored.
+  const canUndo = undoExcludeIndex !== null && !recomputing;
+  const undoLabel = canUndo ? t('dailyGoals.undo') : undefined;
+  const undoExclude = canUndo ? () => void toggleRepExcluded(undoExcludeIndex, false) : undefined;
+  // Full screen has its own trim bar: the page's unsaved start and end stay on the page.
+  const trimDraftShown = trimOpen && !playerExpanded;
+
   return (
     <Screen
-      overlay={
-        <Toast
-          message={toast}
-          actionLabel={undoExcludeIndex !== null ? t('dailyGoals.undo') : undefined}
-          onAction={
-            undoExcludeIndex !== null
-              ? () => {
-                  const idx = undoExcludeIndex;
-                  setUndoExcludeIndex(null);
-                  void toggleRepExcluded(idx, false);
-                }
-              : undefined
-          }
-          onHide={() => {
-            setToast(null);
-            setUndoExcludeIndex(null);
-          }}
-        />
-      }
+      overlay={<Toast message={playerExpanded ? null : toast} actionLabel={undoLabel} onAction={undoExclude} onHide={hideToast} />}
     >
       <PageHeading
         title={session.exerciseName}
@@ -792,11 +800,22 @@ export default function VbtSessionDetailScreen() {
             trackedPoint={session.trackedPoint}
             trackingTarget={trackingTargetForOverlay}
             archetype={session.archetype}
-            trimStartMs={trimOpen ? draftTrimStartMs : session.trimStartMs}
-            trimEndMs={trimOpen ? draftTrimEndMs : session.trimEndMs}
-            trimEditing={trimOpen}
+            trimStartMs={trimDraftShown ? draftTrimStartMs : session.trimStartMs}
+            trimEndMs={trimDraftShown ? draftTrimEndMs : session.trimEndMs}
+            trimEditing={trimDraftShown}
+            onApplyTrim={applyTrim}
+            trimResetsEdits={hasRepEditsOrExclusions}
             onToggleExcludeRep={(repIndex, nextExcluded) => void toggleRepExcluded(repIndex, nextExcluded)}
             recomputing={recomputing}
+            toastMessage={toast}
+            toastActionLabel={undoLabel}
+            onToastAction={undoExclude}
+            onToastHide={hideToast}
+            onExpandedChange={(expanded) => {
+              // A message belongs to where it was shown: entering or leaving full screen closes it.
+              hideToast();
+              setPlayerExpanded(expanded);
+            }}
             controllerRef={overlayControllerRef}
             currentTimeMs={currentTimeMs}
             onTimeChange={setCurrentTimeMs}
