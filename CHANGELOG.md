@@ -2,6 +2,11 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.101.0 - 2026-12-27
+
+- **Replace from here on**: an exercise turned out too easy? Put another in its place for the rest of the program, or in one workout only. The first time the new one comes up you test its max, and the next sets are sized from it. Open it from "Edit exercises and order", the workout you are doing, a finished workout or "Your maxes". What you logged stays, and Undo puts everything back.
+- At large text sizes, "Undo" in the message at the bottom is no longer squeezed against the edge.
+
 ## 0.100.0 - 2026-12-27
 
 - **Execution tempo**: say how each rep is done, such as 30X0 (lower in 3 s, lift as fast as you can), on a program exercise, on your sets or as an exercise's usual tempo. The editor has ready-made tempos, draws one rep to scale and plays it at its real speed.
