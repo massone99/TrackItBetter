@@ -79,7 +79,7 @@ export function HistoryPage({ initialPeriod }: { initialPeriod: GoalPeriod }) {
             icon={item.reached ? 'checkmark' : 'ellipse-outline'}
             tint={item.reached ? palette.success : palette.textMuted}
             title={text.name}
-            subtitle={`${text.amount}${text.over ? ` · ${text.over}` : ''}`}
+            subtitle={`${text.amount}${text.over ? ` · ${text.over}` : ''}${item.goal.onDate ? ` · ${t('dailyGoals.onlyThatDay')}` : ''}`}
           />
         );
       })}
@@ -137,7 +137,9 @@ export function HistoryPage({ initialPeriod }: { initialPeriod: GoalPeriod }) {
                 {weekdays.map((letter, index) => <Text key={`h${index}`} style={[styles.weekday, { color: palette.textMuted }]}>{letter}</Text>)}
                 {cells.map((cell, index) => {
                   if (!cell) return <View key={`b${index}`} style={styles.cell} />;
-                  const result = byDay.get(dayKey(cell));
+                  const found = byDay.get(dayKey(cell));
+                  // A day without goals (when every goal was for one day only) has nothing to show.
+                  const result = found && found.total > 0 ? found : undefined;
                   const status = result?.future ? 'empty' : result?.status ?? 'empty';
                   const isSelected = selected !== null && dayKey(selected) === dayKey(cell);
                   const filled = status === 'all';

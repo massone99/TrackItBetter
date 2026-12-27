@@ -3,11 +3,12 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 import { TextInput } from '../../shared/components/AppTextInput';
 import { exerciseGoalMeasure, targetMax, type DailyGoal, type DailyGoalMeasure, type DailyGoalScope, type GoalPeriod } from '../../domain/dailyGoals';
-import { TAG_ROWS, tagRowsFor, tagRowsToChange, type GoalChange, type GoalDraft, type TagRow, type TagRowKey, type TagRows } from '../../domain/tagGoals';
+import { goalToChange, relinkTagRows, TAG_ROWS, tagRowsFor, tagRowsToChange, type GoalChange, type GoalDraft, type TagRow, type TagRowKey, type TagRows } from '../../domain/tagGoals';
 import { useGoalT } from './period';
 import { ActionButton, Body, Chip, Label, SegmentedControl, Sheet, Stepper, SwitchRow } from '../../shared/components/ui';
 import { useTheme } from '../../shared/theme/ThemeProvider';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
+import { dateKey } from '../../shared/utils/date';
 import { MAX_FONT_SCALE } from '../../shared/theme/scale';
 import { EXERCISE_CATEGORIES } from '../exercises/categories';
 import { ExercisePicker } from '../exercises/ExercisePicker';
@@ -27,16 +28,20 @@ const PRESETS: Record<GoalPeriod, Record<DailyGoalMeasure, number[]>> = {
 const STEPS: Record<DailyGoalMeasure, number> = GOAL_STEPS;
 const TAG_RESULTS = 12;
 
+/** Daily goals: the same every day, or for today only. */
+type Repeat = 'every' | 'today';
+const goalsRepeating = (goals: readonly DailyGoal[], repeat: Repeat) => goals.filter((goal) => (goal.onDate === undefined) === (repeat === 'every'));
+
 /**
  * Adds or edits goals: what they count (category, movement group, tag or one exercise), in minutes or
  * reps (an exercise: whichever it is measured in), and the total. A movement tag carries up to three goals at once (total, active, passive mobility), each with
- * its own measure and target. The sheet is keyed by the goal it edits, so it starts from that goal each time.
+ * its own measure and target. A daily goal counts every day or only today (`Repeat`). The sheet is keyed by the goal it edits, so it starts from that goal each time.
  */
 export function DailyGoalSheet({ period = 'day', visible, initial, goals = [], onSave, onRemove, onClose }: {
   period?: GoalPeriod;
   visible: boolean;
   initial: GoalDraft | null;
-  /** Every goal of the period: a tag's sheet starts from the ones that already count that tag. */
+  /** Every goal of the period (a snapshot's `goals`): a tag's sheet starts from the ones that already count that tag. */
   goals?: readonly DailyGoal[];
   onSave: (change: GoalChange) => void;
   onRemove?: () => void;
@@ -50,7 +55,8 @@ export function DailyGoalSheet({ period = 'day', visible, initial, goals = [], o
   const [key, setKey] = useState<string | null>(initial?.key ?? null);
   const [measure, setMeasure] = useState<DailyGoalMeasure>(initial?.measure ?? 'minutes');
   const [target, setTarget] = useState(initial?.target ?? DEFAULTS[period].minutes);
-  const [rows, setRows] = useState<TagRows>(() => tagRowsFor(goals, initial?.scope === 'tag' ? initial.key : '', DEFAULTS[period]));
+  const [rows, setRows] = useState<TagRows>(() => tagRowsFor(goalsRepeating(goals, initial?.onDate ? 'today' : 'every'), initial?.scope === 'tag' ? initial.key : '', DEFAULTS[period]));
+  const [repeat, setRepeat] = useState<Repeat>(initial?.onDate ? 'today' : 'every');
   // The tag the sheet opened on: choosing another one moves its goals there.
   const [from] = useState(initial?.scope === 'tag' ? initial.key : undefined);
   const [query, setQuery] = useState('');
@@ -66,7 +72,19 @@ export function DailyGoalSheet({ period = 'day', visible, initial, goals = [], o
     setExerciseName(null);
   };
   const changeMeasure = (next: DailyGoalMeasure) => { setMeasure(next); setTarget(DEFAULTS[period][next]); };
-  const pickTag = (tag: string) => { setKey(tag); setRows(tagRowsFor(goals, tag, DEFAULTS[period])); };
+  const pickTag = (tag: string) => {
+    setKey(tag);
+    const today = goalsRepeating(goals, 'today');
+    const every = tagRowsFor(goalsRepeating(goals, 'every'), tag, DEFAULTS[period]);
+    // For today only, a tag starts from today's own goals, else from what its every-day goals ask for.
+    setRows(repeat === 'every' ? every
+      : today.some((goal) => goal.scope === 'tag' && goal.key === tag) ? tagRowsFor(today, tag, DEFAULTS[period]) : relinkTagRows(every, today, tag, DEFAULTS[period]));
+  };
+  const changeRepeat = (next: Repeat) => {
+    if (next === repeat) return;
+    setRepeat(next);
+    if (scope === 'tag' && key !== null) setRows((current) => relinkTagRows(current, goalsRepeating(goals, next), key, DEFAULTS[period]));
+  };
   const setRow = (name: TagRowKey, next: Partial<TagRow>) => setRows((current) => ({ ...current, [name]: { ...current[name], ...next } }));
   const rowsOn = TAG_ROWS.filter((name) => rows[name].on).length;
 
@@ -174,6 +192,17 @@ export function DailyGoalSheet({ period = 'day', visible, initial, goals = [], o
           )}
         </>
       )}
+      {period === 'day' ? (
+        <View style={styles.field}>
+          <Label>{t('dailyGoals.repeatTitle')}</Label>
+          <SegmentedControl
+            value={repeat}
+            options={[{ value: 'every', label: t('dailyGoals.repeatEvery') }, { value: 'today', label: t('dailyGoals.onlyToday') }]}
+            onChange={changeRepeat}
+          />
+          {repeat === 'today' ? <Body>{t('dailyGoals.onlyTodayHint')}</Body> : null}
+        </View>
+      ) : null}
       <ActionButton
         icon="checkmark"
         label={key === null ? t('dailyGoals.pickFirst')
@@ -182,12 +211,10 @@ export function DailyGoalSheet({ period = 'day', visible, initial, goals = [], o
         disabled={key === null || (scope === 'tag' && rowsOn === 0)}
         onPress={() => {
           if (key === null) return;
-          if (scope === 'tag') onSave(tagRowsToChange(key, rows, goals, from));
-          else {
-            // One goal per exercise: choosing an exercise that already has one edits that goal instead of doubling it.
-            const same = scope === 'exercise' ? goals.find((goal) => goal.scope === 'exercise' && goal.key === key && goal.id !== initial?.id) : undefined;
-            onSave({ drafts: [{ id: same?.id ?? initial?.id, scope, key, measure, target }], removeIds: same && initial?.id ? [initial.id] : [] });
-          }
+          const onDate = repeat === 'today' ? dateKey(new Date()) : undefined;
+          onSave(scope === 'tag'
+            ? tagRowsToChange(key, rows, goals, from, { onDate, fromDate: initial?.onDate })
+            : goalToChange({ scope, key, measure, target }, onDate, goals, initial));
         }}
       />
       <ExercisePicker

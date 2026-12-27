@@ -181,7 +181,7 @@ async function rewriteSettingsJson(tx: Tx, map: (id: string) => string | null): 
 
 /**
  * Daily and weekly goals on one exercise: with a `toId` they move to that exercise (dropped when it
- * already has one), without one they are removed.
+ * already has one for the same days: every day, or that one day), without one they are removed.
  */
 async function rewriteExerciseGoals(tx: Tx, fromId: string, toId: string | null): Promise<void> {
   const rows = await tx.select().from(settings).where(inArray(settings.key, GOAL_KEYS));
@@ -191,10 +191,11 @@ async function rewriteExerciseGoals(tx: Tx, fromId: string, toId: string | null)
     try {
       const parsed: unknown = JSON.parse(row.value);
       if (!Array.isArray(parsed) || !parsed.some((item) => isOn(item, fromId))) continue;
-      const hasTarget = toId !== null && parsed.some((item) => isOn(item, toId));
       const next = JSON.stringify(parsed.flatMap((item) => {
         if (!isOn(item, fromId)) return [item];
-        return toId === null || hasTarget ? [] : [{ ...(item as object), key: toId }];
+        const day = (item as { onDate?: unknown }).onDate;
+        const taken = toId !== null && parsed.some((other) => isOn(other, toId) && (other as { onDate?: unknown }).onDate === day);
+        return toId === null || taken ? [] : [{ ...(item as object), key: toId }];
       }));
       await tx.update(settings).set({ value: next }).where(eq(settings.key, row.key));
     } catch {

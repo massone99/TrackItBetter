@@ -41,7 +41,7 @@ function writeCollapsedScopes(period: GoalPeriod, scopes: ReadonlySet<DailyGoalS
 /**
  * Totals to reach today (or this week) grouped by category (category, movement pattern, movement
  * tag, single exercise), each section collapsible and expandable. The goals stay the same every
- * day (or week) until changed; a tap on one opens its actions in place.
+ * day (or week) until changed, except the daily ones set for today only; a tap on one opens its actions in place.
  */
 export function GoalsPage({ period }: { period: GoalPeriod }) {
   const store = goalsOf(period);
@@ -71,7 +71,7 @@ export function GoalsPage({ period }: { period: GoalPeriod }) {
   const load = useCallback(() => {
     setCollapsedState({ period, scopes: readCollapsedScopes(period) });
     void store.snapshot().then((next) => { setSnapshot(next); setFailed(false); }, () => setFailed(true));
-    if (period === 'week') void listDailyGoals().then(setDailyGoals, () => undefined);
+    if (period === 'week') void listDailyGoals().then((goals) => setDailyGoals(goals.filter((goal) => !goal.onDate)), () => undefined);
   }, [store, period]);
   useFocusEffect(load);
   const hideToast = useCallback(() => setRemoved(null), []);
@@ -171,8 +171,9 @@ export function GoalsPage({ period }: { period: GoalPeriod }) {
     updateCollapsedScopes(() => (allCollapsed ? new Set() : new Set(sections.map((section) => section.scope))));
   };
   const reached = progress.filter((item) => item.reached).length;
+  const onlyToday = progress.filter((item) => item.goal.onDate).length;
   const stats = snapshot
-    ? [dateText, tg('sessionsToday', { count: snapshot.sessions }), ...(snapshot.seconds > 0 ? [t('dailyGoals.timed', { time: formatMinutes(snapshot.seconds) })] : []), tg('sameEveryDay')].join(' · ')
+    ? [dateText, tg('sessionsToday', { count: snapshot.sessions }), ...(snapshot.seconds > 0 ? [t('dailyGoals.timed', { time: formatMinutes(snapshot.seconds) })] : []), onlyToday > 0 ? t('dailyGoals.onlyTodayCount', { count: onlyToday }) : tg('sameEveryDay')].join(' · ')
     : dateText;
 
   return (
@@ -262,7 +263,7 @@ export function GoalsPage({ period }: { period: GoalPeriod }) {
         key={sheetOpen ? `open-${editing?.id ?? 'new'}` : 'closed'}
         visible={sheetOpen}
         initial={editing}
-        goals={progress.map((item) => item.goal)}
+        goals={snapshot?.goals ?? []}
         onSave={save}
         onClose={() => setSheetOpen(false)}
       />

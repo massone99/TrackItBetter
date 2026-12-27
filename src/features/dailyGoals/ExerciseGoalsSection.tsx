@@ -32,7 +32,7 @@ export function ExerciseGoalsSection({ exerciseId, exerciseName, measure }: { ex
     try {
       const [day, week] = await Promise.all([goalsOf('day').snapshot(), goalsOf('week').snapshot()]);
       const own = (items: readonly DailyGoalProgress[]) => items.find((item) => item.goal.scope === 'exercise' && item.goal.key === exerciseId) ?? null;
-      setLoaded({ progress: { day: own(day.progress), week: own(week.progress) }, goals: { day: day.progress.map((item) => item.goal), week: week.progress.map((item) => item.goal) } });
+      setLoaded({ progress: { day: own(day.progress), week: own(week.progress) }, goals: { day: day.goals, week: week.goals } });
       setFailed(false);
     } catch {
       setFailed(true);
@@ -48,13 +48,14 @@ export function ExerciseGoalsSection({ exerciseId, exerciseName, measure }: { ex
 
   const row = (period: GoalPeriod) => {
     const progress = loaded?.progress[period] ?? null;
+    const text = progress ? goalText(progress) : null;
     const title = t(period === 'day' ? 'exerciseGoals.today' : 'exerciseGoals.week');
     return (
       <ListRow
         key={period}
         icon={progress?.reached ? 'checkmark-circle' : 'flag-outline'}
         title={title}
-        subtitle={progress ? goalText(progress).amount : t('exerciseGoals.set')}
+        subtitle={text ? [text.amount, ...(text.days ? [text.days] : [])].join(' · ') : t('exerciseGoals.set')}
         onPress={() => setEditing(period)}
       />
     );

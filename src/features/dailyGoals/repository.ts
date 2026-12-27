@@ -2,7 +2,7 @@ import { and, eq, gte, inArray, ne } from 'drizzle-orm';
 import * as Crypto from 'expo-crypto';
 import { db, initializeDatabase } from '../../db/client';
 import { exerciseEntries, exercises, settings, trainingSets, workouts } from '../../db/schema';
-import { dailyGoalProgress, deriveWeeklyGoals, type WeeklyDerivation, isValidDailyGoal, MAX_DAILY_GOALS, parseDailyGoals, startOfToday, startOfWeek, type DailyGoal, type DailyGoalProgress, type DaySet, type GoalPeriod } from '../../domain/dailyGoals';
+import { dailyGoalProgress, deriveWeeklyGoals, fitsGoalLimit, goalsForDay, type WeeklyDerivation, isValidDailyGoal, liveGoals, parseDailyGoals, startOfToday, startOfWeek, type DailyGoal, type DailyGoalProgress, type DaySet, type GoalPeriod } from '../../domain/dailyGoals';
 import { applyGoalChange, type GoalChange } from '../../domain/tagGoals';
 import { rowCategories } from '../analytics/summary';
 import { exerciseMovementTags } from '../exercises/movementCatalog';
@@ -19,14 +19,16 @@ async function exerciseNames(ids: readonly string[]): Promise<Map<string, string
 function goalStore(period: GoalPeriod) {
   const key = period === 'week' ? 'weekly_goals' : 'daily_goals';
 
+  /** Every stored goal, past one-day goals included (the history needs them). */
   async function list(): Promise<DailyGoal[]> {
     await initializeDatabase();
     const row = await db.select({ value: settings.value }).from(settings).where(eq(settings.key, key)).get();
     return parseDailyGoals(row?.value, period);
   }
 
-  async function save(goals: readonly DailyGoal[]): Promise<void> {
-    if (goals.length > MAX_DAILY_GOALS || !goals.every((goal) => isValidDailyGoal(goal, period))) throw new RangeError('Invalid goals');
+  /** Stores the goals; `before` is the list they were made from, to hold a change to the limit (a removal always passes). */
+  async function save(goals: readonly DailyGoal[], before?: readonly DailyGoal[]): Promise<void> {
+    if ((before && !fitsGoalLimit(goals, before, new Date())) || !goals.every((goal) => isValidDailyGoal(goal, period))) throw new RangeError('Invalid goals');
     // The name of an exercise goal is looked up when goals are read, so renaming the exercise shows at once.
     const value = JSON.stringify(goals.map(({ label: _label, ...goal }) => goal));
     await db.insert(settings).values({ key, value }).onConflictDoUpdate({ target: settings.key, set: { value } });
@@ -37,20 +39,22 @@ function goalStore(period: GoalPeriod) {
     const goals = await list();
     const saved: DailyGoal = { ...goal, id: goal.id ?? Crypto.randomUUID() };
     const index = goals.findIndex((item) => item.id === saved.id);
-    await save(index >= 0 ? goals.map((item, i) => (i === index ? saved : item)) : [...goals, saved]);
+    await save(index >= 0 ? goals.map((item, i) => (i === index ? saved : item)) : [...goals, saved], goals);
     return saved;
   }
 
   /** Adds, updates and removes several goals in one save (the sheet of a movement tag edits up to three). */
   async function apply(change: GoalChange): Promise<void> {
-    await save(applyGoalChange(await list(), change, () => Crypto.randomUUID()));
+    const goals = await list();
+    await save(applyGoalChange(goals, change, () => Crypto.randomUUID()), goals);
   }
 
-  /** Puts the goals in the order of `ids` (the goals not named keep their relative order at the end). */
+  /** Puts the goals in the order of `ids`; goals not named (not on screen today) keep their place. */
   async function reorder(ids: readonly string[]): Promise<void> {
     const goals = await list();
     const first = ids.map((id) => goals.find((goal) => goal.id === id)).filter((goal): goal is DailyGoal => goal !== undefined);
-    await save([...first, ...goals.filter((goal) => !ids.includes(goal.id))]);
+    let cursor = 0;
+    await save(goals.map((goal) => (ids.includes(goal.id) ? first[cursor++] : goal)));
   }
 
   /** Removes a goal and returns it with its place, so the removal can be undone. */
@@ -64,19 +68,21 @@ function goalStore(period: GoalPeriod) {
 
   /** Puts a removed goal back where it was. */
   async function restore(goal: DailyGoal, index: number): Promise<void> {
-    const goals = (await list()).filter((item) => item.id !== goal.id);
+    const before = await list();
+    const goals = before.filter((item) => item.id !== goal.id);
     goals.splice(Math.min(Math.max(0, index), goals.length), 0, goal);
-    await save(goals);
+    await save(goals, before);
   }
 
   /** A copy of a goal right after it. */
   async function duplicate(id: string): Promise<DailyGoal | null> {
     const goals = await list();
     const index = goals.findIndex((goal) => goal.id === id);
-    if (index < 0 || goals.length >= MAX_DAILY_GOALS) return null;
+    if (index < 0) return null;
     const copy = { ...goals[index], id: Crypto.randomUUID() };
-    goals.splice(index + 1, 0, copy);
-    await save(goals);
+    const next = [...goals.slice(0, index + 1), copy, ...goals.slice(index + 1)];
+    if (!fitsGoalLimit(next, goals, new Date())) return null;
+    await save(next);
     return copy;
   }
 
@@ -91,10 +97,13 @@ function goalStore(period: GoalPeriod) {
   }
 
   async function snapshot(now = new Date()): Promise<DailyGoalsSnapshot> {
-    const [goals, sets] = await Promise.all([list(), listSetsSince(period === 'week' ? startOfWeek(now) : startOfToday(now))]);
-    const names = await exerciseNames(goals.filter((goal) => goal.scope === 'exercise').map((goal) => goal.key));
+    const [stored, sets] = await Promise.all([list(), listSetsSince(period === 'week' ? startOfWeek(now) : startOfToday(now))]);
+    const live = liveGoals(stored, now);
+    const names = await exerciseNames(live.filter((goal) => goal.scope === 'exercise').map((goal) => goal.key));
+    const goals = live.map((goal) => (goal.scope === 'exercise' && names.has(goal.key) ? { ...goal, label: names.get(goal.key) } : goal));
     return {
-      progress: goals.map((goal) => dailyGoalProgress(goal.scope === 'exercise' && names.has(goal.key) ? { ...goal, label: names.get(goal.key) } : goal, sets)),
+      goals,
+      progress: goalsForDay(goals, now).map((goal) => dailyGoalProgress(goal, sets)),
       sessions: new Set(sets.map((set) => set.workoutId)).size,
       seconds: sets.reduce((total, set) => total + (set.durationSec ?? 0), 0),
     };
@@ -157,6 +166,9 @@ export async function listSetsSince(since: Date): Promise<DaySet[]> {
 }
 
 export type DailyGoalsSnapshot = {
+  /** The every-day goals and today's one-day goals, also those a one-day goal replaces today: what the goal sheet edits. */
+  goals: DailyGoal[];
+  /** The goals that count today. */
   progress: DailyGoalProgress[];
   /** Workouts with a set done today. */
   sessions: number;
@@ -176,7 +188,8 @@ export async function getExerciseGoals(exerciseIds: readonly string[], now = new
   const result = new Map<string, ExerciseGoalProgress>();
   if (exerciseIds.length === 0) return result;
   const wanted = new Set(exerciseIds);
-  const [dayGoals, weekGoals] = (await Promise.all([daily.list(), weekly.list()]))
+  const [dayStored, weekStored] = await Promise.all([daily.list(), weekly.list()]);
+  const [dayGoals, weekGoals] = [goalsForDay(dayStored, now), weekStored]
     .map((goals) => goals.filter((goal) => goal.scope === 'exercise' && wanted.has(goal.key)));
   if (dayGoals.length + weekGoals.length === 0) return result;
   const [daySets, weekSets] = await Promise.all([

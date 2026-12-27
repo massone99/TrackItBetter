@@ -1,4 +1,4 @@
-import { MAX_DAILY_GOALS, type DailyGoal, type DailyGoalMeasure, type DailyGoalScope, type GoalMobilityMode } from './dailyGoals';
+import { fitsGoalLimit, sameGoalTarget, type DailyGoal, type DailyGoalMeasure, type DailyGoalScope, type GoalMobilityMode } from './dailyGoals';
 
 /** The three goals one movement tag can carry: everything under it, or only its active or only its passive mobility. */
 export type TagRowKey = 'all' | GoalMobilityMode;
@@ -27,25 +27,61 @@ export function tagRowsFor(goals: readonly DailyGoal[], key: string, defaults: R
 }
 
 /**
- * Turns the rows into changes: a row that is on becomes (or updates) a goal, a row that is off but had a
- * goal removes it. When the sheet moved from another tag (`from`), that tag's goals go away.
+ * The rows after switching between "every day" and "only today": what is on stays as typed and now edits the
+ * goals of the new choice (`peers`). A goal there that the sheet was not showing comes on, so it is never removed unseen.
  */
-export function tagRowsToChange(key: string, rows: TagRows, goals: readonly DailyGoal[], from?: string): GoalChange {
+export function relinkTagRows(rows: TagRows, peers: readonly DailyGoal[], key: string, defaults: Record<DailyGoalMeasure, number>): TagRows {
+  const own = tagRowsFor(peers, key, defaults);
+  const row = (name: TagRowKey): TagRow => {
+    const { on, measure, target } = rows[name];
+    return own[name].id && !on ? own[name] : { ...(own[name].id ? { id: own[name].id } : {}), on, measure, target };
+  };
+  return { all: row('all'), active: row('active'), passive: row('passive') };
+}
+
+/** When a sheet's goals count: the day they are saved for (unset: every day), and the day of the goal it opened on. */
+export type GoalDays = { onDate?: string; fromDate?: string };
+
+/**
+ * Turns the rows into changes: a row that is on becomes (or updates) a goal, a row that is off but had a
+ * goal removes it. When the sheet moved from another tag (`from`), that tag's goals go away. One-day goals made
+ * permanent are moved, while every-day goals saved for one day stay as they are next to the new ones.
+ */
+export function tagRowsToChange(key: string, rows: TagRows, goals: readonly DailyGoal[], from?: string, { onDate, fromDate }: GoalDays = {}): GoalChange {
   const drafts: GoalDraft[] = [];
   const removeIds: string[] = [];
+  const opened = goals.filter((goal) => goal.scope === 'tag' && goal.key === from && goal.onDate === fromDate);
+  const permanent = fromDate !== undefined && onDate === undefined;
+  const leaving = permanent || (fromDate === onDate && from !== key) ? opened : [];
   for (const name of TAG_ROWS) {
     const row = rows[name];
-    if (row.on) drafts.push({ ...(row.id ? { id: row.id } : {}), scope: 'tag', key, measure: row.measure, target: row.target, ...(name === 'all' ? {} : { mobilityMode: name }) });
-    else if (row.id) removeIds.push(row.id);
+    // A sheet left open past midnight still names yesterday's goals: those are history now.
+    const own = goals.some((goal) => goal.id === row.id && goal.onDate !== onDate) ? undefined : row.id;
+    const id = own ?? (permanent ? leaving.find((goal) => rowOf(goal) === name)?.id : undefined);
+    if (row.on) drafts.push({ ...(id ? { id } : {}), scope: 'tag', key, measure: row.measure, target: row.target, ...(name === 'all' ? {} : { mobilityMode: name }), ...(onDate ? { onDate } : {}) });
+    else if (own) removeIds.push(own);
   }
-  if (from !== undefined && from !== key) {
-    for (const goal of goals) if (goal.scope === 'tag' && goal.key === from) removeIds.push(goal.id);
-  }
+  for (const goal of leaving) if (!drafts.some((draft) => draft.id === goal.id)) removeIds.push(goal.id);
   return { drafts, removeIds };
 }
 
+/**
+ * The change that saves a goal on a category, a group or an exercise. `initial` is the goal the sheet opened on.
+ * An every-day goal saved for one day stays as it is and a one-day goal is added; a one-day goal made permanent
+ * updates the every-day goal on the same thing when there is one. An exercise has one goal per choice.
+ */
+export function goalToChange(draft: Omit<GoalDraft, 'id' | 'onDate' | 'label'>, onDate: string | undefined, goals: readonly DailyGoal[], initial?: { id?: string; onDate?: string } | null): GoalChange {
+  const switched = !!initial?.id && initial.onDate !== onDate;
+  // Only an every-day goal, or a one-day goal of another day, is left alone when the choice changes.
+  const edited = initial?.id && (!switched || onDate === undefined) ? initial.id : undefined;
+  const same = draft.scope === 'exercise' || switched
+    ? goals.find((goal) => goal.id !== edited && goal.onDate === onDate && (draft.scope === 'exercise' ? goal.scope === 'exercise' && goal.key === draft.key : sameGoalTarget(goal, draft)))
+    : undefined;
+  return { drafts: [{ id: same?.id ?? edited, ...draft, ...(onDate ? { onDate } : {}) }], removeIds: same && edited ? [edited] : [] };
+}
+
 /** Applies a change to a list of goals, in place order: removals first, then updates, then new goals at the end. */
-export function applyGoalChange(goals: readonly DailyGoal[], change: GoalChange, newId: () => string): DailyGoal[] {
+export function applyGoalChange(goals: readonly DailyGoal[], change: GoalChange, newId: () => string, now = new Date()): DailyGoal[] {
   const removed = new Set(change.removeIds);
   const next = goals.filter((goal) => !removed.has(goal.id));
   for (const draft of change.drafts) {
@@ -54,7 +90,7 @@ export function applyGoalChange(goals: readonly DailyGoal[], change: GoalChange,
     if (index >= 0) next[index] = saved;
     else next.push(saved);
   }
-  if (next.length > MAX_DAILY_GOALS) throw new RangeError('Too many goals');
+  if (!fitsGoalLimit(next, goals, now)) throw new RangeError('Too many goals');
   return next;
 }
 

@@ -88,6 +88,7 @@ import { listUserPrograms, saveUserProgram } from '../features/programs/userProg
 import { newCycle } from '../domain/programCycle';
 import { saveBandSet, newBand } from '../features/equipment/repository';
 import { goalsOf } from '../features/dailyGoals/repository';
+import { dateKey } from '../shared/utils/date';
 import { newStep, saveMobilityRoutine } from '../features/mobility/routines';
 import { analyzeVbtTrack, defaultConfigForExercise } from '../domain/vbt';
 import { generateSyntheticTrack } from '../domain/vbt/eval/syntheticGenerator';
@@ -148,6 +149,7 @@ async function collectIds(long: boolean): Promise<Ids> {
   await goalsOf('day').put({ scope: 'tag', key: 'Hip flexion', measure: 'minutes', target: 180 });
   await goalsOf('day').put({ scope: 'tag', key: 'Hip flexion', measure: 'minutes', target: 90, mobilityMode: 'active' });
   await goalsOf('day').put({ scope: 'exercise', key: 'pull-up', measure: 'reps', target: 25 });
+  await goalsOf('day').put({ scope: 'exercise', key: 'pull-up', measure: 'reps', target: 40, onDate: dateKey(new Date()) });
   const weekly = await goalsOf('week').put({ scope: 'category', key: 'pull', measure: 'reps', target: 200 });
   await goalsOf('week').put({ scope: 'group', key: 'vertical_push', measure: 'reps', target: 120 });
   await goalsOf('week').put({ scope: 'exercise', key: 'pull-up', measure: 'reps', target: 100 });

@@ -27,6 +27,8 @@ export function useGoalText() {
       kind: `${t(`dailyGoals.scope.${goal.scope}`)} · ${t(`dailyGoals.measure.${goal.measure}`).toLocaleLowerCase()}`,
       amount: `${goalAmount(goal.measure, done)} / ${goalAmount(goal.measure, goal.target)}${unit}`,
       remaining: t('dailyGoals.remaining', { amount: `${goalAmount(goal.measure, remaining)}${unit}` }),
+      /** "Only today" on a goal for one day. */
+      days: goal.onDate ? t('dailyGoals.onlyToday') : null,
       over: done > goal.target ? `+${goalAmount(goal.measure, done - goal.target)}` : null,
     };
   };
@@ -103,11 +105,12 @@ export function GoalRow({ period = 'day', progress, expanded, divider, canMoveUp
   const text = useGoalText()(progress);
   const { goal, reached } = progress;
   const name = child && goal.mobilityMode ? t(`customExercise.mobilityMode.${goal.mobilityMode}`) : text.name;
-  const kind = child && goal.mobilityMode
+  const what = child && goal.mobilityMode
     ? `${t('dailyGoals.mobilityKind', { type: name.toLocaleLowerCase() })} · ${t(`dailyGoals.measure.${goal.measure}`).toLocaleLowerCase()}`
     : hideScope
       ? t(`dailyGoals.measure.${goal.measure}`)
       : text.kind;
+  const kind = text.days ? `${text.days} · ${what}` : what;
   return (
     <View style={[divider ? styles.divider : null, child ? styles.child : null, { borderColor: palette.border, backgroundColor: expanded ? palette.background : 'transparent' }]}>
       {child ? <View pointerEvents="none" style={[styles.connector, { borderColor: palette.border }]} /> : null}
@@ -141,7 +144,7 @@ export function GoalRow({ period = 'day', progress, expanded, divider, canMoveUp
       {expanded ? (
         <Unfold style={styles.panel}>
           <Stepper
-            label={tg('perDay')}
+            label={tg(goal.onDate ? 'totalTitle' : 'perDay')}
             layout="row"
             value={goal.target}
             display={goalAmount(goal.measure, goal.target)}
@@ -186,7 +189,7 @@ export function DailyGoalsSummary({ period = 'day', progress, onPress }: { perio
   const tg = useGoalT(period);
   const title = tg('title');
   const count = t('dailyGoals.reachedOf', { done: reached, total: progress.length });
-  const missing = open.map((item) => { const text = goalText(item); return `${text.name} ${text.amount}`; }).join(' · ');
+  const missing = open.map((item) => { const text = goalText(item); return `${text.name} ${text.amount}${text.days ? ` (${text.days.toLocaleLowerCase()})` : ''}`; }).join(' · ');
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${count}`} onPress={() => { tapFeedback(); onPress(); }} style={pressable()}>
       <Card style={styles.summary}>

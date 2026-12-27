@@ -1,3 +1,4 @@
+import { dateFromKey, dateKey } from '../shared/utils/date';
 import { measureOf } from './userProgram';
 
 /**
@@ -20,6 +21,8 @@ export type DailyGoal = {
   target: number;
   /** Tag goals only: count just active or just passive mobility exercises (unset: all of them). */
   mobilityMode?: GoalMobilityMode;
+  /** Daily goals only: the one local day (`YYYY-MM-DD`) the goal counts on (unset: every day). */
+  onDate?: string;
   /** Exercise goals only: the exercise's name, filled in when the goals are read and never stored. */
   label?: string;
 };
@@ -67,6 +70,7 @@ export type DailyGoalProgress = {
 
 const SCOPES: readonly DailyGoalScope[] = ['category', 'group', 'tag', 'exercise'];
 const MEASURES: readonly DailyGoalMeasure[] = ['minutes', 'reps'];
+/** Goals that can apply at once; past one-day goals are kept for the history and do not count. */
 export const MAX_DAILY_GOALS = 20;
 export const DAILY_TARGET_MAX = { minutes: 6 * 3600, reps: 5000 } as const;
 export const WEEKLY_TARGET_MAX = { minutes: 40 * 3600, reps: 35000 } as const;
@@ -75,6 +79,9 @@ export const WEEKLY_TARGET_MAX = { minutes: 40 * 3600, reps: 35000 } as const;
 export function targetMax(period: GoalPeriod, measure: DailyGoalMeasure): number {
   return (period === 'week' ? WEEKLY_TARGET_MAX : DAILY_TARGET_MAX)[measure];
 }
+
+/** A real local day as `YYYY-MM-DD`. */
+const isDayKey = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && dateKey(dateFromKey(value)) === value;
 
 export function isValidDailyGoal(value: unknown, period: GoalPeriod = 'day'): value is DailyGoal {
   if (!value || typeof value !== 'object') return false;
@@ -85,7 +92,8 @@ export function isValidDailyGoal(value: unknown, period: GoalPeriod = 'day'): va
     && MEASURES.includes(goal.measure as DailyGoalMeasure)
     && typeof goal.target === 'number' && Number.isInteger(goal.target) && goal.target >= 1
     && goal.target <= targetMax(period, goal.measure as DailyGoalMeasure)
-    && (goal.mobilityMode === undefined || (goal.scope === 'tag' && GOAL_MOBILITY_MODES.includes(goal.mobilityMode as GoalMobilityMode)));
+    && (goal.mobilityMode === undefined || (goal.scope === 'tag' && GOAL_MOBILITY_MODES.includes(goal.mobilityMode as GoalMobilityMode)))
+    && (goal.onDate === undefined || (period === 'day' && isDayKey(goal.onDate)));
 }
 
 /** Stored goals; anything malformed is dropped rather than breaking the screen. */
@@ -93,7 +101,15 @@ export function parseDailyGoals(raw: string | null | undefined, period: GoalPeri
   if (!raw) return [];
   try {
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((item) => isValidDailyGoal(item, period)).slice(0, MAX_DAILY_GOALS) : [];
+    if (!Array.isArray(parsed)) return [];
+    // The limit holds for the every-day goals and for each single day, so old one-day goals never push live ones out.
+    const counts = new Map<string, number>();
+    return parsed.filter((item): item is DailyGoal => {
+      if (!isValidDailyGoal(item, period)) return false;
+      const count = (counts.get(item.onDate ?? '') ?? 0) + 1;
+      counts.set(item.onDate ?? '', count);
+      return count <= MAX_DAILY_GOALS;
+    });
   } catch {
     return [];
   }
@@ -109,6 +125,25 @@ type GoalTarget = Pick<DailyGoal, 'scope' | 'key' | 'measure' | 'mobilityMode'>;
 
 export function sameGoalTarget(a: GoalTarget, b: GoalTarget): boolean {
   return a.scope === b.scope && a.key === b.key && a.measure === b.measure && (a.mobilityMode ?? null) === (b.mobilityMode ?? null);
+}
+
+/** The stored goals that matter on a day: the every-day ones and the ones for that day only. */
+export function liveGoals(goals: readonly DailyGoal[], day: Date): DailyGoal[] {
+  const key = dateKey(day);
+  return goals.filter((goal) => goal.onDate === undefined || goal.onDate === key);
+}
+
+/** The goals that count on a day: like `liveGoals`, but a one-day goal takes the place of the every-day goal on the same thing. */
+export function goalsForDay(goals: readonly DailyGoal[], day: Date): DailyGoal[] {
+  const live = liveGoals(goals, day);
+  const oneDay = live.filter((goal) => goal.onDate !== undefined);
+  return oneDay.length === 0 ? live : live.filter((goal) => goal.onDate !== undefined || !oneDay.some((other) => sameGoalTarget(other, goal)));
+}
+
+/** Whether a changed list keeps to the limit, both today and on a day with no one-day goals; a list already over it may not grow. */
+export function fitsGoalLimit(next: readonly DailyGoal[], before: readonly DailyGoal[], now: Date): boolean {
+  const count = (goals: readonly DailyGoal[]) => Math.max(goals.filter((goal) => goal.onDate === undefined).length, goalsForDay(goals, now).length);
+  return count(next) <= Math.max(MAX_DAILY_GOALS, count(before));
 }
 
 export function goalMatches(goal: Pick<DailyGoal, 'scope' | 'key' | 'mobilityMode'>, item: Pick<DaySet, 'exerciseId' | 'categories' | 'group' | 'tags' | 'mobilityMode'>): boolean {
@@ -176,14 +211,15 @@ export type WeeklyDerivation = {
  * Weekly goals made from the daily ones: the same thing counted over `days` days of the week (7 for
  * every day, 5 for the working days). The result is only a start: each can be edited afterwards.
  * A weekly goal that already counts the same thing is left alone, so deriving again never doubles
- * goals or undoes an edit.
+ * goals or undoes an edit. Goals for one day only are not repeated, so they are left out.
  */
 export function deriveWeeklyGoals(daily: readonly DailyGoal[], weekly: readonly DailyGoal[], days: number, newId: () => string): WeeklyDerivation {
   const factor = Math.min(7, Math.max(1, Math.round(days)));
-  const fresh = daily.filter((goal) => !weekly.some((item) => sameGoalTarget(item, goal)));
+  const repeating = daily.filter((goal) => goal.onDate === undefined);
+  const fresh = repeating.filter((goal) => !weekly.some((item) => sameGoalTarget(item, goal)));
   const room = Math.max(0, MAX_DAILY_GOALS - weekly.length);
   const add = fresh.slice(0, room).map((goal): DailyGoal => ({
     id: newId(), scope: goal.scope, key: goal.key, measure: goal.measure, ...(goal.mobilityMode ? { mobilityMode: goal.mobilityMode } : {}), ...(goal.label ? { label: goal.label } : {}), target: Math.min(targetMax('week', goal.measure), goal.target * factor),
   }));
-  return { add, existing: daily.length - fresh.length, dropped: fresh.length - add.length };
+  return { add, existing: repeating.length - fresh.length, dropped: fresh.length - add.length };
 }

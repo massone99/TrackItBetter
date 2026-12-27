@@ -54,7 +54,7 @@ const sampleProgress: DailyGoalProgress[] = [
   },
 ];
 
-const mockSnapshot = jest.fn(async () => ({ progress: sampleProgress, sessions: 1, seconds: 0 }));
+const mockSnapshot = jest.fn(async () => ({ goals: sampleProgress.map((item) => item.goal), progress: sampleProgress, sessions: 1, seconds: 0 }));
 const mockDerive = jest.fn(async () => ({
   add: [{ id: 'g-ex-w', scope: 'exercise' as const, key: 'pull-up', measure: 'reps' as const, target: 100 }],
   existing: 0,
@@ -87,7 +87,7 @@ beforeAll(async () => {
 beforeEach(() => {
   mockPrefStore.clear();
   mockSnapshot.mockReset();
-  mockSnapshot.mockResolvedValue({ progress: sampleProgress, sessions: 1, seconds: 0 });
+  mockSnapshot.mockResolvedValue({ goals: sampleProgress.map((item) => item.goal), progress: sampleProgress, sessions: 1, seconds: 0 });
   mockDerive.mockClear();
 });
 
@@ -158,7 +158,7 @@ describe('GoalsPage categorized collapsible sections', () => {
   });
 
   it('hides Collapse all when only one category section exists, while keeping that section collapsible', async () => {
-    mockSnapshot.mockResolvedValue({ progress: [sampleProgress[1]], sessions: 1, seconds: 0 });
+    mockSnapshot.mockResolvedValue({ goals: [sampleProgress[1].goal], progress: [sampleProgress[1]], sessions: 1, seconds: 0 });
     render(
       <SafeAreaProvider initialMetrics={metrics}>
         <ThemeProvider>
@@ -174,5 +174,20 @@ describe('GoalsPage categorized collapsible sections', () => {
     expect(screen.queryByRole('button', { name: 'Collapse all' })).toBeNull();
     fireEvent.press(screen.getByRole('button', { name: /By exercise/ }));
     expect(screen.queryByText('Pull-up')).toBeNull();
+  });
+
+  it('names the goals for today only, and no longer says the goals are the same every day', async () => {
+    const once = { ...sampleProgress[1], goal: { ...sampleProgress[1].goal, onDate: '2026-10-14' } };
+    mockSnapshot.mockResolvedValue({ goals: [once.goal], progress: [once], sessions: 1, seconds: 0 });
+    render(
+      <SafeAreaProvider initialMetrics={metrics}>
+        <ThemeProvider>
+          <GoalsPage period="day" />
+        </ThemeProvider>
+      </SafeAreaProvider>,
+    );
+    expect(await screen.findByText('Only today · Reps')).toBeTruthy();
+    expect(screen.getByText(/1 only today/)).toBeTruthy();
+    expect(screen.queryByText(/same goals every day/)).toBeNull();
   });
 });

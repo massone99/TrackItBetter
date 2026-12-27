@@ -2,7 +2,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { goalMatches, type DailyGoal, type DailyGoalProgress, type GoalPeriod } from '../../domain/dailyGoals';
+import { goalMatches, sameGoalTarget, type DailyGoal, type DailyGoalProgress, type GoalPeriod } from '../../domain/dailyGoals';
 import { rowCategories } from '../analytics/summary';
 import { goalsOf } from './repository';
 import type { GoalChange } from '../../domain/tagGoals';
@@ -41,11 +41,16 @@ export function GoalDetailPage({ period }: { period: GoalPeriod }) {
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(() => {
+  /** `last`: the goal shown before a save that may have replaced it with another one. */
+  const load = useCallback((last?: DailyGoal) => {
     void Promise.all([store.snapshot(), listExercises()]).then(([snapshot, all]) => {
-      const found = snapshot.progress.find((item) => item.goal.id === id) ?? null;
+      // An every-day goal set aside by a goal for today only: the page shows the one that counts today.
+      const wanted = snapshot.goals.find((goal) => goal.id === id) ?? last;
+      const found = snapshot.progress.find((item) => item.goal.id === id)
+        ?? (wanted ? snapshot.progress.find((item) => sameGoalTarget(item.goal, wanted)) : undefined) ?? null;
+      if (last && found && found.goal.id !== id) router.setParams({ id: found.goal.id });
       setProgress(found);
-      setAllGoals(snapshot.progress.map((item) => item.goal));
+      setAllGoals(snapshot.goals);
       if (!found) return;
       // Exercises used today for this goal first, then favourites, then the rest by name.
       const usedToday = new Set(found.contributions.map((item) => item.exerciseId));
@@ -56,12 +61,12 @@ export function GoalDetailPage({ period }: { period: GoalPeriod }) {
       setChoices(matching.map((exercise) => ({ id: exercise.id, name: exercise.name })));
     }, () => setError(t('common.loadError')));
   }, [id, t, store]);
-  useFocusEffect(load);
+  useFocusEffect(useCallback(() => load(), [load]));
 
   const save = async (change: GoalChange) => {
     setEditing(false);
     try { await store.apply(change); } catch { setError(t('dailyGoals.saveError')); }
-    load();
+    load(progress?.goal);
   };
   const start = async () => {
     if (starting) return;
@@ -94,7 +99,7 @@ export function GoalDetailPage({ period }: { period: GoalPeriod }) {
       {sheet}
       <PageHeading
         title={text.name}
-        subtitle={text.kind}
+        subtitle={text.days ? `${text.days} · ${text.kind}` : text.kind}
         action={<IconButton icon="create-outline" label={t('dailyGoals.editTitle')} onPress={() => setEditing(true)} />}
       />
       {error ? <Body style={{ color: palette.warning }}>{error}</Body> : null}

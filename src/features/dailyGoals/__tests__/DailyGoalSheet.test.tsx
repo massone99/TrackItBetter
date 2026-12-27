@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { DailyGoal } from '../../../domain/dailyGoals';
 import i18n from '../../../shared/i18n';
+import { dateKey } from '../../../shared/utils/date';
 import { ThemeProvider } from '../../../shared/theme/ThemeProvider';
 import { DailyGoalSheet, type GoalDraft } from '../DailyGoalSheet';
 
@@ -75,5 +76,38 @@ describe('DailyGoalSheet, goals on one exercise', () => {
     fireEvent.press(screen.getByRole('button', { name: 'pick-plank' }));
     fireEvent.press(addButton('30:00'));
     expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ drafts: [expect.objectContaining({ key: 'plank', measure: 'minutes' })] }));
+  });
+});
+
+describe('DailyGoalSheet, every day or only today', () => {
+  const every: DailyGoal = { id: 'g1', scope: 'exercise', key: 'plank', measure: 'minutes', target: 180, label: 'Plank' };
+  const onlyToday = () => screen.getByRole('button', { name: t('dailyGoals.onlyToday') });
+
+  it('saves a new goal for today only', () => {
+    const onSave = renderSheet({ initial: newDraft });
+    fireEvent.press(onlyToday());
+    expect(screen.getByText(t('dailyGoals.onlyTodayHint'))).toBeTruthy();
+    fireEvent.press(addButton());
+    expect(onSave).toHaveBeenCalledWith({ drafts: [{ id: undefined, scope: 'exercise', key: 'plank', measure: 'minutes', target: 180, onDate: dateKey(new Date()) }], removeIds: [] });
+  });
+
+  it('leaves the every-day goal alone when it is changed for today only', () => {
+    const onSave = renderSheet({ initial: every, goals: [every] });
+    fireEvent.press(onlyToday());
+    fireEvent.press(screen.getByRole('button', { name: t('dailyGoals.saveSummary', { name: 'Plank', amount: '3:00' }) }));
+    expect(onSave).toHaveBeenCalledWith({ drafts: [expect.objectContaining({ id: undefined, onDate: dateKey(new Date()) })], removeIds: [] });
+  });
+
+  it('does the same for the goals of a movement tag', () => {
+    const tag: DailyGoal = { id: 't1', scope: 'tag', key: 'Hip flexion', measure: 'minutes', target: 60 };
+    const onSave = renderSheet({ initial: tag, goals: [tag] });
+    fireEvent.press(onlyToday());
+    fireEvent.press(screen.getByRole('button', { name: /^Save · / }));
+    expect(onSave).toHaveBeenCalledWith({ drafts: [{ scope: 'tag', key: 'Hip flexion', measure: 'minutes', target: 60, onDate: dateKey(new Date()) }], removeIds: [] });
+  });
+
+  it('is not offered for weekly goals', () => {
+    renderSheet({ initial: newDraft, period: 'week' });
+    expect(screen.queryByText(t('dailyGoals.repeatTitle'))).toBeNull();
   });
 });
