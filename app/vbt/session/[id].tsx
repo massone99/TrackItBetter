@@ -783,6 +783,7 @@ export default function VbtSessionDetailScreen() {
             </View>
           ) : null}
           <VbtVideoOverlay
+            title={session.exerciseName}
             videoUri={session.videoUri}
             videoMissing={Boolean(session.videoFileName) && !videoExists}
             rawTrack={rawTrack}
@@ -794,6 +795,8 @@ export default function VbtSessionDetailScreen() {
             trimStartMs={trimOpen ? draftTrimStartMs : session.trimStartMs}
             trimEndMs={trimOpen ? draftTrimEndMs : session.trimEndMs}
             trimEditing={trimOpen}
+            onToggleExcludeRep={(repIndex, nextExcluded) => void toggleRepExcluded(repIndex, nextExcluded)}
+            recomputing={recomputing}
             controllerRef={overlayControllerRef}
             currentTimeMs={currentTimeMs}
             onTimeChange={setCurrentTimeMs}

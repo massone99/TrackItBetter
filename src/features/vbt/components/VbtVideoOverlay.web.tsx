@@ -84,6 +84,7 @@ export interface VbtVideoOverlayController {
 
 /** Web-compatible synchronized skeleton/trajectory replayer with playback, speeds, rep jump/loop, and 48dp timeline. */
 export function VbtVideoOverlay({
+  title: _title,
   videoMissing = false,
   rawTrack,
   reps,
@@ -94,11 +95,14 @@ export function VbtVideoOverlay({
   trimStartMs = null,
   trimEndMs = null,
   trimEditing = false,
+  onToggleExcludeRep: _onToggleExcludeRep,
+  recomputing: _recomputing = false,
   controllerRef,
   currentTimeMs,
   onTimeChange,
   maxWidth,
 }: {
+  title?: string;
   videoUri: string | null;
   videoMissing?: boolean;
   rawTrack: VbtRawTrack | null;
@@ -110,6 +114,8 @@ export function VbtVideoOverlay({
   trimStartMs?: number | null;
   trimEndMs?: number | null;
   trimEditing?: boolean;
+  onToggleExcludeRep?: (repIndex: number, nextExcluded: boolean) => void;
+  recomputing?: boolean;
   controllerRef?: { current: VbtVideoOverlayController | null };
   currentTimeMs: number;
   onTimeChange: (timeMs: number) => void;
