@@ -20,6 +20,7 @@ import { fontsForSelection } from "../src/shared/theme/typography";
 import { useTranslation } from "react-i18next";
 import { AnimationProvider, useAnimationSettings } from "../src/shared/settings/AnimationProvider";
 import { installUsageErrorTracking, setCurrentUsageScreen, trackAppStateChange } from "../src/features/usage/tracker";
+import { RetestWatcher } from "../src/features/retests/RetestWatcher";
 import { VbtProcessingBanner } from "../src/features/vbt/components/VbtProcessingBanner";
 import { PhoneFrame, shouldHostPhoneFrame } from "../src/shared/web/PhoneFrame";
 
@@ -176,6 +177,7 @@ function AppNavigator() {
         <Stack.Screen name="band-order" />
       </Stack>
       <VbtProcessingBanner />
+      {process.env.EXPO_OS === "web" ? null : <RetestWatcher />}
     </>
   );
 }

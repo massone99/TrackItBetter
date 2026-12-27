@@ -27,12 +27,14 @@ export interface SessionViewProps {
   metricById: ReadonlyMap<string, string>;
   onToggle: () => void;
   onMenu: () => void;
+  /** Opens the workout to change its exercises and their order. */
+  onEdit: () => void;
   onStart: () => void;
   onLogPast: () => void;
 }
 
 /** One workout of the program as a card: folded to its exercise names, open to every prescription. */
-export function SessionCard({ session, number, isNext, open, starting, info, metricById, onToggle, onMenu, onStart, onLogPast, handle }: SessionViewProps & { handle?: ReactNode }) {
+export function SessionCard({ session, number, isNext, open, starting, info, metricById, onToggle, onMenu, onEdit, onStart, onLogPast, handle }: SessionViewProps & { handle?: ReactNode }) {
   const styles = useScaledStyles(baseStyles);
   const { t } = useTranslation();
   const { palette, largeText } = useTheme();
@@ -95,6 +97,7 @@ export function SessionCard({ session, number, isNext, open, starting, info, met
         <>
           {/* The next workout starts from the footer; the others from their own card. */}
           {isNext ? null : <ActionButton icon="play" label={starting === session.id ? t('programBuilder.starting') : t('userProgram.start')} secondary disabled={starting !== null} onPress={onStart} />}
+          <ActionButton icon="create-outline" label={t('arrange.editWorkout')} variant="ghost" onPress={onEdit} />
           <ActionButton icon="time-outline" label={t('userProgram.logPast')} variant="ghost" disabled={starting !== null} onPress={onLogPast} />
         </>
       ) : null}

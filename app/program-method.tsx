@@ -15,6 +15,8 @@ import { trailAfter } from '../src/features/programs/methods/trail';
 import { StepBar } from '../src/features/programs/methods/StepBar';
 import { methodPanels } from '../src/features/programs/methods/panels';
 import { createFromMethod, draftProgram, editedByHand, newMovements, openSettings, tuneProgram } from '../src/features/programs/methods/save';
+import { withStoredRetest } from '../src/features/retests/methodRetest';
+import { requestRetestPermission } from '../src/features/retests/notifications';
 import { getUserProgram } from '../src/features/programs/userPrograms';
 import { listRecentWorkoutNames } from '../src/features/session/repository';
 import { useMaxEntries } from '../src/features/programs/methods/useMaxEntries';
@@ -65,18 +67,21 @@ export default function ProgramMethodScreen() {
 
   const program = loaded?.program ?? null;
   const method = params.programId ? findMethod(program?.recipe?.method) : findMethod(params.method) ?? programMethods[0];
+  const orders = program?.recipe?.orders;
   const lang = program?.recipe?.lang ?? (i18n.language.startsWith('it') ? 'it' : 'en');
 
   useFocusEffect(useCallback(() => {
     let mounted = true;
-    void Promise.all([listExercises(), listMaxes(), params.programId ? getUserProgram(params.programId) : null, params.programId ? listRecentWorkoutNames() : [], params.programId ? null : readDraft((findMethod(params.method) ?? programMethods[0]).id)]).then(([library, maxes, found, done, kept]) => {
+    void Promise.all([listExercises(), listMaxes(), params.programId ? getUserProgram(params.programId) : null, params.programId ? listRecentWorkoutNames() : [], params.programId ? null : readDraft((findMethod(params.method) ?? programMethods[0]).id)]).then(async ([library, maxes, found, done, kept]) => {
+      const own = findMethod(found?.recipe?.method);
+      const current = own && found?.recipe ? await withStoredRetest(own, own.parse(found.recipe.settings)) : null;
       if (!mounted) return;
       const names = new Set(done);
       const started = Boolean(found?.sessions.some((session) => names.has(programSessionWorkoutName(found, session))));
       setLoaded({ library, maxes, program: found, started });
       const using = params.programId ? findMethod(found?.recipe?.method) : findMethod(params.method) ?? programMethods[0];
       if (!using) return;
-      const stored = openSettings(using, found?.recipe?.settings ?? kept?.settings ?? null, found?.recipe?.lang ?? 'en', library);
+      const stored = openSettings(using, current ?? kept?.settings ?? null, found?.recipe?.lang ?? 'en', library);
       const first: unknown = started ? stored : using.untrained(stored);
       if (kept && !opened.current) { setResumed(true); setNotice(true); if (params.step === undefined) setStep(kept.step); }
       opened.current = true;
@@ -153,12 +158,12 @@ export default function ProgramMethodScreen() {
   const draft = useMemo(() => {
     if (!loaded || !method || shownSettings === undefined) return null;
     try {
-      const made = draftProgram(method, shownSettings, lang, loaded.library);
+      const made = draftProgram(method, shownSettings, lang, loaded.library, orders);
       return made ? { made, brings: newMovements(method, shownSettings, lang, loaded.library), problem: null } : { made: null, brings: null, problem: 'empty' as const };
     } catch {
       return { made: null, brings: null, problem: 'missing' as const };
     }
-  }, [loaded, method, shownSettings, lang]);
+  }, [loaded, method, shownSettings, lang, orders]);
 
   const dirty = unsaved;
   // What a button saves is what is there once a number being typed is in, not what was there when it was pressed.
@@ -169,6 +174,8 @@ export default function ProgramMethodScreen() {
     if (!method || !params.programId || draft?.problem) return false;
     try {
       if (!(await tuneProgram(params.programId, method, chosen))) throw new Error('Program not found');
+      const weeks = method.retest?.read(chosen).weeks;
+      if (weeks && weeks !== method.retest?.read(JSON.parse(snapshot)).weeks) await requestRetestPermission().catch(() => undefined);
       setSnapshot(JSON.stringify(chosen));
       return true;
     } catch {
@@ -206,6 +213,8 @@ export default function ProgramMethodScreen() {
       created.current = true;
       keep.current = null;
       flushDraft();
+      // The max test it plans comes with a notification; without the permission the task on Today is enough.
+      if (method.retest?.read(latest.current.settings).weeks) await requestRetestPermission().catch(() => undefined);
       router.replace({ pathname: '/program/user/[id]', params: { id: made.id } });
     } catch {
       setError(t('generator.saveError'));

@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import { duplicateGroup, type GroupKind, type ProgramLayout } from '../../../src/domain/programStructure';
 import { disciplineOf, moveItem, nextSessionInRotation, type UserProgram, type UserProgramSession } from '../../../src/domain/userProgram';
+import { canRetest } from '../../../src/domain/retest';
 import { exercisesFromMax } from '../../../src/domain/programCycle';
 import { listExercises } from '../../../src/features/exercises/repository';
 import { CycleCard } from '../../../src/features/programs/cycle/CycleCard';
@@ -19,6 +20,10 @@ import { GroupsView } from '../../../src/features/programs/detail/GroupsView';
 import { BareboneSessionRow, CompactSession, SessionCard, type ExerciseInfo, type SessionViewProps } from '../../../src/features/programs/detail/SessionCard';
 import { defaultPastStart } from '../../../src/features/session/pastStart';
 import { logPastUserProgramSession, startUserProgramSession } from '../../../src/features/programs/startUserSession';
+import { ProgramRetestsSheet } from '../../../src/features/retests/ProgramRetestsSheet';
+import { loadRetests, type Retest } from '../../../src/features/retests/repository';
+import { useRetestSheet } from '../../../src/features/retests/RetestSheet';
+import { RetestToast } from '../../../src/features/retests/RetestToast';
 import { ProgramClustersSheet } from '../../../src/features/programs/ProgramClustersSheet';
 import { type ProgramMetaKind } from '../../../src/features/programs/ProgramMetaField';
 import { ProgramMetaSheet } from '../../../src/features/programs/ProgramMetaSheet';
@@ -71,6 +76,11 @@ export default function UserProgramScreen() {
   const [due, setDue] = useState<DueContext | null>(null);
   const [recent, setRecent] = useState<Map<string, number>>(new Map());
   const [maxesOpen, setMaxesOpen] = useState(false);
+  const [retests, setRetests] = useState<Retest[] | null>(null);
+  const [retestsOpen, setRetestsOpen] = useState(false);
+  // Without them the page still works; the row shows only once they are there.
+  const reloadRetests = useCallback(() => { void loadRetests().then(setRetests, () => undefined); }, []);
+  const retestSheet = useRetestSheet(reloadRetests);
 
   const loadDue = useCallback(async (found: UserProgram | null, exercises?: Parameters<typeof loadDueContext>[1]) => {
     if (!found) return;
@@ -79,6 +89,7 @@ export default function UserProgramScreen() {
     setRecent(await recentBests(exercisesFromMax(found, context.metricOf)));
   }, []);
 
+  useFocusEffect(reloadRetests);
   useFocusEffect(useCallback(() => {
     let mounted = true;
     void Promise.all([
@@ -218,6 +229,7 @@ export default function UserProgramScreen() {
     metricById,
     onToggle: () => toggle(session.id),
     onMenu: () => openMenu(session),
+    onEdit: () => editWorkout(session),
     onStart: () => void start(session),
     onLogPast: () => void logPast(session),
   });
@@ -234,6 +246,12 @@ export default function UserProgramScreen() {
   const maxIds = due ? exercisesFromMax(program, due.metricOf) : [];
   const maxItems = maxIds.map((exerciseId) => ({ exerciseId, name: info.get(exerciseId)?.name ?? t('userProgram.exerciseMissing'), metric: due?.metricOf(exerciseId) ?? 'reps', max: due?.maxes.get(exerciseId) ?? null, recent: recent.get(exerciseId) ?? null }));
   const method = findMethod(program.recipe?.method);
+  const retestTargets = [...new Set(program.sessions.flatMap((session) => session.exercises.map((exercise) => exercise.exerciseId)))]
+    .flatMap((exerciseId) => { const item = info.get(exerciseId); return item && canRetest(item.metric) ? [{ exerciseId, name: item.name, metric: item.metric, program: { id: program.id, name: program.name } }] : []; });
+  const planned = (retests ?? []).filter(({ rule }) => retestTargets.some((item) => item.exerciseId === rule.exerciseId));
+  // A program made before its method planned a test: it is offered, never switched on.
+  const advised = method?.retest?.read(method.parse(program.recipe?.settings));
+  const suggested = retests && advised && advised.weeks === null ? retestTargets.find((item) => item.exerciseId === advised.exercise && !planned.some(({ rule }) => rule.exerciseId === item.exerciseId)) : undefined;
   const openCycle = () => router.push({ pathname: '/program-cycle', params: { programId: program.id } });
 
   const layoutLabels: Record<ProgramLayout, string> = { sequence: t('programDetail.layoutSequence'), weeks: t('programDetail.layoutWeeks'), groups: t('programDetail.layoutGroups') };
@@ -241,7 +259,7 @@ export default function UserProgramScreen() {
   return (
     <Screen
       // The next workout in the rotation starts from the bottom of the screen, wherever the list is scrolled.
-      overlay={<Toast message={undo?.message ?? null} actionLabel={t('userProgram.undo')} onAction={() => { if (undo) { const { previous } = undo; void change(() => ({ groups: previous.groups ?? [], sessions: previous.sessions })); } }} onHide={() => setUndo(null)} />}
+      overlay={<><Toast message={undo?.message ?? null} actionLabel={t('userProgram.undo')} onAction={() => { if (undo) { const { previous } = undo; void change(() => ({ groups: previous.groups ?? [], sessions: previous.sessions })); } }} onHide={() => setUndo(null)} /><RetestToast retests={retestSheet} onChange={reloadRetests} bottomOffset={72} /></>}
       footer={selection !== null ? (
         <>
           <FooterAction icon="trash-outline" label={t('programDetail.removeGroupsAction', { count: selection.size })} disabled={selection.size === 0} onPress={() => setRemoval([...selection])} />
@@ -274,12 +292,13 @@ export default function UserProgramScreen() {
       {program.sessions.length > 0 ? (
         <>
           {program.cycle && state ? <CycleCard cycle={program.cycle} state={state} onPress={openCycle} /> : null}
-          {!program.cycle || maxItems.length > 0 ? (
+          {!program.cycle || maxItems.length > 0 || retestTargets.length > 0 ? (
             <ListGroup>
               {method ? <ListRow icon="options-outline" title={t('generator.tune')} subtitle={t('generator.tuneBody')} onPress={() => router.push({ pathname: '/program-method', params: { programId: program.id } })} /> : null}
               {/* The weeks of a generated program are already in its workouts. */}
               {program.cycle || method ? null : <ListRow icon="trending-up-outline" title={t('cycle.title')} subtitle={t('cycle.rowAdd')} onPress={openCycle} />}
               {maxItems.length > 0 ? <ListRow icon="speedometer-outline" title={t('cycle.maxes')} subtitle={t('cycle.maxesValue', { done: maxItems.filter((item) => item.max).length, total: maxItems.length })} onPress={() => setMaxesOpen(true)} /> : null}
+              {retests && retestTargets.length > 0 ? <ListRow icon="alarm-outline" title={t('retests.many')} subtitle={suggested ? t('retests.suggestedFor', { name: suggested.name }) : t('retests.programValue', { done: planned.length, total: retestTargets.length })} onPress={() => setRetestsOpen(true)} /> : null}
             </ListGroup>
           ) : null}
         </>
@@ -404,6 +423,16 @@ export default function UserProgramScreen() {
 
       {inProgressSheet}
       <MaxesSheet visible={maxesOpen} items={maxItems} onChanged={() => void loadDue(program)} onClose={() => setMaxesOpen(false)} />
+      <ProgramRetestsSheet
+        visible={retestsOpen}
+        exercises={retestTargets}
+        fromMax={new Set(maxIds)}
+        retests={planned}
+        suggested={new Set(suggested ? [suggested.exerciseId] : [])}
+        onOpen={(target) => { setRetestsOpen(false); retestSheet.open(target); }}
+        onClose={() => setRetestsOpen(false)}
+      />
+      {retestSheet.sheet}
 
       {/* Everything about the program that is not training it: copy, labels, how the list is shown, delete. */}
       <Sheet visible={menuOpen} onClose={() => setMenuOpen(false)} title={program.name}>

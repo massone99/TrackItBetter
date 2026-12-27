@@ -3,6 +3,7 @@ import { db, initializeDatabase } from '../../db/client';
 import { exerciseEntries, exercises, settings, trainingSets, workouts } from '../../db/schema';
 import { isMaxSize, sizeAfterTest, type EstablishedMax, type MaxSize } from '../../domain/maxSizing';
 import { isTimedMetric } from '../../domain/userProgram';
+import { retestInputsChanged } from '../retests/changed';
 
 const KEY = 'established_maxes_v1';
 /** Workouts in progress whose all-out sets will set a max, with the exercises tested. */
@@ -25,6 +26,7 @@ async function readJson(key: string): Promise<Record<string, unknown>> {
 async function writeJson(key: string, content: Record<string, unknown>): Promise<void> {
   const value = JSON.stringify(content);
   await db.insert(settings).values({ key, value }).onConflictDoUpdate({ target: settings.key, set: { value } });
+  if (key === KEY) retestInputsChanged();
 }
 
 function parseMax(value: unknown): EstablishedMax | null {
@@ -147,6 +149,7 @@ export async function restoreMaxNotes(notes: MaxNotes): Promise<void> {
     if (value === null) await db.delete(settings).where(eq(settings.key, key));
     else await db.insert(settings).values({ key, value }).onConflictDoUpdate({ target: settings.key, set: { value } });
   }
+  retestInputsChanged();
 }
 
 /**

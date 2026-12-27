@@ -13,6 +13,8 @@ export const materialIcons = {
   add: "plus",
   "add-circle": "plus-circle",
   "add-circle-outline": "plus-circle-outline",
+  "alarm-outline": "alarm",
+  alarm: "alarm-check",
   "albums-outline": "image-multiple-outline",
   alert: "alert",
   "alert-circle-outline": "alert-circle-outline",

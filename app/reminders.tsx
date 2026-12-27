@@ -12,6 +12,9 @@ import {
 } from "../src/features/reminders/notifications";
 import { ActionButton, Body, Card, Heading, Label, PageHeading, Screen, SkeletonCard, tapFeedback } from "../src/shared/components/ui";
 import { HelpTopicButton } from "../src/shared/components/Help";
+import { RetestList } from "../src/features/retests/RetestList";
+import { useRetestSheet } from "../src/features/retests/RetestSheet";
+import { RetestToast } from "../src/features/retests/RetestToast";
 import { TimeField } from "../src/shared/components/DateTimePickers";
 import { useTheme } from "../src/shared/theme/ThemeProvider";
 import { useScaledStyles } from "../src/shared/theme/useScaledStyles";
@@ -37,6 +40,9 @@ export default function RemindersScreen() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const [version, setVersion] = useState(0);
+  const reloadRetests = useCallback(() => setVersion((value) => value + 1), []);
+  const retests = useRetestSheet(reloadRetests);
 
   const refresh = useCallback(async () => {
     if (Platform.OS === "web") {
@@ -99,11 +105,11 @@ export default function RemindersScreen() {
   };
 
   if (Platform.OS === "web") {
-    return <Screen><PageHeading title={t("reminders.title")} subtitle={t("reminders.subtitle")} /><Card><Body>{t("reminders.platformUnavailable")}</Body></Card></Screen>;
+    return <Screen overlay={<RetestToast retests={retests} onChange={reloadRetests} />}><PageHeading title={t("reminders.title")} subtitle={t("reminders.subtitle")} /><Card><Body>{t("reminders.platformUnavailable")}</Body></Card><RetestList version={version} retests={retests} /></Screen>;
   }
 
   return (
-    <Screen>
+    <Screen overlay={<RetestToast retests={retests} onChange={reloadRetests} />}>
       <PageHeading title={t("reminders.title")} subtitle={t("reminders.subtitle")} action={<HelpTopicButton title={t("reminders.title")} sections={[{ body: t("reminders.scheduleHint") }]} />} />
       <Card>
         <View style={styles.statusRow}>
@@ -145,6 +151,8 @@ export default function RemindersScreen() {
       {saved ? <Body style={{ color: palette.accentStrong }}>{t("reminders.saved")}</Body> : null}
       {!loading ? <ActionButton label={t(saving ? "reminders.saving" : settings.enabled ? "reminders.save" : "reminders.enable")} disabled={saving} onPress={() => void persist(true)} /> : null}
       {!loading && settings.enabled ? <ActionButton label={t("reminders.disable")} secondary disabled={saving} onPress={() => void persist(false)} /> : null}
+
+      <RetestList version={version} retests={retests} />
     </Screen>
   );
 }

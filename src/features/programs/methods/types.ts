@@ -37,6 +37,11 @@ export interface ProgramMethod<Settings> {
   replaceExercises: (settings: Settings, swaps: ReadonlyMap<string, string>, workouts: { done: string; changing: ReadonlySet<string>; all: ReadonlySet<string> }, lang: Lang) => Settings;
   /** The settings for a program nobody has trained yet, without what a copy brings from the one it was made from. */
   untrained: (settings: Settings) => Settings;
+  /**
+   * The test between those of the program: which exercise, and every how many weeks (0 none, null never asked). Saving
+   * the program sets the retest rule from it; `write` brings back the rule as the person has it now.
+   */
+  retest?: { read: (settings: Settings) => { exercise: string; weeks: number | null }; write: (settings: Settings, weeks: number) => Settings };
   /** Length of a normal workout in minutes, workouts a week, and weeks. */
   size: (settings: Settings) => { minutes: number; perWeek: number; weeks: number };
 }

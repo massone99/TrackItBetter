@@ -126,6 +126,8 @@ export interface ProgramRecipe {
   lang: 'en' | 'it';
   /** Read only through the method's own `parse`. */
   settings: unknown;
+  /** The order given by hand to the exercises of some workouts, by name: positions in the one the method writes. */
+  orders?: Record<string, number[]>;
 }
 
 /** Resolves a program's discipline, defaulting to 'strength' unless explicitly 'mobility' or categorized as 'mobility'. */

@@ -3,9 +3,11 @@ import * as Crypto from 'expo-crypto';
 import { db, initializeDatabase } from '../../db/client';
 import { settings } from '../../db/schema';
 import { GROUP_KINDS, PROGRAM_LAYOUTS, PROGRAM_STATUSES, type ProgramGroup } from '../../domain/programStructure';
+import { parseOrders } from '../../domain/arrange';
 import { parseCycle } from '../../domain/programCycle';
 import { cleanSizing } from '../../domain/userProgramSizing';
 import { AUTHOR_MAX, CATEGORY_MAX, isValidPrescription, normalizeAuthor, normalizeCategory, normalizeClusterName, normalizeClusters, normalizeField, PROGRAM_DISCIPLINES, validateUserProgram, WEEK_ORDER, type ProgramRecipe, type UserProgram, type UserProgramSession } from '../../domain/userProgram';
+import { retestInputsChanged } from '../retests/changed';
 
 export type { UserProgram, UserProgramExercise, UserProgramSession } from '../../domain/userProgram';
 
@@ -96,6 +98,7 @@ export async function deleteUserProgram(programId: string): Promise<void> {
   const updated = programs.filter((item) => item.id !== programId);
   if (updated.length === 0) {
     await db.delete(settings).where(eq(settings.key, KEY));
+    retestInputsChanged();
     return;
   }
   await writePrograms(updated);
@@ -104,6 +107,7 @@ export async function deleteUserProgram(programId: string): Promise<void> {
 async function writePrograms(programs: UserProgram[]): Promise<void> {
   const value = JSON.stringify(programs);
   await db.insert(settings).values({ key: KEY, value }).onConflictDoUpdate({ target: settings.key, set: { value } });
+  retestInputsChanged();
 }
 
 /** Reads stored programs, dropping damaged ones. */
@@ -153,7 +157,8 @@ function parseProgram(value: unknown): UserProgram | null {
 function parseRecipe(value: unknown): ProgramRecipe | undefined {
   const recipe = value as Partial<ProgramRecipe> | null | undefined;
   if (!recipe || typeof recipe !== 'object' || typeof recipe.method !== 'string') return undefined;
-  return { method: recipe.method, lang: recipe.lang === 'it' ? 'it' : 'en', settings: recipe.settings ?? null };
+  const orders = parseOrders(recipe.orders);
+  return { method: recipe.method, lang: recipe.lang === 'it' ? 'it' : 'en', settings: recipe.settings ?? null, ...(orders ? { orders } : {}) };
 }
 
 /** Adds a workout to a program; returns the updated program, or null when it no longer exists. */

@@ -90,7 +90,7 @@ export function GroupSheets({ program, sheet, busy, onSheet, onCreate, onEdit, o
       <Sheet visible={sheet?.type === 'session' && session !== null} onClose={close} title={session?.name ?? ''}>
         {session ? (
           <MenuList>
-            <MenuRow icon="create-outline" label={t('programDetail.editDetails')} onPress={() => onEditSession(session)} />
+            <MenuRow icon="create-outline" label={t('arrange.editWorkout')} onPress={() => onEditSession(session)} />
             <MenuRow icon="folder-open-outline" label={t('programDetail.moveToGroup')} onPress={() => onSheet({ type: 'move', sessionId: session.id })} />
             {busy ? null : <MenuRow icon="play" label={t('userProgram.start')} onPress={() => onStart(session)} />}
             {busy ? null : <MenuRow icon="time-outline" label={t('userProgram.logPast')} onPress={() => onLogPast(session)} />}

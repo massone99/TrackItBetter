@@ -13,6 +13,9 @@ import { HistoryRow } from '../../src/features/exercises/HistoryRow';
 import { ExerciseImagesSection } from '../../src/features/exercises/ExerciseImages';
 import { exerciseGoalMeasure } from '../../src/domain/dailyGoals';
 import { ExerciseGoalsSection } from '../../src/features/dailyGoals/ExerciseGoalsSection';
+import { ExerciseRetestSection } from '../../src/features/retests/ExerciseRetestSection';
+import { useRetestSheet } from '../../src/features/retests/RetestSheet';
+import { RetestToast } from '../../src/features/retests/RetestToast';
 import { ExerciseProgressionsSection } from '../../src/features/progressions/ExerciseProgressionsSection';
 import { addExerciseToWorkout, getActiveWorkout, startWorkout } from '../../src/features/session/repository';
 import { getExerciseCycle, getExerciseEstimate, getExerciseOneRepMax, getExerciseHistory, getExerciseHistoryOverview, getExerciseRecordSummary, getExerciseRepsAtLoad, getExerciseWeekStats, type ExerciseHistoryOverview, type ExerciseHistorySession } from '../../src/features/analytics/repository';
@@ -85,6 +88,9 @@ export default function ExerciseRoute() {
   const [deleteSource, setDeleteSource] = useState(true);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(notice ?? null);
+  const [retestVersion, setRetestVersion] = useState(0);
+  const reloadRetest = () => setRetestVersion((value) => value + 1);
+  const retests = useRetestSheet(reloadRetest);
 
   /** Loads that depend on the side view (L/R average, one side, sets without side). */
   const loadScoped = useCallback(async (found: Exercise, scope: PairScope) => {
@@ -229,7 +235,7 @@ export default function ExerciseRoute() {
           <FooterAction icon="add" label={t('exercise.addToWorkout')} disabled={busy} onPress={() => void beginWithExercise()} />
         </>
       )}
-      overlay={<Toast message={toast} onHide={() => setToast(null)} />}
+      overlay={<><Toast message={toast} onHide={() => setToast(null)} /><RetestToast retests={retests} onChange={reloadRetest} bottomOffset={72} /></>}
     >
       <PageHeading
         title={exercise.name}
@@ -445,6 +451,9 @@ export default function ExerciseRoute() {
       ) : null}
 
       <ExerciseGoalsSection key={`goals-${exercise.id}`} exerciseId={exercise.id} exerciseName={exercise.name} measure={goalMeasure} />
+
+      <ExerciseRetestSection key={`retest-${exercise.id}`} exerciseId={exercise.id} name={exercise.name} metric={exercise.metric} version={retestVersion} onOpen={retests.open} />
+      {retests.sheet}
 
       <ExerciseProgressionsSection key={`progressions-${exercise.id}`} exerciseId={exercise.id} exerciseName={exercise.name} metric={exercise.metric} />
 

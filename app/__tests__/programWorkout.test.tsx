@@ -24,9 +24,16 @@ jest.mock('../../src/features/exercises/repository', () => ({
   ]),
 }));
 jest.mock('../../src/features/programs/userPrograms', () => ({ getUserProgram: jest.fn(), updateUserProgram: jest.fn() }));
+jest.mock('../../src/features/programs/arrangeAhead', () => ({
+  loadAhead: jest.fn(async () => ({ sameDay: [], all: [] })), exchangeChoices: jest.fn(() => []), reorderedBy: jest.fn(() => []), exchangeExercises: jest.fn(), undoExchange: jest.fn(),
+  saveProgramWorkout: jest.fn((id: string, draft: { id: string }) => jest.requireMock('../../src/features/programs/userPrograms').updateUserProgram(id, (current: { sessions: { id: string }[] }) => ({
+    sessions: current.sessions.some((item) => item.id === draft.id) ? current.sessions.map((item) => (item.id === draft.id ? draft : item)) : [...current.sessions, draft],
+  }))),
+}));
 jest.mock('../../src/features/programs/startUserSession', () => ({ startUserProgramSession: jest.fn(async () => 'workout-1') }));
 jest.mock('../../src/features/session/repository', () => ({ getActiveWorkout: jest.fn(async () => null) }));
 jest.mock('../../src/features/programs/maxes', () => ({ listMaxes: jest.fn(async () => new Map()), recentBests: jest.fn(async () => new Map()), finishedWorkoutDates: jest.fn(async () => new Map()), saveMaxes: jest.fn(async () => undefined) }));
+jest.mock('../../src/features/retests/repository', () => ({ loadRetests: jest.fn(async () => []), listRetestRules: jest.fn(async () => []), putRetestRule: jest.fn(async () => undefined), removeRetestRule: jest.fn(async () => null), passProgramRetests: jest.fn(async () => undefined), replacedIn: jest.fn(() => []) }));
 const { router } = jest.requireMock('expo-router');
 const { getUserProgram, updateUserProgram } = jest.requireMock('../../src/features/programs/userPrograms');
 
@@ -40,6 +47,9 @@ const oldPushUp = { id: 'old', exerciseId: 'push-up', sets: 3, target: 8, restSe
 beforeAll(async () => { await i18n.changeLanguage('en'); });
 beforeEach(() => {
   jest.clearAllMocks();
+  const arrangeAhead = jest.requireMock('../../src/features/programs/arrangeAhead');
+  arrangeAhead.loadAhead.mockResolvedValue({ sameDay: [], all: [] });
+  arrangeAhead.exchangeChoices.mockReturnValue([]);
   getUserProgram.mockResolvedValue(program());
 });
 
@@ -112,5 +122,28 @@ describe('program workout screen', () => {
     fireEvent.press(screen.getByRole('button', { name: t('workoutBuilder.startNow') }));
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith({ pathname: '/workout/[id]', params: { id: 'workout-1' } }));
     expect(updateUserProgram).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('trading places and order', () => {
+  const arrange = jest.requireMock('../../src/features/programs/arrangeAhead');
+  const hold = { id: 'hold', exerciseId: 'my-hold', sets: 2, target: 20, restSeconds: null };
+
+  it('exchanges two exercises in the workouts to come, and undoes it', async () => {
+    const before = program([oldPushUp]);
+    getUserProgram.mockResolvedValue(before);
+    arrange.loadAhead.mockResolvedValue({ sameDay: [], all: ['session-1', 'session-2'] });
+    arrange.exchangeChoices.mockReturnValue(['my-hold']);
+    arrange.exchangeExercises.mockResolvedValue({ before, after: program([hold]), workouts: 2 });
+    arrange.undoExchange.mockResolvedValue(before);
+    renderScreen();
+    fireEvent.press(await screen.findByRole('button', { name: t('programBuilder.editExercise', { name: 'Push-up' }) }));
+    fireEvent.press(await screen.findByText(t('arrange.exchange')));
+    fireEvent.press(await screen.findByRole('button', { name: /My Hold/ }));
+    expect(await screen.findByText(t('arrange.exchanged', { count: 2, a: 'Push-up', b: 'My Hold' }))).toBeTruthy();
+    expect(arrange.exchangeExercises).toHaveBeenCalledWith('program-1', 'session-1', 'push-up', 'my-hold', { sameDay: [], all: ['session-1', 'session-2'] });
+    expect(screen.getByRole('button', { name: t('programBuilder.editExercise', { name: 'My Hold' }) })).toBeTruthy();
+    fireEvent.press(screen.getByText(t('userProgram.undo')));
+    expect(await screen.findByRole('button', { name: t('programBuilder.editExercise', { name: 'Push-up' }) })).toBeTruthy();
   });
 });

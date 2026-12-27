@@ -39,3 +39,21 @@ describe('weekly push and pull balance', () => {
   });
 });
 
+
+describe('hard sets by group', () => {
+  it('counts a set in every group of its exercise, and always shows the main ones', () => {
+    const { weekHard, weekHardByGroup } = buildProgressSnapshot([
+      row({ rpe: 8 }), row({ rpe: 5 }), row({}),
+      row({ ...hold, category: 'skill', extraCategories: '["push"]', rpe: 9 }),
+      row({ category: 'legs', rpe: 7 }), row({ category: 'mobility', rpe: 3 }),
+      row({ category: 'pull', rpe: 9, workoutStartedAt: day(9) }),
+    ], now);
+    expect(weekHard.hard).toBe(3);
+    expect(weekHardByGroup).toEqual([{ group: 'push', hard: 2 }, { group: 'pull', hard: 0 }, { group: 'legs', hard: 1 }, { group: 'core', hard: 0 }, { group: 'skill', hard: 1 }]);
+  });
+
+  it('counts a left and right pair once', () => {
+    const { weekHardByGroup } = buildProgressSnapshot([row({ pairId: 'p', side: 'left', rpe: 8, category: 'legs' }), row({ pairId: 'p', side: 'right', rpe: 8, category: 'legs' })], now);
+    expect(weekHardByGroup.find(({ group }) => group === 'legs')?.hard).toBe(1);
+  });
+});

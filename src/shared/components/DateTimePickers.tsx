@@ -35,20 +35,23 @@ export function FieldRow({ label, value, icon, open, disabled = false, onToggle 
   );
 }
 
-/** Day picker: a month grid that keeps the time of day of `value`. Days after `maxDate` are disabled. */
-export function DateField({ label, value, locale, maxDate, onChange }: {
+/** Day picker: a month grid that keeps the time of day of `value`. Days before `minDate` and after `maxDate` are disabled. */
+export function DateField({ label, value, locale, minDate, maxDate, defaultOpen = false, onChange }: {
   label: string;
   value: Date;
   locale: string;
+  minDate?: Date;
   maxDate?: Date;
+  defaultOpen?: boolean;
   onChange: (next: Date) => void;
 }) {
   const styles = useScaledStyles(baseStyles);
   const { palette } = useTheme();
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [month, setMonth] = useState(() => new Date(value.getFullYear(), value.getMonth(), 1));
   const today = new Date();
+  const first = minDate ? dayStart(minDate) : null;
   const limit = dayStart(maxDate ?? new Date(8640000000000000));
 
   const days = useMemo(() => {
@@ -63,6 +66,7 @@ export function DateField({ label, value, locale, maxDate, onChange }: {
     setOpen(false);
   };
   const shift = (delta: number) => setMonth((current) => new Date(current.getFullYear(), current.getMonth() + delta, 1));
+  const canGoBack = first === null || month > first;
   const canGoForward = new Date(month.getFullYear(), month.getMonth() + 1, 1) <= limit;
 
   return (
@@ -77,7 +81,7 @@ export function DateField({ label, value, locale, maxDate, onChange }: {
       {open ? (
         <View style={[styles.panel, { backgroundColor: palette.surface, borderColor: palette.border }]}>
           <View style={styles.monthHeader}>
-            <IconButton icon="chevron-back" label={t('log.previousMonth')} tone="plain" size={40} onPress={() => shift(-1)} />
+            <IconButton icon="chevron-back" label={t('log.previousMonth')} tone="plain" size={40} disabled={!canGoBack} onPress={() => shift(-1)} />
             <Text style={styles.monthTitle}>{month.toLocaleDateString(locale, { month: 'long', year: 'numeric' })}</Text>
             <IconButton icon="chevron-forward" label={t('log.nextMonth')} tone="plain" size={40} disabled={!canGoForward} onPress={() => shift(1)} />
           </View>
@@ -86,7 +90,7 @@ export function DateField({ label, value, locale, maxDate, onChange }: {
             {days.map((day) => {
               const inMonth = day.getMonth() === month.getMonth();
               const selected = sameDay(day, value);
-              const disabled = day > limit;
+              const disabled = day > limit || (first !== null && day < first);
               return (
                 <Pressable
                   key={day.getTime()}

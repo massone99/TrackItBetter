@@ -1,4 +1,4 @@
-import { router, useFocusEffect } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
@@ -7,6 +7,11 @@ import { estimateSessionSeconds, programsByRecentUse, sessionSetCount, type User
 import { useStartGuard } from "../../src/features/session/useStartGuard";
 import { StartFromProgramSheet } from "../../src/features/programs/StartFromProgramSheet";
 import { startUserProgramSession } from "../../src/features/programs/startUserSession";
+import { dueRetests, loadRetests, type Retest } from "../../src/features/retests/repository";
+import { useRetestSheet } from "../../src/features/retests/RetestSheet";
+import { RetestTasks } from "../../src/features/retests/RetestTasks";
+import { RetestToast } from "../../src/features/retests/RetestToast";
+import { startRetest } from "../../src/features/retests/startRetest";
 import { listUserPrograms } from "../../src/features/programs/userPrograms";
 import type { CycleState } from "../../src/domain/programCycle";
 import { dueSession, dueState } from "../../src/features/programs/dueNow";
@@ -37,7 +42,7 @@ import { TodayStatusCard } from "../../src/features/status/TodayStatusCard";
 import { StatusCheckInSheet } from "../../src/features/status/StatusCheckInSheet";
 import { Unfold } from "../../src/shared/components/Unfold";
 
-type Planned = { program: UserProgram; session: UserProgramSession; seconds: number; sets: number; /** Where the program is in its weekly progression. */ week: CycleState | null };
+type Planned = { program: UserProgram; session: UserProgramSession; /** Exercises whose max this workout tests. */ tests: string[]; seconds: number; sets: number; /** Where the program is in its weekly progression. */ week: CycleState | null };
 
 type HomeData = {
   active: ActiveWorkout | null;
@@ -51,6 +56,8 @@ type HomeData = {
   daily: DailyGoalProgress[];
   /** This week's goals, empty when none are set. */
   weekly: DailyGoalProgress[];
+  /** Max tests whose day has come. */
+  retests: Retest[];
   status: PhysicalStatusAnalysis;
   perfConfig: PerfTestConfig;
 };
@@ -63,8 +70,8 @@ function startOfWeek(now: Date): Date {
 }
 
 async function loadHome(): Promise<HomeData> {
-  const [active, goals, progress, recent, programs, names, exercises, daily, weekly, status, perfConfig] = await Promise.all([
-    getActiveWorkout(), getGoalSnapshot(), getProgressSnapshot(), listRecentWorkouts(1), listUserPrograms(), listRecentWorkoutNames(), listExercises(), getDailyGoalsSnapshot(), getWeeklyGoalsSnapshot(), getPhysicalStatusAnalysis(), getPerfTestConfig(),
+  const [active, goals, progress, recent, programs, names, exercises, daily, weekly, status, perfConfig, retests] = await Promise.all([
+    getActiveWorkout(), getGoalSnapshot(), getProgressSnapshot(), listRecentWorkouts(1), listUserPrograms(), listRecentWorkoutNames(), listExercises(), getDailyGoalsSnapshot(), getWeeklyGoalsSnapshot(), getPhysicalStatusAnalysis(), getPerfTestConfig(), loadRetests(),
   ]);
   const metricById = new Map(exercises.map((exercise) => [exercise.id, exercise.metric]));
   const rest = readDefaultRest("working");
@@ -80,8 +87,9 @@ async function loadHome(): Promise<HomeData> {
     weekly: weekly.progress,
     planned: programsByRecentUse(programs, names).map((item) => {
       const now = dueSession(item.program, item.session, due);
-      return { ...item, seconds: estimateSessionSeconds(now, metricById, rest), sets: sessionSetCount(now), week: dueState(item.program, due) };
+      return { ...item, tests: now.exercises.flatMap((exercise) => ("test" in exercise && exercise.test ? [exercise.exerciseId] : [])), seconds: estimateSessionSeconds(now, metricById, rest), sets: sessionSetCount(now), week: dueState(item.program, due) };
     }),
+    retests: dueRetests(retests),
     status,
     perfConfig,
   };
@@ -111,6 +119,10 @@ export default function TodayScreen() {
     );
     return () => { mounted = false; };
   }, []));
+  const reload = useCallback(() => { loadHome().then((next) => { setData(next); setFailed(false); }, () => setFailed(true)); }, []);
+  // A tap on the notification of a max test opens Today on its task.
+  const { retest, tap } = useLocalSearchParams<{ retest?: string; tap?: string }>();
+  const retests = useRetestSheet(reload);
   const hideNotice = useCallback(() => setNotice(null), []);
   const retry = () => loadHome().then((next) => { setData(next); setFailed(false); }, () => setFailed(true));
 
@@ -148,6 +160,20 @@ export default function TodayScreen() {
       setNotice({ message: t("history.repeatError") });
     } finally {
       setRepeating(false);
+    }
+  };
+  const testNow = async (item: Retest) => {
+    if (starting) return;
+    setStarting(item.rule.exerciseId);
+    try {
+      const open = await getActiveWorkout();
+      if (open) { block({ id: open.id, name: open.name }, () => void testNow(item)); return; }
+      const workoutId = await startRetest(item, t("retests.workoutName", { name: item.name }));
+      router.push({ pathname: "/workout/[id]", params: { id: workoutId } });
+    } catch (reason) {
+      setNotice({ message: `${t("programBuilder.startError")} (${reason instanceof Error ? reason.message : String(reason)})` });
+    } finally {
+      setStarting(null);
     }
   };
   const startEmpty = () => router.push({ pathname: "/workout/[id]", params: { id: data?.active?.id ?? "new" } });
@@ -215,12 +241,15 @@ export default function TodayScreen() {
   return (
     <Screen
       overlay={(
+        <>
+        <RetestToast retests={retests} onChange={reload} />
         <Toast
           message={notice?.message ?? null}
           actionLabel={notice?.programId ? t("home.openProgram") : undefined}
           onAction={notice?.programId ? () => router.push({ pathname: "/program/user/[id]", params: { id: notice.programId! } }) : undefined}
           onHide={hideNotice}
         />
+        </>
       )}
     >
       {header}
@@ -302,6 +331,19 @@ export default function TodayScreen() {
           )}
         </View>
       </StaggerReveal>
+
+      <RetestTasks
+        tasks={data.retests.map((item) => {
+          const next = planned.find(({ tests }) => tests.includes(item.rule.exerciseId));
+          return { ...item, inWorkout: next ? { name: next.session.name, start: () => void startPlanned(next) } : null };
+        })}
+        focus={retest ? { exerciseId: retest, tap: tap ?? retest } : null}
+        busy={starting !== null}
+        retests={retests}
+        onTest={(item) => void testNow(item)}
+        onChange={reload}
+      />
+      {retests.sheet}
 
       <StaggerReveal delay={40}>
         <TodayStatusCard

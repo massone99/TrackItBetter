@@ -3,10 +3,12 @@ import { and, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import { db, initializeDatabase } from '../../db/client';
 import { bumpFinishedVersion } from '../../db/cache';
 import { exerciseEntries, exerciseImages, exercises, formCheckVideos, settings, trainingSets, vbtCalibrationPresets, vbtExerciseConfigs, vbtSessions, workouts } from '../../db/schema';
+import { parseRetestRules, passRule } from '../../domain/retest';
 import { isLoadMetric, measureOf } from '../../domain/userProgram';
 import { deleteFormCheckVideosForSets } from '../media/formVideos';
 import { deleteExerciseImageFileNames, exerciseImageFileNames } from './images';
 import { readPreference, writePreference } from '../../shared/settings/preferences';
+import { retestInputsChanged } from '../retests/changed';
 import { readTrendChoice, writeTrendChoice } from '../analytics/trendChoice';
 
 /** Settings rows holding exercise ids inside JSON: user programs and mobility routines. */
@@ -15,6 +17,7 @@ const ROUTINES_KEY = 'mobility_routines_v1';
 const GTG_KEY = 'gtg_last_exercise_id';
 /** Daily and weekly goals: a goal on one exercise names it by id. */
 const GOAL_KEYS = ['daily_goals', 'weekly_goals'];
+const RETESTS_KEY = 'retest_rules_v1';
 const REST_KINDS = ['working', 'warmup'] as const;
 const restKey = (exerciseId: string, kind: string) => `rest.exercise.${exerciseId}.${kind}`;
 
@@ -41,6 +44,7 @@ export async function getExerciseUsage(exerciseId: string): Promise<ExerciseUsag
 export async function hideExercise(exerciseId: string): Promise<void> {
   await initializeDatabase();
   await db.update(exercises).set({ archived: true }).where(eq(exercises.id, exerciseId));
+  retestInputsChanged();
 }
 
 /** Two exercises can share history when they are measured the same way (reps, time or distance). */
@@ -80,6 +84,7 @@ export async function transferExerciseHistory(fromId: string, toId: string, opti
     // Pictures follow the history, so deleting the source keeps them.
     await tx.update(exerciseImages).set({ exerciseId: toId }).where(eq(exerciseImages.exerciseId, fromId));
     await rewriteSettingsJson(tx, (id) => (id === fromId ? toId : id));
+    await rewriteRetests(tx, fromId, toId, options.deleteSource);
     if (options.deleteSource) {
       // Goals on the deleted exercise follow its history to the target.
       await rewriteExerciseGoals(tx, fromId, toId);
@@ -92,6 +97,7 @@ export async function transferExerciseHistory(fromId: string, toId: string, opti
     }
   });
   bumpFinishedVersion();
+  retestInputsChanged();
   moveLocalPreferences(fromId, toId);
 }
 
@@ -126,6 +132,7 @@ export async function deleteExerciseWithHistory(exerciseId: string): Promise<voi
     }
     await rewriteSettingsJson(tx, (id) => (id === exerciseId ? null : id));
     await rewriteExerciseGoals(tx, exerciseId, null);
+    await rewriteRetests(tx, exerciseId, null, true);
     await tx.delete(exerciseImages).where(eq(exerciseImages.exerciseId, exerciseId));
     await tx.run(sql`DELETE FROM chain_step WHERE exercise_id = ${exerciseId}`);
     await tx.run(sql`DELETE FROM exercise_link WHERE from_id = ${exerciseId} OR to_id = ${exerciseId}`);
@@ -133,6 +140,7 @@ export async function deleteExerciseWithHistory(exerciseId: string): Promise<voi
   });
   deleteExerciseImageFileNames(imageFiles);
   bumpFinishedVersion();
+  retestInputsChanged();
   moveLocalPreferences(exerciseId, null);
 }
 
@@ -202,6 +210,17 @@ async function rewriteExerciseGoals(tx: Tx, fromId: string, toId: string | null)
       // Damaged goals are dropped when they are read; nothing to rewrite.
     }
   }
+}
+
+/**
+ * The plan to test an exercise again goes to the exercise that takes its place, or away with it. While the old one
+ * stays in the library only a program's plan moves, as its workouts now have the other exercise.
+ */
+async function rewriteRetests(tx: Tx, fromId: string, toId: string | null, gone: boolean): Promise<void> {
+  const [row] = await tx.select().from(settings).where(eq(settings.key, RETESTS_KEY));
+  if (!row) return;
+  const next = JSON.stringify(passRule(parseRetestRules(row.value), fromId, toId, (rule) => gone || rule.programId !== null));
+  await tx.update(settings).set({ value: next }).where(eq(settings.key, RETESTS_KEY));
 }
 
 /** Per-exercise rest and the chosen progress trends live in local preferences. */

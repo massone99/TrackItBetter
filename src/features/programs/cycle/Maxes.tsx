@@ -48,7 +48,8 @@ export function MaxRows({ items, onChanged }: { items: readonly MaxItem[]; onCha
   );
 }
 
-function MaxFields({ item, onDone }: { item: MaxItem; onDone: () => void }) {
+/** The fields to enter a max by hand. `result`: it is the outcome of a test just done, so there is nothing to clear. */
+export function MaxFields({ item, result = false, onDone }: { item: MaxItem; result?: boolean; onDone: () => void }) {
   const { t } = useTranslation();
   const timed = isTimedMetric(item.metric);
   const [value, setValue] = useState(item.max?.value ?? item.recent ?? (timed ? 30 : 10));
@@ -68,7 +69,7 @@ function MaxFields({ item, onDone }: { item: MaxItem; onDone: () => void }) {
         <View style={styles.chips}><Chip icon="time-outline" label={t('cycle.maxUseRecent', { value: item.recent })} onPress={() => setValue(item.recent!)} /></View>
       ) : null}
       <ActionButton icon="checkmark" label={t('cycle.maxSave')} onPress={() => void store({ value, loadKg: isLoadMetric(item.metric) ? loadKg : null })} />
-      {item.max ? <ActionButton icon="trash-outline" variant="ghost" label={t('cycle.maxClear')} onPress={() => void store(null)} /> : null}
+      {item.max && !result ? <ActionButton icon="trash-outline" variant="ghost" label={t('cycle.maxClear')} onPress={() => void store(null)} /> : null}
     </>
   );
 }

@@ -88,6 +88,8 @@ import { listUserPrograms, saveUserProgram } from '../features/programs/userProg
 import { newCycle } from '../domain/programCycle';
 import { saveBandSet, newBand } from '../features/equipment/repository';
 import { goalsOf } from '../features/dailyGoals/repository';
+import { saveMaxes } from '../features/programs/maxes';
+import { putRetestRule } from '../features/retests/repository';
 import { dateKey } from '../shared/utils/date';
 import { newStep, saveMobilityRoutine } from '../features/mobility/routines';
 import { analyzeVbtTrack, defaultConfigForExercise } from '../domain/vbt';
@@ -155,6 +157,12 @@ async function collectIds(long: boolean): Promise<Ids> {
   const weekly = await goalsOf('week').put({ scope: 'category', key: 'pull', measure: 'reps', target: 200 });
   await goalsOf('week').put({ scope: 'group', key: 'vertical_push', measure: 'reps', target: 120 });
   await goalsOf('week').put({ scope: 'exercise', key: 'pull-up', measure: 'reps', target: 100 });
+  // Max tests: one late, two still without a max, one of the program that waits, and one more than Today shows at once.
+  const since = new Date(Date.now() - 40 * 86_400_000).toISOString();
+  await saveMaxes(new Map([['pull-up', { value: 12, loadKg: 7.5, at: since }], ['push-up', { value: 30 }]]));
+  const base = { when: { kind: 'every' as const, weeks: 3 }, hour: 18, minute: 0, notify: true, programId: null, since, postponed: null, skippedAt: null };
+  for (const exerciseId of ['pull-up', 'dead-hang', 'plank', 'chin-up']) await putRetestRule({ ...base, exerciseId });
+  await putRetestRule({ ...base, exerciseId: 'push-up', programId: program.id });
   const mobility = one("SELECT id FROM exercise WHERE metric = 'time' ORDER BY name LIMIT 3");
   const routine = await saveMobilityRoutine({ name: long ? LONG_NAME : 'Mobilità mattina', transitionSec: 10, prepSec: 5, steps: [newStep(mobility.id, 'hold'), newStep('pull-up', 'reps')] });
   const { rawTrack, pixelsPerMeter } = generateSyntheticTrack({

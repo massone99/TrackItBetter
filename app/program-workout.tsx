@@ -1,6 +1,6 @@
 import * as Crypto from 'expo-crypto';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 import { BLOCKS, blockOf, usesBlocks, type Block } from '../src/domain/blocks';
@@ -23,7 +23,9 @@ import { QuickAddLine } from '../src/features/programs/builder/QuickAddLine';
 import { listMaxes } from '../src/features/programs/maxes';
 import { takePendingExercise } from '../src/features/programs/pendingExercise';
 import { startUserProgramSession } from '../src/features/programs/startUserSession';
-import { getUserProgram, updateUserProgram } from '../src/features/programs/userPrograms';
+import { exchangeChoices, exchangeExercises, loadAhead, reorderedBy, saveProgramWorkout, undoExchange, type Ahead } from '../src/features/programs/arrangeAhead';
+import { getUserProgram } from '../src/features/programs/userPrograms';
+import { ExchangeSheet } from '../src/features/programs/workout/ExchangeSheet';
 import { ExerciseEditSheet } from '../src/features/programs/workout/ExerciseEditSheet';
 import { ExerciseRow } from '../src/features/programs/workout/ExerciseRow';
 import { WorkoutSummary } from '../src/features/programs/workout/WorkoutSummary';
@@ -40,6 +42,7 @@ import {
   EmptyState,
   FooterAction,
   Label,
+  ListGroup,
   MenuGroup,
   MenuRow,
   PageHeading,
@@ -48,12 +51,17 @@ import {
   Sheet,
   SkeletonCard,
   SkeletonList,
+  SwitchRow,
   Tag,
   Text,
   TextField,
   Toast,
 } from '../src/shared/components/ui';
 import { useSaveOnLeave } from '../src/shared/forms/useSaveOnLeave';
+import { canRetest } from '../src/domain/retest';
+import { passProgramRetests, replacedIn } from '../src/features/retests/repository';
+import { useRetestSheet } from '../src/features/retests/RetestSheet';
+import { RetestToast } from '../src/features/retests/RetestToast';
 import { goBack } from '../src/shared/navigation/goBack';
 import { useInk } from '../src/shared/theme/ink';
 import { useTheme } from '../src/shared/theme/ThemeProvider';
@@ -64,6 +72,8 @@ import { useScaledStyles } from '../src/shared/theme/useScaledStyles';
 const PAGE = 30;
 
 type Menu = { exerciseId: string } | null;
+
+const nothing = () => undefined;
 
 /** One workout of a program: name, notes, group, and its exercises as dense rows. */
 export default function ProgramWorkoutScreen() {
@@ -93,11 +103,21 @@ export default function ProgramWorkoutScreen() {
   const [selection, setSelection] = useState<Set<string> | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [groupSheet, setGroupSheet] = useState(false);
+  const [ahead, setAhead] = useState<Ahead>({ sameDay: [], all: [] });
+  /** A new order also goes to the same day of the next weeks. */
+  const [orderAhead, setOrderAhead] = useState(true);
+  const [exchanging, setExchanging] = useState<string | null>(null);
+  const [exchanged, setExchanged] = useState<{ message: string; before?: UserProgram } | null>(null);
   const [maxes, setMaxes] = useState<Awaited<ReturnType<typeof listMaxes>>>(new Map());
   const { block, sheet } = useStartGuard();
+  const retests = useRetestSheet(nothing);
 
   const defaultRest = readDefaultRest('working');
   const dirty = status === 'ready' && draft !== null && JSON.stringify(draft) !== snapshot;
+
+  const stored = program?.sessions.find((session) => session.id === sid);
+  const moved = Boolean(draft && stored && reorderedBy({ ...program!, sessions: [stored] }, [sid], draft.exercises).length > 0);
+  const reordered = moved && program && draft ? reorderedBy(program, ahead.sameDay, draft.exercises) : [];
 
   const patchDraft = (patch: Partial<UserProgramSession>) => setDraft((current) => (current ? { ...current, ...patch } : current));
   const setExercises = (change: (list: UserProgramExercise[]) => UserProgramExercise[]) => setDraft((current) => (current ? { ...current, exercises: change(current.exercises) } : current));
@@ -155,6 +175,14 @@ export default function ProgramWorkoutScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [programId, sid, status]));
 
+  // Without them the workout is still edited on its own.
+  useEffect(() => {
+    if (!program) return;
+    let mounted = true;
+    void loadAhead(program, sid).then((next) => { if (mounted) setAhead(next); }, () => undefined);
+    return () => { mounted = false; };
+  }, [program, sid]);
+
   /** Validates and stores the workout inside its program; null (errors shown) when it cannot be saved yet. */
   const persist = async (): Promise<UserProgram | null> => {
     if (!draft) return null;
@@ -165,12 +193,10 @@ export default function ProgramWorkoutScreen() {
       if (bad?.exerciseId) setEditingId(bad.exerciseId);
       return null;
     }
-    const saved = await updateUserProgram(programId, (current) => ({
-      sessions: current.sessions.some((session) => session.id === draft.id)
-        ? current.sessions.map((session) => (session.id === draft.id ? draft : session))
-        : [...current.sessions, draft],
-    }));
+    const saved = await saveProgramWorkout(programId, draft, orderAhead ? reordered : []);
     if (!saved) throw new Error('Program not found');
+    // A max test planned for an exercise replaced here goes to the new one.
+    if (program) await passProgramRetests(saved, replacedIn(program, saved)).catch(() => undefined);
     setProgram(saved);
     setSnapshot(JSON.stringify(draft));
     return saved;
@@ -194,6 +220,34 @@ export default function ProgramWorkoutScreen() {
     } finally {
       setSaving(false);
     }
+  };
+
+  /** Shows the program as it is stored now, after an exchange or its undo. */
+  const showStored = (next: UserProgram) => {
+    const session = next.sessions.find((item) => item.id === sid);
+    if (!session) return;
+    setProgram(next);
+    setDraft(session);
+    setSnapshot(JSON.stringify(session));
+  };
+  const exchange = async (from: string, to: string) => {
+    if (saving) return;
+    setSaving(true);
+    setExchanging(null);
+    try {
+      if (dirty && !(await persist())) return;
+      const done = await exchangeExercises(programId, sid, from, to, ahead);
+      showStored(done.after);
+      setExchanged({ message: t('arrange.exchanged', { count: done.workouts, a: info.get(from)?.name, b: info.get(to)?.name }), before: done.before });
+    } catch {
+      setExchanged({ message: t('arrange.error') });
+    } finally {
+      setSaving(false);
+    }
+  };
+  const undoLast = () => {
+    const before = exchanged?.before;
+    if (before) void undoExchange(before).then((next) => { if (next) showStored(next); }, () => setExchanged({ message: t('arrange.error') }));
   };
 
   const startNow = async () => {
@@ -227,6 +281,9 @@ export default function ProgramWorkoutScreen() {
 
   const metricOf = (exerciseId: string) => info.get(exerciseId)?.metric;
   const nameOf = (exerciseId: string) => info.get(exerciseId)?.name ?? t('userProgram.exerciseMissing');
+  // Only an exercise already in the stored program has a place to give.
+  const canExchange = (exerciseId: string) => Boolean(stored?.exercises.some((item) => item.exerciseId === exerciseId)) && exchangeChoices(program, ahead, exerciseId).length > 0;
+  const openRetest = (exerciseId: string) => retests.open({ exerciseId, name: nameOf(exerciseId), metric: metricOf(exerciseId) ?? 'reps', program: { id: program.id, name: program.name } });
   const ordered = normalizeBlocks(draft.exercises);
   const volume = volumeOf([draft], info, defaultRest);
   const showBlocks = usesBlocks(ordered.map((item) => ({ block: item.block ?? null })));
@@ -258,7 +315,7 @@ export default function ProgramWorkoutScreen() {
 
   return (
     <Screen
-      overlay={<Toast message={undo?.message ?? null} actionLabel={t('userProgram.undo')} onAction={() => { if (undo) setExercises(() => undo.previous); }} onHide={() => setUndo(null)} />}
+      overlay={<><Toast message={undo?.message ?? null} actionLabel={t('userProgram.undo')} onAction={() => { if (undo) setExercises(() => undo.previous); }} onHide={() => setUndo(null)} /><Toast message={exchanged?.message ?? null} actionLabel={exchanged?.before ? t('userProgram.undo') : undefined} onAction={exchanged?.before ? undoLast : undefined} onHide={() => setExchanged(null)} bottomOffset={72} /><RetestToast retests={retests} onChange={nothing} bottomOffset={72} /></>}
       footer={selecting ? (
         <>
           <FooterAction icon="options-outline" label={t('builderPlus.editTogether', { count: selection.size })} disabled={selection.size === 0} onPress={() => setBulkOpen(true)} />
@@ -352,6 +409,11 @@ export default function ProgramWorkoutScreen() {
           </>
         )}
       />
+      {reordered.length > 0 ? (
+        <ListGroup>
+          <SwitchRow icon="swap-vertical-outline" title={t('arrange.orderAhead')} subtitle={t('arrange.orderAheadBody', { count: reordered.length })} value={orderAhead} onChange={setOrderAhead} />
+        </ListGroup>
+      ) : null}
       {errors.some((error) => error.code === 'sessionEmpty') ? <Text style={[styles.error, { color: palette.warning }]}>{t('userProgram.errors.sessionEmpty')}</Text> : null}
 
       <QuickAddLine
@@ -388,6 +450,8 @@ export default function ProgramWorkoutScreen() {
         metric={editing ? metricOf(editing.exerciseId) ?? 'reps' : 'reps'}
         max={editing ? maxes.get(editing.exerciseId)?.value ?? null : null}
         position={editing ? t('programBuilder.exerciseOf', { number: ordered.findIndex((item) => item.id === editing.id) + 1, total: ordered.length }) : ''}
+        onRetest={editing && canRetest(metricOf(editing.exerciseId)) ? () => { const { exerciseId } = editing; setEditingId(null); openRetest(exerciseId); } : undefined}
+        onExchange={editing && canExchange(editing.exerciseId) ? () => { const { exerciseId } = editing; setEditingId(null); setExchanging(exerciseId); } : undefined}
         onChange={(patch) => editing && patchExercise(editing.id, patch)}
         onBlock={(block) => editing && setExercises((list) => setBlock(list, editing.id, block))}
         onReplace={() => { if (editing) { setPicker({ query: '', replaceId: editing.id }); setEditingId(null); } }}
@@ -400,6 +464,8 @@ export default function ProgramWorkoutScreen() {
           <MenuGroup>
             <MenuRow icon="create-outline" label={t('workoutBuilder.edit')} onPress={() => { setMenu(null); setEditingId(menuTarget.id); }} />
             <MenuRow icon="barbell-outline" label={t('logger.openExercise')} onPress={() => { setMenu(null); openExercisePage(menuTarget.exerciseId); }} />
+            {canRetest(metricOf(menuTarget.exerciseId)) ? <MenuRow icon="alarm-outline" label={t('retests.title')} onPress={() => { setMenu(null); openRetest(menuTarget.exerciseId); }} /> : null}
+            {canExchange(menuTarget.exerciseId) ? <MenuRow icon="swap-horizontal" label={t('arrange.exchange')} onPress={() => { setMenu(null); setExchanging(menuTarget.exerciseId); }} /> : null}
             <MenuRow icon="copy-outline" label={t('workoutBuilder.duplicate')} onPress={() => {
               const name = nameOf(menuTarget.exerciseId);
               setMenu(null);
@@ -425,6 +491,14 @@ export default function ProgramWorkoutScreen() {
         <Label>{t('workoutBuilder.groupHint')}</Label>
       </Sheet>
 
+      <ExchangeSheet
+        name={exchanging ? nameOf(exchanging) : null}
+        everywhere={ahead.all.length === program.sessions.length}
+        choices={exchanging ? exchangeChoices(program, ahead, exchanging).map((id) => ({ id, name: nameOf(id) })) : []}
+        onChoose={(id) => { if (exchanging) void exchange(exchanging, id); }}
+        onClose={() => setExchanging(null)}
+      />
+      {retests.sheet}
       <BulkEditSheet visible={bulkOpen} count={selection?.size ?? 0} onClose={() => setBulkOpen(false)} onApply={applyBulkChange} />
       {sheet}
 

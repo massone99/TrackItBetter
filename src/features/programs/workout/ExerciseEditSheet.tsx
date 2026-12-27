@@ -10,7 +10,7 @@ import {
   type UserProgramExercise,
 } from '../../../domain/userProgram';
 import { DurationField, HoldDurationField } from '../../../shared/components/DateTimePickers';
-import { ActionButton, Chip, Icon, Label, MenuGroup, SegmentedControl, Sheet, Stepper, SwitchRow, Text, TextField } from '../../../shared/components/ui';
+import { ActionButton, Chip, Icon, Label, ListGroup, ListRow, MenuGroup, SegmentedControl, Sheet, Stepper, SwitchRow, Text, TextField } from '../../../shared/components/ui';
 import { radii } from '../../../shared/theme/tokens';
 import { useTheme } from '../../../shared/theme/ThemeProvider';
 import { fonts } from '../../../shared/theme/typography';
@@ -26,7 +26,7 @@ import { TotalTargetField, totalDefaultFor } from '../TotalTargetField';
 const LOAD_AUTO = -2.5;
 
 /** Everything one prescription can say, in a sheet: block, sets or total, target, rest, RPE, load, note. */
-export function ExerciseEditSheet({ prescription, name, metric, max = null, position, onChange, onBlock, onReplace, onRemove, onClose }: {
+export function ExerciseEditSheet({ prescription, name, metric, max = null, position, onRetest, onExchange, onChange, onBlock, onReplace, onRemove, onClose }: {
   /** Null keeps the sheet closed. */
   prescription: UserProgramExercise | null;
   name: string;
@@ -35,6 +35,10 @@ export function ExerciseEditSheet({ prescription, name, metric, max = null, posi
   max?: number | null;
   /** "2 of 5", already formatted. */
   position: string;
+  /** Opens the plan to test its max again; missing for an exercise with no max to test. */
+  onRetest?: () => void;
+  /** Trades its place with another exercise of the program. */
+  onExchange?: () => void;
   onChange: (patch: Partial<UserProgramExercise>) => void;
   onBlock: (block: Block) => void;
   onReplace: () => void;
@@ -147,6 +151,12 @@ export function ExerciseEditSheet({ prescription, name, metric, max = null, posi
               maxLength={NOTE_MAX}
             />
           </MenuGroup>
+          {onExchange || onRetest ? (
+            <ListGroup>
+              {onExchange ? <ListRow icon="swap-horizontal" title={t('arrange.exchange')} subtitle={t('arrange.exchangeBody')} onPress={onExchange} /> : null}
+              {onRetest ? <ListRow icon="alarm-outline" title={t('retests.title')} subtitle={t('retests.setBody')} onPress={onRetest} /> : null}
+            </ListGroup>
+          ) : null}
           <View style={styles.buttons}>
             <ActionButton icon="swap-horizontal" label={t('userProgram.replaceExercise', { name })} secondary onPress={onReplace} />
             <ActionButton icon="trash-outline" label={t('userProgram.removeExercise', { name })} variant="danger" onPress={onRemove} />

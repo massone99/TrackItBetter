@@ -103,6 +103,8 @@ export interface ProgressSnapshot {
   weekSets: number;
   /** Hard sets of the week and how many of its sets carry an RPE. */
   weekHard: HardSetCount;
+  /** The same hard sets by muscle group; a set counts in every group of its exercise. */
+  weekHardByGroup: { group: string; hard: number }[];
   weeklyBalance: {
     pushSets: number;
     pullSets: number;
@@ -325,6 +327,7 @@ export function buildProgressSnapshot(
     weekSessions: countedWeekWorkouts.length,
     weekSets: weeklyRows.length,
     weekHard: countHardSets(weeklyRows, hardRpe),
+    weekHardByGroup: hardByGroup(weeklyRows, hardRpe),
     weeklyBalance,
     weeklyZones,
     mesocycle,
@@ -338,6 +341,15 @@ export function buildProgressSnapshot(
     personalBests: bests.slice(0, 8),
     trends,
   };
+}
+
+/** The main groups always, so a missing one shows; the others only when they have hard sets. */
+const MAIN_GROUPS = ['push', 'pull', 'legs', 'core'];
+function hardByGroup(rows: readonly CompletedSetRow[], hardRpe: number): { group: string; hard: number }[] {
+  const groups = new Set([...MAIN_GROUPS, ...rows.flatMap(rowCategories)]);
+  return [...groups]
+    .map((group) => ({ group, hard: countHardSets(rows.filter((row) => rowCategories(row).includes(group)), hardRpe).hard }))
+    .filter(({ group, hard }) => hard > 0 || MAIN_GROUPS.includes(group));
 }
 
 function isLegPattern(pattern: string | null): boolean {

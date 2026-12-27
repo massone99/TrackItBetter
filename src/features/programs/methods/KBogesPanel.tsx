@@ -3,6 +3,7 @@ import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 import { sizeFromMax } from '../../../domain/maxSizing';
+import { RETEST_WEEKS } from '../../../domain/retest';
 import { isTimedMetric } from '../../../domain/userProgram';
 import { ActionButton, Body, Chip, Label, ListGroup, ListRow, SectionTitle, SegmentedControl, Sheet, Stepper, SwitchRow, Text, TextField } from '../../../shared/components/ui';
 import { Unfold } from '../../../shared/components/Unfold';
@@ -37,6 +38,8 @@ const LONG_WORKOUT = 90;
 const signed = (value: number) => (value > 0 ? `+${formatNumber(value)}` : value < 0 ? `−${formatNumber(-value)}` : '0');
 const replaced = <T,>(list: readonly T[], index: number, value: T): T[] => list.map((item, position) => (position === index ? value : item));
 const RFEM_VALUES = Array.from({ length: LIMITS.custom.max - LIMITS.custom.min + 1 }, (_, index) => LIMITS.custom.min + index);
+/** Weeks between tests of the hang when it is switched on. */
+const DEFAULT_GRIP_RETEST = 3;
 const range = (values: readonly number[]) => { const [low, high] = [Math.min(...values), Math.max(...values)]; return low === high ? String(low) : `${low}–${high}`; };
 const differ = (values: readonly unknown[]) => values.some((value) => JSON.stringify(value) !== JSON.stringify(values[0]));
 /** "3 3 2 2 1", or "3/4 · 2/4" when a week has more than one value. */
@@ -593,6 +596,7 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMax, s
       group === 'grip' ? nameOf(settings.grip) : exercises[group].map((item) => nameOf(item.exercise)).join(', '),
       group !== 'grip' && Math.max(...sets) > WEEKLY_RANGE.max ? t('generator.advice.high', WEEKLY_RANGE) : null,
       tuned > 0 ? t('generator.tuned', { count: tuned }) : null,
+      group === 'grip' && settings.gripRetestWeeks ? t('retests.gripLine', { count: settings.gripRetestWeeks }) : null,
     ].filter(Boolean).join('\n');
   };
   const suggestFewer = levelOf(weeks) === 'beginner' && (['push', 'pull'] as const).some((group) => Math.max(...settings.weeklySets[group].slice(0, weeks)) > FIRST_SETS + 2);
@@ -642,7 +646,9 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMax, s
                     ? <ListRow title={nameOf(settings.grip)} subtitle={t('generator.swap')} onPress={() => setPicking('grip')} />
                     : ([0, 1, 2] as const).map((letter) => <ListRow key={letter} title={`${LETTERS[letter]} · ${nameOf(exercises[group][letter].exercise)}`} subtitle={exerciseLine({ group, letter })} onPress={() => open({ page: 'exercise', group, letter })} />)}
                   <ListRow icon="options-outline" title={t('generator.tuneGroup')} subtitle={[volumeVaries(group) ? t('generator.varies') : t('generator.varyOff'), group === 'grip' ? t('generator.gripRow') : null, t('generator.restValue', { value: settings.rest[group] })].filter(Boolean).join(' · ')} onPress={() => open({ page: 'group', group })} />
+                  {group === 'grip' ? <SwitchRow icon="alarm-outline" title={t('retests.grip')} subtitle={t('retests.gripBody')} value={Boolean(settings.gripRetestWeeks)} onChange={(on) => patch({ gripRetestWeeks: on ? DEFAULT_GRIP_RETEST : 0 })} /> : null}
                 </ListGroup>
+                {group === 'grip' && settings.gripRetestWeeks ? <Stepper layout="row" label={t('retests.weeks')} value={settings.gripRetestWeeks} min={RETEST_WEEKS.min} max={RETEST_WEEKS.max} onChange={(gripRetestWeeks) => patch({ gripRetestWeeks })} /> : null}
               </Unfold>
             ) : null}
           </View>

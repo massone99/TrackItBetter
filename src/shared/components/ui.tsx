@@ -948,7 +948,7 @@ class WhileOpen extends Component<PropsWithChildren<{ open: boolean }>> {
 }
 
 /** Bottom sheet for confirmations and short choices; works the same on web and native. */
-export function Sheet({ visible, onClose, title, subtitle, headerAction, body, children, compact = false, contentKey }: PropsWithChildren<{ compact?: boolean; /** A sheet with several pages: another key starts the next one from its top. */ contentKey?: string; visible: boolean; onClose: () => void; title: string; /** A quiet line under the title (mono, muted). */ subtitle?: string; /** One control beside the close button (e.g. a "more" menu). */ headerAction?: ReactNode; body?: string }>) {
+export function Sheet({ visible, onClose, title, subtitle, headerAction, body, children, footer, compact = false, contentKey }: PropsWithChildren<{ /** The main action, below the part that scrolls: always on screen. */ footer?: ReactNode; compact?: boolean; /** A sheet with several pages: another key starts the next one from its top. */ contentKey?: string; visible: boolean; onClose: () => void; title: string; /** A quiet line under the title (mono, muted). */ subtitle?: string; /** One control beside the close button (e.g. a "more" menu). */ headerAction?: ReactNode; body?: string }>) {
   const styles = useScaledStyles(baseStyles);
   const { t } = useTranslation();
   const { palette } = useTheme();
@@ -1061,6 +1061,7 @@ export function Sheet({ visible, onClose, title, subtitle, headerAction, body, c
                   <View style={styles.sheetActions}>{children}</View>
                 </WhileOpen>
               </ScrollView>
+              {footer ? <WhileOpen open={visible}>{footer}</WhileOpen> : null}
             </Animated.View>
           </Animated.View>
         </KeyboardLift>

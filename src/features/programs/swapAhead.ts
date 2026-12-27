@@ -10,6 +10,7 @@ import { listMaxes } from './maxes';
 import { findMethod } from './methods';
 import { content, draftProgram } from './methods/save';
 import { getUserProgram, updateUserProgram } from './userPrograms';
+import { passProgramRetests } from '../retests/repository';
 
 /** The workout done, and when: workouts already trained are not rewritten. */
 export type DoneWorkout = { id: string; startedAt: Date };
@@ -24,7 +25,7 @@ export type SwapAhead = ExerciseSwap & {
 };
 
 /** Programs whose workouts are written week by week; in the others a workout is one and the same every time. */
-const goesByWeeks = (program: UserProgram) => Boolean(program.recipe) || program.layout === 'weeks';
+export const goesByWeeks = (program: UserProgram) => Boolean(program.recipe) || program.layout === 'weeks';
 
 /** How long before a workout another one can have been done and still belong to the same run of the program. */
 const SAME_RUN_MS = 14 * 86_400_000;
@@ -33,7 +34,7 @@ const SAME_RUN_MS = 14 * 86_400_000;
  * The workouts that come after this one and are still to do, this one left out. Done means trained after it, or
  * shortly before it when workouts are taken out of order; a program repeated from the start has them all to do again.
  */
-async function sessionsAhead(program: UserProgram, sessionId: string, workout: DoneWorkout): Promise<UserProgramSession[]> {
+export async function sessionsAhead(program: UserProgram, sessionId: string, workout: DoneWorkout): Promise<UserProgramSession[]> {
   const ordered = orderedSessions(program);
   const position = ordered.findIndex((session) => session.id === sessionId);
   if (position < 0 || !goesByWeeks(program)) return [];
@@ -59,11 +60,19 @@ type Known = Awaited<ReturnType<typeof listExercises>>;
 /**
  * The program with exercises replaced in the workouts `changing`. Those a method wrote are written again with the new
  * exercise in the old one's place, and the method's settings follow; in the others, and in those changed by hand, only
- * the exercise changes.
+ * the exercise changes. When exercises are `trading` places, their load and note go along.
  */
-function replaced(program: UserProgram, swaps: readonly ExerciseSwap[], done: string, changing: ReadonlySet<string>, library: Known): Pick<UserProgram, 'sessions' | 'recipe'> {
+export function replaced(program: UserProgram, swaps: readonly ExerciseSwap[], done: string, changing: ReadonlySet<string>, library: Known, trading = false): Pick<UserProgram, 'sessions' | 'recipe'> {
   const metrics = new Map(library.map((exercise) => [exercise.id, exercise.metric]));
-  const byHand = (session: UserProgramSession, own: readonly ExerciseSwap[]) => withSwaps(session, own, (id) => metrics.get(id));
+  const held = new Map(trading ? orderedSessions(program).filter((session) => changing.has(session.id)).flatMap((session) => session.exercises).reverse().map((exercise) => [exercise.exerciseId, exercise]) : []);
+  const byHand = (session: UserProgramSession, own: readonly ExerciseSwap[]): UserProgramSession => {
+    const next = withSwaps(session, own, (id) => metrics.get(id));
+    if (!trading) return next;
+    return { ...next, exercises: next.exercises.map((exercise, index) => {
+      const from = exercise.exerciseId === session.exercises[index].exerciseId ? undefined : held.get(exercise.exerciseId);
+      return from ? { ...exercise, loadKg: from.loadKg, note: from.note } : exercise;
+    }) };
+  };
   const { recipe } = program;
   const method = findMethod(recipe?.method);
   if (!recipe || !method) return { recipe, sessions: program.sessions.map((session) => (changing.has(session.id) ? byHand(session, swaps) : session)) };
@@ -75,7 +84,7 @@ function replaced(program: UserProgram, swaps: readonly ExerciseSwap[], done: st
   // An exercise the method does not know of was put there by hand.
   const own = new Set(swaps.filter((swap) => replace([swap]) !== before).map((swap) => swap.from));
   const written = (chosen: unknown) => {
-    try { return new Map(draftProgram(method, chosen, recipe.lang, library)?.sessions.map((session) => [session.name, session])); } catch { return new Map<string, UserProgramSession>(); }
+    try { return new Map(draftProgram(method, chosen, recipe.lang, library, recipe.orders)?.sessions.map((session) => [session.name, session])); } catch { return new Map<string, UserProgramSession>(); }
   };
   const [old, fresh] = [written(before), written(settings)];
   return {
@@ -122,5 +131,7 @@ export async function replaceAhead(match: PrescribedMatch, swaps: readonly Exerc
   const library = await listExercises();
   const updated = await updateUserProgram(program.id, (current) => replaced(current, swaps, match.session.id, changing, library));
   if (!updated) throw new Error('Program not found');
+  // The workouts already done keep the old exercise: only those still to do say which one is trained now.
+  await passProgramRetests({ ...updated, sessions: updated.sessions.filter((session) => changing.has(session.id)) }, swaps);
   return updated;
 }

@@ -24,6 +24,7 @@ jest.mock('../../src/features/exercises/repository', () => ({
 jest.mock('../../src/features/session/repository', () => ({ getActiveWorkout: jest.fn(async () => null), listRecentWorkoutNames: jest.fn(async () => []) }));
 jest.mock('../../src/features/programs/startUserSession', () => ({ startUserProgramSession: jest.fn(async () => 'w1'), logPastUserProgramSession: jest.fn() }));
 jest.mock('../../src/features/programs/maxes', () => ({ listMaxes: jest.fn(), recentBests: jest.fn(async () => new Map()), finishedWorkoutDates: jest.fn(async () => new Map()), saveMaxes: jest.fn(async () => undefined) }));
+jest.mock('../../src/features/retests/repository', () => ({ loadRetests: jest.fn(async () => []), listRetestRules: jest.fn(async () => []), putRetestRule: jest.fn(async () => undefined), removeRetestRule: jest.fn(async () => null), passProgramRetests: jest.fn(async () => undefined), replacedIn: jest.fn(() => []) }));
 jest.mock('../../src/features/programs/userPrograms', () => ({ getUserProgram: jest.fn(), listUserPrograms: jest.fn(async () => []), listProgramClusters: jest.fn(async () => []), updateUserProgram: jest.fn(), saveUserProgram: jest.fn(), deleteUserProgram: jest.fn(), duplicateUserProgram: jest.fn() }));
 
 const programs = jest.requireMock('../../src/features/programs/userPrograms');

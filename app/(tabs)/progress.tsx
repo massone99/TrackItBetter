@@ -91,6 +91,16 @@ export default function ProgressScreen() {
                   <Metric compact label={t('hardSets.title')} value={snapshot.weekHard.rated > 0 ? snapshot.weekHard.hard : '—'} />
                 </View>
                 {snapshot.weekHard.total > snapshot.weekHard.rated ? <Label>{t('hardSets.unrated', { count: snapshot.weekHard.total - snapshot.weekHard.rated })}</Label> : null}
+                {snapshot.weekHard.rated > 0 ? (
+                  <View style={[styles.zoneRow, { borderTopColor: palette.border }]}>
+                    <Label>{t('progress.hardByGroup')}</Label>
+                    <View style={styles.zoneItems}>
+                      {snapshot.weekHardByGroup.map(({ group, hard }) => (
+                        <Text key={group} style={[styles.zoneText, { color: hard > 0 ? palette.text : palette.textMuted }]}>{`${t(`library.category.${group}`)} ${hard}`}</Text>
+                      ))}
+                    </View>
+                  </View>
+                ) : null}
                 {snapshot.weeklyZones.total > 0 ? (
                   <View style={[styles.zoneRow, { borderTopColor: palette.border }]}>
                     <Label>{t('progress.stimulusZones')}</Label>

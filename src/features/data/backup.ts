@@ -33,6 +33,7 @@ import { getPoseCaptureFile, preparePoseCaptureDirectory } from '../pose/reposit
 import { getFormCheckVideoFile } from '../media/formVideos';
 import { getVbtTrackFile, getVbtVideoFile } from '../vbt/storage';
 import { MOVEMENT_GROUP_IDS, MOVEMENT_TAGS, canonicalizeMovementTag, normalizeExerciseClassification } from '../exercises/movementCatalog';
+import { retestInputsChanged } from '../retests/changed';
 
 const timestamp = z.string().datetime({ offset: true });
 const nullableTimestamp = timestamp.nullable();
@@ -1155,4 +1156,5 @@ async function replaceWithBackup(input: string): Promise<void> {
       if (video.exists) video.delete();
     }
   });
+  retestInputsChanged();
 }
