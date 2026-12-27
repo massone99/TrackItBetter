@@ -2,6 +2,13 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.96.0 - 2026-12-27
+
+- **Goals for today only**: a daily goal can now count every day or only today ("When" in the goal sheet), for a category, a movement pattern, a tag or an exercise. For that day it takes the place of the every-day goal on the same thing, which is back the next day.
+- **Goal history by day**: one-day goals count in the history and in streaks only on their own day.
+- **VBT player in full screen**: a dark, larger player with a strip to jump between reps, single tap to play, double tap to zoom, hold to step frame by frame, and reps to exclude or restore on the spot.
+- **More to read on the VBT video**: bar path coloured by speed, a vertical reference line, live joint angles, and the movement drawn on the timeline.
+
 ## 0.95.0 - 2026-12-25
 
 - **Goals grouped by category**: daily and weekly goals are now divided into collapsible sections (By category, By movement pattern, By movement tag, By exercise) with per-section progress counters, collapsed progress bars, remembered fold state, Collapse all / Expand all, and within-section reordering.
