@@ -2,6 +2,12 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.98.0 - 2026-12-27
+
+- **Goals in hard sets**: daily and weekly goals can count hard sets, holds and rep sets together, for a category, a movement group, a tag or an exercise. A set counts from the RPE you chose for hard sets; sets without an RPE do not count, and a left/right pair counts once both sides are rated.
+- **Goals on all exercises**: a new choice counts every hard set of the day or the week.
+- **Goals on exercises measured in distance**: they can now have one, in hard sets.
+
 ## 0.97.0 - 2026-12-27
 
 - **Core is a movement group**: choose it for daily and weekly goals, in the exercise form and in statistics by group. The catalog's core exercises (planks, hollow body, leg raises, dragon flags, floor L-sit) get it by themselves; for your own exercises, set it in the exercise form.
