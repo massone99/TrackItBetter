@@ -82,7 +82,21 @@ export default function ProgressScreen() {
           {tab === 'overview' ? (
             <>
               <StaggerReveal delay={0}><Card>
-                <SectionTitle title={t('progress.week')} />
+                <SectionTitle
+                  title={t('progress.week')}
+                  action={(
+                    <Pressable
+                      testID="progress-hard-sets-link"
+                      accessibilityRole="button"
+                      hitSlop={12}
+                      onPress={() => router.push('/hard-sets' as never)}
+                      style={pressable(styles.customize)}
+                    >
+                      <Text style={[styles.customizeText, { color: palette.accentStrong }]}>{t('hardSetsAnalysis.detailsAction')}</Text>
+                      <Icon name="chevron-forward" size={16} color={palette.accentStrong} />
+                    </Pressable>
+                  )}
+                />
                 <View style={styles.metrics}>
                   <Metric compact label={t('progress.sessions')} value={snapshot.weekSessions} />
                   {largeText ? null : <View style={[styles.metricDivider, { backgroundColor: palette.border }]} />}
@@ -92,14 +106,18 @@ export default function ProgressScreen() {
                 </View>
                 {snapshot.weekHard.total > snapshot.weekHard.rated ? <Label>{t('hardSets.unrated', { count: snapshot.weekHard.total - snapshot.weekHard.rated })}</Label> : null}
                 {snapshot.weekHard.rated > 0 ? (
-                  <View style={[styles.zoneRow, { borderTopColor: palette.border }]}>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => router.push('/hard-sets' as never)}
+                    style={pressable([styles.zoneRow, { borderTopColor: palette.border }])}
+                  >
                     <Label>{t('progress.hardByGroup')}</Label>
                     <View style={styles.zoneItems}>
                       {snapshot.weekHardByGroup.map(({ group, hard }) => (
                         <Text key={group} style={[styles.zoneText, { color: hard > 0 ? palette.text : palette.textMuted }]}>{`${t(`library.category.${group}`)} ${hard}`}</Text>
                       ))}
                     </View>
-                  </View>
+                  </Pressable>
                 ) : null}
                 {snapshot.weeklyZones.total > 0 ? (
                   <View style={[styles.zoneRow, { borderTopColor: palette.border }]}>
@@ -181,6 +199,7 @@ export default function ProgressScreen() {
           {tab === 'analytics' ? (
             <>
               <ListGroup>
+                <ListRow icon="flame-outline" title={t('hardSetsAnalysis.open')} subtitle={t('hardSetsAnalysis.openBody')} onPress={() => router.push('/hard-sets' as never)} />
                 <ListRow icon="heart-outline" title={t('status.open')} subtitle={t('status.openBody')} onPress={() => router.push('/status' as never)} />
                 <ListRow icon="stats-chart-outline" title={t('stats.open')} subtitle={t('stats.openBody')} onPress={() => router.push('/stats')} />
                 <ListRow icon="pulse-outline" title={t('perfLab.open')} subtitle={t('perfLab.openBody')} onPress={() => router.push('/performance-lab' as never)} />

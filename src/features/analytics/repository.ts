@@ -133,6 +133,11 @@ export async function getExploreData(): Promise<ExploreData> {
   return { rows, workouts: finished };
 }
 
+/** Completed working sets of finished workouts, cached until history changes, for the Hard Sets Analysis screen. */
+export async function getHardSetsRows(): Promise<CompletedSetRow[]> {
+  return loadCompletedSetRows();
+}
+
 const loadCompletedSetRows = cachedUntilHistoryChange(readCompletedSetRows);
 
 async function readCompletedSetRows(): Promise<CompletedSetRow[]> {
@@ -150,6 +155,8 @@ async function readCompletedSetRows(): Promise<CompletedSetRow[]> {
       extraCategories: exercises.extraCategories,
       movementPattern: exercises.movementPattern,
       movementGroup: exercises.movementGroup,
+      movementTag: exercises.movementTag,
+      movementTags: exercises.movementTags,
       metric: exercises.metric,
       leverageFactor: exercises.leverageFactor,
       setId: trainingSets.id,

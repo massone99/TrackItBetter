@@ -2,6 +2,12 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.103.0 - 2026-12-30
+
+- **Hard Sets Analysis**: tap "Details" or the hard sets breakdown on Progress → Overview (or open it from Progress → Analytics) to see a dedicated view over 7 days, 4 weeks or 12 weeks, with an inline RPE threshold control, a proportional Reps / Hold / Mobility split, and weekly trend bars with week-over-week change.
+- **Pinned Trackers**: pin any movement pattern, movement tag or exercise (across reps, holds and mobility) to keep it at the top as its own card with hard-set count, modality split, week-over-week delta and sparkline, plus quick-pin suggestions and a searchable picker.
+- **Breakdown explorer**: slice hard sets by pattern, tag or exercise and filter by All, Reps, Hold or Mobility, with 1-tap pinning on every row.
+
 ## 0.102.0 - 2026-12-30
 
 - **Daily rep target** for K Boges blocks: push, pull or legs reach the same number of reps in every workout, in as many sets as it takes, and the last set is what is left. The number comes from your maxes, RFEM and weekly sets, or you choose it, and the app says when it is time to raise it.

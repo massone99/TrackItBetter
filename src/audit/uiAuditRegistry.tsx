@@ -32,6 +32,7 @@ import ExerciseNewScreen from '../../app/exercise/new';
 import FormCheckSetidScreen from '../../app/form-check/[setId]';
 import GoalsHistoryScreen from '../../app/goals-history';
 import GoalsScreen from '../../app/goals';
+import HardSetsScreen from '../../app/hard-sets';
 import ImportJsonScreen from '../../app/import-json';
 import MeasurementsScreen from '../../app/measurements';
 import MicroSessionScreen from '../../app/micro-session';
@@ -95,6 +96,7 @@ import { newStep, saveMobilityRoutine } from '../features/mobility/routines';
 import { analyzeVbtTrack, defaultConfigForExercise } from '../domain/vbt';
 import { generateSyntheticTrack } from '../domain/vbt/eval/syntheticGenerator';
 import { saveVbtSession } from '../features/vbt/repository';
+import { writeHardSetPins } from '../features/analytics/hardSetsPins';
 
 type Real = { sqlite: { exec: (sql: string) => void; prepare: (sql: string) => { all: () => unknown[]; run: (...args: unknown[]) => void } }; db: never; expo: never };
 const real = (): Real => (jest.requireMock('../db/client') as { mockReal: Real }).mockReal;
@@ -206,10 +208,16 @@ let current = '';
 /** Seeds the data of a state once and reuses it for the next screens that ask for the same data. */
 async function ensure(kind: 'empty' | 'default' | 'long_text') {
   if (current === kind) return;
-  if (kind === 'empty') await prepare(0, false);
-  else {
+  if (kind === 'empty') {
+    await prepare(0, false);
+    writeHardSetPins([]);
+  } else {
     await prepare(6, true, kind === 'long_text');
     ids = await collectIds(kind === 'long_text');
+    writeHardSetPins([
+      { kind: 'pattern', key: 'vertical-pull' },
+      { kind: 'exercise', key: 'pull-up' },
+    ]);
   }
   current = kind;
 }
@@ -259,6 +267,7 @@ export const uiAuditRegistry: AuditScreenDefinition[] = [
   { id: 'form-check-setId', render: () => wrap(<FormCheckSetidScreen />), states: withParams((ids) => ({ setId: ids.finishedSet })) },
   { id: 'goals-history', render: () => wrap(<GoalsHistoryScreen />), states: withParams((ids) => ({ period: 'day' })) },
   { id: 'goals', render: () => wrap(<GoalsScreen />), states },
+  { id: 'hard-sets', render: () => wrap(<HardSetsScreen />), states },
   { id: 'import-json', render: () => wrap(<ImportJsonScreen />), states },
   { id: 'measurements', render: () => wrap(<MeasurementsScreen />), states },
   { id: 'micro-session', render: () => wrap(<MicroSessionScreen />), states },

@@ -140,6 +140,7 @@ function AppNavigator() {
         <Stack.Screen name="program-workout" />
         <Stack.Screen name="bodyweight" />
         <Stack.Screen name="stats" />
+        <Stack.Screen name="hard-sets" />
         <Stack.Screen name="inol/index" />
         <Stack.Screen name="performance-lab" />
         <Stack.Screen name="training-stats" />

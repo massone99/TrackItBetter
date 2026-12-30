@@ -38,6 +38,8 @@ export interface CompletedSetRow {
   movementPattern: string | null;
   /** Movement group chosen for the exercise (push/pull direction, squat, hinge); overrides the pattern. */
   movementGroup?: string | null;
+  movementTag?: string | null;
+  movementTags?: string | null;
   metric: string;
   leverageFactor: number | null;
   setId: string;
