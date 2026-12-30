@@ -12,6 +12,7 @@ import { useTheme } from '../../shared/theme/ThemeProvider';
 import { useScaledStyles } from '../../shared/theme/useScaledStyles';
 import { fonts } from '../../shared/theme/typography';
 import { GoalSegments, useGoalText } from './DailyGoalViews';
+import { GoalTrendsView } from './GoalTrendsView';
 import { listSetsSince, goalsOf } from './repository';
 import { pressable } from '../../shared/components/pressable';
 import { Chevron, Unfold } from '../../shared/components/Unfold';
@@ -23,13 +24,14 @@ type Data = { goals: Record<GoalPeriod, DailyGoal[]>; sets: DaySet[]; hardRpe: n
 
 const dayKey = (date: Date) => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
 
-/** How the days and weeks went against the goals: a month calendar for days, a list for weeks. */
-export function HistoryPage({ initialPeriod }: { initialPeriod: GoalPeriod }) {
+/** How the days and weeks went against the goals: calendar/list history and consistency trends. */
+export function HistoryPage({ initialPeriod, initialView = 'history' }: { initialPeriod: GoalPeriod; initialView?: 'history' | 'trends' }) {
   const styles = useScaledStyles(baseStyles);
   const { t, i18n } = useTranslation();
   const { palette } = useTheme();
   const goalText = useGoalText();
   const [period, setPeriod] = useState<GoalPeriod>(initialPeriod);
+  const [view, setView] = useState<'history' | 'trends'>(initialView);
   const [data, setData] = useState<Data | null>(null);
   const [failed, setFailed] = useState(false);
   const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
@@ -97,6 +99,11 @@ export function HistoryPage({ initialPeriod }: { initialPeriod: GoalPeriod }) {
         onChange={(next) => { setPeriod(next); setSelected(null); setOpenWeek(null); }}
         options={[{ value: 'day', label: t('dailyGoals.periodDay') }, { value: 'week', label: t('dailyGoals.periodWeek') }]}
       />
+      <SegmentedControl<'history' | 'trends'>
+        value={view}
+        onChange={setView}
+        options={[{ value: 'history', label: t('goalTrends.tabHistory') }, { value: 'trends', label: t('goalTrends.tabTrends') }]}
+      />
       {failed ? (
         <EmptyState icon="alert-circle-outline" title={t('common.loadError')} body={t('common.loadErrorBody')} action={<ActionButton icon="refresh" label={t('common.tryAgain')} onPress={load} />} />
       ) : !data ? (
@@ -104,8 +111,12 @@ export function HistoryPage({ initialPeriod }: { initialPeriod: GoalPeriod }) {
       ) : goals.length === 0 ? (
         <EmptyState icon="flag-outline" title={t('dailyGoals.historyEmptyTitle')} body={t('dailyGoals.historyEmptyBody')} action={<ActionButton icon="add" label={t('dailyGoals.add')} onPress={() => router.replace(period === 'week' ? '/weekly-goals' : '/daily-goals')} />} />
       ) : (
-        <Unfold key={period} style={styles.unfold}>
-          <View style={styles.tiles}>
+        <Unfold key={`${period}-${view}`} style={styles.unfold}>
+          {view === 'trends' ? (
+            <GoalTrendsView period={period} goals={goals} results={results} />
+          ) : (
+            <>
+              <View style={styles.tiles}>
             <Card style={styles.tile}>
               <View style={styles.tileValue}>
                 <Icon name="flame" size={22} color={run.current > 0 ? palette.record : palette.textMuted} />
@@ -213,6 +224,8 @@ export function HistoryPage({ initialPeriod }: { initialPeriod: GoalPeriod }) {
                 );
               })}
               <ShowMore remaining={weekPage.remaining} onPress={weekPage.more} />
+            </>
+          )}
             </>
           )}
         </Unfold>

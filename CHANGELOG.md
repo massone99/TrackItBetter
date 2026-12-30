@@ -2,6 +2,10 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.104.0 - 2026-12-30
+
+- **Daily & weekly goal trends**: in Goal History, switch to **Trends** to see consistency over time (`14d`, `30d`, `90d` or `6m` for daily goals; `4w`, `12w` or `6m` for weekly goals), with completion bars, period-over-period change, and per-goal hit rates, averages vs target, sparklines and 1-tap focus filtering.
+
 ## 0.103.0 - 2026-12-30
 
 - **Hard Sets Analysis**: tap "Details" or the hard sets breakdown on Progress → Overview (or open it from Progress → Analytics) to see a dedicated view over 7 days, 4 weeks or 12 weeks, with an inline RPE threshold control, a proportional Reps / Hold / Mobility split, and weekly trend bars with week-over-week change.

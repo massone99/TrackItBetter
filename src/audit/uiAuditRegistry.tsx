@@ -266,6 +266,7 @@ export const uiAuditRegistry: AuditScreenDefinition[] = [
   { id: 'exercise-new', render: () => wrap(<ExerciseNewScreen />), states },
   { id: 'form-check-setId', render: () => wrap(<FormCheckSetidScreen />), states: withParams((ids) => ({ setId: ids.finishedSet })) },
   { id: 'goals-history', render: () => wrap(<GoalsHistoryScreen />), states: withParams((ids) => ({ period: 'day' })) },
+  { id: 'goals-history-trends', render: () => wrap(<GoalsHistoryScreen />), states: withParams(() => ({ period: 'day', view: 'trends' })) },
   { id: 'goals', render: () => wrap(<GoalsScreen />), states },
   { id: 'hard-sets', render: () => wrap(<HardSetsScreen />), states },
   { id: 'import-json', render: () => wrap(<ImportJsonScreen />), states },
