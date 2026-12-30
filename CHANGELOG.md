@@ -2,6 +2,12 @@
 
 Release notes for TrackItBetter, newest first.
 
+## 0.102.0 - 2026-12-30
+
+- **Daily rep target** for K Boges blocks: push, pull or legs reach the same number of reps in every workout, in as many sets as it takes, and the last set is what is left. The number comes from your maxes, RFEM and weekly sets, or you choose it, and the app says when it is time to raise it.
+- **Also on a block in progress**: open the program, "Daily rep target", and switch it on. You see the sets of every workout before saving, workouts you changed by hand keep your changes, and Undo puts everything back. Test and easy weeks stay as they are.
+- In the workout each exercise shows how far its group is. The last set takes the reps still missing, and one tap adds a set when you fall short.
+
 ## 0.101.0 - 2026-12-27
 
 - **Replace from here on**: an exercise turned out too easy? Put another in its place for the rest of the program, or in one workout only. The first time the new one comes up you test its max, and the next sets are sized from it. Open it from "Edit exercises and order", the workout you are doing, a finished workout or "Your maxes". What you logged stays, and Undo puts everything back.
