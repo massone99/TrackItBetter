@@ -52,6 +52,20 @@ export interface UserProgramExercise {
   superset?: string | null;
   /** It took the place of another exercise, and its max is tested the next time it comes up. */
   newTest?: NewTest | null;
+  /** Its sets go on until the reps of the day are reached, together with the exercises of the workout that have the same mark. */
+  dailyReps?: DailyReps | null;
+}
+
+/** A number of reps to reach in a workout, shared by the exercises with the same `mark` (a muscle group); see `dailyReps.ts`. */
+export interface DailyReps {
+  mark: string;
+  /** Reps in a workout; null works them out from the maxes of the exercises with this mark in the same week. */
+  target: number | null;
+  /** What it is worked out from: average sets in a workout, and the largest distance from the max of the rotation. */
+  sets: number;
+  short: number;
+  /** How many exercises of the workout share it. With fewer (one was taken out by hand) the sets are the planned ones: the others must not take its reps too. */
+  together?: number;
 }
 
 /** A max test that waits for the next workout with the exercise; done as soon as there is a max found after `since` (ISO). */
@@ -250,7 +264,7 @@ export function replaceExercise(prescription: UserProgramExercise, exerciseId: s
     // A test planned for the old exercise says nothing about the new one.
     ...(prescription.newTest ? { newTest: null } : {}),
     // Reps short of a max, ladders and rep plans mean nothing on another measure.
-    ...(sameMeasure ? {} : { fromMax: null, perSet: null, everySec: null, ...(prescription.tempo !== undefined ? { tempo: null } : {}), ...(prescription.cluster ? { cluster: null } : {}) }),
+    ...(sameMeasure ? {} : { fromMax: null, perSet: null, everySec: null, ...(prescription.dailyReps ? { dailyReps: null } : {}), ...(prescription.tempo !== undefined ? { tempo: null } : {}), ...(prescription.cluster ? { cluster: null } : {}) }),
   };
 }
 

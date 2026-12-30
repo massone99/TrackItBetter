@@ -492,6 +492,7 @@ export default function ProgramWorkoutScreen() {
         onRetest={editing && canRetest(metricOf(editing.exerciseId)) ? () => { const { exerciseId } = editing; setEditingId(null); openRetest(exerciseId); } : undefined}
         onReplaceAhead={editing && !isNew ? () => { const { exerciseId } = editing; setEditingId(null); void openReplace(exerciseId); } : undefined}
         onExchange={editing && canExchange(editing.exerciseId) ? () => { const { exerciseId } = editing; setEditingId(null); setExchanging(exerciseId); } : undefined}
+        onDailyOff={() => { const mark = editing?.dailyReps?.mark; setExercises((list) => list.map((item) => (mark && item.dailyReps?.mark === mark ? { ...item, dailyReps: null } : item))); }}
         onChange={(patch) => editing && patchExercise(editing.id, patch)}
         onBlock={(block) => editing && setExercises((list) => setBlock(list, editing.id, block))}
         onReplace={() => { if (editing) { setPicker({ query: '', replaceId: editing.id }); setEditingId(null); } }}

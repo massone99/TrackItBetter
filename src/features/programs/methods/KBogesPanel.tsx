@@ -16,9 +16,10 @@ import { ExercisePicker } from '../../exercises/ExercisePicker';
 import type { AfterTest } from './afterTest';
 import { AfterTestEditor, AfterTestOutcome, afterText } from './AfterTestEditor';
 import {
-  afterOfGroup, afterOfSlot, bringsExercise, customFrom, effortOfGroup, effortOfSlot, firstTrainingWeek, FIRST_SETS, gripUntouched, groupOfPlace, GROUPS, LETTERS, LEVEL_WEEKS, levelOf, LEVELS, LIMITS, maxAdvice, maxWeeklySets, ownAfterCount, PLACES, planWeeks, reserveWeeks, restOfSlot, setupNote, startingFor, STYLES, testDaysOf, TESTS, testWorkouts,
+  afterOfGroup, afterOfSlot, bringsExercise, customFrom, dailyWeeks, effortOfGroup, effortOfSlot, firstTrainingWeek, FIRST_SETS, gripUntouched, groupOfPlace, GROUPS, LETTERS, LEVEL_WEEKS, levelOf, LEVELS, LIMITS, maxAdvice, maxWeeklySets, ownAfterCount, PLACES, planWeeks, reserveWeeks, restOfSlot, setupNote, startingFor, STYLES, testDaysOf, TESTS, testWorkouts,
   VOLUME_GROUPS, volumeAdvice, WEEKLY_RANGE, weekAdvice, weekTotals, writtenNumbers, type Effort, type Group, type KBogesSettings, type Letter, type Reserve, type Slot, type TestTime, type VolumeGroup,
 } from './kboges';
+import { dailySets, dailySummary, KBogesDailyReps } from './KBogesDailyReps';
 import { MaxList, type CalibrateItem } from './MaxList';
 import type { PanelProps, SummaryProps } from './panels';
 import { WeekValues } from './WeekValues';
@@ -26,7 +27,7 @@ import { WeekValues } from './WeekValues';
 type Target = { group: Group; letter: Letter };
 /** What the sheet shows. Pages opened from another one go back to it. */
 type Page =
-  | { page: 'structure' | 'order' | 'testRules' }
+  | { page: 'structure' | 'order' | 'testRules' | 'dailyReps' }
   | { page: 'effort'; group: Group; letter?: Letter }
   | { page: 'group'; group: VolumeGroup }
   | { page: 'afterTest'; group?: VolumeGroup; letter?: Letter }
@@ -66,7 +67,7 @@ function sizedExercises(settings: KBogesSettings): Map<string, { group: VolumeGr
 }
 
 /** What was chosen in each step, to check it beside the preview and go back to it. */
-export function KBogesSummary({ settings, maxes, started, onOpen }: SummaryProps<KBogesSettings>) {
+export function KBogesSummary({ settings, library, maxes, started, onOpen }: SummaryProps<KBogesSettings>) {
   const { t } = useTranslation();
   const totals = planWeeks(settings).map((week) => weekTotals(week).groups);
   const sized = [...sizedExercises(settings).keys()];
@@ -75,12 +76,14 @@ export function KBogesSummary({ settings, maxes, started, onOpen }: SummaryProps
   const effort = effortSpan(reserveWeeks(settings, settings.weeks), t);
   const tuned = GROUPS.flatMap((group) => settings.exercises[group]).filter((item) => item.sets || item.reserve || item.rest !== null || item.loadKg || item.note !== null || TESTS.some((when) => item.afterTest[when] && (when === 'end' || settings.testWeek))).length;
   const own = GROUPS.filter((group) => settings.groupEffort[group]).length + GROUPS.flatMap((group) => settings.exercises[group]).filter((item) => item.effort).length;
+  const daily = dailySummary(settings, library, maxes, t);
   const lines: Record<(typeof KBOGES_STEPS)[number], string> = {
     schedule: t('generator.scheduleSummary', { perWeek: settings.days, weeks: settings.weeks, level: t(`generator.levels.${levelOf(settings.weeks)}.title`) }),
     exercises: [
       t('generator.setsValue', { value: VOLUME_GROUPS.map((group) => t('generator.groupValue', { group: t(`generator.groups.${group}`), value: range(totals.map((total) => total[group])) })).join(' · ') }),
       high.length > 0 ? t('generator.highWarning', { groups: high.map((group) => t(`generator.groups.${group}`)).join(', '), max: WEEKLY_RANGE.max }) : null,
       tuned > 0 ? t('generator.tuned', { count: tuned }) : null,
+      daily ? t('dailyReps.summary', { value: daily }) : null,
     ].filter(Boolean).join('\n'),
     maxes: [
       settings.testWeek && !started ? t('generator.maxesTestBody') : missing > 0 ? t('generator.maxesMissing', { done: sized.length - missing, total: sized.length }) : t('generator.maxesDone'),
@@ -337,6 +340,9 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMax, s
     const max = maxes.get(reference)?.value;
     const lines = plan.map((item) => item.flatMap(({ places }) => places.filter((place) => groupOfPlace(place.place) === group && place.letter === letter && place.sets > 0)));
     if (lines.every((line) => line.length === 0)) return <Label>{unused}</Label>;
+    // With a daily target the sets are the ones that reach it.
+    const byTarget = group !== undefined && settings.dailyReps[group].on ? dailyWeeks(settings, group, (item) => maxes.get(item)?.value, metricOf).weeks : null;
+    const targetText = (index: number) => byTarget?.[index]?.days.flatMap(({ items }) => items.filter((item) => item.letter === letter).map((item) => dailySets(item.values))).join('\n') || null;
     // "3 × 9/8/9": the reps of each time it comes up, together while the sets are the same.
     const lineText = (line: (typeof lines)[number]) => {
       const runs: { sets: number; reserves: number[] }[] = [];
@@ -355,7 +361,7 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMax, s
         {lines.map((line, index) => (
           <View key={index} style={styles.outcomeLine}>
             <Text style={[styles.outcomeWeek, { color: palette.textMuted }]}>{t('generator.week', { number: index + firstWeek })}</Text>
-            <Text style={[styles.outcomeSets, { color: palette.text }]}>{line.length > 0 ? lineText(line) : '–'}</Text>
+            <Text style={[styles.outcomeSets, { color: palette.text }]}>{line.length > 0 ? targetText(index) ?? lineText(line) : '–'}</Text>
           </View>
         ))}
       </View>
@@ -563,6 +569,7 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMax, s
   const titleOf = (page: Page): string => {
     if (page.page === 'group') return groupLabel(page.group);
     if (page.page === 'exercise') return nameOf(exercises[page.group][page.letter].exercise);
+    if (page.page === 'dailyReps') return t('dailyReps.title');
     return t(page.page === 'structure' ? 'generator.structureRow' : `generator.${page.page}`);
   };
   /** Whose settings they are, under the title. */
@@ -574,6 +581,7 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMax, s
       case 'structure': return structurePage;
       case 'testRules': return testRulesPage;
       case 'order': return orderPage;
+      case 'dailyReps': return <KBogesDailyReps settings={settings} onChange={onChange} library={library} maxes={maxes} startWeek={week} />;
       case 'group': return groupPage(page.group);
       case 'exercise': return exercisePage({ group: page.group, letter: page.letter });
     }
@@ -656,6 +664,7 @@ export function KBogesPanel({ settings, onChange, lang, library, maxes, onMax, s
       })}
       <SectionTitle title={t('generator.structure')} />
       <ListGroup>
+        <ListRow icon="flag-outline" title={t('dailyReps.title')} subtitle={dailySummary(settings, library, maxes, t) ?? t('dailyReps.rowOff')} onPress={() => open({ page: 'dailyReps' })} />
         <ListRow icon="list" title={t('generator.orderRow')} subtitle={t('generator.orderValue')} onPress={() => open({ page: 'order' })} />
         <ListRow icon="options-outline" title={t('generator.structureRow')} subtitle={t(settings.pairs ? 'generator.structureValue' : 'generator.structureValueApart', { max: settings.maxSets })} onPress={() => open({ page: 'structure' })} />
       </ListGroup>

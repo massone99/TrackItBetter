@@ -11,6 +11,7 @@ import { writeEmomConfig } from '../session/emomPlan';
 import { dueSession } from './dueNow';
 import { loadDueContext } from './loadDue';
 import { markMaxTests } from './maxes';
+import { markDailyReps } from '../session/dailyReps';
 import { planNote } from './planNote';
 import { updateUserProgram } from './userPrograms';
 import { addPlannedEntries, convertToPastWorkout, deleteWorkout, getLastSameWorkoutSets, getPreviousPerformance, startWorkout, type PlannedEntry, type PlannedSet } from '../session/repository';
@@ -66,7 +67,8 @@ export async function startPrescribedWorkout(name: string, prescriptions: readon
   const known = await knownPrescriptions(prescriptions);
   const workoutId = await startWorkout(name, notes);
   try {
-    await fillWorkout(workoutId, known, name, fromPlan);
+    const entries = await fillWorkout(workoutId, known, name, fromPlan);
+    await markDailyReps(workoutId, known.map(({ prescription }, index) => ({ entryId: entries[index], ...prescription })));
     await markMaxTests(workoutId, prescriptions.filter((item) => item.test).map((item) => item.exerciseId), followUps(prescriptions));
   } catch (error) {
     await deleteWorkout(workoutId).catch(() => undefined);
@@ -137,7 +139,7 @@ function tempoToDo(plan: Pick<ResolvedPrescription, 'exerciseId' | 'tempo' | 'te
 }
 
 /** Builds every set in memory from the plan and last time, then writes them in one transaction. */
-async function fillWorkout(workoutId: string, known: readonly KnownPrescription[], name?: string, fromPlan = false): Promise<void> {
+async function fillWorkout(workoutId: string, known: readonly KnownPrescription[], name?: string, fromPlan = false): Promise<string[]> {
   const previous = await getPreviousPerformance(known.map(({ prescription }) => prescription.exerciseId), workoutId);
   const sameWorkout = name ? await getLastSameWorkoutSets(name, workoutId) : new Map<string, PreviousProgramSet[]>();
   const rules = await getAllExerciseRules();
@@ -224,5 +226,5 @@ async function fillWorkout(workoutId: string, known: readonly KnownPrescription[
     }
     return { exerciseId: prescription.exerciseId, notes: planNote(prescription, metric), totalTarget: prescription.totalTarget ?? null, block: prescription.block ?? null, superset: prescription.superset ?? null, supersetRestSec: prescription.restSeconds ?? 0, supersetFirstRestSec: prescription.perSet?.[0]?.restSec ?? undefined, sets };
   });
-  await addPlannedEntries(workoutId, planned);
+  return addPlannedEntries(workoutId, planned);
 }

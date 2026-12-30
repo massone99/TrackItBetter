@@ -1,6 +1,6 @@
 # Ubiquitous language
 
-Version 9 · 2026-12-27. Bump the version and add a line to "History" whenever a term changes. UI
+Version 10 · 2026-12-30. Bump the version and add a line to "History" whenever a term changes. UI
 strings, code, tests and conversations use these words with these meanings.
 
 | Term (en) | Termine (it) | Meaning | Code today |
@@ -31,6 +31,8 @@ strings, code, tests and conversations use these words with these meanings.
 | Program settings | Impostazioni del programma | What a generated program was made from; tuning it changes these and writes its workouts again. | `ProgramRecipe`, `UserProgram.recipe` |
 | Reserve | Riserva | Reps left before the max in a set. Same number as "short of the max", said as effort. | `reserveOf`, `MaxSize.short` |
 | RFEM rotation | Rotazione RFEM | Reps From your Established Max, week by week: the same number as the reserve, with the method's own name. More than one value in a week take turns. Set for the whole block, a muscle group or an exercise. | `Effort`, `reserveWeeks` |
+| Daily rep target | Ripetizioni del giorno | Reps a muscle group reaches in one workout, in as many sets as they take. Volume is still the hard sets of the week. Not a daily goal (`dailyGoals`), which counts everything done in a day. | `DailyReps`, `ResolvedPrescription.daily` |
+| Remainder set | Serie che resta | The last, shorter set that completes a daily rep target. It counts as volume only within the largest RFEM of the rotation. | `splitDaily`, `hardOf` |
 | Execution tempo | Tempo di esecuzione | How long each part of a rep takes, always lowering, pause at the bottom, lifting, pause at the top: `30X0`, X as fast as possible. Reps only; never the length of a hold. | `Tempo`, `training_set.tempo`, `UserProgramExercise.tempo` |
 | Notes | Note | Free text. Prescribed-workout notes are planned; workout notes are about this performance. | `UserProgramSession.notes`, `workout.notes` |
 
@@ -60,3 +62,4 @@ strings, code, tests and conversations use these words with these meanings.
 - 7 · 2026-12-23: RFEM rotation.
 - 8 · 2026-12-23: sets after the test.
 - 9 · 2026-12-27: execution tempo.
+- 10 · 2026-12-30: daily rep target, remainder set.

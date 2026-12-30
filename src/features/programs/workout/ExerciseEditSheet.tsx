@@ -29,7 +29,7 @@ import { TotalTargetField, totalDefaultFor } from '../TotalTargetField';
 const LOAD_AUTO = -2.5;
 
 /** Everything one prescription can say, in a sheet: block, sets or total, target, rest, RPE, tempo, load, note. */
-export function ExerciseEditSheet({ prescription, name, metric, max = null, position, onRetest, onReplaceAhead, onExchange, progressesByTempo = false, onChange, onBlock, onReplace, onRemove, onClose }: {
+export function ExerciseEditSheet({ prescription, name, metric, max = null, position, onRetest, onReplaceAhead, onExchange, progressesByTempo = false, onDailyOff, onChange, onBlock, onReplace, onRemove, onClose }: {
   /** Null keeps the sheet closed. */
   prescription: UserProgramExercise | null;
   name: string;
@@ -46,6 +46,8 @@ export function ExerciseEditSheet({ prescription, name, metric, max = null, posi
   onExchange?: () => void;
   /** Another exercise in this workout and in those still to do. */
   onReplaceAhead?: () => void;
+  /** Takes the daily rep target off every exercise of the workout that shares it. */
+  onDailyOff?: () => void;
   onChange: (patch: Partial<UserProgramExercise>) => void;
   onBlock: (block: Block) => void;
   onReplace: () => void;
@@ -90,6 +92,12 @@ export function ExerciseEditSheet({ prescription, name, metric, max = null, posi
             ) : (
               <Stepper layout="row" label={t('programBuilder.sets')} value={prescription.sets} step={1} min={1} max={20} editable onChange={(sets) => onChange({ sets: Math.max(1, Math.round(sets)), ...(prescription.perSet ? { perSet: fitPerSet(prescription.perSet, Math.max(1, Math.round(sets))) } : {}), ...(prescription.rpePerSet ? { rpePerSet: fitRpePerSet(prescription.rpePerSet, Math.max(1, Math.round(sets))) } : {}) })} />
             )}
+            {prescription.dailyReps && onDailyOff ? (
+              <>
+                <Label>{t('dailyReps.editHint')}</Label>
+                <View style={targetStyles.clear}><Chip icon="close" label={t('dailyReps.remove')} onPress={onDailyOff} /></View>
+              </>
+            ) : null}
             {prescription.totalTarget != null ? <Label>{t('programBuilder.perSetHint')}</Label> : null}
             {prescription.totalTarget != null || metric === 'distance'
               ? <TargetStepper metric={metric} value={prescription.target} onChange={(target) => onChange({ target })} />

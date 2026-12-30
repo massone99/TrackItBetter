@@ -10,6 +10,7 @@ let mockParams: { id: string; timed?: string; entryId?: string; exerciseId?: str
 const mockBack = jest.fn();
 const mockReplace = jest.fn();
 
+jest.mock('../../src/features/session/dailyReps', () => ({ fitLastDailySet: jest.fn(async () => false) }));
 jest.mock('react-native-keyboard-controller', () => jest.requireActual('react-native-keyboard-controller/jest'));
 jest.mock('expo-keep-awake', () => ({ useKeepAwake: jest.fn() }));
 jest.mock('expo-speech', () => ({

@@ -122,6 +122,8 @@ const prescriptionSchema = z.object({
   perSet: z.array(z.object({ value: z.number().min(0).nullable().default(null), loadPct: z.number().positive().max(150).optional(), test: z.boolean().optional(), always: z.boolean().optional(), restSec: z.number().int().min(0).max(3600).optional() })).min(1).max(20).nullable().optional(),
   everySec: count(15, 300).nullable().optional(),
   superset: z.string().trim().min(1).max(20).nullable().optional(),
+  dailyReps: z.object({ mark: z.string().trim().min(1).max(20), target: count(1, 1000).nullable().default(null), sets: z.number().min(0.1).max(30).optional(), short: count(0, MAX_SHORT).default(4), together: count(2, 20).optional() })
+    .refine((rule) => rule.target !== null || rule.sets !== undefined, { message: 'needs `target`, or `sets` to work it out from the maxes' }).nullable().optional(),
 });
 
 const programSchema = z.object({
@@ -304,6 +306,7 @@ export function toProgram(program: FileProgram, idOf: (reference: string) => str
         ...(item.perSet ? { perSet: item.perSet } : {}),
         ...(item.everySec ? { everySec: item.everySec } : {}),
         ...(item.superset ? { superset: item.superset } : {}),
+        ...(item.dailyReps ? { dailyReps: { ...item.dailyReps, sets: item.dailyReps.sets ?? 3 } } : {}),
       })),
     })),
   };

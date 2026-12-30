@@ -41,6 +41,14 @@ describe('planImport', () => {
     expect(plan.file.exercises).toHaveLength(10);
   });
 
+  it('reads a daily rep target, chosen or worked out, and refuses one that says neither', () => {
+    const file = (dailyReps: unknown) => JSON.stringify({ ...base, programs: [{ name: 'Plan', sessions: [{ name: 'A', exercises: [{ exercise: 'pull-up', sets: 3, fromMax: { short: 2 }, dailyReps }] }] }] });
+    const read = (dailyReps: unknown) => planImport(file(dailyReps), [pullUp]).file.programs[0].sessions[0].exercises[0].dailyReps;
+    expect(read({ mark: 'pull', target: 40 })).toEqual({ mark: 'pull', target: 40, short: 4 });
+    expect(read({ mark: 'pull', sets: 3, short: 2 })).toEqual({ mark: 'pull', target: null, sets: 3, short: 2 });
+    expect(() => read({ mark: 'pull' })).toThrow();
+  });
+
   it('refuses unknown movements, duplicate keys, bad shapes and empty files, naming the problem', () => {
     const run = (value: unknown) => () => planImport(typeof value === 'string' ? value : JSON.stringify(value), [pullUp]);
     const program = (exercise: string) => ({ ...base, programs: [{ name: 'Plan', sessions: [{ name: 'A', exercises: [{ exercise }] }] }] });

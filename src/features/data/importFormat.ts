@@ -75,6 +75,7 @@ export function importGuide(exercises: readonly { id: string; name: string; metr
     '- `perSet`: set by set, [{ "value": 10, "loadPct": 50 }, { "value": 5, "loadPct": 100 }]. `value` is the reps, or the distance from the max with `fromMax`; `loadPct` is a share of `loadKg`. With `fromMax`, { "test": true } makes that set all-out: the sets after it follow from what was done. It is skipped when the max is less than two weeks old, unless it also has "always": true. `restSec` is the rest after that set, when it differs from `restSeconds`.',
     '- `cluster`: mini-sets inside one set, { "miniSets": [1, 2, 3], "intraRestSec": 30 }. { "ladder": "max", "intraRestSec": 30 } climbs 1, 2, 3… to about half the max.',
     '- `everySec`: 60 makes it an EMOM, a new set every 60 seconds.',
+    '- `dailyReps`: { "mark": "pull", "target": 40 } does as many sets as it takes to reach 40 reps in the workout, the last one with what is left; exercises with the same `mark` share them. Instead of `target`, { "sets": 3, "short": 4 } works it out: average max of the exercises with that mark in the week, minus `short`, times `sets`. Use it with `fromMax` or a `target`, only for reps. `together`: how many exercises of the workout share it.',
     '- `superset`: neighbours with the same mark ("a") take turns, set by set, with their `restSeconds` in between.',
     '',
     '## Weekly progression (`cycle`)',

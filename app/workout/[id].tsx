@@ -92,9 +92,11 @@ import { useEmom, type EmomAlertText } from '../../src/features/session/useEmom'
 import { discardActiveWorkout } from '../../src/features/session/discardWorkout';
 import { matchesLastTime } from '../../src/features/session/copyLast';
 import { runningRests } from '../../src/features/session/runningRest';
+import { addDailySet, dailyRepsProgress, fitLastDailySet, readDailyReps, repsToAdd, type DailyRepsGroup } from '../../src/features/session/dailyReps';
+import { DailyRepsOverview, DailyRepsStrip } from '../../src/features/session/DailyRepsStrip';
 import { getExerciseGoals, type ExerciseGoalProgress } from '../../src/features/dailyGoals/repository';
 import { EmomSetupSheet, emomFieldFor } from '../../src/features/session/EmomSetupSheet';
-import { isTimedMetric } from '../../src/domain/userProgram';
+import { isTimedMetric, measureOf } from '../../src/domain/userProgram';
 import { recordMaxTests, sizeFromTest } from '../../src/features/programs/maxes';
 import { emomLabel, firstRoundStart, type EmomPhase, type EmomPlan } from '../../src/domain/emom';
 import { EmomMiniDock, EmomStage, type EmomView } from '../../src/features/session/EmomStage';
@@ -343,6 +345,7 @@ export default function WorkoutScreen() {
 
   const previousKey = useRef<string | null>(null);
   const rulesLoadedForRef = useRef<string | null>(null);
+  const [dailyReps, setDailyReps] = useState<DailyRepsGroup[]>([]);
   const refresh = useCallback(async (workoutId: string) => {
     const next = await getActiveWorkout(workoutId);
     setWorkout(next);
@@ -351,13 +354,15 @@ export default function WorkoutScreen() {
     const exerciseKey = `${next.id}:${next.exercises.map((exercise) => `${exercise.exerciseId}@${exercise.apparatusId ?? ''}${exercise.compareWorkoutId ? `#${exercise.compareWorkoutId}` : ''}`).join(',')}`;
     const apparatusOf = new Map(next.exercises.map((exercise) => [exercise.exerciseId, exercise.apparatusId ?? null] as const));
     const needRules = rulesLoadedForRef.current !== next.id;
-    const [previousPerformance, found, goalsNow, rules] = await Promise.all([
+    const [previousPerformance, found, goalsNow, rules, daily] = await Promise.all([
       previousKey.current === exerciseKey ? null : getPreviousPerformance(next.exercises.map((exercise) => exercise.exerciseId), next.id, apparatusOf),
       getSessionRecords(next.id).catch(() => null),
       // Time goals on these exercises move with every set done, so they are read each time.
       getExerciseGoals(next.exercises.map((exercise) => exercise.exerciseId)).catch(() => new Map<string, ExerciseGoalProgress>()),
       needRules ? getAllExerciseRules().catch(() => new Map()) : Promise.resolve(null),
+      readDailyReps(next.id).catch(() => []),
     ]);
+    setDailyReps(daily);
     setExerciseGoals(goalsNow);
     if (rules) {
       rulesLoadedForRef.current = next.id;
@@ -591,6 +596,7 @@ export default function WorkoutScreen() {
     reloadTimer.current = setTimeout(() => {
       void writes.current.then(async () => {
         stepped.current.clear();
+        if (workout && set.completedAt) await fitLastDailySet(workout.id, set.id);
         if (workout) await refresh(workout.id);
       });
     }, 350);
@@ -790,7 +796,7 @@ export default function WorkoutScreen() {
     if (other.addedLoadKg !== set.addedLoadKg) await updateSet(other.id, 'addedLoadKg', set.addedLoadKg);
     await completeSet(set.id, at);
     await completeSet(other.id, at);
-    if (workout) await sizeFromTest(workout.id, set.id);
+    if (workout) { await sizeFromTest(workout.id, set.id); await fitLastDailySet(workout.id, set.id); }
     await afterSetDone(other.id, set.id);
   });
 
@@ -803,9 +809,17 @@ export default function WorkoutScreen() {
     releaseSuperset(setId);
     patchSet(setId, { completedAt: new Date() });
     await completeSet(setId);
-    if (workout) await sizeFromTest(workout.id, setId);
+    if (workout) { await sizeFromTest(workout.id, setId); await fitLastDailySet(workout.id, setId); }
     await afterSetDone(setId);
   });
+
+  /** One more set for a muscle group that ended its sets short of the reps of the day. */
+  const addForTarget = async (group: DailyRepsGroup, entryId: string) => {
+    if (!workout) return;
+    tapFeedback();
+    await addDailySet(workout.id, group, entryId);
+    await refresh(workout.id);
+  };
 
   /** Reopens a set; when it was the last one done, the rest it started stops too. */
   const reopenSet = (set: SessionSet) => settle(set.id, async () => {
@@ -1068,6 +1082,7 @@ export default function WorkoutScreen() {
   ) => {
     if (field === 'addedLoadKg' && value !== 0) await allowLoad(exercise);
     await updateSet(set.id, field, value);
+    if (workout && set.completedAt) await fitLastDailySet(workout.id, set.id);
     if (workout) await refresh(workout.id);
   };
   const addSetForExercise = async (exercise: SessionExercise) => {
@@ -1185,6 +1200,12 @@ export default function WorkoutScreen() {
   // Naming the next exercise only helps when it is not the one on screen.
   const restNextName = next && next.entryId !== focused?.entryId ? next.name : undefined;
 
+  const dailyStrip = (exercise: SessionExercise) => {
+    const group = dailyReps.find((item) => item.entries.some((entry) => entry.id === exercise.entryId));
+    if (!group || measureOf(exercise.metric) !== 'reps') return null;
+    const progress = dailyRepsProgress(group, workout.exercises);
+    return <DailyRepsStrip view={{ mark: group.mark, ...progress }} addReps={repsToAdd(group, exercise, progress.left)} onAdd={() => void addForTarget(group, exercise.entryId)} />;
+  };
   const renderExercise = (exercise: SessionExercise) => {
     const prev = previous.get(exercise.exerciseId);
     const copyable = copyableSets(exercise, prev);
@@ -1267,6 +1288,7 @@ export default function WorkoutScreen() {
         volumeRecords={records.volume.filter((record) => record.exerciseId === exercise.exerciseId)}
         sameLoadRecords={records.sameLoad.filter((record) => record.exerciseId === exercise.exerciseId)}
         exerciseGoals={exerciseGoals.get(exercise.exerciseId) ?? null}
+        dailyReps={dailyStrip(exercise)}
         emomLabel={exercise.entryId === emomEntryId && emom.phase ? emomBadge(emom.phase, emom.plan!, t) : null}
         onUncomplete={(set) => void reopenSet(set)}
         onRemoveSet={(set) => void removeSetFromRow(exercise, set)}
@@ -1318,6 +1340,7 @@ export default function WorkoutScreen() {
         ? <FreeRestElapsed since={freeRest.since} />
         : null;
 
+  const dailyViews = dailyReps.filter((group) => workout.exercises.some((exercise) => group.entries.some((entry) => entry.id === exercise.entryId))).map((group) => ({ mark: group.mark, ...dailyRepsProgress(group, workout.exercises) }));
   const overviewList = (inDrawer: boolean) => (
     <WorkoutOverview editing={editingOverview} onEditing={inDrawer ? setEditingOverview : undefined}
       addRow={workout.exercises.length > 0 ? (
@@ -1524,6 +1547,7 @@ export default function WorkoutScreen() {
           renderExercise(focused)
         ) : <>
           {totalSets > 0 && completedCount === totalSets ? <Body>{t('liveWorkout.readyToFinish')}</Body> : null}
+          <DailyRepsOverview views={dailyViews} />
           {overviewList(false)}
           {workout.exercises.length === 0 ? <EmptyState icon="barbell-outline" title={t('workout.addFirst')} body={t('workout.savedDescription')} /> : null}
         </>}

@@ -14,7 +14,7 @@ import { readDraft, writeDraft, type MethodDraft } from '../src/features/program
 import { trailAfter } from '../src/features/programs/methods/trail';
 import { StepBar } from '../src/features/programs/methods/StepBar';
 import { methodPanels } from '../src/features/programs/methods/panels';
-import { createFromMethod, draftProgram, editedByHand, newMovements, openSettings, tuneProgram } from '../src/features/programs/methods/save';
+import { createFromMethod, draftProgram, newMovements, openSettings, tuneProgram, writesOver } from '../src/features/programs/methods/save';
 import { withStoredRetest } from '../src/features/retests/methodRetest';
 import { requestRetestPermission } from '../src/features/retests/notifications';
 import { getUserProgram } from '../src/features/programs/userPrograms';
@@ -183,10 +183,10 @@ export default function ProgramMethodScreen() {
       return false;
     }
   };
-  const byHand = Boolean(program && method && loaded && editedByHand(program, method, loaded.library));
+  const overwrites = () => Boolean(program && method && loaded && writesOver(program, method, latest.current.settings, loaded.library));
   const { allowLeave } = useSaveOnLeave({
     dirty: dirty && Boolean(params.programId),
-    save: async () => (byHand ? false : write()),
+    save: async () => (overwrites() ? false : write()),
     onInvalid: (resume) => { if (draft?.problem) resume(); else setAsking({ resume }); },
   });
 
@@ -227,7 +227,7 @@ export default function ProgramMethodScreen() {
     setSaving(true);
     await settleTyping();
     if (!(await flushMaxes())) { setSaving(false); return; }
-    if (latest.current.dirty && byHand && !confirmed) { setSaving(false); setAsking({ resume: null }); return; }
+    if (latest.current.dirty && !confirmed && overwrites()) { setSaving(false); setAsking({ resume: null }); return; }
     const ok = !latest.current.dirty || await write();
     setSaving(false);
     if (ok) leave();
@@ -292,7 +292,7 @@ export default function ProgramMethodScreen() {
 
       <Panel key={round} step={stepId} settings={settings} onChange={(changed: unknown) => { setSettings(changed); setNotice(false); }} lang={lang} library={names} maxes={maxes} onMax={enterMax} started={loaded.started} />
 
-      {onPreview ? <Summary settings={settings} maxes={maxes} started={loaded.started} onOpen={(index) => goTo(index, true)} /> : null}
+      {onPreview ? <Summary settings={settings} library={names} maxes={maxes} started={loaded.started} onOpen={(index) => goTo(index, true)} /> : null}
       {onPreview && made && shown ? (
         <>
           <SectionTitle title={t('generator.preview')} />

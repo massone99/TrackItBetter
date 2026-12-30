@@ -17,6 +17,7 @@ import { dueSession, dueState, type DueContext } from '../../../src/features/pro
 import { loadDueContext } from '../../../src/features/programs/loadDue';
 import { recentBests } from '../../../src/features/programs/maxes';
 import { findMethod } from '../../../src/features/programs/methods';
+import { dailyTargets } from '../../../src/features/programs/methods/dailyTargets';
 import { addGroup, buildSections, doneSessionIds, editGroup, moveSessionToGroup, removeGroups, setGroupParent, withFirstGroup, type SectionNode } from '../../../src/features/programs/detail/groupEdits';
 import { GroupSheets, RemoveGroupsSheet, type DetailSheet } from '../../../src/features/programs/detail/GroupSheets';
 import { GroupsView } from '../../../src/features/programs/detail/GroupsView';
@@ -80,6 +81,7 @@ export default function UserProgramScreen() {
   const [recent, setRecent] = useState<Map<string, number>>(new Map());
   const [maxesOpen, setMaxesOpen] = useState(false);
   const [retests, setRetests] = useState<Retest[] | null>(null);
+  const [dailyOpen, setDailyOpen] = useState(false);
   const [retestsOpen, setRetestsOpen] = useState(false);
   // Without them the page still works; the row shows only once they are there.
   const reloadRetests = useCallback(() => { void loadRetests().then(setRetests, () => undefined); }, []);
@@ -252,6 +254,7 @@ export default function UserProgramScreen() {
   const maxIds = due ? exercisesFromMax(program, due.metricOf) : [];
   const maxItems = maxIds.map((exerciseId) => ({ exerciseId, name: info.get(exerciseId)?.name ?? t('userProgram.exerciseMissing'), metric: due?.metricOf(exerciseId) ?? 'reps', max: due?.maxes.get(exerciseId) ?? null, recent: recent.get(exerciseId) ?? null }));
   const method = findMethod(program.recipe?.method);
+  const daily = method ? dailyTargets[method.id] : undefined;
   const retestTargets = [...new Set(program.sessions.flatMap((session) => session.exercises.map((exercise) => exercise.exerciseId)))]
     .flatMap((exerciseId) => { const item = info.get(exerciseId); return item && canRetest(item.metric) ? [{ exerciseId, name: item.name, metric: item.metric, program: { id: program.id, name: program.name } }] : []; });
   const planned = (retests ?? []).filter(({ rule }) => retestTargets.some((item) => item.exerciseId === rule.exerciseId));
@@ -265,7 +268,7 @@ export default function UserProgramScreen() {
   return (
     <Screen
       // The next workout in the rotation starts from the bottom of the screen, wherever the list is scrolled.
-      overlay={<><Toast message={undo?.message ?? null} actionLabel={t('userProgram.undo')} onAction={() => { if (undo) { const { previous } = undo; void change(() => ({ groups: previous.groups ?? [], sessions: previous.sessions })); } }} onHide={() => setUndo(null)} /><RetestToast retests={retestSheet} onChange={reloadRetests} bottomOffset={72} />{replacement.toast}</>}
+      overlay={<><Toast message={undo?.message ?? null} actionLabel={t('userProgram.undo')} onAction={() => { if (undo) { const { previous } = undo; void change(() => ({ groups: previous.groups ?? [], sessions: previous.sessions, recipe: previous.recipe })); } }} onHide={() => setUndo(null)} bottomOffset={72} /><RetestToast retests={retestSheet} onChange={reloadRetests} bottomOffset={72} />{replacement.toast}</>}
       footer={selection !== null ? (
         <>
           <FooterAction icon="trash-outline" label={t('programDetail.removeGroupsAction', { count: selection.size })} disabled={selection.size === 0} onPress={() => setRemoval([...selection])} />
@@ -301,6 +304,7 @@ export default function UserProgramScreen() {
           {!program.cycle || maxItems.length > 0 || retestTargets.length > 0 ? (
             <ListGroup>
               {method ? <ListRow icon="options-outline" title={t('generator.tune')} subtitle={t('generator.tuneBody')} onPress={() => router.push({ pathname: '/program-method', params: { programId: program.id } })} /> : null}
+              {method && daily && due ? <ListRow icon="flag-outline" title={t('dailyReps.title')} subtitle={daily.summary(method.parse(program.recipe?.settings), info, due.maxes, t) ?? t('dailyReps.rowOff')} onPress={() => setDailyOpen(true)} /> : null}
               {/* The weeks of a generated program are already in its workouts. */}
               {program.cycle || method ? null : <ListRow icon="trending-up-outline" title={t('cycle.title')} subtitle={t('cycle.rowAdd')} onPress={openCycle} />}
               {maxItems.length > 0 ? <ListRow icon="speedometer-outline" title={t('cycle.maxes')} subtitle={t('cycle.maxesValue', { done: maxItems.filter((item) => item.max).length, total: maxItems.length })} onPress={() => setMaxesOpen(true)} /> : null}
@@ -430,6 +434,17 @@ export default function UserProgramScreen() {
       {inProgressSheet}
       <MaxesSheet visible={maxesOpen} items={maxItems} onChanged={() => void loadDue(program)} onReplace={(item) => { setMaxesOpen(false); replacement.open({ programId: program.id, sessionId: null, exerciseId: item.exerciseId }, item.name); }} onClose={() => setMaxesOpen(false)} />
       {replacement.sheet}
+      {daily && due && dailyOpen ? (
+        <daily.Sheet
+          program={program}
+          nextGroupId={nextSession?.groupId ?? null}
+          library={info}
+          maxes={due.maxes}
+          onSaved={(saved, before) => { setDailyOpen(false); setProgram(saved); void loadDue(saved); setUndo({ message: t('dailyReps.saved'), previous: before }); }}
+          onFailed={() => { setDailyOpen(false); setError(t('generator.saveError')); }}
+          onClose={() => setDailyOpen(false)}
+        />
+      ) : null}
       <ProgramRetestsSheet
         visible={retestsOpen}
         exercises={retestTargets}

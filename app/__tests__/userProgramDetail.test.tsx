@@ -17,6 +17,8 @@ jest.mock('../../src/shared/settings/preferences', () => {
     __resetMockPrefs: () => store.clear(),
   };
 });
+jest.mock('../../src/features/programs/methods/dailyTargets', () => ({ dailyTargets: {} }));
+jest.mock('../../src/features/session/dailyReps', () => ({ markDailyReps: jest.fn(async () => undefined) }));
 jest.mock('../../src/features/programs/replace/useReplaceFromHere', () => ({ useReplaceFromHere: () => ({ open: jest.fn(), sheet: null, toast: null, arrived: null }) }));
 jest.mock('react-native-keyboard-controller', () => jest.requireActual('react-native-keyboard-controller/jest'));
 jest.mock('expo-crypto', () => ({ randomUUID: jest.fn(() => 'id-1') }));

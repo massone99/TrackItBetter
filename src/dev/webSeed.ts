@@ -4,6 +4,9 @@
  */
 import * as Crypto from 'expo-crypto';
 import { listExercises } from '../features/exercises/repository';
+import { saveMaxes } from '../features/programs/maxes';
+import { GROUPS, kbogesMethod, type KBogesSettings } from '../features/programs/methods/kboges';
+import { createFromMethod } from '../features/programs/methods/save';
 import { listUserPrograms, saveUserProgram } from '../features/programs/userPrograms';
 import { startUserProgramSession } from '../features/programs/startUserSession';
 import { programSessionWorkoutName } from '../domain/userProgram';
@@ -162,3 +165,13 @@ async function startOneSidedWorkout(): Promise<string> {
   return workoutId;
 }
 (globalThis as { __startOneSidedWorkout?: typeof startOneSidedWorkout }).__startOneSidedWorkout = startOneSidedWorkout;
+
+/** Development only: a K Boges block without a test week and with its maxes, as one already going. Returns its id. */
+async function kbogesBlock(): Promise<string> {
+  const program = await createFromMethod(kbogesMethod, { ...(kbogesMethod.parse(null) as KBogesSettings), testWeek: false }, 'it');
+  const { exercises } = kbogesMethod.parse(program.recipe!.settings) as KBogesSettings;
+  await saveMaxes(new Map(GROUPS.flatMap((group) => exercises[group].map((slot, index) => [slot.exercise, { value: [12, 16, 25][index] }] as const))));
+  return program.id;
+}
+
+(globalThis as { __kboges?: typeof kbogesBlock }).__kboges = kbogesBlock;

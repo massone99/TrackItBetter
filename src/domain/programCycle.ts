@@ -1,8 +1,9 @@
 import { blockOf } from './blocks';
+import { dailyTarget, splitDaily } from './dailyReps';
 import { fitPerSet, resolveLadder, sizeAfterTest, sizeFromMax, sizeOfSet, type EstablishedMax, type MaxSize, type SetPlan } from './maxSizing';
 import { awaitsTest } from './newTest';
 import { formatTempo, parseTempo, slowerBy } from './tempo';
-import { fitRpePerSet, isLoadMetric, type UserProgram, type UserProgramExercise, type UserProgramSession } from './userProgram';
+import { fitRpePerSet, isLoadMetric, measureOf, type UserProgram, type UserProgramExercise, type UserProgramSession } from './userProgram';
 
 /**
  * - `train`: a normal week; the weekly steps add up from one to the next.
@@ -183,6 +184,8 @@ export interface ResolvedPrescription extends UserProgramExercise {
   test?: boolean;
   /** The size and the max the sets come from, to explain them. */
   sizedFrom?: { size: MaxSize; max: number } | null;
+  /** The sets follow the daily rep target: its reps, shared by the exercises with this mark. */
+  daily?: { mark: string; target: number; /** Reps of a full set. */ full: number } | null;
 }
 
 /** A max this recent is good: a workout that opens with a max test goes straight to the sets after it. */
@@ -358,7 +361,7 @@ function firstTime(planned: UserProgramExercise, resolve: (exercise: UserProgram
 
 /** Whether anything in the workout has to be worked out before it can be shown or started. */
 export function needsResolving(program: Pick<UserProgram, 'cycle'>, session: Pick<UserProgramSession, 'exercises'>): boolean {
-  return Boolean(program.cycle) || session.exercises.some((exercise) => exercise.fromMax || exercise.perSet || exercise.cluster?.ladder || exercise.newTest);
+  return Boolean(program.cycle) || session.exercises.some((exercise) => exercise.fromMax || exercise.perSet || exercise.cluster?.ladder || exercise.newTest || exercise.dailyReps);
 }
 
 /** A workout of the program as it is due now: this week's numbers, sized from the person's maxes. */
@@ -367,11 +370,47 @@ export function resolveSession(program: Pick<UserProgram, 'cycle' | 'sessions'>,
   const resolve = (exercise: UserProgramExercise) => resolveExercise(exercise, context, cycle, cycle ? state : null, program.sessions.length);
   // Done twice in one workout, it is tested the first time only.
   const tested = new Set<string>();
-  return { ...session, exercises: session.exercises.map((exercise) => {
+  const exercises = session.exercises.map((exercise) => {
     if (!awaitsTest(exercise, context.maxes) || context.metricOf(exercise.exerciseId) === 'distance' || tested.has(exercise.exerciseId)) return resolve(exercise);
     tested.add(exercise.exerciseId);
     return firstTime(exercise, resolve, context.maxes.get(exercise.exerciseId)?.value ?? null);
-  }) };
+  });
+  // Easy and test weeks have their own sets.
+  const trains = !cycle || !state || cycle.weeks[state.week]?.kind === 'train';
+  return { ...session, exercises: trains ? toDailyTarget(program, session, exercises, context) : exercises };
+}
+
+/**
+ * Exercises that share a daily rep target get the sets that reach it. As long as one of them is being tested, or a max the
+ * target is worked out from is missing, the planned sets are done instead.
+ */
+function toDailyTarget(program: Pick<UserProgram, 'sessions'>, session: UserProgramSession, exercises: ResolvedPrescription[], context: ResolveContext): ResolvedPrescription[] {
+  const marks = new Set(exercises.flatMap((exercise) => (exercise.dailyReps ? [exercise.dailyReps.mark] : [])));
+  return [...marks].reduce((list, mark) => {
+    const parts = list.filter((exercise) => exercise.dailyReps?.mark === mark);
+    const { target, together = 1, ...rule } = parts[0].dailyReps!;
+    const usable = parts.length >= together && parts.every((exercise) => !exercise.test && !exercise.cluster && !exercise.perSet && !exercise.everySec && exercise.totalTarget == null && exercise.target !== null && measureOf(context.metricOf(exercise.exerciseId)) === 'reps');
+    if (!usable) return list;
+    let total = target;
+    if (total === null) {
+      const week = program.sessions.filter((item) => (item.groupId ?? null) === (session.groupId ?? null));
+      const pool = new Set([...week.flatMap((item) => item.exercises), ...parts].filter((exercise) => exercise.dailyReps?.mark === mark).map((exercise) => exercise.exerciseId));
+      const maxes = [...pool].map((id) => context.maxes.get(id)?.value);
+      if (!maxes.every((value) => value !== undefined)) return list;
+      total = dailyTarget(maxes, rule);
+    }
+    const split = splitDaily(total, parts.map((exercise) => ({ reps: exercise.target!, sets: exercise.sets })));
+    return list.map((exercise) => {
+      const values = split[parts.indexOf(exercise)];
+      if (!values) return exercise;
+      const { setTargets: _, ...rest } = exercise;
+      return {
+        ...rest, sets: values.length, target: values[0], daily: { mark, target: total, full: exercise.target! },
+        ...(values.some((value) => value !== values[0]) ? { setTargets: values } : {}),
+        ...(exercise.rpePerSet ? { rpePerSet: fitRpePerSet(exercise.rpePerSet, values.length) } : {}),
+      };
+    });
+  }, exercises);
 }
 
 /** State of the first workout of `week` in the current repeat, to preview it. */

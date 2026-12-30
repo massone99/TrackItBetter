@@ -1,7 +1,9 @@
 import type { ImportFileInput } from '../../data/importJson';
 import { newAfterTest, parseAfterTest, testedSets, type AfterTest } from './afterTest';
+import { DAILY_LIMITS, DAILY_STEP, dailyTarget, hardOf, splitDaily } from '../../../domain/dailyReps';
+import { sizeFromMax } from '../../../domain/maxSizing';
 import { RETEST_WEEKS } from '../../../domain/retest';
-import { isLoadMetric } from '../../../domain/userProgram';
+import { isLoadMetric, measureOf } from '../../../domain/userProgram';
 import { formatNumber } from '../../../shared/utils/format';
 import { METHOD_AUTHOR } from '../guided';
 import type { Lang, MetricOf, ProgramMethod, Text2 } from './types';
@@ -93,6 +95,9 @@ type Held = Pick<Slot, 'exercise' | 'reserve' | 'loadKg' | 'note'>;
 /** The exercise a place held in some workouts, before another took over halfway through the block. */
 export interface Earlier extends Held { group: VolumeGroup; letter: Letter; /** Week and day of those workouts. */ at: [number, number][] }
 
+/** Reps a muscle group reaches in every workout of the training weeks, in as many sets as they take. */
+export interface DailyTotal { on: boolean; /** Null works it out from the maxes. */ target: number | null }
+
 export interface KBogesSettings extends Effort {
   days: number;
   /** Opens with a week that finds the maxes; without it the training weeks start at once, from the maxes entered by hand. */
@@ -105,6 +110,8 @@ export interface KBogesSettings extends Effort {
   pairs: boolean;
   /** Sets of each group in each training week. */
   weeklySets: Record<VolumeGroup, number[]>;
+  /** Daily rep target of each group; the weekly sets then say how big it is, not how many sets to do. */
+  dailyReps: Record<Group, DailyTotal>;
   /** RFEM rotation of a muscle group; null follows the whole block. */
   groupEffort: Record<Group, Effort | null>;
   /** Seconds between sets, and after a max set. */
@@ -177,6 +184,7 @@ const defaults = (): KBogesSettings => ({
   maxSets: 4,
   pairs: true,
   weeklySets: { push: all(18), pull: all(18), legs: all(9), grip: all(9) },
+  dailyReps: { push: { on: false, target: null }, pull: { on: false, target: null }, legs: { on: false, target: null } },
   style: 'balanced',
   custom: { first: lasting(STYLE_RESERVE.balanced.first), second: lasting(STYLE_RESERVE.balanced.second) },
   groupEffort: { push: null, pull: null, legs: null },
@@ -228,6 +236,10 @@ function parseEffort(value: Record<string, unknown>, base: Effort): Effort {
   const turns = (part: keyof Reserve) => base.custom[part].map((fallback, week) => parseTurns(weekAt(custom[part], week), fallback));
   return { style: STYLES.includes(value.style as Style) ? value.style as Style : base.style, custom: { first: turns('first'), second: turns('second') }, ...(value.written === true ? { written: true as const } : {}) };
 }
+function parseDailyTotal(value: unknown): DailyTotal {
+  if (!isObject(value)) return { on: false, target: null };
+  return { on: value.on === true, target: typeof value.target === 'number' && Number.isFinite(value.target) ? whole(value.target, DAILY_LIMITS.min, DAILY_LIMITS.max, DAILY_LIMITS.min) : null };
+}
 const ownEffort = (value: unknown, base: Effort): Effort | null => (isObject(value) ? parseEffort(value, base) : null);
 const restOr = <T,>(value: unknown, fallback: T): number | T => (typeof value === 'number' && Number.isFinite(value) ? whole(value, LIMITS.rest.min, LIMITS.rest.max, LIMITS.rest.min) : fallback);
 
@@ -265,7 +277,7 @@ function parse(value: unknown): KBogesSettings {
   const base = defaults();
   if (!isObject(value)) return base;
   const part = (key: string) => (isObject(value[key]) ? value[key] : {});
-  const [sets, exercises, rotation, groupEffort, rest] = ['weeklySets', 'exercises', 'rotation', 'groupEffort', 'rest'].map(part);
+  const [sets, exercises, rotation, groupEffort, rest, daily] = ['weeklySets', 'exercises', 'rotation', 'groupEffort', 'rest', 'dailyReps'].map(part);
   const days = whole(value.days, LIMITS.days.min, LIMITS.days.max, base.days);
   const maxSets = whole(value.maxSets, LIMITS.maxSets.min, LIMITS.maxSets.max, base.maxSets);
   const effort = parseEffort(value, base);
@@ -281,6 +293,7 @@ function parse(value: unknown): KBogesSettings {
     maxSets,
     pairs: typeof value.pairs === 'boolean' ? value.pairs : base.pairs,
     weeklySets: Object.fromEntries(VOLUME_GROUPS.map((group) => [group, weeksOf(sets[group], 0, days * maxSets * 2, base.weeklySets[group])])) as KBogesSettings['weeklySets'],
+    dailyReps: Object.fromEntries(GROUPS.map((group) => [group, parseDailyTotal(daily[group])])) as KBogesSettings['dailyReps'],
     ...effort,
     groupEffort: Object.fromEntries(GROUPS.map((group) => [group, ownEffort(groupEffort[group], effort)])) as KBogesSettings['groupEffort'],
     rest: Object.fromEntries(Object.entries(base.rest).map(([key, seconds]) => [key, restOr(rest[key], seconds)])) as KBogesSettings['rest'],
@@ -365,6 +378,75 @@ export function planWeeks(settings: KBogesSettings): PlannedDay[][] {
     }),
     hangs: share(settings.weeklySets.grip[week], days, day),
   })));
+}
+
+const countsReps = (metric: string | undefined) => measureOf(metric) === 'reps';
+/** Exercises of a group that share its daily target in a workout: those with sets, measured in reps. */
+const sharing = (settings: KBogesSettings, { places }: PlannedDay, group: Group, metricOf: MetricOf) => places
+  .filter(({ place, letter, sets }) => sets > 0 && groupOfPlace(place) === group && countsReps(metricOf(settings.exercises[group][letter].exercise)));
+
+/**
+ * What the daily target of a group is worked out from, week by week: its average sets in a workout, and the largest RFEM
+ * of the whole rotation. Null in a week without sets.
+ */
+export function dailyRules(settings: KBogesSettings, group: Group, metricOf: MetricOf, planned = planWeeks(settings)): ({ sets: number; short: number } | null)[] {
+  const weeks = planned.map((week) => week.map((day) => sharing(settings, day, group, metricOf)).filter((places) => places.length > 0));
+  const short = Math.min(10, Math.max(1, ...weeks.flat(2).map(({ reserve }) => reserve)));
+  return weeks.map((days) => (days.length === 0 ? null : { sets: days.flat().reduce((sum, { sets }) => sum + sets, 0) / days.length, short }));
+}
+
+export interface DailyWeek {
+  target: number;
+  /** Sets within the rotation: what counts as volume. */
+  hard: number;
+  /** The sets the week would have without a target. */
+  planned: number;
+  /** Workouts with the group, by their place in the week; without those whose max is missing. */
+  days: { day: number; items: { letter: Letter; values: number[] }[] }[];
+}
+type MaxOf = (exercise: string) => number | undefined;
+/** The training weeks of a group under its daily target, and the exercises whose max is still missing. A chosen target needs only the maxes of the day. */
+export function dailyWeeks(settings: KBogesSettings, group: Group, maxOf: MaxOf, metricOf: MetricOf): { weeks: (DailyWeek | null)[]; missing: string[] } {
+  const planned = planWeeks(settings);
+  const exerciseOf = (letter: Letter) => settings.exercises[group][letter].exercise;
+  const shared = planned.map((week) => week.map((day) => sharing(settings, day, group, metricOf)));
+  const missing = [...new Set(shared.flat(2).map(({ letter }) => exerciseOf(letter)))].filter((exercise) => maxOf(exercise) === undefined);
+  const chosen = settings.dailyReps[group].target;
+  const rules = dailyRules(settings, group, metricOf, planned);
+  return { missing, weeks: shared.map((week, index) => {
+    const rule = rules[index];
+    const maxes = [...new Set(week.flat().map(({ letter }) => exerciseOf(letter)))].map(maxOf);
+    if (!rule || (chosen === null && maxes.includes(undefined))) return null;
+    const target = chosen ?? dailyTarget(maxes as number[], rule);
+    const days = week.flatMap((places, day) => {
+      if (places.length === 0 || places.some(({ letter }) => maxOf(exerciseOf(letter)) === undefined)) return [];
+      const split = splitDaily(target, places.map(({ letter, reserve, sets }) => ({ sets, reps: sizeFromMax({ kind: 'short', by: Math.min(10, reserve) }, maxOf(exerciseOf(letter))!, 'reps') })));
+      return [{ day, items: places.map(({ letter }, position) => ({ letter, values: split[position] })) }];
+    });
+    const hard = days.flatMap(({ items }) => items).reduce((sum, { letter, values }) => sum + hardOf(values, maxOf(exerciseOf(letter))!, rule.short), 0);
+    return days.length === 0 ? null : { target, hard, planned: week.flat().reduce((sum, { sets }) => sum + sets, 0), days };
+  }) };
+}
+
+/** Remainder sets make the count waver around the planned sets: only a block clearly under them asks for more reps. */
+const ENOUGH = 0.8;
+/**
+ * The target to go up to once the present one falls clearly short of the weekly sets: as the maxes go up the same reps take
+ * fewer sets, and only then the method adds reps. Null while there is no reason to, or a max is missing.
+ */
+export function dailyRaise(settings: KBogesSettings, group: Group, maxOf: MaxOf, metricOf: MetricOf): number | null {
+  const weeksWith = (target: number | null) => dailyWeeks({ ...settings, dailyReps: { ...settings.dailyReps, [group]: { on: true, target } } }, group, maxOf, metricOf);
+  const { weeks, missing } = weeksWith(settings.dailyReps[group].target);
+  const first = weeks.find((week) => week !== null);
+  if (missing.length > 0 || !first) return null;
+  const enough = (list: (DailyWeek | null)[]) => {
+    const sum = (key: 'hard' | 'planned') => list.reduce((total, week) => total + (week?.[key] ?? 0), 0);
+    return sum('hard') >= sum('planned') * ENOUGH;
+  };
+  if (enough(weeks)) return null;
+  const own = weeksWith(null).weeks.find((week) => week !== null)!.target;
+  for (let target = Math.max(own, (Math.floor(first.target / DAILY_STEP) + 1) * DAILY_STEP); target <= DAILY_LIMITS.max; target += DAILY_STEP) if (enough(weeksWith(target).weeks)) return target;
+  return null;
 }
 
 /** Sets a week of each group once the exercises' own changes are in, and of each exercise. */
@@ -607,10 +689,16 @@ function build(settings: KBogesSettings, lang: Lang, metricOf: MetricOf): Import
 
   const planned = planWeeks(settings);
   const workNote = [pairs && trains('push') && trains('pull') ? takeTurns(rest.push === rest.pull ? rest.push : null, lang) : null, words.missNote[lang]].filter(Boolean).join(' ');
-  planned.forEach((week, index) => week.forEach(({ places, hangs }, day) => {
-    const exercises = places.filter(({ sets }) => sets > 0).map(({ place, letter, sets, reserve }): ExerciseInput => {
+  const totals = Object.fromEntries(GROUPS.map((group) => [group, settings.dailyReps[group].on ? dailyRules(settings, group, metric, planned) : null])) as Record<Group, ReturnType<typeof dailyRules> | null>;
+  planned.forEach((week, index) => week.forEach((today, day) => {
+    const { places, hangs } = today;
+    const exercises = places.filter(({ sets }) => sets > 0).map((planned): ExerciseInput => {
+      const { place, letter, sets, reserve } = planned;
       const group = groupOfPlace(place);
-      return { ...at(group, letter), sets, fromMax: { short: Math.min(10, reserve) }, ...paced(group, letter, place.endsWith('1') ? 'a' : 'b') };
+      const rule = totals[group]?.[index];
+      const together = rule ? sharing(settings, today, group, metric) : [];
+      const daily = rule && together.includes(planned) ? { dailyReps: { mark: group, target: settings.dailyReps[group].target, ...rule, ...(together.length > 1 ? { together: together.length } : {}) } } : {};
+      return { ...at(group, letter), sets, fromMax: { short: Math.min(10, reserve) }, ...paced(group, letter, place.endsWith('1') ? 'a' : 'b'), ...daily };
     });
     if (hangs > 0) exercises.push({ exercise: settings.grip, sets: hangs, fromMax: { percent: settings.gripPercent[index] }, restSeconds: rest.grip });
     add(index + firstWeek, day + 1, workNote, exercises);
@@ -658,6 +746,7 @@ export const kbogesMethod: ProgramMethod<KBogesSettings> = {
   help: [
     { label: { en: 'What RFEM is', it: 'Cos’è l’RFEM' }, body: { en: 'Reps From your Established Max: how many reps before your max a set stops. With a max of 12, RFEM 3 is 9 reps. A lower number is harder. In a week written 2/4, the exercise is done at 2 one time and at 4 the next.', it: 'Reps From Established Max: quante ripetizioni prima del massimale si ferma una serie. Con massimale 12, RFEM 3 sono 9 ripetizioni. Più è basso, più è dura. In una settimana scritta 2/4, l’esercizio si fa una volta a 2 e la volta dopo a 4.' } },
     { label: { en: 'Which setting wins', it: 'Quale impostazione vale' }, body: { en: 'The most specific one: an exercise over its muscle group, a muscle group over the whole block. What you do not touch follows the level above.', it: 'La più specifica: l’esercizio sul suo gruppo, il gruppo su tutto il blocco. Quello che non tocchi segue il livello sopra.' } },
+    { label: { en: 'Daily rep target', it: 'Ripetizioni del giorno' }, body: { en: 'A number of reps to reach in every workout, instead of a fixed number of sets: average max of the exercises minus the largest RFEM, times the average sets in a workout. With maxes of 10, 16 and 25, RFEM 4 and 3 sets it is 40. The last set is what is left. Volume is still the hard sets of the week: some days have more, some fewer, around the weekly sets. Keep the target while your maxes go up; raise it once it gives fewer sets than you planned.', it: 'Un numero di ripetizioni da raggiungere a ogni allenamento, invece di un numero fisso di serie: massimale medio degli esercizi meno l’RFEM più alto, per le serie medie di un allenamento. Con massimali 10, 16 e 25, RFEM 4 e 3 serie fa 40. L’ultima serie è quello che resta. Il volume resta quello delle serie dure della settimana: un giorno di più, un giorno di meno, intorno a quelle settimanali. Tieni lo stesso numero mentre i massimali salgono; alzalo quando ti dà meno serie di quelle previste.' } },
     { label: { en: 'How long a cycle', it: 'Quanto dura un ciclo' }, body: { en: 'Beginners improve fast, so their maxes get old in 2–3 weeks. Intermediates test every 4–6, advanced people every 6–8 or more. Short cycles stay further from the max, long ones close in slowly.', it: 'Chi inizia migliora in fretta e il massimale invecchia in 2–3 settimane. Un intermedio ritesta ogni 4–6, un avanzato ogni 6–8 o più. I cicli corti restano più lontani dal massimale, quelli lunghi si avvicinano piano.' } },
     { label: { en: 'One thing at a time', it: 'Una cosa alla volta' }, body: { en: 'Keep changes small, best between one block and the next. Otherwise you cannot tell what helped.', it: 'Cambia poco, meglio tra un blocco e l’altro. Altrimenti non capisci cosa ha funzionato.' } },
     { label: { en: 'Missed reps, two workouts in a row', it: 'Ripetizioni mancate, due allenamenti di fila' }, body: { en: 'Take 3 weekly sets off that muscle group and stay there until the block ends.', it: 'Togli 3 serie a settimana a quel gruppo e resta lì fino a fine blocco.' } },

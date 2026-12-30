@@ -1,3 +1,4 @@
+import { parseDailyReps } from './dailyReps';
 import { isMaxSize, type SetPlan } from './maxSizing';
 import { cleanTempo } from './tempo';
 import type { NewTest, UserProgramExercise } from './userProgram';
@@ -23,7 +24,8 @@ function cleanNewTest(value: unknown): NewTest | null {
 
 /** Drops the parts of a prescription's sizing that make no sense and keeps the rest of it; `sets` follows a set-by-set plan. */
 export function cleanSizing(exercise: UserProgramExercise): UserProgramExercise {
-  const { fromMax, perSet, everySec, superset, tempo, newTest, ...rest } = exercise;
+  const { fromMax, perSet, everySec, superset, tempo, newTest, dailyReps, ...rest } = exercise;
+  const daily = parseDailyReps(dailyReps);
   const waiting = cleanNewTest(newTest);
   const plans = Array.isArray(perSet) ? perSet.flatMap(cleanPlan).slice(0, 20) : [];
   // Fixed reps of zero are not a set; a distance of zero from the max is the max itself.
@@ -37,5 +39,6 @@ export function cleanSizing(exercise: UserProgramExercise): UserProgramExercise 
     ...(typeof everySec === 'number' && Number.isInteger(everySec) && everySec >= 15 && everySec <= 300 ? { everySec } : {}),
     ...(typeof superset === 'string' && superset.trim() ? { superset: superset.trim().slice(0, 20) } : {}),
     ...(waiting ? { newTest: waiting } : {}),
+    ...(daily ? { dailyReps: daily } : {}),
   };
 }

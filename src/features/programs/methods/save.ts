@@ -86,6 +86,44 @@ export function editedByHand(program: UserProgram, method: AnyMethod, library: r
   return !written || written.sessions.some((session) => { const current = now.get(session.name); return !current || content(current) !== content(session); });
 }
 
+const withoutTargets = (session: UserProgramSession) => content({ ...session, exercises: session.exercises.map(({ dailyReps: _, ...exercise }) => exercise) });
+type Written = Pick<UserProgram, 'sessions'> | null;
+/** The new settings change nothing but daily rep targets: what was changed by hand can stay. */
+const onlyTargets = (before: Written, after: Written) => Boolean(before && after) && before!.sessions.length === after!.sessions.length
+  && before!.sessions.every((session, index) => session.name === after!.sessions[index].name && withoutTargets(session) === withoutTargets(after!.sessions[index]));
+
+function writtenBefore(program: UserProgram, method: AnyMethod, library: readonly Known[]): ReturnType<typeof draftProgram> {
+  try { return draftProgram(method, method.parse(program.recipe!.settings), program.recipe!.lang, library, program.recipe!); } catch { return null; }
+}
+
+/** Whether saving these settings writes over workouts changed by hand. */
+export function writesOver(program: UserProgram, method: AnyMethod, settings: unknown, library: readonly Known[]): boolean {
+  if (!program.recipe || !editedByHand(program, method, library)) return false;
+  try { return !onlyTargets(writtenBefore(program, method, library), draftProgram(method, settings, program.recipe.lang, library, program.recipe)); } catch { return true; }
+}
+
+/**
+ * The workout as it is, with the daily targets that changed from `before` to `after` (the same workout as the method writes
+ * it): each on its exercise, or on the one that took its place by hand. A target that did not change is left as it is found.
+ */
+function withTargets(session: UserProgramSession, before: UserProgramSession, after: UserProgramSession): UserProgramSession {
+  const places = session.exercises.map(() => -1);
+  const free = new Set(after.exercises.keys());
+  const pair = (matches: (exercise: UserProgramExercise, at: number, place: number) => boolean) => session.exercises.forEach((exercise, at) => {
+    const place = places[at] >= 0 ? undefined : [...free].find((item) => matches(exercise, at, item));
+    if (place !== undefined) { places[at] = place; free.delete(place); }
+  });
+  pair((exercise, _, place) => after.exercises[place].exerciseId === exercise.exerciseId);
+  pair((exercise, at, place) => at === place && (exercise.superset ?? null) === (after.exercises[place].superset ?? null));
+  return { ...session, exercises: session.exercises.map((exercise, at) => {
+    const place = places[at];
+    const rule = place < 0 ? null : after.exercises[place].dailyReps ?? null;
+    if (place < 0 || JSON.stringify(rule) === JSON.stringify(before.exercises[place].dailyReps ?? null)) return exercise;
+    const { dailyReps: _, ...rest } = exercise;
+    return rule ? { ...rest, dailyReps: rule } : rest;
+  }) };
+}
+
 /** Maxes entered before a movement was in the library wait under its key: they move to its id, unless it has a newer one. */
 async function adoptMaxes(ids: ReadonlyMap<string, string>): Promise<void> {
   const maxes = await listMaxes();
@@ -119,7 +157,7 @@ export async function createFromMethod(method: AnyMethod, settings: unknown, lan
 
 /**
  * Writes the workouts of a program again from new settings. Its name, labels, ids and the person's place in it stay,
- * and so do the workouts and groups added by hand.
+ * and so do the workouts and groups added by hand. When only daily rep targets change, so does everything else done by hand.
  */
 export async function tuneProgram(programId: string, method: AnyMethod, settings: unknown): Promise<UserProgram | null> {
   const before = await getUserProgram(programId);
@@ -130,7 +168,14 @@ export async function tuneProgram(programId: string, method: AnyMethod, settings
   // Only the names count here, and those never depend on the exercises.
   const old = draftProgram(method, method.withExercises(method.parse(before.recipe.settings), () => ready.library[0].id), lang, ready.library);
   const stored = await withStoredRetest(method, method.parse(before.recipe.settings));
+  const was = writtenBefore(before, method, ready.library);
+  const targetsOnly = onlyTargets(was, next);
   const updated = await updateUserProgram(programId, (current) => {
+    const recipe = { method: method.id, lang, settings: ready.settings, ...(orders ? { orders } : {}), ...(tests ? { tests } : {}) };
+    if (targetsOnly) {
+      const byName = new Map(next.sessions.map((session, index) => [session.name, [was!.sessions[index], session] as const]));
+      return { recipe, sessions: current.sessions.map((session) => { const written = byName.get(session.name); return written ? withTargets(session, ...written) : session; }) };
+    }
     const written = { sessions: new Set([...(old?.sessions ?? []), ...next.sessions].map((session) => session.name)), groups: new Set([...(old?.groups ?? []), ...(next.groups ?? [])].map((group) => group.name)) };
     const groupIds = new Map((current.groups ?? []).map((group) => [group.name, group.id]));
     const groups: ProgramGroup[] = (next.groups ?? []).map((group) => ({ ...group, id: groupIds.get(group.name) ?? group.id }));
@@ -143,7 +188,7 @@ export async function tuneProgram(programId: string, method: AnyMethod, settings
         ...next.sessions.map((session) => ({ ...session, id: sessionIds.get(session.name) ?? session.id, groupId: session.groupId ? newGroupId.get(session.groupId) ?? null : null, suggestions: suggestions.get(session.name) ?? null })),
         ...current.sessions.filter((session) => !written.sessions.has(session.name)),
       ],
-      recipe: { method: method.id, lang, settings: ready.settings, ...(orders ? { orders } : {}), ...(tests ? { tests } : {}) },
+      recipe,
     };
   });
   if (updated) {

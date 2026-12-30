@@ -71,7 +71,7 @@ export function trainedExercises<S extends { completedAt?: Date | null }, T exte
 }
 
 /** True when the numbers of this exercise are worked out as the program goes, so doing others is not a change to it. */
-export const movesByItself = (exercise: UserProgramExercise, progressing: boolean) => progressing || Boolean(exercise.fromMax || exercise.perSet || exercise.cluster || (exercise.newTest && (exercise.totalTarget != null || exercise.everySec)));
+export const movesByItself = (exercise: UserProgramExercise, progressing: boolean) => progressing || Boolean(exercise.fromMax || exercise.perSet || exercise.cluster || exercise.dailyReps || (exercise.newTest && (exercise.totalTarget != null || exercise.everySec)));
 
 /** `progressing`: the program has a weekly progression, so sets, reps and loads are expected to differ from the plan. */
 export function prescriptionChanges(session: UserProgramSession, exercises: readonly WorkoutExerciseLike[], progressing = false): PrescriptionChanges {

@@ -525,6 +525,51 @@
           "maxLength": 20,
           "description": "Neighbours with the same mark take turns, set by set, with their restSeconds in between."
         },
+        "dailyReps": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "Daily rep target: as many sets as it takes to reach it, shared by the exercises of the workout with the same mark. Needs target, or sets to work it out from the maxes.",
+          "required": [
+            "mark"
+          ],
+          "properties": {
+            "mark": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20
+            },
+            "target": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1,
+              "maximum": 1000,
+              "default": null
+            },
+            "sets": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 30,
+              "description": "Average sets in a workout."
+            },
+            "short": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10,
+              "default": 4,
+              "description": "Largest distance from the max, taken off the average max."
+            },
+            "together": {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 20,
+              "description": "How many exercises of the workout share it; with fewer the planned sets are done."
+            }
+          }
+        },
         "everySec": {
           "type": [
             "integer",

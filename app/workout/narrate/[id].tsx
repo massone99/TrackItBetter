@@ -9,6 +9,7 @@ import { NarrationPlayer, type NarrationDrill, type NarrationRecord } from '../.
 import { MAX_NARRATION_FIRST_PREP_SEC, narrationDraftKey, readExerciseNarrationSettings, readNarrationSettings } from '../../../src/features/narration/settings';
 import { restForSet } from '../../../src/features/session/restDefaults';
 import { completeSet, getActiveWorkout, uncompleteSet, type ActiveWorkout } from '../../../src/features/session/repository';
+import { fitLastDailySet } from '../../../src/features/session/dailyReps';
 import { readTimedNarration, rememberMaxReps, writeTimedNarration } from '../../../src/features/session/timedMethodPlan';
 import { PageHeading, Screen, SkeletonCard, SkeletonList } from '../../../src/shared/components/ui';
 import { goBack } from '../../../src/shared/navigation/goBack';
@@ -99,7 +100,8 @@ export default function NarratedWorkoutScreen() {
   const persistRecord = useCallback(async (record: NarrationRecord) => {
     const values = record.seconds != null ? { durationSec: record.seconds } : record.reps != null ? { reps: record.reps } : undefined;
     for (const setId of record.setIds ?? []) await completeSet(setId, record.completedAt, values);
-  }, []);
+    if (id && record.reps != null) for (const setId of record.setIds ?? []) await fitLastDailySet(id, setId);
+  }, [id]);
 
   const persistRecords = useCallback(async (records: NarrationRecord[]) => {
     await writes.current;

@@ -20,7 +20,7 @@ export interface PanelProps<Settings> {
   started: boolean;
 }
 
-export interface SummaryProps<Settings> extends Pick<PanelProps<Settings>, 'settings' | 'maxes' | 'started'> {
+export interface SummaryProps<Settings> extends Pick<PanelProps<Settings>, 'settings' | 'library' | 'maxes' | 'started'> {
   onOpen: (step: number) => void;
 }
 

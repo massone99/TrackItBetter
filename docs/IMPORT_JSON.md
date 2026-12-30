@@ -57,6 +57,11 @@ works as an addendum: importing it adds just the missing pictures and creates no
 follow from what was done. A max less than two weeks old skips the all-out set, unless it also has `"always": true`. `restSec` on
 a set of `perSet` is the rest after it, when it differs from `restSeconds`. Neighbours with the same `superset` mark (`"a"`) take turns, set by set, with their `restSeconds` in between.
 
+`dailyReps` is a daily rep target: `{ "mark": "pull", "target": 40 }` does as many sets as it takes to reach 40 reps in the workout, the last
+one with what is left. Exercises of the workout with the same `mark` share it (`together` says how many they are: with fewer, the planned
+sets are done). `{ "mark": "pull", "sets": 3, "short": 4 }` works the target out: average max of the exercises with that mark in the same
+week, minus `short`, times `sets`, to the nearest five. Reps only, together with `fromMax` or `target`.
+
 A week can set, for itself only: `sets`, `target`, `total`, `restSec`, `weeklySets` (per movement), `short` and `retest`.
 An easy week halves the sets; a test week is one all-out set per exercise. Without a max, the first workout finds it.
 

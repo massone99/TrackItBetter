@@ -61,6 +61,7 @@ export function describePrescription(prescription: ResolvedPrescription, metric:
   const parts = [rpe ? `${sets} @ ${t('logger.rpeTag', { value: rpe })}` : sets];
   if (prescription.tempo && hasTempo(metric)) parts.push(t('tempo.value', { value: prescription.tempo }));
   if (isLoadMetric(metric)) parts.push(loadText(prescription, t));
+  if (prescription.daily) parts.push(t('dailyReps.describe', { value: prescription.daily.target }));
   if (prescription.everySec) parts.push(t('cycle.describe.every', { value: prescription.everySec }));
   else if (prescription.restSeconds != null && prescription.restSeconds > 0 && (!prescription.test || (prescription.perSet?.length ?? 0) > 1)) parts.push(t('userProgram.restShort', { value: prescription.restSeconds }));
   return parts.join(' · ');
