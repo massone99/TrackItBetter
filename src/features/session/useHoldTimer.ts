@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { holdCue, holdPhase, recordedSeconds, startHold, type HoldMode, type HoldPhase, type HoldTimer } from '../../domain/holdTimer';
 import { playBeep } from '../../shared/audio/beeps';
 import { readPreference, writePreference } from '../../shared/settings/preferences';
 
 const MODE_KEY = 'workout.holdMode';
+const KEEP_AWAKE_TAG = 'hold-timer';
 
 /** The hold mode used for a set nobody picked one for: the last one chosen on this device. */
 export function defaultHoldMode(): HoldMode {
@@ -32,6 +34,14 @@ export function useHoldTimer(onFinished: (setId: string, seconds: number) => voi
   const previous = useRef<HoldPhase | null>(null);
   const finished = useRef(onFinished);
   useEffect(() => { finished.current = onFinished; });
+
+  // Nobody touches the phone during a hold: the screen stays on from the countdown to the end.
+  const active = running !== null;
+  useEffect(() => {
+    if (!active) return;
+    void activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => undefined);
+    return () => { void deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => undefined); };
+  }, [active]);
 
   useEffect(() => {
     if (!running) return;
@@ -71,8 +81,8 @@ export function useHoldTimer(onFinished: (setId: string, seconds: number) => voi
     return seconds;
   }, []);
 
-  const active: ActiveHold | null = running && phase && phase.phase !== 'done'
+  const shown: ActiveHold | null = running && phase && phase.phase !== 'done'
     ? { setId: running.setId, phase, mode: running.timer.mode, targetSec: running.timer.targetSec }
     : null;
-  return { active, start, stop };
+  return { active: shown, start, stop };
 }

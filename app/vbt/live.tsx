@@ -178,14 +178,14 @@ export default function VbtLiveScreen() {
     });
   }, [ensureDetector]);
 
-  // Keep screen awake during live recording / countdown.
+  // The phone stands on its own here: keep the screen on as long as the camera is, also while it waits for a gesture.
   useEffect(() => {
-    if (!recording && countdownSec === null) return;
+    if (!cameraGranted) return;
     void activateKeepAwakeAsync(LIVE_KEEP_AWAKE_TAG).catch(() => undefined);
     return () => {
       void deactivateKeepAwake(LIVE_KEEP_AWAKE_TAG).catch(() => undefined);
     };
-  }, [recording, countdownSec]);
+  }, [cameraGranted]);
 
   // Save-first cleanup on unexpected unmount: finalize any active MP4 so the file stays playable.
   useEffect(() => {
